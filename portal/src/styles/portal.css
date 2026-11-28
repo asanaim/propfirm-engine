@@ -611,7 +611,8 @@ main:has(.page.shop) {
 }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -2157,6 +2158,70 @@ the headline (left) and toward the next section (bottom) */
   font-size: clamp(1.5rem, 3vw, 2.25rem);
   font-weight: 720;
   letter-spacing: -0.02em;
+}
+
+/* testimonials and partners (rule AC09): a trader's own words with what the
+   records confirm; partner logos shown with permission on file */
+.field textarea {
+  min-height: 96px;
+  padding: var(--space-2) var(--space-3);
+  resize: vertical;
+}
+
+.testimonial-own {
+  margin: 0 0 var(--space-3);
+  font-style: italic;
+}
+
+.testimonials ul,
+.partners ul {
+  list-style: none;
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.testimonials ul {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+
+.testimonials li {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  padding: var(--space-5);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.testimonials blockquote {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+
+.testimonials p {
+  margin: 0;
+}
+
+.testimonials .verified {
+  font-size: 0.8125rem;
+}
+
+.partners ul {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  align-items: center;
+}
+
+.partners img {
+  display: block;
+  max-width: 100%;
+  max-height: 48px;
+  margin: 0 auto;
+  filter: grayscale(1);
+  opacity: 0.8;
 }
 
 /* --- trading calculators ------------------------------------------------- */

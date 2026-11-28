@@ -72,17 +72,40 @@ SECTIONS: dict[str, Shape] = {
             "declined_text": 300,
         }
     ),
-    # rule AC09 (10 Nov 2026): figures such as traders served or amount paid
-    # appear only with the evidence for each on file. The evidence (what
-    # record backs the figure, and where it is kept) is required, shown to
-    # staff and approvers, never on the public site. No items: the strip is
-    # not shown.
+    # rule AC09 (10 Nov 2026; D-15.6): a figure is either live, a token such
+    # as {traders} counted from the records when the page is read (the
+    # records are its evidence), or typed, and then only with its evidence
+    # on file (what record backs it, where it is kept): shown to staff and
+    # approvers, never on the public site. No items: the strip is not shown.
     "stats": Shape(
         {"heading": 60},
         {"label": 40, "value": 16, "evidence": 300},
         4,
         figures=frozenset({"value"}),
         private=frozenset({"evidence"}),
+        item_optional=frozenset({"evidence"}),
+    ),
+    # rule AC09 (D-15.6): testimonials a trader wrote and consented to; the
+    # editors only choose which (by number) and in what order. The words,
+    # name and verified label come from the trader's own record when the
+    # page is read; a testimonial whose consent was withdrawn is not shown.
+    "testimonials": Shape(
+        {"heading": 60},
+        {"testimonial": 9},
+        6,
+        patterns={"testimonial": re.compile(r"^[1-9][0-9]{0,8}$")},
+    ),
+    # rule AC09 (D-15.6): a partner's logo only with its written permission
+    # on file (where the permission is kept, and its date), never public
+    "partners": Shape(
+        {"heading": 60},
+        {"name": 60, "logo": 300, "permission": 300, "permission_date": 10},
+        8,
+        private=frozenset({"permission", "permission_date"}),
+        patterns={
+            "logo": re.compile(r"^/[A-Za-z0-9][A-Za-z0-9/._-]*\.(svg|png|jpe?g|webp)$"),
+            "permission_date": re.compile(r"^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"),
+        },
     ),
     # rule AC11 and review D10 (12 Nov 2026): the title and description
     # search engines and link previews show. Site wide (empty: built in), and
@@ -124,6 +147,10 @@ TYPED_FIGURE = re.compile(
     r"[$€£]\s?\d|\d\s?(%|percent\b|per cent\b|usd\b|dollars?\b)|\d[\d,.]*\s?[kKmM]\b",
     re.IGNORECASE,
 )
+# live figures (rule AC09, D-15.6): counted from the records when the page is
+# read, rounded down (`round_down_figure`)
+LIVE_TOKENS = frozenset({"traders", "funded_traders", "payouts_paid", "paid_out", "countries"})
+LIVE_FIGURE = re.compile(r"^\{(" + "|".join(sorted(LIVE_TOKENS)) + r")\}$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,6 +195,15 @@ class SiteSection:
                     check_figure(k, v, shape.items[k])
                 elif not (k in shape.item_optional and v == ""):
                     texts.append((k, v, shape.items[k]))
+            if (
+                self.section == "stats"
+                and not LIVE_FIGURE.match(item.get("value", ""))
+                and not item.get("evidence", "").strip()
+            ):
+                raise PolicyError(
+                    "stats: a typed figure needs its evidence; or use a live figure "
+                    f"such as {{traders}} (rule AC09; live: {sorted(LIVE_TOKENS)})"
+                )
             if "path" in shape.patterns:
                 paths = [i.get("path") for i in self.items]
                 if len(set(paths)) != len(paths):
@@ -180,10 +216,13 @@ FIGURE = re.compile(r"^[$€£]?[0-9][0-9.,]*\s?(%|[KMB]\+?|\+)?$|^[0-9]+(\.[0-9
 
 
 def check_figure(key: str, value: str, longest: int) -> None:
-    """A statistic's figure: digits with an optional currency sign, K, M or B,
-    plus or percent ("$500M+", "140+", "4.8/5"); nothing else."""
+    """A statistic's figure: a live one ("{traders}"), or digits with an
+    optional currency sign, K, M or B, plus or percent ("$500M+", "140+",
+    "4.8/5"); nothing else."""
     if not isinstance(value, str) or not 1 <= len(value) <= longest:
         raise PolicyError(f"{key}: 1 to {longest} characters")
+    if LIVE_FIGURE.match(value):
+        return
     if not FIGURE.match(value):
         raise PolicyError(f"{key}: a figure such as $500M+, 140+, 98% or 4.8/5")
 
@@ -321,9 +360,33 @@ def section_from_json(value: Mapping[str, Any]) -> SiteSection:
 
 def rendered(s: SiteSection, values: Mapping[str, str]) -> dict[str, Any]:
     """A section as the public site shows it: tokens filled, private fields
-    (a statistic's evidence) left out."""
-    hidden = SECTIONS[s.section].private
-    return {
-        "fields": {k: render(v, values) for k, v in s.fields.items()},
-        "items": [{k: render(v, values) for k, v in i.items() if k not in hidden} for i in s.items],
-    }
+    (evidence, permissions) left out. A live figure with nothing to count
+    yet (empty) drops its item rather than show a zero or a token."""
+    shape = SECTIONS[s.section]
+    items = []
+    for i in s.items:
+        shown = {k: render(v, values) for k, v in i.items() if k not in shape.private}
+        if any(k in shape.figures and (v == "" or TOKEN.search(v)) for k, v in shown.items()):
+            continue
+        items.append(shown)
+    return {"fields": {k: render(v, values) for k, v in s.fields.items()}, "items": items}
+
+
+def round_down_figure(n: int) -> str:
+    """A live count as the site shows it, never more than the records hold:
+    exact below 100; above, rounded down to two significant digits with a
+    plus (1,234 -> "1,200+", 99 -> "99", 100 -> "100+"). Zero is empty: a
+    strip does not show nothing."""
+    if n <= 0:
+        return ""
+    if n < 100:
+        return str(n)
+    step = 10 ** (len(str(n)) - 2)
+    return f"{n // step * step:,}+"
+
+
+def round_down_money(cents: int) -> str:
+    """A live amount in whole dollars, rounded down like `round_down_figure`
+    ($12,345.67 -> "$12,000+")."""
+    figure = round_down_figure(cents // 100)
+    return "" if figure == "" else f"${figure}"

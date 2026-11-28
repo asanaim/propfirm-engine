@@ -5,7 +5,7 @@ import { AdminContext, testDataProvider } from "react-admin";
 import { describe, expect, it } from "vitest";
 import type { Api } from "./api";
 import { BackOfficeContext } from "./context";
-import { type SiteEditor, SiteEditorPage } from "./Site";
+import { type SiteEditor, SiteEditorPage, TestimonialList } from "./Site";
 
 const EDITOR: SiteEditor = {
   shapes: {
@@ -55,5 +55,29 @@ describe("the website screen's parts", () => {
     const { AREAS } = await import("./places");
     const path = (key: string) => AREAS.find((a) => a.key === key)?.path;
     expect([path("seo"), path("kyc"), path("maintenance"), path("website")]).toEqual(["/site?part=seo", "/site?part=kyc", "/site?part=maintenance", "/site"]);
+  });
+});
+
+describe("testimonials to choose from (rule AC09)", () => {
+  it("lists each with its number and marks a withdrawn one", async () => {
+    const rows = [
+      { id: 2, cif: "CIF00000002", quote: "Clear rules.", name: "Ada T.", country: "DE", created_at: 1, withdrawn_at: 5 },
+      { id: 1, cif: "CIF00000001", quote: "Fast support.", name: "Bo K.", country: "SE", created_at: 1, withdrawn_at: null },
+    ];
+    const api: Api = {
+      get: <T,>() => Promise.resolve(rows as T),
+      post: () => Promise.reject(new Error("no")),
+      put: () => Promise.reject(new Error("no")),
+    };
+    render(
+      <AdminContext dataProvider={testDataProvider()}>
+        <BackOfficeContext.Provider value={{ api, manager: {} as UserManager }}>
+          <TestimonialList />
+        </BackOfficeContext.Provider>
+      </AdminContext>,
+    );
+    expect(await screen.findByText("No. 2")).toBeInTheDocument();
+    expect(screen.getByText("Fast support.")).toBeInTheDocument();
+    expect(screen.getAllByText("withdrawn")).toHaveLength(1);
   });
 });

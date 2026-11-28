@@ -50,6 +50,7 @@ from propfirm.customers.books import Books
 from propfirm.customers.cases_store import CaseStore
 from propfirm.customers.casework import Casework
 from propfirm.customers.checkout import Checkout
+from propfirm.customers.claims import Claims
 from propfirm.customers.classes import Classes
 from propfirm.customers.clusters import Clusters
 from propfirm.customers.cohorts import Cohorts
@@ -492,6 +493,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             config.public_url,
             SiteContact(settings),
         )
+        claims = Claims(pool, config.customer_schema)
         erasures = Erasures(pool, config.customer_schema, settings, live)
         stale = StalePrice(
             pool,
@@ -650,6 +652,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             subscribers=subscribers,
             newsletter=newsletter,
             erasures=erasures,
+            claims=claims,
             audit=AuditStore(pool, config.audit_schema),
             client_ip_header=config.client_ip_header,
             price_source=config.price_source,

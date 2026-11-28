@@ -42,3 +42,23 @@ it("shows the approved statistics strip, and none until there is one (rule AC09)
   expect(await screen.findByText("$1.2M+")).toBeInTheDocument();
   expect(screen.getByText("Paid to traders")).toBeInTheDocument();
 });
+
+it("shows chosen testimonials with what the records confirm, and partner logos (rule AC09)", async () => {
+  const testimonials = {
+    fields: { heading: "Traders say" },
+    items: [{ id: 3, quote: "Clear rules and fast support.", name: "Ada T.", country: "DE", verified: "Verified: funded trader" }],
+  };
+  const partners = { fields: { heading: "Partners" }, items: [{ name: "Example Broker", logo: "/partners/example.svg" }] };
+  renderWith(
+    <OverviewPage />,
+    fakeAuth({ status: "anonymous", session: null }),
+    fakeFetch([
+      ["GET", "/catalogue", 200, []],
+      ["GET", "/site", 200, { testimonials, partners }],
+      ["GET", "/site/status", 200, { maintenance: false, registration_open: true, registering: true, selling: true }],
+    ]),
+  );
+  expect(await screen.findByText("Clear rules and fast support.")).toBeInTheDocument();
+  expect(screen.getByText("Verified: funded trader")).toBeInTheDocument();
+  expect(screen.getByRole("img", { name: "Example Broker" })).toHaveAttribute("src", "/partners/example.svg");
+});

@@ -18,7 +18,8 @@ Both checks run at proposal and again at approval.
 What is overwritten: name, email, date of birth and login subject; KYC
 session ids, links, names and vendor detail; screening detail; sign-in
 devices and places; payout wallet addresses; email copies sent; contract
-texts (their hashes stay as proof); newsletter records of the address.
+texts (their hashes stay as proof); newsletter records of the address;
+testimonials (words and name; any still shown is withdrawn).
 Country of residence and of documents stay: alone they name nobody, and
 they keep the firm's statistics and tax records true.
 
@@ -225,7 +226,7 @@ class Erasures:
             )
             if kind != "approved":
                 return None
-            erased = await self._run(conn, eid, cif)
+            erased = await self._run(conn, eid, cif, now)
             await conn.execute(
                 f"INSERT INTO {s}.erasure_runs (erasure, ran_at, erased) VALUES ($1, $2, $3)",
                 eid,
@@ -234,7 +235,7 @@ class Erasures:
             )
             return erased
 
-    async def _run(self, conn: Any, eid: int, cif: str) -> dict[str, int]:
+    async def _run(self, conn: Any, eid: int, cif: str, now: int) -> dict[str, int]:
         """Overwrite the customer's personal data; rows touched per table."""
         s = self._s
         # names this erasure to the append-only guard, for this transaction only
@@ -289,6 +290,11 @@ class Erasures:
                 (),
             ),
             (
+                "testimonials",
+                f"UPDATE {s}.testimonials SET quote = '', name = $2 WHERE cif = $1",
+                (ERASED_NAME,),
+            ),
+            (
                 "contracts",
                 f"UPDATE {s}.contracts c SET body = '' FROM {s}.onboardings o "
                 f"WHERE o.onb = c.onb AND o.cif = $1",
@@ -298,6 +304,15 @@ class Erasures:
         erased: dict[str, int] = {}
         for table, sql, args in steps:
             erased[table] = _count(await conn.execute(sql, cif, *args))
+        # a testimonial still shown leaves the site (rule AC09)
+        await conn.execute(
+            f"INSERT INTO {s}.testimonial_withdrawals (testimonial, at) "
+            f"SELECT id, $2::bigint "
+            f"FROM {s}.testimonials t WHERE t.cif = $1 AND NOT EXISTS "
+            f"(SELECT 1 FROM {s}.testimonial_withdrawals w WHERE w.testimonial = t.id)",
+            cif,
+            now,
+        )
         if email:
             for table in ("subscriber_events", "campaign_audience", "campaign_results"):
                 done = await conn.execute(

@@ -263,7 +263,7 @@ export interface SiteSection {
   fields: Record<string, string>;
   items: Record<string, string>[];
 }
-export type Site = Partial<Record<"hero" | "challenges" | "how" | "stats", SiteSection>>;
+export type Site = Partial<Record<"hero" | "challenges" | "how" | "stats" | "testimonials" | "partners", SiteSection>>;
 
 /** The signed-out home page: what a challenge is, what it costs, how it works. */
 function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; onSignUp: () => void; registering: boolean }) {
@@ -387,6 +387,36 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
         </ol>
         <p className="muted small">{how?.fields.footnote ?? "All trading here is simulated. Each challenge's rules are shown before you buy."}</p>
       </section>
+
+      {site.testimonials !== undefined && site.testimonials.items.length > 0 ? (
+        <section className="testimonials" aria-labelledby="testimonials-title" data-reveal="">
+          <h2 id="testimonials-title">{site.testimonials.fields.heading ?? "Traders say"}</h2>
+          <ul>
+            {site.testimonials.items.map((t) => (
+              <li key={t.id}>
+                <blockquote>{t.quote}</blockquote>
+                <p>
+                  <strong>{t.name}</strong> <span className="muted">{t.country}</span>
+                </p>
+                <p className="verified muted">{t.verified}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {site.partners !== undefined && site.partners.items.length > 0 ? (
+        <section className="partners" aria-labelledby="partners-title" data-reveal="">
+          <h2 id="partners-title">{site.partners.fields.heading ?? "Partners"}</h2>
+          <ul>
+            {site.partners.items.map((p) => (
+              <li key={p.name}>
+                <img src={p.logo} alt={p.name} loading="lazy" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <section className="faq" id="faq" aria-labelledby="faq-title">
         <h2 id="faq-title" data-reveal="">

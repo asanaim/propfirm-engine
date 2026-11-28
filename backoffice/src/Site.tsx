@@ -37,7 +37,9 @@ const TITLES: Record<string, string> = {
   challenges: "Challenges",
   how: "How it works",
   kyc: "Identity check texts (KYC)",
-  stats: "Statistics strip (figures with evidence)",
+  stats: "Statistics strip (live figures, or typed with evidence)",
+  testimonials: "Testimonials (chosen by number, from traders' own, with consent)",
+  partners: "Partner logos (with written permission on file)",
   seo: "Search and link previews (SEO)",
   contact: "Contact details",
   maintenance: "Maintenance page",
@@ -213,10 +215,52 @@ function ModeEditor({ mode, onDone }: { mode: SiteMode; onDone: () => void }) {
   );
 }
 
+export interface TestimonialRow {
+  id: number;
+  cif: string;
+  quote: string;
+  name: string;
+  country: string;
+  created_at: number;
+  withdrawn_at: number | null;
+}
+
+/** The testimonials traders wrote (rule AC09): choose one by its number in
+the Testimonials section; a withdrawn one cannot be shown. */
+export function TestimonialList() {
+  const { result } = useGet<TestimonialRow[]>("/admin/testimonials");
+  return (
+    <Card>
+      <CardHeader slotProps={{ title: { component: "h2" } }} title="Testimonials written by traders" subheader="Each with the trader's consent on file. Put a number in the Testimonials section below to show it; the words and name come from the trader's record." />
+      <CardContent sx={{ pt: 0 }}>
+        {result.state === "loading" ? <Typography color="text.secondary">Loading…</Typography> : null}
+        {result.state === "error" ? <Alert severity="error">{result.message}</Alert> : null}
+        {result.state === "ready" && result.data.length === 0 ? <Typography color="text.secondary">None yet.</Typography> : null}
+        {result.state === "ready" ? (
+          <Stack spacing={1.5}>
+            {result.data.map((t) => (
+              <Box key={t.id}>
+                <Typography variant="body2">
+                  <strong>No. {t.id}</strong> {t.name}, {t.country} ({t.cif}){" "}
+                  {t.withdrawn_at !== null ? <Chip size="small" label="withdrawn" /> : null}
+                </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  {t.quote}
+                </Typography>
+              </Box>
+            ))}
+          </Stack>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
 /** The parts of the Website screen, each on its own tab and link
 (/site?part=seo): content sections, search, identity texts, maintenance. */
 export const PARTS = [
   { key: "content", label: "Content", sections: ["hero", "challenges", "how", "stats"] },
+  { key: "claims", label: "Testimonials and partners", sections: ["testimonials", "partners"] },
   { key: "seo", label: "Search (SEO)", sections: ["seo"] },
   { key: "kyc", label: "Identity texts", sections: ["kyc"] },
   { key: "maintenance", label: "Maintenance", sections: ["maintenance", "registration_closed"] },
@@ -267,6 +311,7 @@ export function SiteEditorPage({ start }: { start?: PartKey }) {
               </CardContent>
             </Card>
           ) : null}
+          {part === "claims" ? <TestimonialList /> : null}
           {Object.entries(result.data.shapes)
             .filter(([name]) => shown.includes(name))
             .map(([name, shape]) => (

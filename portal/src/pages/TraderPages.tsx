@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApi, useMe } from "../api/ApiProvider";
+import { ApiError } from "../api/client";
 import type { LeaderboardRow, Me, Order, Payout, Referrals } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
 import { Button, Card, Loading, Notice } from "../components/ui";
@@ -77,6 +78,115 @@ const IDENTITY: Record<string, string> = {
 export function identityState(me: Pick<Me, "onboardings">): string {
   const latest = [...me.onboardings].sort((a, b) => b.onb.localeCompare(a.onb))[0];
   return latest === undefined ? "Not needed yet: it comes with your first funded account" : (IDENTITY[latest.status] ?? latest.status);
+}
+
+interface MyTestimonial {
+  id: number;
+  quote: string;
+  name: string;
+  country: string;
+  created_at: number;
+  withdrawn_at: number | null;
+}
+
+/** Write a testimonial with consent, or withdraw it (rule AC09). The editors
+choose which are shown; a withdrawn one leaves the site at once. */
+export function TestimonialCard() {
+  const api = useApi();
+  const [mine, setMine] = useState<MyTestimonial[] | null>(null);
+  const [consent, setConsent] = useState<{ wording: string; version: string } | null>(null);
+  const [quote, setQuote] = useState("");
+  const [agreed, setAgreed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    let live = true;
+    api.get<MyTestimonial[]>("/me/testimonials").then(
+      (r) => {
+        if (live) setMine(r);
+      },
+      () => undefined,
+    );
+    api.get<{ wording: string; version: string }>("/testimonials/consent").then(
+      (r) => {
+        if (live) setConsent(r);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, round]);
+  if (mine === null || consent === null) return null;
+  const current = mine.find((t) => t.withdrawn_at === null);
+  const act = async (run: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await run();
+      setQuote("");
+      setAgreed(false);
+      setRound((r) => r + 1);
+    } catch (exc) {
+      setError(exc instanceof ApiError ? exc.message : "Not saved. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (current !== undefined) {
+    return (
+      <Card
+        title="Your testimonial"
+        actions={
+          <Button variant="secondary" disabled={busy} onClick={() => void act(() => api.post(`/me/testimonials/${String(current.id)}/withdraw`))}>
+            Withdraw
+          </Button>
+        }
+      >
+        <blockquote className="testimonial-own">{current.quote}</blockquote>
+        <p className="muted">
+          Shown as {current.name}, {countryName(current.country)}, if the editors choose it. Withdrawing takes it off the site at once.
+        </p>
+        {error !== null ? <Notice tone="error">{error}</Notice> : null}
+      </Card>
+    );
+  }
+  const length = quote.trim().length;
+  return (
+    <Card
+      title="Write a testimonial"
+      actions={
+        <Button disabled={busy || !agreed || length < 20} onClick={() => void act(() => api.post("/me/testimonials", { quote, consent: consent.version }))}>
+          Send
+        </Button>
+      }
+    >
+      <label className="field">
+        <span>In your own words, without amounts or percentages</span>
+        <textarea
+          rows={4}
+          maxLength={500}
+          value={quote}
+          onChange={(e) => {
+            setQuote(e.target.value);
+          }}
+        />
+        <span className="muted">{length} of 500 characters (at least 20)</span>
+      </label>
+      <label className="addon">
+        <input
+          type="checkbox"
+          checked={agreed}
+          onChange={(e) => {
+            setAgreed(e.target.checked);
+          }}
+        />
+        <span>{consent.wording}</span>
+      </label>
+      {error !== null ? <Notice tone="error">{error}</Notice> : null}
+    </Card>
+  );
 }
 
 function LeaderboardSwitch() {
@@ -212,6 +322,7 @@ export function ProfilePage() {
             </Link>
           </Card>
           <LeaderboardSwitch />
+          {m.accounts.length > 0 ? <TestimonialCard /> : null}
           <ReferralsCard />
           <Card title="Billing and certificates">
             <p>
