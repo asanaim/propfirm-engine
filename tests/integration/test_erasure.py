@@ -50,6 +50,13 @@ def test_erasure(database_url: str, valkey_url: str, pg_schema: str) -> None:
                     cif,
                     T0,
                 )
+                await conn.execute(
+                    f"INSERT INTO {s}.testimonials (cif, quote, name, country, consent, "
+                    f"consent_version, created_at) VALUES ($1, 'Clear rules, fast support.', "
+                    f"'Ada T.', 'DE', 'consent', '0123456789ab', $2)",
+                    cif,
+                    T0,
+                )
                 version = (await p.api.get("/subscribe")).json()["version"]
                 sub = {"email": email, "source": "footer", "version": version}
                 assert (await p.api.post("/subscribers", json=sub)).status_code == 202
@@ -87,6 +94,11 @@ def test_erasure(database_url: str, valkey_url: str, pg_schema: str) -> None:
                 assert [w["address"] for w in walls] == ["erased"]
                 devices = await conn.fetch(f"SELECT device, country FROM {s}.sign_ins ORDER BY 1")
                 assert [tuple(d) for d in devices] == [("erased:1", None), ("erased:2", None)]
+                words = await conn.fetchrow(
+                    f"SELECT t.quote, t.name, w.at FROM {s}.testimonials t "
+                    f"JOIN {s}.testimonial_withdrawals w ON w.testimonial = t.id"
+                )
+                assert words is not None and tuple(words) == ("", "Erased", now[0])
                 subs = await conn.fetch(f"SELECT email FROM {s}.subscriber_events")
                 assert {r["email"] for r in subs} == {f"erased:{cif}"}
 

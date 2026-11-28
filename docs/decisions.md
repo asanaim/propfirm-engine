@@ -1232,3 +1232,29 @@ AC00, AC01 and AC27; D35 retention; functional outline M03 and M20).
   (Keycloak). Backups age out on their own schedule.
 - Counsel to confirm (outline M20): whether an offshore operator's AML
   retention rests on GDPR Art. 17(3)(b) or (e).
+
+D-15.6, evidence for claims (owner, 28 Nov 2026: "do next"; rule AC09;
+the US FTC rule of 2024 on fake reviews and testimonials).
+- Statistics: a figure is either live, a token (`{traders}`,
+  `{funded_traders}`, `{payouts_paid}`, `{paid_out}`, `{countries}`)
+  counted from the records when the page is read (at most once a minute),
+  or typed with its evidence on file. Live figures are rounded down,
+  never up: exact below 100, else two significant digits and a plus
+  (1,234 shows "1,200+"). A live figure with nothing to count yet is not
+  shown.
+- Testimonials: written by the trader in the portal (Profile), with a
+  consent whose exact wording and version are kept with it. Only a
+  registered trader with at least one account writes one, one at a time.
+  Amounts and percentages are refused: an earnings claim needs evidence
+  a sentence cannot carry. The editors choose which to show by number
+  (a site proposal a second person approves); the words, the name
+  ("Ada T."), the country and a verified label (on a challenge, funded,
+  paid out) come from the records when the page is read. Withdrawing
+  consent takes a testimonial off the site at once, and a withdrawn one
+  cannot be chosen. The site calls them testimonials, not reviews: they
+  are a selection, not every opinion. An erasure (D-15.5) overwrites the
+  words and name and withdraws it.
+- Partner logos: each with where the written permission is kept and its
+  date, both required and never public; the logo is an image on the site.
+- Records: testimonials and withdrawals are append-only (customers
+  migration 39).

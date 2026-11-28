@@ -14,7 +14,7 @@ describe("the server's copy of the home page wording", () => {
     const block = (name: string) => page.slice(page.indexOf(`const ${name}`), page.indexOf("];", page.indexOf(`const ${name}`)));
     const strings = [block("STEPS"), block("FAQ")].flatMap((b) => [...b.matchAll(/(?:title|text|q|a): "([^"]+)"/g)].map((m) => m[1] ?? ""));
     const hero = [...page.matchAll(/\?\? "([^"]+)"/g)].map((m) => m[1] ?? "");
-    const all = [...strings, ...hero.filter((h) => !["Challenges", "How it works", "In numbers", "Choose a challenge"].includes(h))];
+    const all = [...strings, ...hero.filter((h) => !["Challenges", "How it works", "In numbers", "Choose a challenge", "Traders say", "Partners"].includes(h))];
     expect(all.length).toBeGreaterThan(15);
     for (const s of all) expect(python, s).toContain(s.replace(/\s+/g, " "));
   });

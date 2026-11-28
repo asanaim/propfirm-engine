@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Me, Payout } from "../api/types";
 import { captureRef, clearRef, storedRef } from "../lib/referral";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
-import { BillingPage, CertificatesPage, certificates, gainText, identityState, InvoicePage, LeaderboardPage, ProfilePage } from "./TraderPages";
+import { BillingPage, CertificatesPage, certificates, gainText, identityState, InvoicePage, LeaderboardPage, ProfilePage, TestimonialCard } from "./TraderPages";
 
 const ME: Me = {
   cif: "CIF00000001",
@@ -138,5 +138,37 @@ describe("staff logins (D-14.19)", () => {
     expect(meError(new ApiError(403, "staff_trading_banned", "staff do not hold challenges or trade"))).toMatch(/staff login.*back office/);
     expect(meError(new ApiError(403, "wrong_app", "x"))).toMatch(/back office/);
     expect(meError(new ApiError(500, null, "boom"))).toBe("boom");
+  });
+
+  it("writes a testimonial with consent, then withdraws it (rule AC09)", async () => {
+    const consent = { wording: "I agree that pipridge may show these words.", version: "0123456789ab" };
+    const own = { id: 7, quote: "Clear rules and fast support, every time.", name: "Ada T.", country: "DE", created_at: 1, withdrawn_at: null };
+    let written = false;
+    const fetcher = vi.fn<typeof fetch>((input, init) => {
+      const path = (input as string).replace(/^\/api/, "");
+      const method = init?.method ?? "GET";
+      const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
+      if (path === "/testimonials/consent") return json(consent);
+      if (path === "/me/testimonials" && method === "GET") return json(written ? [own] : []);
+      if (path === "/me/testimonials" && method === "POST") {
+        written = true;
+        expect(JSON.parse(init?.body as string)).toEqual({ quote: own.quote, consent: "0123456789ab" });
+        return json({ id: 7 }, 201);
+      }
+      if (path === "/me/testimonials/7/withdraw") {
+        written = false;
+        return json({ id: 7, withdrawn: true });
+      }
+      return Promise.reject(new Error(`no route ${method} ${path}`));
+    });
+    renderWith(<TestimonialCard />, fakeAuth(), fetcher);
+    const send = await screen.findByRole("button", { name: "Send" });
+    await userEvent.type(screen.getByRole("textbox"), own.quote);
+    expect(send).toBeDisabled(); // consent not yet ticked
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(send);
+    expect(await screen.findByText(own.quote)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
+    expect(await screen.findByRole("button", { name: "Send" })).toBeInTheDocument();
   });
 });

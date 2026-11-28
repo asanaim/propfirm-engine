@@ -83,6 +83,7 @@ from propfirm.customers.cases import needs_authorisation
 from propfirm.customers.cases_store import CaseRecord, CaseRefused
 from propfirm.customers.casework import Casework
 from propfirm.customers.checkout import Checkout, CheckoutError, Registration
+from propfirm.customers.claims import CONSENT, CONSENT_VERSION, Claims, TestimonialRefused
 from propfirm.customers.classes import Classes
 from propfirm.customers.classes import counts as class_counts
 from propfirm.customers.clusters import Clusters
@@ -444,6 +445,7 @@ class Deps:
     newsletter: Newsletter | None = None  # newsletter campaigns (D-15.2)
     captcha: Verifier = turnstile  # captcha verification (AC22)
     erasures: Erasures | None = None  # erasure of personal data (AC27, D-15.5)
+    claims: Claims | None = None  # live figures and testimonials (AC09, D-15.6)
     vault: Vault = field(default_factory=Vault.from_env)  # method secrets (AC14)
     clock: Callable[[], int] = now_ms
     today: Callable[[], date] = _today
@@ -551,6 +553,11 @@ class ExtensionBody(_Body):
 class CampaignBody(_Body):
     subject: Annotated[str, StringConstraints(min_length=3, max_length=200)]
     body: Annotated[str, StringConstraints(min_length=10, max_length=50_000)]
+
+
+class TestimonialBody(_Body):
+    quote: Annotated[str, StringConstraints(min_length=1, max_length=600)]
+    consent: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{12}$")]
 
 
 class ErasureBody(_Body):
@@ -4498,9 +4505,28 @@ def create_app(
         """The home page text approved for each section (sections not edited
         are absent: the site keeps its own wording), with every product figure
         filled from the products and policy in force (public)."""
+        return await _public_site(deps)
+
+    async def _site_values(deps: Deps) -> dict[str, str]:
+        """Each token's value now: product figures (AC08) and live figures
+        counted from the records (AC09)."""
         values = token_values(await _policy(deps))
-        sections = await _settings(deps).site()
-        return {name: rendered(s, values) for name, s in sorted(sections.items())}
+        if deps.claims is not None:
+            values |= await deps.claims.live(deps.clock())
+        return values
+
+    async def _public_site(deps: Deps) -> dict[str, Any]:
+        """The approved sections as the public site shows them; testimonials
+        filled from the traders' own records, those withdrawn left out."""
+        values = await _site_values(deps)
+        sections = await _settings(deps).site() if deps.settings is not None else {}
+        site = {name: rendered(s, values) for name, s in sorted(sections.items())}
+        chosen = site.get("testimonials")
+        if chosen is not None:
+            ids = [int(i["testimonial"]) for i in chosen["items"]]
+            found = {} if deps.claims is None else await deps.claims.shown(ids)
+            chosen["items"] = [found[i] | {"id": i} for i in ids if i in found]
+        return site
 
     @app.get("/admin/notices")
     async def admin_notices(deps: D, me: SettingsReader) -> dict[str, Any]:
@@ -4909,7 +4935,7 @@ def create_app(
                 for name, shape in SECTIONS.items()
             },
             "sections": {name: section_json(s) for name, s in sorted(sections.items())},
-            "tokens": token_values(await _policy(deps)),
+            "tokens": await _site_values(deps),
             "mode": mode_json(await _mode(deps)),
         }
 
@@ -4926,7 +4952,63 @@ def create_app(
             setting = SiteSection(section, body.fields, tuple(body.items))
         except PolicyError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if section == "testimonials":
+            ids = [int(i["testimonial"]) for i in setting.items]
+            gone = ids if deps.claims is None else await deps.claims.missing(ids)
+            if gone:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"testimonials {gone} are unknown or their consent was withdrawn",
+                )
         return await propose_setting(deps, me, setting, body.reason)
+
+    # --- testimonials (rule AC09, D-15.6) ----------------------------------------------
+
+    def _claims(deps: Deps) -> Claims:
+        if deps.claims is None:
+            raise HTTPException(status_code=503, detail="testimonials are not configured")
+        return deps.claims
+
+    def _testimonial_refused(exc: TestimonialRefused) -> HTTPException:
+        status = {"unknown": 404, "one": 409, "customer": 403}.get(exc.code, 422)
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    @app.get("/testimonials/consent")
+    async def testimonial_consent() -> dict[str, str]:
+        """The consent a trader ticks to have a testimonial shown (public)."""
+        return {"wording": CONSENT, "version": CONSENT_VERSION}
+
+    @app.get("/me/testimonials")
+    async def my_testimonials(deps: D, me: Trader) -> list[dict[str, Any]]:
+        cif = await _cif(deps, me)
+        return [t.view() for t in await _claims(deps).testimonials(cif.cif)]
+
+    @app.post("/me/testimonials", status_code=201)
+    async def write_testimonial(deps: D, me: Trader, body: TestimonialBody) -> dict[str, Any]:
+        """Write a testimonial with consent; the editors choose which are
+        shown, and the site shows them only while consent stands."""
+        cif = await _cif(deps, me)
+        try:
+            tid = await _claims(deps).write(cif.cif, body.quote, body.consent, deps.clock())
+        except TestimonialRefused as exc:
+            raise _testimonial_refused(exc) from exc
+        return {"id": tid}
+
+    @app.post("/me/testimonials/{tid}/withdraw")
+    async def withdraw_testimonial(deps: D, me: Trader, tid: int) -> dict[str, Any]:
+        """Withdraw consent: the testimonial leaves the site at once."""
+        cif = await _cif(deps, me)
+        try:
+            await _claims(deps).withdraw(cif.cif, tid, deps.clock())
+        except TestimonialRefused as exc:
+            raise _testimonial_refused(exc) from exc
+        return {"id": tid, "withdrawn": True}
+
+    @app.get("/admin/testimonials")
+    async def admin_testimonials(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """Every testimonial, with its writer's customer number, for the
+        editors to choose from (withdrawn ones marked)."""
+        return [t.view() | {"cif": t.cif} for t in await _claims(deps).testimonials()]
 
     # --- policy pages (rule AC10) ------------------------------------------------------
 
@@ -4946,9 +5028,7 @@ def create_app(
         return f"{scheme}://{host}"
 
     async def _seo_inputs(deps: Deps) -> tuple[dict[str, Any], list[Any]]:
-        values = token_values(await _policy(deps))
-        sections = await _settings(deps).site() if deps.settings is not None else {}
-        site = {name: rendered(s, values) for name, s in sections.items()}
+        site = await _public_site(deps)
         pages = await _settings(deps).latest_pages() if deps.settings is not None else []
         return site, pages
 

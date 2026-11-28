@@ -1262,6 +1262,50 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        39,
+        """
+        -- testimonials (rule AC09; D-15.6): a trader's words with the exact
+        -- consent they ticked; withdrawing takes them off the site
+        CREATE TABLE {s}.testimonials (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            quote text NOT NULL,
+            name text NOT NULL,
+            country text NOT NULL,
+            consent text NOT NULL,
+            consent_version text NOT NULL CHECK (consent_version ~ '^[0-9a-f]{{12}}$'),
+            created_at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.testimonials (cif);
+        CREATE TABLE {s}.testimonial_withdrawals (
+            testimonial bigint PRIMARY KEY REFERENCES {s}.testimonials (id),
+            at bigint NOT NULL
+        );
+        CREATE TRIGGER testimonials_append_only BEFORE UPDATE OR DELETE ON {s}.testimonials
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER testimonial_withdrawals_append_only BEFORE UPDATE OR DELETE
+            ON {s}.testimonial_withdrawals FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        -- an erasure (D-15.5) also overwrites a testimonial's words and name
+        CREATE OR REPLACE FUNCTION {s}.append_only() RETURNS trigger LANGUAGE plpgsql AS $fn$
+        DECLARE
+            e text := current_setting('propfirm.erasure', true);
+        BEGIN
+            IF TG_OP = 'UPDATE'
+                AND TG_TABLE_NAME IN ('sign_ins', 'wallets', 'contracts', 'subscriber_events',
+                    'campaign_audience', 'campaign_results', 'testimonials')
+                AND e ~ '^[0-9]{{1,18}}$'
+                AND EXISTS (SELECT 1 FROM {s}.erasure_decisions
+                    WHERE erasure = e::bigint AND kind = 'approved')
+                AND NOT EXISTS (SELECT 1 FROM {s}.erasure_runs WHERE erasure = e::bigint)
+            THEN
+                RETURN NEW;
+            END IF;
+            RAISE EXCEPTION '% is append-only', TG_TABLE_NAME;
+        END $fn$;
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

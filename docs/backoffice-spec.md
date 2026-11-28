@@ -252,7 +252,7 @@ only add restrictions; cancelling a news window still needs an admin.
 
 ## Not started
 
-AC09 evidence for claims, AC18 language
+AC18 language
 manager, AC21 tickets, AC24 price feed
 failover, AC26 social login,
 AC29 list pattern, AC30 brand tokens.
@@ -274,3 +274,9 @@ AC27, deletion (28 Nov 2026, D-15.4). In place: every table refuses
 DELETE and TRUNCATE, enforced by a test; remove actions are records.
 Erasure of personal data by two owners after retention (D-15.5): the
 Data erasure page; personal data overwritten, records kept.
+
+AC09, evidence for claims (28 Nov 2026, D-15.6). In place: live
+statistics counted from the records (typed ones need evidence);
+testimonials written by traders with recorded consent, chosen by the
+editors, withdrawn at will; partner logos only with written permission on
+file. Website screen, tab "Testimonials and partners".
