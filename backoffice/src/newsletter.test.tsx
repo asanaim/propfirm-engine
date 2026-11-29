@@ -58,4 +58,23 @@ describe("newsletter (D-15.2)", () => {
       expect(posted[1]).toEqual(["/staff/campaigns/2/decision", { decision: "approve" }]);
     });
   });
+
+  it("fills the form from a draft and holds a skeleton back", async () => {
+    const api: Api = {
+      get: <T,>(path: string) =>
+        Promise.resolve((path.startsWith("/staff/campaigns/drafts/market") ? { subject: "The week in markets, 30 Nov 2026", body: "Currencies\n[[The main moves.]]" } : []) as T),
+      post: () => Promise.resolve({} as never),
+      put: () => Promise.reject(new Error("no")),
+    };
+    render(
+      <AdminContext dataProvider={testDataProvider()}>
+        <BackOfficeContext.Provider value={{ api, manager: {} as UserManager }}>
+          <NewsletterPage />
+        </BackOfficeContext.Provider>
+      </AdminContext>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Draft: last week in markets" }));
+    expect(await screen.findByDisplayValue("The week in markets, 30 Nov 2026")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Propose" })).toBeDisabled();
+  });
 });

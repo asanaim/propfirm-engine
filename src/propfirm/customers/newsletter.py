@@ -29,6 +29,8 @@ from typing import Any, Protocol
 
 import asyncpg
 
+from propfirm.customers.drafts import unfinished
+
 log = logging.getLogger(__name__)
 
 STATES = ("proposed", "approved", "rejected", "cancelled")
@@ -112,6 +114,10 @@ class Newsletter:
     # --- drafting and deciding --------------------------------------------------------
 
     async def propose(self, subject: str, body: str, by: str, now: int) -> int:
+        if unfinished(subject) or unfinished(body):
+            raise CampaignRefused(
+                "unfinished", "write the sections marked [[ ]] before proposing it"
+            )
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
             cid = await conn.fetchval(

@@ -1324,3 +1324,24 @@ where noted:
 - Not emailed: the held state of D-14.1 (a payout waiting on an open
   case has no record of its own yet); an erased customer.
 - Customers migration 41 widens the outbox's kinds.
+
+D-15.9, newsletter content (owner, 29 Nov 2026: "we will send
+newsletter, like important news events (restricted events), a written
+summary after a market overhaul, an analysis of each and every
+account"). Read as three sends; the first two are newsletters, the third
+an email to each trader about their own accounts (D-15.10).
+- Restricted news: a draft from the calendar files for a week (Monday to
+  Sunday, UTC), each release with its time, currency, title, the symbols
+  it blocks and the window, and releases whose time is not set yet. It
+  says the rule binds funded accounts only.
+- Market summary: a draft for a past week with its restricted releases
+  and sections a person writes, marked `[[ ]]`. A campaign that still
+  holds a mark is refused, so a skeleton is never sent. No prices are
+  quoted: licensed prices may not be passed on (data licensing), so the
+  words about the market are a person's own; it ends "not investment
+  advice".
+- Both are drafts only: a person edits, proposes, a second approves
+  (D-15.2, AC00). Back office: two buttons on the Newsletter page.
+- Not automatic: no draft is proposed or sent on a schedule. One click a
+  week is the lowest cost, and a person checks every claim before it goes
+  out.
