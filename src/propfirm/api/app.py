@@ -62,7 +62,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import asdict, dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from fractions import Fraction
 from importlib import metadata
@@ -78,6 +78,7 @@ from propfirm.audit.chain import AuditEvent
 from propfirm.audit.http import UNMATCHED, audited, clean, client_ip
 from propfirm.audit.http import target as audit_target
 from propfirm.audit.store import AuditStore
+from propfirm.customers import drafts
 from propfirm.customers.books import Books, ExpenseRefused, statement_csv
 from propfirm.customers.captcha import Verifier, turnstile
 from propfirm.customers.cases import needs_authorisation
@@ -4926,8 +4927,41 @@ def create_app(
     @app.post("/staff/campaigns", status_code=201)
     async def campaign_propose(deps: D, me: SettingsChanger, body: CampaignBody) -> dict[str, Any]:
         """Propose a campaign; a second person approves it before it is sent."""
-        cid = await _newsletter(deps).propose(body.subject, body.body, me.subject, deps.clock())
+        try:
+            cid = await _newsletter(deps).propose(body.subject, body.body, me.subject, deps.clock())
+        except CampaignRefused as exc:
+            raise HTTPException(
+                status_code=422, detail={"code": exc.code, "message": str(exc)}
+            ) from exc
         return {"id": cid, "state": "proposed"}
+
+    @app.get("/staff/campaigns/drafts/{kind}")
+    async def campaign_draft(
+        deps: D,
+        me: SettingsChanger,
+        kind: Annotated[str, Path(pattern=r"^(news|market)$")],
+        week: Annotated[str | None, Query(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")] = None,
+    ) -> dict[str, Any]:
+        """Text for the campaign form from the records (D-15.9): `news`, the
+        restricted releases of a week (default: next week); `market`, a
+        summary of a past week to finish (default: last week). Never sent
+        as it is: it is proposed and approved like any campaign."""
+        if deps.news is None:
+            raise HTTPException(status_code=503, detail="the news calendar is not configured")
+        today = datetime.fromtimestamp(deps.clock() / 1000, tz=UTC).date()
+        if week is not None:
+            try:
+                day = date.fromisoformat(week)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="week: a real date") from exc
+        else:
+            day = today + timedelta(days=7 if kind == "news" else -7)
+        policy = await _policy(deps)
+        symbols = [i.symbol for i in policy.trading.instruments]
+        titles = await deps.news.titles()
+        make = drafts.news_week if kind == "news" else drafts.market_week
+        draft = make(deps.news.calendars, titles, symbols, drafts.week_start(day))
+        return {"subject": draft.subject, "body": draft.body}
 
     @app.post("/staff/campaigns/{cid}/decision")
     async def campaign_decide(

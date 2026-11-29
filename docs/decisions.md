@@ -1325,26 +1325,23 @@ where noted:
   case has no record of its own yet); an erased customer.
 - Customers migration 41 widens the outbox's kinds.
 
-D-15.10, the weekly account statement (owner, 29 Nov 2026: "an
-analysis of each and every account"; see D-15.9). An email to each
-trader about their own accounts, not a newsletter: it goes to traders,
-not to newsletter subscribers, and needs no marketing consent.
-- When: each Saturday from 06:00 UTC, after Friday's close. The week is
-  the seven days before Saturday 00:00 UTC; a trading day counts in it
-  when it starts (17:00 New York) inside it.
-- Who: every registered trader with an open account (active, or passed
-  and in review). One email covers all such accounts. A trader with none
-  gets nothing; an erased or blocked customer gets nothing.
-- What, per account: product, size and stage; balance and equity; the
-  week's realized result and its trading days; the best day's share of
-  the week's profit, rounded down; the room to the daily and maximum
-  loss floors; the profit target still to make; trading days so far;
-  whether the consistency rule is met. Only figures already on the
-  trader's dashboard, in whole cents.
-- Choice: on until the trader turns it off under Profile; each choice is
-  an append-only record (customers migration 42).
-- Once per trader and week, keyed on both, so a restart or a second API
-  process never sends it twice; at most 200 written per round, the next
-  round goes on. Template `account_statement` (rule AC12).
-- Amends D-14.1 (routine events send no email) for this one weekly
-  summary, as the owner asked.
+D-15.9, newsletter content (owner, 29 Nov 2026: "we will send
+newsletter, like important news events (restricted events), a written
+summary after a market overhaul, an analysis of each and every
+account"). Read as three sends; the first two are newsletters, the third
+an email to each trader about their own accounts (D-15.10).
+- Restricted news: a draft from the calendar files for a week (Monday to
+  Sunday, UTC), each release with its time, currency, title, the symbols
+  it blocks and the window, and releases whose time is not set yet. It
+  says the rule binds funded accounts only.
+- Market summary: a draft for a past week with its restricted releases
+  and sections a person writes, marked `[[ ]]`. A campaign that still
+  holds a mark is refused, so a skeleton is never sent. No prices are
+  quoted: licensed prices may not be passed on (data licensing), so the
+  words about the market are a person's own; it ends "not investment
+  advice".
+- Both are drafts only: a person edits, proposes, a second approves
+  (D-15.2, AC00). Back office: two buttons on the Newsletter page.
+- Not automatic: no draft is proposed or sent on a schedule. One click a
+  week is the lowest cost, and a person checks every claim before it goes
+  out.

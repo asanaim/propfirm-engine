@@ -146,3 +146,29 @@ def test_newsletter(database_url: str, valkey_url: str, pg_schema: str) -> None:
             assert mine.json()["state"] == "cancelled"
 
     asyncio.run(scenario())
+
+
+def test_drafts_come_from_the_records_and_a_skeleton_is_never_proposed(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    async def scenario() -> None:
+        async with platform(database_url, valkey_url, pg_schema, start_engine=False) as p:
+            url = "/staff/campaigns/drafts/news?week=2026-12-02"
+            assert (await p.call("GET", url, "staff-1", None, ("staff",))).status_code == 403
+            news = (await p.call("GET", url, "admin-1", None, ADMIN)).json()
+            assert news["subject"] == "Restricted news, week of 30 Nov 2026"
+            assert "Australia GDP q/q" in news["body"]
+            made = await p.call("POST", "/staff/campaigns", "admin-1", news, ADMIN)
+            assert made.status_code == 201, made.text
+
+            market = "/staff/campaigns/drafts/market?week=2026-12-02"
+            wrap = (await p.call("GET", market, "admin-1", None, ADMIN)).json()
+            skeleton = await p.call("POST", "/staff/campaigns", "admin-1", wrap, ADMIN)
+            assert (skeleton.status_code, skeleton.json()["detail"]["code"]) == (422, "unfinished")
+            bad = "/staff/campaigns/drafts/news?week=2026-02-31"
+            assert (await p.call("GET", bad, "admin-1", None, ADMIN)).status_code == 422
+            assert (
+                await p.call("GET", "/staff/campaigns/drafts/news", "admin-1", None, ADMIN)
+            ).status_code == 200
+
+    asyncio.run(scenario())

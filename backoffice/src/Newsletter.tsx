@@ -61,6 +61,21 @@ export function NewsletterPage() {
     }
   }
 
+  async function draft(kind: "news" | "market") {
+    setMessage(null);
+    try {
+      const d = await api.get<{ subject: string; body: string }>(`/staff/campaigns/drafts/${kind}`);
+      setSubject(d.subject);
+      setBody(d.body);
+      setMessage({
+        ok: true,
+        text: kind === "news" ? "Drafted from the calendar: check it, then propose." : "Drafted: write the sections marked [[ ]], then propose.",
+      });
+    } catch (exc) {
+      setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The draft did not load." });
+    }
+  }
+
   return (
     <Stack spacing={2.5} sx={{ mt: 2, mb: 4 }}>
       <Title title="Newsletter" />
@@ -69,6 +84,14 @@ export function NewsletterPage() {
         <CardHeader title="New campaign" subheader="Plain text. Every email adds its own unsubscribe link and the firm's address. A second person approves before anything is sent." />
         <CardContent>
           <Stack spacing={2}>
+            <Stack direction="row" spacing={1}>
+              <Button size="small" onClick={() => void draft("news")}>
+                Draft: next week's restricted news
+              </Button>
+              <Button size="small" onClick={() => void draft("market")}>
+                Draft: last week in markets
+              </Button>
+            </Stack>
             <TextField
               label="Subject"
               value={subject}
@@ -88,7 +111,7 @@ export function NewsletterPage() {
             <div>
               <Button
                 variant="contained"
-                disabled={subject.trim().length < 3 || body.trim().length < 10}
+                disabled={subject.trim().length < 3 || body.trim().length < 10 || body.includes("[[")}
                 onClick={() => {
                   void act("/staff/campaigns", { subject, body }, "Proposed: a second person approves it.").then((ok) => {
                     if (ok) {
