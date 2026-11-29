@@ -139,4 +139,18 @@ def test_refunds_and_chargebacks(database_url: str, valkey_url: str, pg_schema: 
                 c["status"] for c in (await staff("GET", "/staff/chargebacks", "admin-1")).json()
             ] == ["won"]
 
+            # the trader's emails (D-14.1): purchase, each refund, the chargeback;
+            # the account ended by the full refund is named
+            assert p.notifications is not None
+            first_mail = await p.notifications.store.for_customer("CIF00000001")
+            assert [n["kind"] for n in first_mail] == [
+                "purchase_paid",
+                "refund_approved",
+                "refund_approved",
+            ]
+            assert f"account {acc} has ended" in first_mail[2]["body"]
+            assert acc not in first_mail[1]["body"]  # a part refund ends nothing
+            second_mail = await p.notifications.store.for_customer("CIF00000002")
+            assert [n["kind"] for n in second_mail] == ["purchase_paid", "chargeback_recorded"]
+
     asyncio.run(scenario())

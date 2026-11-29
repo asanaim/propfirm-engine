@@ -105,8 +105,13 @@ def test_tickets_and_a_breach_dispute(database_url: str, valkey_url: str, pg_sch
             assert back.status_code == 200
             assert (await p.call("GET", url)).json()["status"] == "pending"
 
-            # a breach, disputed once within the window
+            # a breach, emailed once, disputed once within the window
             acc = await breach(p)
+            await p.lifecycle.poll(now_ms())
+            mail = await p.notifications.store.for_customer("CIF00000001")
+            (ended,) = [n for n in mail if n["kind"] == "account_breached"]
+            assert ended["subject"] == f"Account {acc} has ended"
+            assert "the daily loss limit" in ended["body"]
             (target,) = (await p.call("GET", "/me/tickets/disputable")).json()
             assert (target["category"], target["acc"]) == ("breach_dispute", acc)
             dispute = {
@@ -219,6 +224,11 @@ def test_a_denied_payout_is_disputed_within_the_window(
             no = {"reason": "a rule was broken"}
             denied = await p.call("POST", f"/staff/payouts/{po}/deny", "staff-1", no, STAFF)
             assert denied.json()["status"] == "denied", denied.text
+            assert p.notifications is not None
+            mail = await p.notifications.store.for_customer("CIF00000001")
+            assert [n["subject"] for n in mail if n["kind"] == "payout_update"] == [
+                f"Payout {po}: denied"
+            ]
 
             (target,) = (await p.call("GET", "/me/tickets/disputable")).json()
             assert (target["category"], target["po"], target["acc"]) == ("payout_dispute", po, acc)

@@ -33,6 +33,15 @@ from typing import Any, Protocol
 
 import asyncpg
 
+from propfirm.customers.notifications import (
+    Notice,
+    NoticeSource,
+    chargeback_notice,
+    customer_contact,
+    insert_notice,
+    refund_notice,
+    wording,
+)
 from propfirm.journal.inputs import ExpireAccount
 from propfirm.pgschema import Conn
 from propfirm.service.gateway import Outcome
@@ -100,6 +109,7 @@ class Disputes:
         alerts: Alerts | None = None,
         clawbacks: Clawbacks | None = None,
         wait_s: float = 5.0,
+        notices: NoticeSource | None = None,
     ) -> None:
         self._pool = pool
         self._s = schema
@@ -108,6 +118,17 @@ class Disputes:
         self._alerts = alerts
         self._clawbacks = clawbacks
         self._wait_s = wait_s
+        self._notices = notices
+
+    async def _email(self, cif: str, make: Any, detail: dict[str, Any], now: int) -> None:
+        """The trader's email (D-14.1), written once the effects are done, so
+        it can say whether the account ended."""
+        async with self._pool.acquire() as conn, conn.transaction():
+            contact = await customer_contact(conn, self._s, cif)
+            if contact is None:
+                return
+            notice: Notice = make(*contact, await wording(self._notices))
+            await insert_notice(conn, self._s, cif, notice, now, detail)
 
     # --- reading ---------------------------------------------------------------------
 
@@ -233,6 +254,14 @@ class Disputes:
                 )
         found = await self._pool.fetchrow(f"SELECT * FROM {s}.refunds WHERE rfd = $1", rfd)
         assert found is not None
+        if approve:
+            amount = int(found["amount_cents"])
+            await self._email(
+                str(order["cif"]),
+                lambda email, name, n: refund_notice(email, name, row["ord"], amount, ended, n),
+                {"rfd": rfd, "ord": row["ord"]},
+                now,
+            )
         return dict(found)
 
     # --- chargebacks -----------------------------------------------------------------
@@ -293,6 +322,12 @@ class Disputes:
         )
         found = await self._pool.fetchrow(f"SELECT * FROM {s}.chargebacks WHERE cbk = $1", cbk)
         assert found is not None
+        await self._email(
+            str(order["cif"]),
+            lambda email, name, n: chargeback_notice(email, name, ord_id, amount_cents, n),
+            {"cbk": cbk, "ord": ord_id},
+            now,
+        )
         return dict(found)
 
     async def decide_chargeback(

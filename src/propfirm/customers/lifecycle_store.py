@@ -8,6 +8,8 @@ Passes come from the engine journal: `record_passes` reads the records
 after its cursor and creates one progression per StagePassed of a known
 account, cursor included in the same transaction, so a pass is never
 missed or doubled. Concurrent callers skip while another holds the cursor.
+The same read writes the trader's email for a breach and for a void
+(D-14.1), once each, in that transaction.
 """
 
 import json
@@ -19,7 +21,13 @@ from typing import Any
 import asyncpg
 
 from propfirm.customers.four_eyes import SameProposer, next_event, open_proposal
-from propfirm.customers.notifications import insert_notice, pass_notice
+from propfirm.customers.notifications import (
+    breach_notice,
+    customer_contact,
+    insert_notice,
+    pass_notice,
+    void_notice,
+)
 from propfirm.customers.progression import (
     PROGRESSION_KINDS,
     ProgressionEvent,
@@ -28,7 +36,7 @@ from propfirm.customers.progression import (
 from propfirm.customers.store import AccountRecord
 from propfirm.journal.machine import CODEC
 from propfirm.pgschema import Conn, check_schema
-from propfirm.rules.events import StagePassed
+from propfirm.rules.events import AccountBreached, AccountVoided, StagePassed
 from propfirm.rules.products import Stage
 from propfirm.settings.notices import Notices
 
@@ -120,11 +128,34 @@ class ProgressionStore:
                         prg = await self._from_pass(conn, event, row["seq"], plan, ts, notices)
                         if prg is not None:
                             created.append(prg)
+                    elif isinstance(event, AccountBreached | AccountVoided):
+                        await self._ended(conn, event, row["seq"], ts, notices)
             if rows:
                 await conn.execute(
                     f"UPDATE {s}.lifecycle_cursor SET seq = $1 WHERE id = 1", rows[-1]["seq"]
                 )
         return created
+
+    async def _ended(
+        self,
+        conn: Conn,
+        event: AccountBreached | AccountVoided,
+        seq: int,
+        ts: int,
+        notices: Notices | None,
+    ) -> None:
+        """The trader's email for a breach or a void of a known account."""
+        s = self._s
+        cif = await conn.fetchval(f"SELECT cif FROM {s}.accounts WHERE acc = $1", event.account_id)
+        contact = None if cif is None else await customer_contact(conn, s, cif)
+        if contact is None:
+            return
+        if isinstance(event, AccountBreached):
+            reasons = tuple(str(r) for r in event.reasons)
+            notice = breach_notice(*contact, event.account_id, reasons, event.ts, notices)
+        else:
+            notice = void_notice(*contact, event.account_id, event.ts, notices)
+        await insert_notice(conn, s, cif, notice, ts, {"acc": event.account_id, "seq": seq})
 
     async def _from_pass(
         self,

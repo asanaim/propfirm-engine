@@ -36,6 +36,14 @@ from propfirm.customers.history import (
     order_state,
     placeholder_ref,
 )
+from propfirm.customers.notifications import (
+    NoticeSource,
+    block_notice,
+    customer_contact,
+    insert_notice,
+    purchase_notice,
+    wording,
+)
 from propfirm.pgschema import GUARD_DELETES, Conn, check_schema
 from propfirm.pgschema import migrate as _migrate
 from propfirm.policy import stage_of
@@ -1391,6 +1399,19 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        41,
+        """
+        -- D-14.1 built (D-15.8): the serious events are emailed
+        ALTER TABLE {s}.notifications DROP CONSTRAINT notifications_kind_check;
+        ALTER TABLE {s}.notifications ADD CONSTRAINT notifications_kind_check
+            CHECK (kind IN ('wallet_changed', 'market_break_close', 'stage_passed',
+                'ticket_answered', 'purchase_paid', 'account_breached', 'account_voided',
+                'customer_blocked', 'refund_approved', 'chargeback_recorded',
+                'payout_update'));
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 
@@ -1515,6 +1536,7 @@ def _cif(row: asyncpg.Record) -> CifRecord:
 class CustomerStore:
     def __init__(self, pool: asyncpg.Pool, schema: str) -> None:
         self._pool = pool
+        self._notices: NoticeSource | None = None
         self._s = _check(schema)
 
     @classmethod
@@ -1573,11 +1595,23 @@ class CustomerStore:
         row = await self._pool.fetchrow(f"SELECT * FROM {self._s}.cif WHERE subject = $1", subject)
         return None if row is None else _cif(row)
 
+    def use_notices(self, source: NoticeSource) -> None:
+        """The templates for the emails this store writes (rule AC12); the
+        built-in wording until one is given."""
+        self._notices = source
+
     async def block(self, cif: str, subject: str, ts: int, detail: dict[str, Any]) -> None:
+        """Block the customer. A block decided on a case is emailed (D-14.1);
+        a screening hit is not: compliance writes to the customer by hand,
+        so nothing is disclosed that a sanctions review must keep back."""
         async with self._pool.acquire() as conn, conn.transaction():
             await conn.execute(f"SELECT 1 FROM {self._s}.cif WHERE cif = $1 FOR UPDATE", cif)
             await self._event(conn, cif, subject, ts, "blocked", detail)
-            await self._cache_cif(conn, cif)
+            changed = await self._cache_cif(conn, cif)
+            contact = await customer_contact(conn, self._s, cif)
+            if changed and detail.get("reason") == "case" and contact is not None:
+                notice = block_notice(*contact, ts, await wording(self._notices))
+                await insert_notice(conn, self._s, cif, notice, ts, {"case": detail.get("case")})
 
     async def _cache_cif(self, conn: Conn, cif: str) -> bool:
         """Write `cif.status` from the customer's events; True if it changed."""
@@ -1917,6 +1951,19 @@ class CustomerStore:
             first = order.status == "pending"
             kind = "paid" if first else "payment_repeated"
             await self._append(conn, ord_id, kind, ts, {"provider_ref": order.provider_ref})
+            # D-14.1: a purchase paid is emailed once; a free trial is no purchase
+            contact = await customer_contact(conn, self._s, order.cif)
+            if first and order.price_cents > 0 and contact is not None:
+                notice = purchase_notice(
+                    *contact,
+                    order.ord,
+                    order.product_id,
+                    order.size_cents,
+                    order.price_cents,
+                    ts,
+                    await wording(self._notices),
+                )
+                await insert_notice(conn, self._s, order.cif, notice, ts, {"ord": order.ord})
             return first
 
     async def assign_account(self, ord_id: str, ts: int) -> str:

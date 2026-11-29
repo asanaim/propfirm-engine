@@ -331,6 +331,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings = Settings(
             policy, settings_store, gateway, proposals=settings_store, acceptances=settings_store
         )
+        # the serious events' emails use the templates in force (D-14.1, AC12)
+        customers.use_notices(settings)
+        payout_store.use_notices(settings)
         news = NewsDesk(
             load_calendars(config.news_dir), NewsStore(pool, config.settings_schema), gateway
         )
@@ -618,7 +621,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             else Receipts(pool, config.customer_schema, checkout, rails),
             vault=vault,
             reconciliations=Reconciliations(pool, config.customer_schema),
-            disputes=Disputes(pool, config.customer_schema, gateway, live, cases, referrals),
+            disputes=Disputes(
+                pool, config.customer_schema, gateway, live, cases, referrals, notices=settings
+            ),
             classes=customers,
             scaling=scaling,
             corrections=Corrections(

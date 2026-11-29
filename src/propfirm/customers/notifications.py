@@ -32,7 +32,18 @@ from propfirm.pgschema import Conn, check_schema
 from propfirm.settings.notices import Notices, utc_text
 
 log = logging.getLogger(__name__)
-NOTICE_KINDS = ("wallet_changed", "stage_passed", "ticket_answered")
+NOTICE_KINDS = (
+    "wallet_changed",
+    "stage_passed",
+    "ticket_answered",
+    "purchase_paid",
+    "account_breached",
+    "account_voided",
+    "customer_blocked",
+    "refund_approved",
+    "chargeback_recorded",
+    "payout_update",
+)
 RETRY_MS = 60_000  # a failed send is tried again after this
 TLS_MODES = ("starttls", "implicit")
 
@@ -108,6 +119,154 @@ def ticket_notice(
     values = {"full_name": full_name, "tkt": tkt, "topic": topic, "news": news}
     subject, body = (notices or Notices()).render("ticket_answered", values)
     return Notice("ticket_answered", email, subject, body)
+
+
+PRODUCT_NAMES = {"lite": "Lite", "classic": "Classic", "one-step": "1-Step", "instant": "Instant"}
+BREACH_WORDS = {
+    "daily_loss": "the daily loss limit",
+    "max_loss": "the maximum loss limit",
+    "news": "a fill inside a restricted news window",
+}
+PAYOUT_STAGES = {
+    "approved": ("approved", "It is taken from the account and sent to your wallet next."),
+    "sent": ("sent", "It is on its way to your wallet; the network confirms it shortly."),
+    "denied": (
+        "denied",
+        "The reason is on your Payouts page. If you think it is wrong, open Support "
+        "and dispute the denial.",
+    ),
+    "failed": (
+        "could not be sent",
+        "Nothing was taken from your account for it. Open Support if it happens again.",
+    ),
+}
+
+
+def usd(cents: int) -> str:
+    """Whole cents as dollars, such as $1,200.00 (exact; no rounding)."""
+    sign = "-" if cents < 0 else ""
+    whole, part = divmod(abs(cents), 100)
+    return f"{sign}${whole:,}.{part:02d}"
+
+
+def item_text(product_id: str, size_cents: int) -> str:
+    return f"{PRODUCT_NAMES.get(product_id, product_id)} {usd(size_cents)[:-3]}"
+
+
+def purchase_notice(
+    email: str,
+    full_name: str,
+    ord_id: str,
+    product_id: str,
+    size_cents: int,
+    price_cents: int,
+    ts: int,
+    notices: Notices | None = None,
+) -> Notice:
+    values = {
+        "full_name": full_name,
+        "ord": ord_id,
+        "item": item_text(product_id, size_cents),
+        "amount": usd(price_cents),
+        "time": utc_text(ts),
+    }
+    subject, body = (notices or Notices()).render("purchase_paid", values)
+    return Notice("purchase_paid", email, subject, body)
+
+
+def breach_notice(
+    email: str,
+    full_name: str,
+    acc: str,
+    reasons: tuple[str, ...],
+    ts: int,
+    notices: Notices | None = None,
+) -> Notice:
+    words = " and ".join(BREACH_WORDS.get(r, r) for r in reasons) or "a loss limit"
+    values = {"full_name": full_name, "acc": acc, "reason": words, "time": utc_text(ts)}
+    subject, body = (notices or Notices()).render("account_breached", values)
+    return Notice("account_breached", email, subject, body)
+
+
+def void_notice(
+    email: str, full_name: str, acc: str, ts: int, notices: Notices | None = None
+) -> Notice:
+    values = {"full_name": full_name, "acc": acc, "time": utc_text(ts)}
+    subject, body = (notices or Notices()).render("account_voided", values)
+    return Notice("account_voided", email, subject, body)
+
+
+def block_notice(email: str, full_name: str, ts: int, notices: Notices | None = None) -> Notice:
+    values = {"full_name": full_name, "time": utc_text(ts)}
+    subject, body = (notices or Notices()).render("customer_blocked", values)
+    return Notice("customer_blocked", email, subject, body)
+
+
+def refund_notice(
+    email: str,
+    full_name: str,
+    ord_id: str,
+    amount_cents: int,
+    ended_acc: str | None,
+    notices: Notices | None = None,
+) -> Notice:
+    values = {
+        "full_name": full_name,
+        "ord": ord_id,
+        "amount": usd(amount_cents),
+        "account_line": f"\n\nThe order's account {ended_acc} has ended." if ended_acc else "",
+    }
+    subject, body = (notices or Notices()).render("refund_approved", values)
+    return Notice("refund_approved", email, subject, body)
+
+
+def chargeback_notice(
+    email: str, full_name: str, ord_id: str, amount_cents: int, notices: Notices | None = None
+) -> Notice:
+    values = {"full_name": full_name, "ord": ord_id, "amount": usd(amount_cents)}
+    subject, body = (notices or Notices()).render("chargeback_recorded", values)
+    return Notice("chargeback_recorded", email, subject, body)
+
+
+def payout_notice(
+    email: str,
+    full_name: str,
+    po: str,
+    acc: str,
+    amount_cents: int,
+    status: str,
+    notices: Notices | None = None,
+) -> Notice:
+    stage, next_step = PAYOUT_STAGES[status]
+    values = {
+        "full_name": full_name,
+        "po": po,
+        "acc": acc,
+        "amount": usd(amount_cents),
+        "stage": stage,
+        "next_step": next_step,
+    }
+    subject, body = (notices or Notices()).render("payout_update", values)
+    return Notice("payout_update", email, subject, body)
+
+
+class NoticeSource(Protocol):
+    """The notification templates in force (rule AC12)."""
+
+    async def notices(self) -> Notices: ...
+
+
+async def wording(source: NoticeSource | None) -> Notices | None:
+    return None if source is None else await source.notices()
+
+
+async def customer_contact(conn: Conn, schema: str, cif: str) -> tuple[str, str] | None:
+    """(email, full name) of a registered customer; None for an erased one."""
+    s = check_schema(schema)
+    row = await conn.fetchrow(f"SELECT email, full_name, subject FROM {s}.cif WHERE cif = $1", cif)
+    if row is None or str(row["subject"]).startswith("erased:"):
+        return None
+    return str(row["email"]), str(row["full_name"])
 
 
 async def insert_notice(

@@ -192,6 +192,11 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             bad = await p.call("POST", "/me/wallet", body={"address": USDT[:-1] + "u"})
             assert (bad.status_code, bad.json()["detail"]["code"]) == (422, "invalid")
             assert p.notifications is not None
+            # the purchase was emailed (D-14.1); sent now, so the wallet's stands alone
+            assert [n.kind for n in await p.notifications.store.pending()] == ["purchase_paid"]
+            await p.notifications.advance(clock())
+            assert p.mailer is not None
+            p.mailer.sent.clear()
             assert await p.notifications.store.pending() == []  # nothing changed: no email
             added = await p.call("POST", "/me/wallet", body=body)
             assert added.status_code == 201, added.text
@@ -200,9 +205,9 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
 
             # the security email: to the registered address, sent by the next round
             assert p.notifications is not None and p.mailer is not None
-            (queued,) = await p.notifications.store.for_customer("CIF00000001")
+            _, queued = await p.notifications.store.for_customer("CIF00000001")
             assert (queued["ntf"], queued["recipient"], queued["events"]) == (
-                "NTF00000001",
+                "NTF00000002",
                 "u1@example.com",
                 [],
             )
@@ -210,7 +215,7 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             ((to, subject, text),) = p.mailer.sent
             assert (to, subject) == ("u1@example.com", "Your payout wallet was added")
             assert USDT in text and "If you did not make this change" in text
-            (sent,) = await p.notifications.store.for_customer("CIF00000001")
+            _, sent = await p.notifications.store.for_customer("CIF00000001")
             assert [e["kind"] for e in sent["events"]] == ["sent"]
             await p.notifications.advance(clock())  # sent once
             assert len(p.mailer.sent) == 1
