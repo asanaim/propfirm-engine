@@ -94,6 +94,7 @@ from propfirm.customers.sign_ins import SignIns
 from propfirm.customers.stale_price import StalePrice
 from propfirm.customers.store import CustomerStore
 from propfirm.customers.subscribers import Subscribers
+from propfirm.customers.support import Support
 from propfirm.customers.transfers import NoPayoutRail, Transfers, WithdrawalRails
 from propfirm.customers.trials import Trials
 from propfirm.journal.stream import InputStreamWriter
@@ -494,6 +495,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             SiteContact(settings),
         )
         claims = Claims(pool, config.customer_schema)
+        support = Support(pool, config.customer_schema, settings, live)
         erasures = Erasures(pool, config.customer_schema, settings, live)
         stale = StalePrice(
             pool,
@@ -653,6 +655,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             newsletter=newsletter,
             erasures=erasures,
             claims=claims,
+            support=support,
             audit=AuditStore(pool, config.audit_schema),
             client_ip_header=config.client_ip_header,
             price_source=config.price_source,

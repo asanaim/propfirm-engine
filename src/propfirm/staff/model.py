@@ -79,6 +79,13 @@ PERMISSIONS: dict[str, Permission] = {
         _P("payout.pass", Tier.SPECIALIST, "payouts", True, "check and pass a payout"),
         _P("payout.deny", Tier.SPECIALIST, "payouts", False, "deny a payout"),
         _P("payout.authorise", Tier.ADMIN, None, True, "authorise a passed payout"),
+        # support tickets and disputes (rule AC21, D-15.7): the desk that made
+        # the call decides its dispute; a team lead of it, the appeal
+        _P("ticket.work", Tier.ASSOCIATE, "support", False, "answer, take and close tickets"),
+        _P("dispute.breach", Tier.SPECIALIST, "risk", False, "decide a breach dispute"),
+        _P("dispute.payout", Tier.SPECIALIST, "payouts", False, "decide a payout dispute"),
+        _P("appeal.breach", Tier.LEAD, "risk", False, "decide a breach dispute's appeal"),
+        _P("appeal.payout", Tier.LEAD, "payouts", False, "decide a payout dispute's appeal"),
         _P("news.desk", Tier.ASSOCIATE, "risk", False, "add restricted news windows"),
         _P("news.cancel", Tier.ADMIN, None, True, "cancel a news window"),
         _P("settings.view", Tier.ADMIN, None, False, "read admin settings and their history"),

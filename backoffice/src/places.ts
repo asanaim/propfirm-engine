@@ -39,6 +39,7 @@ export const PLACES: readonly Place[] = [
   { group: null, screen: null, label: "Notifications", path: "/notifications", icon: "notifications", keywords: "alerts messages inbox bell", bar: true },
   { group: null, screen: null, label: "Profile", path: "/profile", icon: "traders", keywords: "me account password authenticator my grants roles", bar: true },
   { group: "traders", screen: "traders", label: "Traders", path: "/traders", icon: "traders", keywords: "customers clients users cif accounts kyc segments" },
+  { group: "traders", screen: "tickets", label: "Support tickets", path: "/tickets", icon: "tickets", keywords: "support ticket help desk dispute appeal complaint question reply attachment" },
   { group: "traders", screen: "onboardings", label: "Identity reviews", path: "/onboardings", icon: "onboardings", keywords: "kyc onboarding identity documents" },
   { group: "traders", screen: "progressions", label: "Funded reviews", path: "/progressions", icon: "progressions", keywords: "funded stage review passed" },
   { group: "traders", screen: "cases", label: "Cases", path: "/cases", icon: "cases", keywords: "blocks investigations rule breaches" },
@@ -351,6 +352,7 @@ const RECORDS: readonly { prefix: string; screen: string; label: string; icon: I
   { prefix: "CAS", screen: "cases", label: "Case", icon: "cases", path: (r) => `/cases/${r}/show` },
   { prefix: "ONB", screen: "onboardings", label: "Identity review", icon: "onboardings", path: (r) => `/onboardings/${r}/show` },
   { prefix: "PRG", screen: "progressions", label: "Funded review", icon: "progressions", path: (r) => `/progressions/${r}/show` },
+  { prefix: "TKT", screen: "tickets", label: "Support ticket", icon: "tickets", path: (r) => `/tickets?open=${r}` },
   {
     prefix: "CIF",
     screen: "cases",
@@ -363,7 +365,7 @@ const RECORDS: readonly { prefix: string; screen: string; label: string; icon: I
 /** A typed record reference (prefix and 8 digits) as a hit, or null. */
 export function recordHit(query: string, screens: ReadonlySet<string>): Hit | null {
   const ref = query.trim().toUpperCase();
-  const m = /^(PO|CAS|ONB|PRG|CIF)([0-9]{8})$/.exec(ref);
+  const m = /^(PO|CAS|ONB|PRG|TKT|CIF)([0-9]{8})$/.exec(ref);
   if (m === null) return null;
   const kind = RECORDS.find((r) => r.prefix === m[1]);
   if (kind === undefined || !screens.has(kind.screen)) return null;
@@ -374,7 +376,7 @@ export function recordHit(query: string, screens: ReadonlySet<string>): Hit | nu
 reference no page shows. */
 export function recordPath(ref: string | null): string | null {
   if (ref === null) return null;
-  const m = /^(PO|CAS|ONB|PRG|CIF)([0-9]{8})$/.exec(ref);
+  const m = /^(PO|CAS|ONB|PRG|TKT|CIF)([0-9]{8})$/.exec(ref);
   if (m === null) return null;
   return RECORDS.find((r) => r.prefix === m[1])?.path(ref) ?? null;
 }

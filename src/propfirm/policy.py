@@ -281,6 +281,24 @@ class RetentionPolicy:
 
 
 @dataclass(frozen=True, slots=True)
+class SupportPolicy:
+    """Disputes and appeals (rule AC21; D-15.7). `dispute_days`: a breach or
+    a denied payout is disputed within this many days (a breach: from the
+    end of the account's last trading day; a payout: from its denial);
+    `appeal_days`: a dispute's decision is appealed within this many days;
+    `open_tickets`: tickets a trader may have open at once."""
+
+    dispute_days: int = 30
+    appeal_days: int = 14
+    open_tickets: int = 5
+
+    def __post_init__(self) -> None:
+        for name in ("dispute_days", "appeal_days", "open_tickets"):
+            if getattr(self, name) < 1:
+                raise PolicyError(f"support.{name}: at least 1")
+
+
+@dataclass(frozen=True, slots=True)
 class SharingPolicy:
     """The account sharing detector (D-14.35). Off when the policy file
     has no [sharing]."""
@@ -500,6 +518,7 @@ class Policy:
     sharing: SharingPolicy = field(default_factory=SharingPolicy)
     subscribers: SubscribersPolicy = field(default_factory=SubscribersPolicy)
     retention: RetentionPolicy = field(default_factory=RetentionPolicy)
+    support: SupportPolicy = field(default_factory=SupportPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
         """Each product's stages, in order."""
@@ -782,6 +801,7 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
             retention=(
                 _retention(root.table("retention")) if root.has("retention") else RetentionPolicy()
             ),
+            support=_support(root.table("support")) if root.has("support") else SupportPolicy(),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, PolicyError):
@@ -842,6 +862,16 @@ def _referrals(t: _Table) -> ReferralsPolicy:
     t.done()
     if not 0 < policy.commission < 1:
         raise PolicyError("referrals: commission_percent between 0 and 100")
+    return policy
+
+
+def _support(t: _Table) -> SupportPolicy:
+    policy = SupportPolicy(
+        dispute_days=t.integer("dispute_days", 1),
+        appeal_days=t.integer("appeal_days", 1),
+        open_tickets=t.integer("open_tickets", 1),
+    )
+    t.done()
     return policy
 
 

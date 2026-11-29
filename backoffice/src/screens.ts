@@ -6,6 +6,7 @@ export function screensFor(permissions: readonly string[]): Set<string> {
   if (has("staff.view") || has("staff.view_masked")) {
     for (const s of ["traders", "transactions", "payouts", "cases", "onboardings", "progressions"]) out.add(s);
   }
+  if (has("staff.view")) out.add("tickets"); // support tickets (AC21): never masked, so not apprentices
   if (has("news.desk")) out.add("news");
   if (has("staff.directory")) for (const s of ["members", "grants", "cutoffs"]) out.add(s);
   if (has("settings.view")) for (const s of ["proposals", "changes", "anomalies", "audit", "settings"]) out.add(s);

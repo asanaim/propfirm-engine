@@ -50,6 +50,7 @@ money integer cents, times integer UTC milliseconds; floats are refused.
 """
 
 import asyncio
+import base64
 import csv
 import io
 import json
@@ -145,6 +146,7 @@ from propfirm.customers.store import (
     share_of,
 )
 from propfirm.customers.subscribers import SubscribeRefused, Subscribers
+from propfirm.customers.support import Category, DisputeOutcome, Support, TicketRefused, check_file
 from propfirm.customers.transfers import TransferRefused, Transfers
 from propfirm.journal.inputs import (
     CancelOrder,
@@ -446,6 +448,7 @@ class Deps:
     captcha: Verifier = turnstile  # captcha verification (AC22)
     erasures: Erasures | None = None  # erasure of personal data (AC27, D-15.5)
     claims: Claims | None = None  # live figures and testimonials (AC09, D-15.6)
+    support: Support | None = None  # tickets, disputes and appeals (AC21, D-15.7)
     vault: Vault = field(default_factory=Vault.from_env)  # method secrets (AC14)
     clock: Callable[[], int] = now_ms
     today: Callable[[], date] = _today
@@ -558,6 +561,39 @@ class CampaignBody(_Body):
 class TestimonialBody(_Body):
     quote: Annotated[str, StringConstraints(min_length=1, max_length=600)]
     consent: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{12}$")]
+
+
+class TicketFileBody(_Body):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    # base64 of at most 4 MiB
+    data: Annotated[str, StringConstraints(min_length=4, max_length=5_592_408)]
+
+
+TicketFiles = Annotated[list[TicketFileBody], Field(max_length=3)]
+TicketText = Annotated[str, StringConstraints(min_length=1, max_length=5000)]
+
+
+class TicketBody(_Body):
+    category: Category
+    subject: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    body: TicketText
+    acc: Annotated[str, StringConstraints(pattern=r"^ACC[0-9]{8}$")] | None = None
+    po: Annotated[str, StringConstraints(pattern=r"^PO[0-9]{8}$")] | None = None
+    files: TicketFiles = []
+
+
+class TicketReplyBody(_Body):
+    body: TicketText
+    files: TicketFiles = []
+
+
+class AppealBody(_Body):
+    reason: TicketText
+
+
+class TicketDecisionBody(_Body):
+    outcome: DisputeOutcome
+    rationale: TicketText
 
 
 class ErasureBody(_Body):
@@ -5009,6 +5045,196 @@ def create_app(
         """Every testimonial, with its writer's customer number, for the
         editors to choose from (withdrawn ones marked)."""
         return [t.view() | {"cif": t.cif} for t in await _claims(deps).testimonials()]
+
+    # --- support tickets, disputes and appeals (rule AC21, D-15.7) ---------------------
+
+    TktId = Annotated[str, Path(pattern=r"^TKT[0-9]{8}$")]
+    TicketStatus = Annotated[str | None, Query(pattern=r"^(pending|answered|closed)$")]
+    TicketCategory = Annotated[str | None, Query(pattern=r"^[a-z_]{1,20}$")]
+
+    def _support(deps: Deps) -> Support:
+        if deps.support is None:
+            raise HTTPException(status_code=503, detail="support is not configured")
+        return deps.support
+
+    def _ticket_refused(exc: TicketRefused) -> HTTPException:
+        if exc.code == "forbidden":
+            return _forbidden(str(exc))
+        status = {
+            "unknown": 404,
+            "closed": 409,
+            "open": 409,
+            "final": 409,
+            "decided": 409,
+            "disputed": 409,
+            "too_many": 409,
+            "not_appealable": 409,
+        }.get(exc.code, 422)
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    def _uploads(files: list[TicketFileBody]) -> list[Any]:
+        try:
+            return [check_file(f.name, f.data) for f in files]
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+
+    def _file_view(upload: Any) -> dict[str, Any]:
+        return {
+            "name": upload.name,
+            "mime": upload.mime,
+            "data": base64.b64encode(upload.content).decode(),
+        }
+
+    @app.get("/me/tickets")
+    async def my_tickets(deps: D, me: Trader) -> list[dict[str, Any]]:
+        cif = await _cif(deps, me)
+        return await _support(deps).tickets(cif.cif)
+
+    @app.get("/me/tickets/disputable")
+    async def my_disputable(deps: D, me: Trader) -> list[dict[str, Any]]:
+        """Breaches and denied payouts the trader may still dispute."""
+        cif = await _cif(deps, me)
+        return await _support(deps).disputable(cif.cif, deps.clock())
+
+    @app.post("/me/tickets", status_code=201)
+    async def open_ticket(deps: D, me: Trader, body: TicketBody) -> dict[str, Any]:
+        cif = await _cif(deps, me)
+        files = _uploads(body.files)
+        try:
+            tkt = await _support(deps).open(
+                cif.cif,
+                body.category,
+                body.subject,
+                body.body,
+                files,
+                deps.clock(),
+                acc=body.acc,
+                po=body.po,
+            )
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"tkt": tkt}
+
+    @app.get("/me/tickets/{tkt}")
+    async def my_ticket(deps: D, me: Trader, tkt: TktId) -> dict[str, Any]:
+        cif = await _cif(deps, me)
+        try:
+            return await _support(deps).ticket(tkt, cif.cif, deps.clock())
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+
+    @app.get("/me/tickets/{tkt}/files/{fid}")
+    async def my_ticket_file(deps: D, me: Trader, tkt: TktId, fid: int) -> dict[str, Any]:
+        """A file of the ticket (base64), for the portal to save."""
+        cif = await _cif(deps, me)
+        try:
+            return _file_view(await _support(deps).file(tkt, fid, cif.cif))
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+
+    @app.post("/me/tickets/{tkt}/messages", status_code=201)
+    async def reply_ticket(
+        deps: D, me: Trader, tkt: TktId, body: TicketReplyBody
+    ) -> dict[str, Any]:
+        cif = await _cif(deps, me)
+        files = _uploads(body.files)
+        try:
+            mid = await _support(deps).reply(tkt, body.body, files, deps.clock(), cif=cif.cif)
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"id": mid}
+
+    @app.post("/me/tickets/{tkt}/close")
+    async def close_my_ticket(deps: D, me: Trader, tkt: TktId) -> dict[str, Any]:
+        cif = await _cif(deps, me)
+        try:
+            await _support(deps).close(tkt, cif.cif, deps.clock(), cif=cif.cif)
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"tkt": tkt, "status": "closed"}
+
+    @app.post("/me/tickets/{tkt}/appeal")
+    async def appeal_ticket(deps: D, me: Trader, tkt: TktId, body: AppealBody) -> dict[str, Any]:
+        """Appeal a dispute's decision once; a team lead decides it."""
+        cif = await _cif(deps, me)
+        try:
+            await _support(deps).appeal(tkt, cif.cif, body.reason, deps.clock())
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"tkt": tkt, "dispute": "appealed"}
+
+    @app.get("/staff/tickets")
+    async def staff_tickets(
+        deps: D, me: Staff, status: TicketStatus = None, category: TicketCategory = None
+    ) -> list[dict[str, Any]]:
+        return await _support(deps).tickets(None, status, category)
+
+    @app.get("/staff/tickets/{tkt}")
+    async def staff_ticket(deps: D, me: Staff, tkt: TktId) -> dict[str, Any]:
+        try:
+            return await _support(deps).ticket(tkt, None, deps.clock())
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+
+    @app.get("/staff/tickets/{tkt}/files/{fid}")
+    async def staff_ticket_file(deps: D, me: Staff, tkt: TktId, fid: int) -> dict[str, Any]:
+        try:
+            return _file_view(await _support(deps).file(tkt, fid))
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+
+    @app.post("/staff/tickets/{tkt}/messages", status_code=201)
+    async def staff_reply(deps: D, me: Me, tkt: TktId, body: TicketReplyBody) -> dict[str, Any]:
+        await _need(deps, me, "ticket.work")
+        files = _uploads(body.files)
+        try:
+            mid = await _support(deps).reply(tkt, body.body, files, deps.clock(), staff=me.subject)
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"id": mid}
+
+    async def _ticket_step(deps: Deps, me: Principal, tkt: str, step: str) -> dict[str, Any]:
+        await _need(deps, me, "ticket.work")
+        support, now = _support(deps), deps.clock()
+        try:
+            if step == "take":
+                await support.take(tkt, me.subject, now)
+            elif step == "close":
+                await support.close(tkt, me.subject, now)
+            else:
+                await support.reopen(tkt, me.subject, now)
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"tkt": tkt, "done": step}
+
+    @app.post("/staff/tickets/{tkt}/take")
+    async def take_ticket(deps: D, me: Me, tkt: TktId) -> dict[str, Any]:
+        """Take the ticket: it is yours to answer."""
+        return await _ticket_step(deps, me, tkt, "take")
+
+    @app.post("/staff/tickets/{tkt}/close")
+    async def close_ticket(deps: D, me: Me, tkt: TktId) -> dict[str, Any]:
+        return await _ticket_step(deps, me, tkt, "close")
+
+    @app.post("/staff/tickets/{tkt}/reopen")
+    async def reopen_ticket(deps: D, me: Me, tkt: TktId) -> dict[str, Any]:
+        """Reopen a closed ticket (never a dispute whose appeal is decided)."""
+        return await _ticket_step(deps, me, tkt, "reopen")
+
+    @app.post("/staff/tickets/{tkt}/decision")
+    async def decide_dispute(
+        deps: D, me: Me, tkt: TktId, body: TicketDecisionBody
+    ) -> dict[str, Any]:
+        """Decide a dispute (a specialist of the desk that made the call) or
+        its appeal (a team lead of that desk, not the first decider)."""
+        access = await _staff_access(deps, me)
+        try:
+            stage = await _support(deps).decide(
+                tkt, me.subject, body.outcome, body.rationale, deps.clock(), access.has
+            )
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"tkt": tkt, "dispute": stage}
 
     # --- policy pages (rule AC10) ------------------------------------------------------
 

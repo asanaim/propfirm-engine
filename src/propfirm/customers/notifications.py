@@ -32,7 +32,7 @@ from propfirm.pgschema import Conn, check_schema
 from propfirm.settings.notices import Notices, utc_text
 
 log = logging.getLogger(__name__)
-NOTICE_KINDS = ("wallet_changed", "stage_passed")
+NOTICE_KINDS = ("wallet_changed", "stage_passed", "ticket_answered")
 RETRY_MS = 60_000  # a failed send is tried again after this
 TLS_MODES = ("starttls", "implicit")
 
@@ -94,6 +94,20 @@ def pass_notice(
     }
     subject, body = (notices or Notices()).render("stage_passed", values)
     return Notice("stage_passed", email, subject, body)
+
+
+def ticket_notice(
+    email: str,
+    full_name: str,
+    tkt: str,
+    topic: str,
+    news: str,
+    notices: Notices | None = None,
+) -> Notice:
+    """The email for a reply or a decision on a support ticket (rule AC21)."""
+    values = {"full_name": full_name, "tkt": tkt, "topic": topic, "news": news}
+    subject, body = (notices or Notices()).render("ticket_answered", values)
+    return Notice("ticket_answered", email, subject, body)
 
 
 async def insert_notice(

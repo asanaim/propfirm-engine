@@ -59,6 +59,7 @@ const NAV = [
   { href: "/analysis", label: "Analysis" },
   { href: "/tools", label: "Tools" },
   { href: "/billing", label: "Billing" },
+  { href: "/support", label: "Support" },
   { href: "/profile", label: "Profile" },
 ];
 

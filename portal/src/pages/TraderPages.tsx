@@ -34,7 +34,7 @@ export function gainText(bp: number): string {
 }
 
 /** Signed in and registered, or the page's own message. */
-function Gate({ title, back, me, children }: { title: string; back: string; me: ReturnType<typeof useMe>; children: (me: Me) => React.ReactNode }) {
+export function Gate({ title, back, me, children }: { title: string; back: string; me: ReturnType<typeof useMe>; children: (me: Me) => React.ReactNode }) {
   const auth = useAuth();
   if (me.status === "loading") return <Loading />;
   if (me.status === "anonymous") {
