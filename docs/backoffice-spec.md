@@ -161,7 +161,7 @@ templates screen with live preview on sample values. Events today
 (D-14.1, D-15.8): payout wallet changed, stage passed, ticket answered,
 purchase paid, account breached, account voided, client account
 restricted, refund approved, chargeback received, payout approved, sent,
-denied or not sent. Not yet: SMS
+denied or not sent, and the weekly account statement (D-15.10). Not yet: SMS
 and push (no such channel exists yet), and the per-customer notification
 history screen (now on AC19's trader file: subjects and delivery state; the outbox already keeps every
 email and each send attempt).

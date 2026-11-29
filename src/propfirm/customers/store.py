@@ -1412,6 +1412,38 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        42,
+        """
+        -- the weekly account statement (D-15.10): one per trader and week;
+        -- a trader's choice to receive it, append-only (on until turned off)
+        CREATE TABLE {s}.statements (
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            period_end bigint NOT NULL,
+            accounts integer NOT NULL CHECK (accounts >= 0),
+            at bigint NOT NULL,
+            PRIMARY KEY (cif, period_end)
+        );
+        CREATE TABLE {s}.statement_choices (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            wanted boolean NOT NULL,
+            at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.statement_choices (cif, id);
+        CREATE TRIGGER statements_append_only BEFORE UPDATE OR DELETE ON {s}.statements
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER statement_choices_append_only BEFORE UPDATE OR DELETE
+            ON {s}.statement_choices FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        ALTER TABLE {s}.notifications DROP CONSTRAINT notifications_kind_check;
+        ALTER TABLE {s}.notifications ADD CONSTRAINT notifications_kind_check
+            CHECK (kind IN ('wallet_changed', 'market_break_close', 'stage_passed',
+                'ticket_answered', 'purchase_paid', 'account_breached', 'account_voided',
+                'customer_blocked', 'refund_approved', 'chargeback_recorded',
+                'payout_update', 'account_statement'));
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

@@ -59,6 +59,7 @@ from propfirm.customers.risk_sync import RiskSync
 from propfirm.customers.scaling import Scaling
 from propfirm.customers.sign_ins import SignIns
 from propfirm.customers.stale_price import StalePrice
+from propfirm.customers.statements import Statements
 from propfirm.customers.store import CustomerStore, migrate
 from propfirm.customers.subscribers import Subscribers
 from propfirm.customers.support import Support
@@ -144,6 +145,7 @@ class Platform:
     cohorts: Cohorts | None = None  # the cohort alarm (D-14.33)
     risk: RiskSync | None = None  # automatic risk limits to the engine (D-14.34)
     stale: StalePrice | None = None  # the stale price detector (D-14.36)
+    statements: Statements | None = None  # the weekly account statement (D-15.10)
     newsletter: Newsletter | None = None  # newsletter campaigns (D-15.2)
 
     async def call(
@@ -315,6 +317,7 @@ async def platform(
     )
     claims = Claims(pool, config.customer_schema)
     support = Support(pool, config.customer_schema, settings, live)
+    statements = Statements(pool, config.customer_schema, live, settings)
     erasures = Erasures(pool, config.customer_schema, settings, live)
     stale = StalePrice(
         pool,
@@ -384,6 +387,7 @@ async def platform(
         erasures=erasures,
         claims=claims,
         support=support,
+        statements=statements,
         subscribers=Subscribers(
             pool, config.customer_schema, settings, mailer, "https://pipridge.test"
         ),
@@ -480,6 +484,7 @@ async def platform(
             oversight,
             trail,
             scaling=scaling,
+            statements=statements,
             referrals=referrals,
             reserve=reserve,
             clusters=clusters,
@@ -678,7 +683,7 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == list(range(1, 42))
+            assert await migrate(conn, schema) == list(range(1, 43))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

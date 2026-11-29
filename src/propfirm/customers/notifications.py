@@ -43,6 +43,7 @@ NOTICE_KINDS = (
     "refund_approved",
     "chargeback_recorded",
     "payout_update",
+    "account_statement",
 )
 RETRY_MS = 60_000  # a failed send is tried again after this
 TLS_MODES = ("starttls", "implicit")
