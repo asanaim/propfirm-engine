@@ -1,4 +1,7 @@
+import CandlestickChartIcon from "@mui/icons-material/CandlestickChart";
+import PeopleIcon from "@mui/icons-material/People";
 import { Route } from "react-router-dom";
+import { AccountList, CustomerList, CustomerShow } from "./resources/customers";
 import { Admin, CustomRoutes, Resource } from "react-admin";
 import type { UserManager } from "oidc-client-ts";
 import type { Api } from "./api";
