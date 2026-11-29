@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Me, Payout } from "../api/types";
 import { captureRef, clearRef, storedRef } from "../lib/referral";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
-import { BillingPage, CertificatesPage, certificates, gainText, identityState, InvoicePage, LeaderboardPage, ProfilePage, TestimonialCard } from "./TraderPages";
+import { BillingPage, CertificatesPage, certificates, gainText, identityState, InvoicePage, LeaderboardPage, ProfilePage, StatementSwitch, TestimonialCard } from "./TraderPages";
 
 const ME: Me = {
   cif: "CIF00000001",
@@ -170,5 +170,15 @@ describe("staff logins (D-14.19)", () => {
     expect(await screen.findByText(own.quote)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Withdraw" }));
     expect(await screen.findByRole("button", { name: "Send" })).toBeInTheDocument();
+  });
+
+  it("turns the weekly statement off and on", async () => {
+    const fetcher = fakeFetch([
+      ["GET", "/me/statements", 200, { wanted: true }],
+      ["PUT", "/me/statements", 200, { wanted: false }],
+    ]);
+    renderWith(<StatementSwitch />, fakeAuth(), fetcher);
+    await userEvent.click(await screen.findByRole("button", { name: "Turn off" }));
+    expect(await screen.findByText("You do not receive the weekly statement.")).toBeInTheDocument();
   });
 });

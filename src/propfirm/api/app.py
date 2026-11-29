@@ -137,6 +137,7 @@ from propfirm.customers.reserve import (
 from propfirm.customers.scaling import Scaling, ScalingRefused
 from propfirm.customers.sign_ins import SignIns, device_hash, tenths
 from propfirm.customers.stale_price import StalePrice
+from propfirm.customers.statements import Statements
 from propfirm.customers.store import (
     AccountRecord,
     AlreadyRegisteredError,
@@ -449,6 +450,7 @@ class Deps:
     erasures: Erasures | None = None  # erasure of personal data (AC27, D-15.5)
     claims: Claims | None = None  # live figures and testimonials (AC09, D-15.6)
     support: Support | None = None  # tickets, disputes and appeals (AC21, D-15.7)
+    statements: Statements | None = None  # the weekly account statement (D-15.10)
     vault: Vault = field(default_factory=Vault.from_env)  # method secrets (AC14)
     clock: Callable[[], int] = now_ms
     today: Callable[[], date] = _today
@@ -628,6 +630,10 @@ class CorrectionBody(_Body):
 
 class LeaderboardBody(_Body):
     visible: StrictBool
+
+
+class StatementChoiceBody(_Body):
+    wanted: StrictBool
 
 
 class CloseBody(_Body):
@@ -3041,6 +3047,21 @@ def create_app(
             raise HTTPException(status_code=404, detail="no leaderboard")
         await store.set_leaderboard_visible(cif.cif, body.visible, deps.clock())
         return {"visible": body.visible}
+
+    @app.get("/me/statements")
+    async def my_statements(deps: D, me: Trader) -> dict[str, Any]:
+        """Whether the weekly account statement is emailed (D-15.10)."""
+        cif = await _cif(deps, me)
+        wanted = True if deps.statements is None else await deps.statements.wanted(cif.cif)
+        return {"wanted": wanted}
+
+    @app.put("/me/statements")
+    async def set_my_statements(deps: D, me: Trader, body: StatementChoiceBody) -> dict[str, Any]:
+        cif = await _cif(deps, me)
+        if deps.statements is None:
+            raise HTTPException(status_code=503, detail="statements are not configured")
+        await deps.statements.choose(cif.cif, body.wanted, deps.clock())
+        return {"wanted": body.wanted}
 
     @app.get("/me/analysis")
     async def my_analysis(

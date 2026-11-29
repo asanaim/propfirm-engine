@@ -92,6 +92,7 @@ from propfirm.customers.risk_sync import RiskSync
 from propfirm.customers.scaling import Scaling
 from propfirm.customers.sign_ins import SignIns
 from propfirm.customers.stale_price import StalePrice
+from propfirm.customers.statements import Statements
 from propfirm.customers.store import CustomerStore
 from propfirm.customers.subscribers import Subscribers
 from propfirm.customers.support import Support
@@ -197,6 +198,7 @@ async def _lifecycle_forever(
     risk: RiskSync | None = None,
     stale: StalePrice | None = None,
     newsletter: Newsletter | None = None,
+    statements: Statements | None = None,
 ) -> None:
     while True:
         await asyncio.sleep(LIFECYCLE_S)
@@ -253,6 +255,11 @@ async def _lifecycle_forever(
                 await newsletter.send_due(now_ms())
             except Exception:
                 log.exception("newsletter sending failed")
+        if statements is not None:
+            try:  # the weekly account statements, from Saturday 06:00 UTC (D-15.10)
+                await statements.run(now_ms())
+            except Exception:
+                log.exception("weekly statements failed")
         if classes is not None:
             try:  # classes every funded account, once a day (D-14.28)
                 await classes.run(now_ms())
@@ -499,6 +506,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
         claims = Claims(pool, config.customer_schema)
         support = Support(pool, config.customer_schema, settings, live)
+        statements = Statements(pool, config.customer_schema, live, settings)
         erasures = Erasures(pool, config.customer_schema, settings, live)
         stale = StalePrice(
             pool,
@@ -588,6 +596,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                     RiskSync(pool, config.customer_schema, settings, exposure, gateway),
                     stale,
                     newsletter,
+                    statements,
                 )
             )
         )
@@ -661,6 +670,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             erasures=erasures,
             claims=claims,
             support=support,
+            statements=statements,
             audit=AuditStore(pool, config.audit_schema),
             client_ip_header=config.client_ip_header,
             price_source=config.price_source,

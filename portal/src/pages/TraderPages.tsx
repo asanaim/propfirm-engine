@@ -189,6 +189,56 @@ export function TestimonialCard() {
   );
 }
 
+/** The weekly account statement by email (D-15.10): on until turned off. */
+export function StatementSwitch() {
+  const api = useApi();
+  const [wanted, setWanted] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.get<{ wanted: boolean }>("/me/statements").then(
+      (r) => {
+        if (live) setWanted(r.wanted);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  if (wanted === null) return null;
+  const change = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.put<{ wanted: boolean }>("/me/statements", { wanted: !wanted });
+      setWanted(r.wanted);
+    } catch {
+      setError("The change was not saved. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card
+      title="Weekly statement"
+      actions={
+        <Button variant="secondary" disabled={busy} onClick={() => void change()}>
+          {wanted ? "Turn off" : "Turn on"}
+        </Button>
+      }
+    >
+      <p>
+        {wanted
+          ? "Every Saturday we email you an analysis of each open account: the week's result, the room to your loss limits and the target still to make."
+          : "You do not receive the weekly statement."}
+      </p>
+      {error === null ? null : <Notice tone="error">{error}</Notice>}
+    </Card>
+  );
+}
+
 function LeaderboardSwitch() {
   const api = useApi();
   const [visible, setVisible] = useState<boolean | null>(null);
@@ -322,6 +372,7 @@ export function ProfilePage() {
             </Link>
           </Card>
           <LeaderboardSwitch />
+          {m.accounts.length > 0 ? <StatementSwitch /> : null}
           {m.accounts.length > 0 ? <TestimonialCard /> : null}
           <ReferralsCard />
           <Card title="Billing and certificates">

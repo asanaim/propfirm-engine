@@ -1324,3 +1324,27 @@ where noted:
 - Not emailed: the held state of D-14.1 (a payout waiting on an open
   case has no record of its own yet); an erased customer.
 - Customers migration 41 widens the outbox's kinds.
+
+D-15.10, the weekly account statement (owner, 29 Nov 2026: "an
+analysis of each and every account"; see D-15.9). An email to each
+trader about their own accounts, not a newsletter: it goes to traders,
+not to newsletter subscribers, and needs no marketing consent.
+- When: each Saturday from 06:00 UTC, after Friday's close. The week is
+  the seven days before Saturday 00:00 UTC; a trading day counts in it
+  when it starts (17:00 New York) inside it.
+- Who: every registered trader with an open account (active, or passed
+  and in review). One email covers all such accounts. A trader with none
+  gets nothing; an erased or blocked customer gets nothing.
+- What, per account: product, size and stage; balance and equity; the
+  week's realized result and its trading days; the best day's share of
+  the week's profit, rounded down; the room to the daily and maximum
+  loss floors; the profit target still to make; trading days so far;
+  whether the consistency rule is met. Only figures already on the
+  trader's dashboard, in whole cents.
+- Choice: on until the trader turns it off under Profile; each choice is
+  an append-only record (customers migration 42).
+- Once per trader and week, keyed on both, so a restart or a second API
+  process never sends it twice; at most 200 written per round, the next
+  round goes on. Template `account_statement` (rule AC12).
+- Amends D-14.1 (routine events send no email) for this one weekly
+  summary, as the owner asked.

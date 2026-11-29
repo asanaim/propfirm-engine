@@ -322,6 +322,43 @@ EVENTS: Mapping[str, Event] = {
             "next_step": "It is sent to your wallet next.",
         },
     ),
+    # D-15.10: the weekly analysis of each open account
+    "account_statement": Event(
+        label="Weekly account statement",
+        variables={
+            "full_name": "the customer's registered name",
+            "period": "the week covered, such as 21 Nov to 27 Nov 2026",
+            "accounts": "the analysis of each open account, a few lines each",
+        },
+        required=frozenset({"period", "accounts"}),
+        subject="Your week on pipridge, {period}",
+        body="\n".join(
+            [
+                "Hello {full_name},",
+                "",
+                "Your open accounts, {period} (times in UTC):",
+                "",
+                "{accounts}",
+                "",
+                "Every trade and the full statistics are on each account's page. You",
+                "can turn these weekly emails off under Profile in your dashboard.",
+            ]
+        ),
+        sample={
+            "full_name": "Ada Trader",
+            "period": "21 Nov to 27 Nov 2026",
+            "accounts": "\n".join(
+                [
+                    "ACC00000002  Lite $10,000, Funded",
+                    "  Balance $10,412.50, equity $10,412.50",
+                    "  This week: +$412.50 over 3 trading days",
+                    "  Best day: 61% of the week's profit",
+                    "  Room to the daily loss floor $712.50, to the maximum $1,412.50",
+                    "  Trading days so far: 9",
+                ]
+            ),
+        },
+    ),
 }
 DEFAULT_WRAPPER = "{body}"
 
