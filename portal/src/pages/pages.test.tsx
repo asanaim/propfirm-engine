@@ -6,7 +6,7 @@ import { Problem } from "../components/Problem";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { AccountsPage } from "./AccountsPage";
 import { OverviewPage } from "./OverviewPage";
-import { ShopPage } from "./ShopPage";
+import { percentOf, ShopPage } from "./ShopPage";
 
 const LITE: Product = {
   id: "lite",
@@ -100,6 +100,65 @@ it("shows the catalogue to anyone and asks a visitor to sign in to buy", async (
   expect(auth.signIn).toHaveBeenCalledWith("/shop");
 });
 
+it("prices add-ons on the list price and sends them with the order", async () => {
+  const addons = [
+    { id: "split90", price_percent: "20" },
+    { id: "swing", price_percent: "15" },
+  ];
+  const fetcher = fakeFetch([
+    ["GET", "/catalogue", 200, [{ ...LITE, addons }]],
+    ["GET", "/me", 200, ME],
+    ["GET", "/me/retakes", 200, []],
+    ["POST", "/orders", 201, { ord: "ORD00000003", product_id: "lite", size_cents: 500_000, list_price_cents: 2_400, discount_kind: "none", discount_percent: "0", discount_code: null, price_cents: 2_760, rsv_id: "lite-s1-v3-swing", status: "pending", acc: null, failure: null, created_at: 0, paid_at: null, pay_url: "/dev/payments/ORD00000003/complete" }],
+  ]);
+  renderWith(<ShopPage />, fakeAuth(), fetcher);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("checkbox", { name: /Swing: hold over news and weekends/ }));
+  // $24 + 15 %
+  await user.click(await screen.findByRole("button", { name: "Buy $5K for $27.60" }));
+  const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
+  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, addons: ["swing"] });
+  expect(percentOf(5_500, "12.5")).toBe(687);
+});
+
+it("starts the free trial", async () => {
+  const fetcher = fakeFetch([
+    ["GET", "/catalogue", 200, [LITE]],
+    ["GET", "/trial", 200, { on: true, product_id: "lite", size_cents: 1_000_000, days: 14 }],
+    ["GET", "/me", 200, ME],
+    ["GET", "/me/retakes", 200, []],
+    ["POST", "/me/trial", 201, { ord: "ORD00000004", acc: "ACC00000004", trial: true, price_cents: 0 }],
+  ]);
+  renderWith(<ShopPage />, fakeAuth(), fetcher);
+  expect(await screen.findByText(/stage 1 rules, 14 days\. Free, one per trader/)).toBeInTheDocument();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Start free trial" }));
+  expect(await screen.findByRole("button", { name: "Open your trial" })).toBeInTheDocument();
+  expect(fetcher.mock.calls.some(([url, init]) => url === "/api/me/trial" && init?.method === "POST")).toBe(true);
+});
+
+it("offers the retake price after a breach", async () => {
+  const offer = { of_ord: "ORD00000001", product_id: "lite", size_cents: 1_000_000, list_price_cents: 4_400, discount_percent: "10", price_cents: 3_960 };
+  const fetcher = fakeFetch([
+    ["GET", "/catalogue", 200, [{ ...LITE, retake_discount_percent: "10" }]],
+    ["GET", "/me", 200, ME],
+    ["GET", "/me/retakes", 200, [offer]],
+    [
+      "POST",
+      "/orders",
+      201,
+      { ...offer, ord: "ORD00000002", discount_kind: "retake", discount_code: null, rsv_id: "lite-s1-v3", status: "pending", acc: null, failure: null, created_at: 0, paid_at: null, pay_url: "/dev/payments/ORD00000002/complete" },
+    ],
+  ]);
+  renderWith(<ShopPage />, fakeAuth(), fetcher);
+  expect(await screen.findByText(/one retake of the same size at 10 % off/)).toBeInTheDocument();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "Retake for $39.60" }));
+  const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
+  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 1_000_000 });
+  expect(await screen.findByText("Order ORD00000002")).toBeInTheDocument();
+});
+
 it("places an order and completes a sandbox payment", async () => {
   const placed = {
     ord: "ORD00000001",
@@ -178,4 +237,27 @@ it("shows a visitor what a challenge is, what it costs and how it works", async 
   const steps = screen.getByRole("heading", { name: "How it works" }).nextElementSibling;
   expect(steps?.querySelectorAll("li")).toHaveLength(4);
   expect(screen.getByRole("link", { name: "Choose a challenge" })).toHaveAttribute("href", "/shop");
+});
+
+it("lets a trader choose how to pay when the firm has attached methods (rule AC13)", async () => {
+  const methods = [
+    { method_id: "card", name: "Card", min_cents: 0, max_cents: 0, fixed_charge_cents: 0, percent_charge: "0", instructions: "" },
+    { method_id: "usdt", name: "USDT (TRC-20)", min_cents: 0, max_cents: 0, fixed_charge_cents: 0, percent_charge: "0", instructions: "" },
+  ];
+  const placed = { ord: "ORD00000001", product_id: "lite", size_cents: 500_000, price_cents: 2_400, status: "awaiting_payment", pay_url: "/dev/payments/ORD00000001/complete" };
+  const fetcher = fakeFetch([
+    ["GET", "/catalogue", 200, [LITE]],
+    ["GET", "/payment-methods", 200, methods],
+    ["GET", "/me", 200, { cif: "CIF00000001", email: "a@example.com", full_name: "Ada", date_of_birth: "1990-01-01", residence_country: "DE", status: "registered", created_at: 0, accounts: [], orders: [], progressions: [], onboardings: [] }],
+    ["POST", "/orders", 200, placed],
+  ]);
+  renderWith(<ShopPage />, fakeAuth(), fetcher);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("radio", { name: "USDT (TRC-20)" }));
+  await user.click((await screen.findAllByRole("button", { name: /buy/i }))[0] as HTMLElement);
+  await waitFor(() => {
+    expect(fetcher.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true);
+  });
+  const post = fetcher.mock.calls.find(([, init]) => init?.method === "POST");
+  expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ method: "usdt" });
 });

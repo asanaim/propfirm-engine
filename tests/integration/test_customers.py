@@ -16,15 +16,29 @@ import pytest
 import valkey.asyncio as avalkey
 
 from propfirm.api.app import Deps, create_app
+from propfirm.api.system import SystemProbe
 from propfirm.audit.store import AuditStore
 from propfirm.audit.store import migrate as migrate_audit
+from propfirm.customers.books import Books
 from propfirm.customers.cases_store import CaseStore
 from propfirm.customers.casework import Casework
 from propfirm.customers.checkout import Checkout
+from propfirm.customers.claims import Claims
+from propfirm.customers.classes import Classes
+from propfirm.customers.clusters import Clusters
+from propfirm.customers.cohorts import Cohorts
+from propfirm.customers.corrections import Corrections
+from propfirm.customers.detectors import Detectors
+from propfirm.customers.directory import Reports, TraderDirectory
+from propfirm.customers.disputes import Disputes
+from propfirm.customers.erasure import Erasures
+from propfirm.customers.exposure import Exposure
 from propfirm.customers.funding import Onboarding
 from propfirm.customers.kyc import KycProvider, SandboxKyc
+from propfirm.customers.liability import Liabilities
 from propfirm.customers.lifecycle import Lifecycle
 from propfirm.customers.lifecycle_store import ProgressionStore
+from propfirm.customers.newsletter import Newsletter, SiteContact
 from propfirm.customers.notifications import Notifications, NotificationStore, SandboxMailer
 from propfirm.customers.onboarding_store import OnboardingStore
 from propfirm.customers.payout_service import Payouts
@@ -35,7 +49,21 @@ from propfirm.customers.providers import (
     SandboxPayouts,
     SandboxScreener,
 )
+from propfirm.customers.rails import Rails, SandboxRail
+from propfirm.customers.receipts import Receipts
+from propfirm.customers.reconciliation import Reconciliations
+from propfirm.customers.referrals import Referrals
+from propfirm.customers.request_rate import RequestRate
+from propfirm.customers.reserve import Evaluations, Reserve, limits
+from propfirm.customers.risk_sync import RiskSync
+from propfirm.customers.scaling import Scaling
+from propfirm.customers.sign_ins import SignIns
+from propfirm.customers.stale_price import StalePrice
+from propfirm.customers.statements import Statements
 from propfirm.customers.store import CustomerStore, migrate
+from propfirm.customers.subscribers import Subscribers
+from propfirm.customers.support import Support
+from propfirm.customers.transfers import Transfers, WithdrawalRails
 from propfirm.journal.stream import InputStreamWriter
 from propfirm.market.types import PriceUpdate
 from propfirm.policy import Policy, load_policy
@@ -46,7 +74,9 @@ from propfirm.service.feeder import now_ms
 from propfirm.service.gateway import Gateway
 from propfirm.service.live import LiveReader
 from propfirm.service.projector import HistoryReader
+from propfirm.service.reference import ReferenceReader
 from propfirm.service.setup import setup_from_policy
+from propfirm.settings.methods import Vault
 from propfirm.settings.newsdesk import NewsDesk, NewsStore
 from propfirm.settings.service import Settings
 from propfirm.settings.store import SettingsStore
@@ -62,6 +92,22 @@ pytestmark = pytest.mark.integration
 TODAY = date(2026, 10, 29)
 ADULT = {"full_name": "Ada Trader", "date_of_birth": "1990-05-17", "residence_country": "DE"}
 LITE_10K = {"product_id": "lite", "size_cents": 1_000_000}
+
+
+def fake_nowpayments() -> httpx.AsyncClient:
+    """NOWPayments' sandbox as far as the tests need it: each invoice gets
+    the next id from 9001 (D-14.24)."""
+    made = {"n": 9000}
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/invoice") and request.headers.get("x-api-key"):
+            made["n"] += 1
+            return httpx.Response(
+                200, json={"id": made["n"], "invoice_url": f"https://pay.example/{made['n']}"}
+            )
+        return httpx.Response(401)
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(answer))
 
 
 @dataclass
@@ -87,6 +133,20 @@ class Platform:
     identity: SandboxIdentity | None = None
     oversight: Oversight | None = None
     audit: AuditStore | None = None
+    scaling: Scaling | None = None  # scaling steps (D-14.8)
+    referrals: Referrals | None = None  # the referral ledger (D-14.15)
+    books: Books | None = None  # the operator ledger (D-14.16)
+    reserve: Reserve | None = None  # coverage states and moves (D-14.23)
+    clusters: Clusters | None = None  # identity clusters (D-14.27)
+    daily_classes: Classes | None = None  # the daily classing job (D-14.28)
+    detectors: Detectors | None = None  # behaviour detectors (D-14.29)
+    request_rate: RequestRate | None = None  # order request limit (D-14.31)
+    exposure: Exposure | None = None  # the exposure desk (D-14.32)
+    cohorts: Cohorts | None = None  # the cohort alarm (D-14.33)
+    risk: RiskSync | None = None  # automatic risk limits to the engine (D-14.34)
+    stale: StalePrice | None = None  # the stale price detector (D-14.36)
+    statements: Statements | None = None  # the weekly account statement (D-15.10)
+    newsletter: Newsletter | None = None  # newsletter campaigns (D-15.2)
 
     async def call(
         self,
@@ -98,10 +158,16 @@ class Platform:
         *,
         mfa: bool = True,
         login_age_s: int = 0,
+        headers: dict[str, str] | None = None,
     ) -> httpx.Response:
         auth_time = self.clock() // 1000 - login_age_s
-        headers = bearer(user, roles, mfa=mfa, auth_time=auth_time)
-        return await self.api.request(method, url, json=body, headers=headers)
+        sent = bearer(user, roles, mfa=mfa, auth_time=auth_time) | (headers or {})
+        return await self.api.request(method, url, json=body, headers=sent)
+
+
+async def fake_captcha(secret: str, token: str, remote_ip: str | None) -> bool:
+    """Turnstile in tests (AC22): the token "good" passes with secret "s3"."""
+    return secret == "s3" and token == "good"  # pragma: allowlist secret
 
 
 @asynccontextmanager
@@ -123,13 +189,25 @@ async def platform(
     legacy_roles: bool = True,
     screening: bool = False,
     audit: bool = False,
+    trading_hours: bool = False,
+    short_holds: bool = False,
 ) -> AsyncIterator[Platform]:
     """`funded`: funded orders wait for funded onboarding (sandbox identity
     check), as the API process runs it; otherwise they open at payment.
     `screening`: the pre-employment screening gate (on in the shipped policy;
-    off here unless a test is about it, so staff tests need not screen)."""
+    off here unless a test is about it, so staff tests need not screen).
+    `trading_hours`: the shipped trading hours; off here unless a test is
+    about them, because these tests run on the real clock and a weekend
+    run would find forex closed.
+    `short_holds`: the shipped short-hold review of payouts (step 1, line 8);
+    off here unless a test is about it."""
     policy = policy or load_policy()
     policy = replace(policy, staff=replace(policy.staff, screening_required=screening))
+    if not short_holds:  # these tests' trades close within seconds; off unless tested
+        policy = replace(policy, payouts=replace(policy.payouts, short_hold_share_percent=0))
+    if not trading_hours:
+        always = tuple(replace(i, hours=None) for i in policy.trading.instruments)
+        policy = replace(policy, trading=replace(policy.trading, instruments=always))
     config = ServiceConfig(
         database_url=database_url,
         valkey_url=valkey_url,
@@ -150,10 +228,12 @@ async def platform(
     store = await CustomerStore.open(pool, config.customer_schema)
     records = await SettingsStore.open(pool, config.settings_schema)
     settings = Settings(policy, records, gateway, wait_s, proposals=records)
+    store.use_notices(settings)
     onboardings = OnboardingStore(pool, config.customer_schema)
     cases = Casework(
         CaseStore(pool, config.customer_schema, config.schema), store, settings, gateway, wait_s
     )
+    live = LiveReader(client, config.live_prefix)
     checkout = Checkout(
         store,
         settings,
@@ -163,7 +243,13 @@ async def platform(
         wait_s,
         funded=onboardings if funded else None,
         cases=cases,
+        live=live,
     )
+    reserve_box: list[Reserve] = []
+
+    async def funded_held() -> bool:
+        return bool(reserve_box) and limits(await reserve_box[0].state()).funded_queue
+
     onboarding = (
         Onboarding(
             onboardings,
@@ -176,6 +262,7 @@ async def platform(
             sandbox=sandbox,
             wait_s=wait_s,
             cases=cases,
+            held=funded_held,
         )
         if funded
         else None
@@ -187,11 +274,15 @@ async def platform(
         wait_s,
         cases=cases,
     )
-    live = LiveReader(client, config.live_prefix)
     mailer = SandboxMailer()
     notifications = Notifications(NotificationStore(pool, config.customer_schema), mailer)
+    scaling = Scaling(pool, config.customer_schema, settings, live, gateway, wait_s)
+    referrals = Referrals(pool, config.customer_schema, settings)
+    books = Books(pool, config.customer_schema, settings)
+    payout_store = PayoutStore(pool, config.customer_schema)
+    payout_store.use_notices(settings)
     payouts = Payouts(
-        PayoutStore(pool, config.customer_schema),
+        payout_store,
         store,
         live,
         settings,
@@ -199,6 +290,9 @@ async def platform(
         payout_provider or SandboxPayouts(),
         identity=onboardings,
         cases=cases,
+        history=HistoryReader(pool, config.read_schema),
+        scaling=scaling,
+        withdrawals=WithdrawalRails(settings, pool, config.customer_schema, sandbox=sandbox),
         wait_s=wait_s,
     )
     staff = Directory(
@@ -209,6 +303,55 @@ async def platform(
     )
     await staff.bootstrap(clock())
     desk = StaffDesk(pool, config.staff_schema, load_duties())
+    cohorts = Cohorts(pool, config.customer_schema, config.read_schema, settings, cases, desk, live)
+    payouts.cohorts = cohorts
+    sign_ins = SignIns(pool, config.customer_schema, settings, store, cases)
+    payouts.step_ups = sign_ins
+    newsletter = Newsletter(
+        pool,
+        config.customer_schema,
+        settings,
+        mailer,
+        "https://pipridge.test",
+        SiteContact(settings),
+    )
+    claims = Claims(pool, config.customer_schema)
+    support = Support(pool, config.customer_schema, settings, live)
+    statements = Statements(pool, config.customer_schema, live, settings)
+    erasures = Erasures(pool, config.customer_schema, settings, live)
+    stale = StalePrice(
+        pool,
+        config.customer_schema,
+        config.read_schema,
+        settings,
+        ReferenceReader(client, f"{config.live_prefix}:reference"),
+        cases,
+        store,
+    )
+    clusters = Clusters(pool, config.customer_schema, config.read_schema, cases)
+    request_rate = RequestRate(pool, config.customer_schema, settings, cases)
+    detectors = Detectors(
+        pool, config.customer_schema, config.read_schema, settings, clusters, cases
+    )
+    daily_classes = Classes(pool, config.customer_schema, config.read_schema, settings, live, store)
+    liabilities = Liabilities(pool, config.customer_schema, payouts, live, clusters)
+    evaluations = Evaluations(pool, config.customer_schema, live)
+    reserve = Reserve(pool, config.customer_schema, settings, books, liabilities, evaluations, desk)
+    exposure = Exposure(
+        pool,
+        config.customer_schema,
+        settings,
+        live,
+        HistoryReader(pool, config.read_schema),
+        payouts,
+        reserve,
+        desk,
+    )
+    reserve_box.append(reserve)
+    vault = Vault(bytes(range(32)))  # a fixed test key
+    rails = Rails(
+        settings, vault, fake_nowpayments(), "http://t", sandbox=sandbox, default=SandboxRail()
+    )
     identity = SandboxIdentity()
     cutoffs = Cutoffs(staff.store, identity, desk)
     oversight = Oversight(pool, config.staff_schema, config.customer_schema, staff.store, desk)
@@ -223,7 +366,51 @@ async def platform(
         gateway=gateway,
         verifier=verifier(),
         customers=store,
-        customer_list=store,
+        leaderboard=store,
+        codes=store,
+        referrals=referrals,
+        books=books,
+        liabilities=liabilities,
+        evaluations=evaluations,
+        reserve=reserve,
+        rails=rails,
+        transfers=Transfers(pool, config.customer_schema),
+        clusters=clusters,
+        daily_classes=daily_classes,
+        request_rate=request_rate,
+        exposure=exposure,
+        cohorts=cohorts,
+        sign_ins=sign_ins,
+        stale=stale,
+        newsletter=newsletter,
+        captcha=fake_captcha,
+        erasures=erasures,
+        claims=claims,
+        support=support,
+        statements=statements,
+        subscribers=Subscribers(
+            pool, config.customer_schema, settings, mailer, "https://pipridge.test"
+        ),
+        latitude_header="X-Latitude",
+        longitude_header="X-Longitude",
+        receipts=Receipts(pool, config.customer_schema, checkout, rails),
+        vault=vault,
+        reconciliations=Reconciliations(pool, config.customer_schema),
+        disputes=Disputes(
+            pool,
+            config.customer_schema,
+            gateway,
+            live,
+            cases,
+            referrals,
+            wait_s=wait_s,
+            notices=settings,
+        ),
+        classes=store,
+        scaling=scaling,
+        corrections=Corrections(
+            pool, config.customer_schema, config.schema, config.read_schema, gateway, wait_s
+        ),
         checkout=checkout,
         policy=settings,
         settings=settings,
@@ -231,6 +418,9 @@ async def platform(
         onboarding=onboarding,
         cases=cases,
         payouts=payouts,
+        traders=TraderDirectory(pool, config.customer_schema),
+        reports=Reports(pool, config.customer_schema),
+        system=SystemProbe(pool, client, 1_000, "test-build", live.head),
         staff=staff,
         desk=desk,
         cutoffs=cutoffs,
@@ -293,6 +483,20 @@ async def platform(
             identity,
             oversight,
             trail,
+            scaling=scaling,
+            statements=statements,
+            referrals=referrals,
+            reserve=reserve,
+            clusters=clusters,
+            books=books,
+            daily_classes=daily_classes,
+            detectors=detectors,
+            request_rate=request_rate,
+            exposure=exposure,
+            cohorts=cohorts,
+            risk=RiskSync(pool, config.customer_schema, settings, exposure, gateway),
+            stale=stale,
+            newsletter=newsletter,
         )
     finally:
         await stop_engine()
@@ -336,12 +540,15 @@ def test_register_buy_pay_and_trade(database_url: str, valkey_url: str, pg_schem
             assert (await p.call("POST", "/me", body=ADULT)).status_code == 409
 
             await p.store.add_code("WELCOME10", Fraction(1, 10), now_ms())
-            bought = await p.call("POST", "/orders", body={**LITE_10K, "code": "WELCOME10"})
+            no_code = await p.call("POST", "/orders", body={**LITE_10K, "code": "WELCOME10"})
+            assert no_code.status_code == 422  # D-13.17: no codes on Lite 10K
+            lite_25k = {**LITE_10K, "size_cents": 2_500_000}
+            bought = await p.call("POST", "/orders", body={**lite_25k, "code": "WELCOME10"})
             assert bought.status_code == 201, bought.text
             order = bought.json()
             assert (order["ord"], order["price_cents"], order["status"]) == (
                 "ORD00000001",
-                3_960,
+                9_810,  # Lite 25K $109 (product line v1) less 10 %
                 "pending",
             )
             assert (order["discount_kind"], order["discount_percent"]) == ("code", "10")
@@ -356,7 +563,7 @@ def test_register_buy_pay_and_trade(database_url: str, valkey_url: str, pg_schem
 
             me = (await p.call("GET", "/me")).json()
             assert [a["acc"] for a in me["accounts"]] == [acc]
-            assert me["accounts"][0]["rsv_id"] == "lite-s1-v2"
+            assert me["accounts"][0]["rsv_id"] == "lite-s1-v3"
 
             t = now_ms()
             await p.writer.publish(PriceUpdate("EUR/USD", 1, t, t, 110_000))
@@ -367,8 +574,9 @@ def test_register_buy_pay_and_trade(database_url: str, valkey_url: str, pg_schem
             assert (await p.call("POST", f"/accounts/{acc}/orders", "u2", trade)).status_code == 404
 
             second = (await p.call("POST", "/orders", body=LITE_10K)).json()  # nothing paid yet
-            assert second["discount_kind"] == "repeat" and second["price_cents"] == 3_960
-            coded = await p.call("POST", "/orders", body={**LITE_10K, "code": "WELCOME10"})
+            # K4 (12 Nov 2026): no repeat discount, the list price
+            assert second["discount_kind"] == "none" and second["price_cents"] == 5_500
+            coded = await p.call("POST", "/orders", body={**lite_25k, "code": "WELCOME10"})
             assert coded.status_code == 422  # codes are for first accounts only
 
     asyncio.run(scenario())
@@ -475,7 +683,7 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == [1, 2, 3, 4, 5, 6, 7, 8]
+            assert await migrate(conn, schema) == list(range(1, 43))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

@@ -14,7 +14,7 @@ from typing import Any, Self
 
 import asyncpg
 
-from propfirm.pgschema import Conn, check_schema
+from propfirm.pgschema import GUARD_DELETES, Conn, check_schema
 from propfirm.pgschema import migrate as _migrate
 from propfirm.staff.records import (
     GRANT_KINDS,
@@ -324,6 +324,12 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
             ON {s}.notes_done FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
         """,
     ),
+    (
+        9,
+        # deletion (rule AC27; D-15.4): every table guarded against DELETE
+        # and TRUNCATE
+        GUARD_DELETES,
+    ),
 )
 
 
@@ -478,6 +484,7 @@ class StaffOps:
         return records, decisions
 
     async def add_note(self, subject: str, text: str, due_at: int | None, ts: int) -> int:
+        """Add a note to this login's own to-do list; return its id."""
         note_id: int = await self._c.fetchval(
             f"INSERT INTO {self._s}.notes (subject, text, due_at, ts) VALUES ($1, $2, $3, $4)"
             f" RETURNING id",

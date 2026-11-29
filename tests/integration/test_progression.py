@@ -41,7 +41,10 @@ def quick_lite() -> Policy:
         )
 
     products = tuple(replace(p, rule_sets=quick(p.rule_sets)) for p in policy.products)
-    return replace(policy, products=products)
+    # every product on sale, Classic included (off in the shipped catalogue,
+    # K2): accounts bought before keep progressing
+    catalogue = replace(policy.catalogue, products_off=frozenset())
+    return replace(policy, products=products, catalogue=catalogue)
 
 
 class Market:
@@ -101,7 +104,7 @@ def test_a_pass_opens_the_next_stage_and_the_last_waits_for_review(
             assert (s2["acc"], s2["stage"], s2["rsv_id"], s2["ord"], s2["progression"]) == (
                 "ACC00000002",
                 "s2",
-                "lite-s2-v2",
+                "lite-s2-v3",
                 order["ord"],
                 "PRG00000001",
             )
@@ -115,6 +118,16 @@ def test_a_pass_opens_the_next_stage_and_the_last_waits_for_review(
             await market.pass_stage("ACC00000002")
             assert await p.lifecycle.poll(now_ms()) == ["PRG00000002"]
             assert await p.lifecycle.advance(now_ms()) == 0  # funded: nothing opens
+            # D-14.1: each pass is emailed, once, with the next step
+            assert p.notifications is not None and p.mailer is not None
+            await p.notifications.advance(now_ms())
+            passes = [m for m in p.mailer.sent if m[1].startswith("You passed")]
+            assert [m[1] for m in passes] == [
+                f"You passed Stage 1 on account {s1}",
+                "You passed Stage 2 on account ACC00000002",
+            ]
+            assert "Stage 2 account opens after a short review" in passes[0][2]
+            assert "identity check and the trader agreement" in passes[1][2]
             waiting = (await p.call("GET", "/staff/progressions", "staff-1", roles=STAFF)).json()
             assert [(w["prg"], w["status"], w["to_stage"]) for w in waiting] == [
                 ("PRG00000002", "review", "funded")
@@ -125,6 +138,12 @@ def test_a_pass_opens_the_next_stage_and_the_last_waits_for_review(
             assert (await p.call("POST", f"{url}/approve", body=decision)).status_code == 403
             own = await p.call("POST", f"{url}/approve", "u1", decision, ("trader", "staff"))
             assert own.status_code == 403 and own.json()["detail"]["code"] == "own_progression"
+            # rule AC00: staff-2 proposes; the proposer cannot carry it out; staff-1 does
+            proposed = await p.call("POST", f"{url}/approve", "staff-2", decision, STAFF)
+            assert proposed.json()["status"] == "review", proposed.text
+            assert proposed.json()["proposal"]["decision"] == "approve"
+            own_prop = await p.call("POST", f"{url}/approve", "staff-2", decision, STAFF)
+            assert own_prop.json()["detail"]["code"] == "four_eyes"
             approved = await p.call("POST", f"{url}/approve", "staff-1", decision, STAFF)
             assert approved.status_code == 200, approved.text
             assert (approved.json()["status"], approved.json()["decided_by"]) == (
@@ -135,10 +154,10 @@ def test_a_pass_opens_the_next_stage_and_the_last_waits_for_review(
             assert again.status_code == 409
 
             detail = (await p.call("GET", url, "staff-1", roles=STAFF)).json()
-            assert [h["kind"] for h in detail["history"]] == ["created", "approved"]
+            assert [h["kind"] for h in detail["history"]] == ["created", "proposed", "approved"]
             created = detail["history"][0]["detail"]
             assert (created["from_rsv_id"], created["trading_days"], created["to_stage"]) == (
-                "lite-s2-v2",
+                "lite-s2-v3",
                 1,
                 "funded",
             )

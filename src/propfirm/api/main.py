@@ -42,16 +42,30 @@ import valkey.asyncio as avalkey
 from fastapi import FastAPI
 
 from propfirm.api.app import Deps, create_app
-from propfirm.api.auth import JwksKeys, TokenVerifier
+from propfirm.api.auth import AppClients, JwksKeys, TokenVerifier
+from propfirm.api.system import SystemProbe
 from propfirm.audit.store import AuditStore
 from propfirm.audit.store import migrate as migrate_audit
+from propfirm.customers.books import Books
 from propfirm.customers.cases_store import CaseStore
 from propfirm.customers.casework import Casework
 from propfirm.customers.checkout import Checkout
+from propfirm.customers.claims import Claims
+from propfirm.customers.classes import Classes
+from propfirm.customers.clusters import Clusters
+from propfirm.customers.cohorts import Cohorts
+from propfirm.customers.corrections import Corrections
+from propfirm.customers.detectors import Detectors
+from propfirm.customers.directory import Reports, TraderDirectory
+from propfirm.customers.disputes import Disputes
+from propfirm.customers.erasure import Erasures
+from propfirm.customers.exposure import Exposure
 from propfirm.customers.funding import Onboarding
 from propfirm.customers.kyc import DiditKyc, KycProvider, SandboxKyc, WorkflowScreening
+from propfirm.customers.liability import Liabilities
 from propfirm.customers.lifecycle import Lifecycle
 from propfirm.customers.lifecycle_store import ProgressionStore
+from propfirm.customers.newsletter import Newsletter, SiteContact
 from propfirm.customers.notifications import (
     Mailer,
     Notifications,
@@ -68,7 +82,22 @@ from propfirm.customers.providers import (
     SandboxScreener,
     Screener,
 )
+from propfirm.customers.rails import NoDefaultRail, Rails, SandboxRail
+from propfirm.customers.receipts import Receipts
+from propfirm.customers.reconciliation import Reconciliations
+from propfirm.customers.referrals import Referrals
+from propfirm.customers.request_rate import RequestRate
+from propfirm.customers.reserve import Evaluations, Reserve, limits
+from propfirm.customers.risk_sync import RiskSync
+from propfirm.customers.scaling import Scaling
+from propfirm.customers.sign_ins import SignIns
+from propfirm.customers.stale_price import StalePrice
+from propfirm.customers.statements import Statements
 from propfirm.customers.store import CustomerStore
+from propfirm.customers.subscribers import Subscribers
+from propfirm.customers.support import Support
+from propfirm.customers.transfers import NoPayoutRail, Transfers, WithdrawalRails
+from propfirm.customers.trials import Trials
 from propfirm.journal.stream import InputStreamWriter
 from propfirm.newsfeed.alerts import SourceAlerts, SourceStore
 from propfirm.newsfeed.collector import Collector, collect_forever
@@ -79,6 +108,8 @@ from propfirm.service.feeder import now_ms
 from propfirm.service.gateway import Gateway
 from propfirm.service.live import LiveReader
 from propfirm.service.projector import HistoryReader
+from propfirm.service.reference import ReferenceReader
+from propfirm.settings.methods import Vault
 from propfirm.settings.newsdesk import Author, NewsDesk, NewsStore
 from propfirm.settings.service import Settings
 from propfirm.settings.store import SettingsStore
@@ -154,6 +185,20 @@ async def _lifecycle_forever(
     cases: Casework,
     payouts: Payouts | None,
     notifications: Notifications | None,
+    scaling: Scaling | None = None,
+    trials: Trials | None = None,
+    referrals: Referrals | None = None,
+    books: Books | None = None,
+    reserve: Reserve | None = None,
+    clusters: Clusters | None = None,
+    classes: Classes | None = None,
+    detectors: Detectors | None = None,
+    exposure: Exposure | None = None,
+    cohorts: Cohorts | None = None,
+    risk: RiskSync | None = None,
+    stale: StalePrice | None = None,
+    newsletter: Newsletter | None = None,
+    statements: Statements | None = None,
 ) -> None:
     while True:
         await asyncio.sleep(LIFECYCLE_S)
@@ -175,6 +220,78 @@ async def _lifecycle_forever(
                 await payouts.advance(now_ms())  # each payout's next step, recorded first
             except Exception:  # retried next round
                 log.exception("payout round failed")
+        if clusters is not None:
+            try:  # links customers as one person, at most hourly (D-14.27)
+                await clusters.link(now_ms())
+            except Exception:
+                log.exception("cluster linking failed")
+        if detectors is not None:
+            try:  # behaviour detectors, at most hourly (D-14.29)
+                await detectors.run(now_ms())
+            except Exception:
+                log.exception("detectors failed")
+        if exposure is not None:
+            try:  # the exposure desk, every few minutes (D-14.32)
+                await exposure.watch(now_ms())
+            except Exception:
+                log.exception("exposure watch failed")
+        if cohorts is not None:
+            try:  # the cohort alarm, every few hours (D-14.33)
+                await cohorts.watch(now_ms())
+            except Exception:
+                log.exception("cohort watch failed")
+        if risk is not None:
+            try:  # automatic risk limits to the engine, when they change (D-14.34)
+                await risk.sync(now_ms())
+            except Exception:
+                log.exception("risk limit sync failed")
+        if stale is not None:
+            try:  # fills against the reference source, every minute (D-14.36)
+                await stale.check(now_ms())
+            except Exception:
+                log.exception("stale price check failed")
+        if newsletter is not None:
+            try:  # newsletter emails, a batch a minute (D-15.2)
+                await newsletter.send_due(now_ms())
+            except Exception:
+                log.exception("newsletter sending failed")
+        if statements is not None:
+            try:  # the weekly account statements, from Saturday 06:00 UTC (D-15.10)
+                await statements.run(now_ms())
+            except Exception:
+                log.exception("weekly statements failed")
+        if classes is not None:
+            try:  # classes every funded account, once a day (D-14.28)
+                await classes.run(now_ms())
+            except Exception:
+                log.exception("trader classes failed")
+        frozen = False
+        if reserve is not None:
+            try:  # records each change of the coverage state, at most a minute apart
+                await reserve.watch(now_ms())
+                frozen = limits(await reserve.state()).scaling_frozen
+            except Exception:
+                log.exception("reserve watch failed")
+        if scaling is not None and not frozen:  # D-14.23: frozen while cover is thin
+            try:  # proposes due scaling steps, at most hourly (D-14.8)
+                await scaling.run(now_ms())
+            except Exception:
+                log.exception("scaling check failed")
+        if trials is not None:
+            try:  # ends free trials past their days, at most hourly (D-13.17)
+                await trials.expire_due(now_ms())
+            except Exception:
+                log.exception("trial expiry failed")
+        if referrals is not None:
+            try:  # commission on referred customers' first paid accounts (D-14.15)
+                await referrals.accrue(now_ms())
+            except Exception:
+                log.exception("referral accrual failed")
+        if books is not None:
+            try:  # the operator ledger from the source records (D-14.16)
+                await books.sync(now_ms())
+            except Exception:
+                log.exception("operator ledger sync failed")
         if notifications is not None:
             try:
                 await notifications.advance(now_ms())  # security emails not sent yet
@@ -201,6 +318,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         policy = load_policy(config.policy_path)
         gateway = Gateway(InputStreamWriter(client, config.stream), pool, config.schema)
         customers = await CustomerStore.open(pool, config.customer_schema)
+        directory = TraderDirectory(pool, config.customer_schema)
         progressions = ProgressionStore(pool, config.customer_schema, config.schema)
         onboardings = OnboardingStore(pool, config.customer_schema)
         case_store = CaseStore(pool, config.customer_schema, config.schema)
@@ -217,7 +335,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         async with pool.acquire() as conn:
             await migrate_audit(conn, config.audit_schema)
         settings_store = await SettingsStore.open(pool, config.settings_schema)
-        settings = Settings(policy, settings_store, gateway, proposals=settings_store)
+        settings = Settings(
+            policy, settings_store, gateway, proposals=settings_store, acceptances=settings_store
+        )
+        # the serious events' emails use the templates in force (D-14.1, AC12)
+        customers.use_notices(settings)
+        payout_store.use_notices(settings)
         news = NewsDesk(
             load_calendars(config.news_dir), NewsStore(pool, config.settings_schema), gateway
         )
@@ -257,17 +380,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         tasks.append(asyncio.create_task(_cutoffs_forever(cutoffs)))
         oversight = Oversight(pool, config.staff_schema, config.customer_schema, staff.store, desk)
         tasks.append(asyncio.create_task(_oversight_forever(oversight, settings)))
-        checkout = None
-        if config.sandbox:
-            checkout = Checkout(
-                customers,
-                settings,
-                SandboxPayments(),
-                SandboxScreener(),
-                gateway,
-                funded=onboardings,
-                cases=cases,
-            )
+        live = LiveReader(client, config.live_prefix)
         kyc: KycProvider | None = None
         screener: Screener | None = None
         if config.didit:
@@ -276,6 +389,32 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             screener = WorkflowScreening()  # the Didit workflow includes AML screening
         elif config.sandbox:
             kyc, screener = SandboxKyc(), SandboxScreener()
+        vault = Vault.from_env()
+        rails = Rails(  # D-14.24: each payment method's rail, with its secrets
+            settings,
+            vault,
+            http,
+            config.public_url,
+            sandbox=config.sandbox,
+            default=SandboxRail() if config.sandbox else None,
+        )
+        checkout = None
+        if config.sandbox or screener is not None:
+            checkout = Checkout(
+                customers,
+                settings,
+                SandboxPayments() if config.sandbox else NoDefaultRail(),
+                SandboxScreener() if config.sandbox or screener is None else screener,
+                gateway,
+                funded=onboardings,
+                cases=cases,
+                live=live,
+            )
+        reserve_box: list[Reserve] = []  # built once payouts exist, below
+
+        async def funded_held() -> bool:  # D-14.23: new funded accounts queue in red
+            return bool(reserve_box) and limits(await reserve_box[0].state()).funded_queue
+
         onboarding = None
         if kyc is not None and screener is not None:
             onboarding = Onboarding(
@@ -289,9 +428,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 sandbox=config.sandbox,
                 callback_url=config.public_url,
                 cases=cases,
+                held=funded_held,
             )
-        lifecycle = Lifecycle(progressions, settings, gateway, cases=cases)
-        live = LiveReader(client, config.live_prefix)
+        lifecycle = Lifecycle(progressions, settings, gateway, cases=cases, notices=settings)
         mailer: Mailer | None = None
         if config.smtp_host:
             assert config.mail_from is not None
@@ -310,18 +449,106 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             if mailer
             else None
         )
+        scaling = Scaling(pool, config.customer_schema, settings, live, gateway)
+        trials = Trials(customers, settings, live, gateway)
+        referrals = Referrals(pool, config.customer_schema, settings)
+        books = Books(pool, config.customer_schema, settings)
+        clusters = Clusters(pool, config.customer_schema, config.read_schema, cases)
+        detectors = Detectors(
+            pool,
+            config.customer_schema,
+            config.read_schema,
+            settings,
+            clusters,
+            cases,
+            [item.event for calendar in news.calendars for item in calendar.events],
+        )
+        daily_classes = Classes(
+            pool, config.customer_schema, config.read_schema, settings, live, customers
+        )
         payouts = None
-        if config.sandbox and notifications is not None:
+        withdrawals = WithdrawalRails(
+            settings, pool, config.customer_schema, sandbox=config.sandbox
+        )
+        if notifications is not None:
             payouts = Payouts(
                 payout_store,
                 customers,
                 live,
                 settings,
                 gateway,
-                SandboxPayouts(),
+                SandboxPayouts() if config.sandbox else NoPayoutRail(),
                 identity=onboardings,
                 cases=cases,
+                notices=settings,
+                history=HistoryReader(pool, config.read_schema),
+                scaling=scaling,
+                withdrawals=withdrawals,
             )
+        cohorts = Cohorts(
+            pool, config.customer_schema, config.read_schema, settings, cases, desk, live
+        )
+        sign_ins = SignIns(pool, config.customer_schema, settings, customers, cases)
+        subscribers = Subscribers(
+            pool,
+            config.customer_schema,
+            settings,
+            mailer,
+            config.public_url,
+        )
+        newsletter = Newsletter(
+            pool,
+            config.customer_schema,
+            settings,
+            mailer,
+            config.public_url,
+            SiteContact(settings),
+        )
+        claims = Claims(pool, config.customer_schema)
+        support = Support(pool, config.customer_schema, settings, live)
+        statements = Statements(pool, config.customer_schema, live, settings)
+        erasures = Erasures(pool, config.customer_schema, settings, live)
+        stale = StalePrice(
+            pool,
+            config.customer_schema,
+            config.read_schema,
+            settings,
+            ReferenceReader(client),
+            cases,
+            customers,
+        )
+        if payouts is not None:
+            payouts.cohorts = cohorts
+            payouts.step_ups = sign_ins
+        liabilities = (
+            None
+            if payouts is None
+            else Liabilities(pool, config.customer_schema, payouts, live, clusters)
+        )
+        evaluations = Evaluations(pool, config.customer_schema, live)
+        reserve = (
+            None
+            if liabilities is None
+            else Reserve(
+                pool, config.customer_schema, settings, books, liabilities, evaluations, desk
+            )
+        )
+        if reserve is not None:
+            reserve_box.append(reserve)
+        exposure = (
+            None
+            if payouts is None
+            else Exposure(
+                pool,
+                config.customer_schema,
+                settings,
+                live,
+                HistoryReader(pool, config.read_schema),
+                payouts,
+                reserve,
+                desk,
+            )
+        )
         tasks.append(asyncio.create_task(_reconcile_forever(checkout, settings)))
         tasks.append(asyncio.create_task(_publish_calendars(news, live)))
         if config.news_collector:
@@ -350,7 +577,27 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             )
         tasks.append(
             asyncio.create_task(
-                _lifecycle_forever(lifecycle, onboarding, cases, payouts, notifications)
+                _lifecycle_forever(
+                    lifecycle,
+                    onboarding,
+                    cases,
+                    payouts,
+                    notifications,
+                    scaling,
+                    trials,
+                    referrals,
+                    books,
+                    reserve,
+                    clusters,
+                    daily_classes,
+                    detectors,
+                    exposure,
+                    cohorts,
+                    RiskSync(pool, config.customer_schema, settings, exposure, gateway),
+                    stale,
+                    newsletter,
+                    statements,
+                )
             )
         )
         app.state.deps = Deps(
@@ -361,7 +608,36 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 config.oidc_issuer, config.oidc_audience, JwksKeys(config.oidc_jwks_url, http)
             ),
             customers=customers,
-            customer_list=customers,
+            app_clients=AppClients(
+                frozenset(config.oidc_portal_clients), frozenset(config.oidc_office_clients)
+            ),
+            leaderboard=customers,
+            codes=customers,
+            referrals=referrals,
+            books=books,
+            liabilities=liabilities,
+            evaluations=evaluations,
+            reserve=reserve,
+            rails=rails,
+            transfers=Transfers(pool, config.customer_schema),
+            clusters=clusters,
+            daily_classes=daily_classes,
+            exposure=exposure,
+            cohorts=cohorts,
+            request_rate=RequestRate(pool, config.customer_schema, settings, cases),
+            receipts=None
+            if checkout is None
+            else Receipts(pool, config.customer_schema, checkout, rails),
+            vault=vault,
+            reconciliations=Reconciliations(pool, config.customer_schema),
+            disputes=Disputes(
+                pool, config.customer_schema, gateway, live, cases, referrals, notices=settings
+            ),
+            classes=customers,
+            scaling=scaling,
+            corrections=Corrections(
+                pool, config.customer_schema, config.schema, config.read_schema, gateway
+            ),
             checkout=checkout,
             policy=settings,
             settings=settings,
@@ -369,6 +645,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             onboarding=onboarding,
             cases=cases,
             payouts=payouts,
+            traders=directory,
+            public_url=config.public_url,
+            reports=Reports(pool, config.customer_schema),
+            system=SystemProbe(
+                pool, client, now_ms(), os.environ.get("PIPRIDGE_REVISION", ""), live.head
+            ),
             news=news,
             staff=staff,
             desk=desk,
@@ -379,6 +661,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             didit_webhook_secret=config.didit_webhook_secret,
             sandbox=config.sandbox,
             country_header=config.country_header,
+            latitude_header=config.latitude_header,
+            longitude_header=config.longitude_header,
+            sign_ins=sign_ins,
+            stale=stale,
+            subscribers=subscribers,
+            newsletter=newsletter,
+            erasures=erasures,
+            claims=claims,
+            support=support,
+            statements=statements,
             audit=AuditStore(pool, config.audit_schema),
             client_ip_header=config.client_ip_header,
             price_source=config.price_source,

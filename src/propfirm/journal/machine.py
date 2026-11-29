@@ -49,7 +49,9 @@ from propfirm.journal.inputs import (
     CancelOrder,
     Checkpoint,
     ClosePosition,
+    CorrectBalance,
     DebitPayout,
+    ExpireAccount,
     Input,
     InputRejected,
     InputRejectReason,
@@ -59,8 +61,11 @@ from propfirm.journal.inputs import (
     Outage,
     PlaceOrder,
     PlaceTrailingEntry,
+    ReinstateAccount,
     RuleSetAdded,
+    ScaleAccount,
     ScheduleNews,
+    SetRiskLimits,
     SetTrailingStop,
     StateCheckpointed,
     UpdateTrading,
@@ -81,8 +86,12 @@ from propfirm.market.symbols import AssetClass, SymbolSpec
 from propfirm.market.types import PriceUpdate
 from propfirm.rules.events import (
     AccountBreached,
+    AccountExpired,
+    AccountReinstated,
+    AccountScaled,
     AccountStatus,
     AccountVoided,
+    BalanceCorrected,
     BreachReason,
     DayStarted,
     NewsViolation,
@@ -106,15 +115,21 @@ from propfirm.trading.events import (
     OrderRejected,
     PositionClosed,
     PositionOpened,
+    PriceHeld,
+    PriceReleased,
     RejectReason,
+    RiskLimitsSet,
     StaleUpdate,
     StopsModified,
+    SwapCharged,
     SymbolFrozen,
     SymbolResumed,
     TradingConfigChanged,
     TrailingMoved,
     TrailingPlaced,
+    UpdateOutsideHours,
 )
+from propfirm.trading.hours import TradingHours
 from propfirm.trading.instruments import InstrumentSpec, SpreadAndCommission
 from propfirm.trading.orders import (
     OrderRequest,
@@ -125,6 +140,8 @@ from propfirm.trading.orders import (
     TrailingKind,
     TrailingOrder,
 )
+from propfirm.trading.risk import RiskCut, RiskLimits
+from propfirm.trading.swaps import SwapTerms
 
 CHAIN_VERSION = "propfirm-journal-v2"  # v2: keyed price digests, checkpoints
 PRICE_KEY_BYTES = 32
@@ -214,6 +231,8 @@ CODEC = Codec(
         FeedGap,
         DuplicateUpdate,
         StaleUpdate,
+        PriceHeld,
+        PriceReleased,
         NewsScheduled,
         NewsCancelled,
         TradingConfigChanged,
@@ -267,6 +286,28 @@ CODEC = Codec(
         # inputs added later (registration order does not affect encodings)
         PlaceTrailingEntry,
         SetTrailingStop,
+        # swaps (13 Nov 2026)
+        SwapTerms,
+        SwapCharged,
+        # trading hours (13 Nov 2026)
+        TradingHours,
+        UpdateOutsideHours,
+        # bad-price corrections (14 Nov 2026)
+        CorrectBalance,
+        ReinstateAccount,
+        BalanceCorrected,
+        AccountReinstated,
+        # scaling steps (14 Nov 2026)
+        ScaleAccount,
+        AccountScaled,
+        # free trial (15 Nov 2026)
+        ExpireAccount,
+        AccountExpired,
+        # automatic risk limits (28 Nov 2026, D-14.34)
+        SetRiskLimits,
+        RiskLimits,
+        RiskCut,
+        RiskLimitsSet,
     )
 )
 

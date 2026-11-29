@@ -21,7 +21,7 @@ from typing import Self
 
 import asyncpg
 
-from propfirm.pgschema import Conn, check_schema
+from propfirm.pgschema import GUARD_DELETES, Conn, check_schema
 from propfirm.pgschema import migrate as _migrate
 from propfirm.policy import Policy
 from propfirm.settings.overlay import Setting, SettingChange, apply_changes, from_json, to_json
@@ -136,6 +136,154 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
             BEFORE UPDATE OR DELETE ON {s}.proposal_decisions
             FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
         """,
+    ),
+    (
+        6,
+        """
+        -- the owners' stand-in approver (rules AC00, AC01, 8 Nov 2026)
+        ALTER TABLE {s}.changes DROP CONSTRAINT changes_kind_check;
+        ALTER TABLE {s}.changes ADD CONSTRAINT changes_kind_check
+            CHECK (kind IN ('country_gating', 'stage_limits', 'stand_in'));
+        ALTER TABLE {s}.proposals DROP CONSTRAINT proposals_kind_check;
+        ALTER TABLE {s}.proposals ADD CONSTRAINT proposals_kind_check
+            CHECK (kind IN ('country_gating', 'stage_limits', 'stand_in'));
+        """,
+    ),
+    (
+        7,
+        """
+        -- rule AC10 (8 Nov 2026): versioned policy pages, and who accepted which
+        ALTER TABLE {s}.changes DROP CONSTRAINT changes_kind_check;
+        ALTER TABLE {s}.changes ADD CONSTRAINT changes_kind_check
+            CHECK (kind IN ('country_gating', 'stage_limits', 'stand_in', 'policy_page'));
+        ALTER TABLE {s}.proposals DROP CONSTRAINT proposals_kind_check;
+        ALTER TABLE {s}.proposals ADD CONSTRAINT proposals_kind_check
+            CHECK (kind IN ('country_gating', 'stage_limits', 'stand_in', 'policy_page'));
+        CREATE TABLE {s}.policy_acceptances (
+            subject text NOT NULL,
+            slug text NOT NULL,
+            version int NOT NULL CHECK (version >= 1),
+            accepted_at bigint NOT NULL,
+            PRIMARY KEY (subject, slug, version)
+        );
+        CREATE TRIGGER policy_acceptances_append_only
+            BEFORE UPDATE OR DELETE ON {s}.policy_acceptances
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """,
+    ),
+    (
+        8,
+        """
+        -- a release's impact, marked by the risk desk (8 Nov 2026): the latest
+        -- mark of an event wins; restriction is separate and unchanged
+        CREATE TABLE {s}.news_impacts (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            event_id text NOT NULL,
+            impact text NOT NULL CHECK (impact IN ('high', 'medium', 'low')),
+            author text NOT NULL,
+            author_email text,
+            reason text NOT NULL CHECK (length(reason) BETWEEN 1 AND 500),
+            ts bigint NOT NULL
+        );
+        CREATE INDEX news_impacts_event ON {s}.news_impacts (event_id, id);
+        CREATE TRIGGER news_impacts_append_only BEFORE UPDATE OR DELETE ON {s}.news_impacts
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """,
+    ),
+    (
+        9,
+        """
+        -- rules AC07, AC08 (8 Nov 2026): the website's text, section by section
+        ALTER TABLE {s}.changes DROP CONSTRAINT changes_kind_check;
+        ALTER TABLE {s}.changes ADD CONSTRAINT changes_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section'));
+        ALTER TABLE {s}.proposals DROP CONSTRAINT proposals_kind_check;
+        ALTER TABLE {s}.proposals ADD CONSTRAINT proposals_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section'));
+        """,
+    ),
+    (
+        10,
+        """
+        -- rules AC02, AC13, AC14 (8 Nov 2026): payment and withdrawal methods,
+        -- and their secrets (encrypted before they are stored)
+        ALTER TABLE {s}.changes DROP CONSTRAINT changes_kind_check;
+        ALTER TABLE {s}.changes ADD CONSTRAINT changes_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section',
+            'payment_method', 'method_secret'));
+        ALTER TABLE {s}.proposals DROP CONSTRAINT proposals_kind_check;
+        ALTER TABLE {s}.proposals ADD CONSTRAINT proposals_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section',
+            'payment_method', 'method_secret'));
+        """,
+    ),
+    (
+        11,
+        """
+        -- rule AC17 (8 Nov 2026): maintenance mode and closing registration
+        ALTER TABLE {s}.changes DROP CONSTRAINT changes_kind_check;
+        ALTER TABLE {s}.changes ADD CONSTRAINT changes_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section',
+            'payment_method', 'method_secret', 'site_mode'));
+        ALTER TABLE {s}.proposals DROP CONSTRAINT proposals_kind_check;
+        ALTER TABLE {s}.proposals ADD CONSTRAINT proposals_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section',
+            'payment_method', 'method_secret', 'site_mode'));
+        """,
+    ),
+    (
+        12,
+        """
+        -- rule AC12 (9 Nov 2026): notification templates and the email wrapper
+        ALTER TABLE {s}.changes DROP CONSTRAINT changes_kind_check;
+        ALTER TABLE {s}.changes ADD CONSTRAINT changes_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section',
+            'payment_method', 'method_secret', 'site_mode', 'notice_template',
+            'notice_wrapper'));
+        ALTER TABLE {s}.proposals DROP CONSTRAINT proposals_kind_check;
+        ALTER TABLE {s}.proposals ADD CONSTRAINT proposals_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section',
+            'payment_method', 'method_secret', 'site_mode', 'notice_template',
+            'notice_wrapper'));
+        """,
+    ),
+    (
+        13,
+        """
+        -- review D4 (12 Nov 2026): products and account sizes on sale
+        ALTER TABLE {s}.changes DROP CONSTRAINT changes_kind_check;
+        ALTER TABLE {s}.changes ADD CONSTRAINT changes_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section',
+            'payment_method', 'method_secret', 'site_mode', 'notice_template',
+            'notice_wrapper', 'offering'));
+        ALTER TABLE {s}.proposals DROP CONSTRAINT proposals_kind_check;
+        ALTER TABLE {s}.proposals ADD CONSTRAINT proposals_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section',
+            'payment_method', 'method_secret', 'site_mode', 'notice_template',
+            'notice_wrapper', 'offering'));
+        """,
+    ),
+    (
+        14,
+        """
+        -- rule AC22 (28 Nov 2026, D-15.3): live chat, captcha and analytics
+        ALTER TABLE {s}.changes DROP CONSTRAINT changes_kind_check;
+        ALTER TABLE {s}.changes ADD CONSTRAINT changes_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section',
+            'payment_method', 'method_secret', 'site_mode', 'notice_template',
+            'notice_wrapper', 'offering', 'extension'));
+        ALTER TABLE {s}.proposals DROP CONSTRAINT proposals_kind_check;
+        ALTER TABLE {s}.proposals ADD CONSTRAINT proposals_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section',
+            'payment_method', 'method_secret', 'site_mode', 'notice_template',
+            'notice_wrapper', 'offering', 'extension'));
+        """,
+    ),
+    (
+        15,
+        # deletion (rule AC27; D-15.4): every table guarded against DELETE
+        # and TRUNCATE
+        GUARD_DELETES,
     ),
 )
 
@@ -267,6 +415,23 @@ class SettingsStore:
             f"ON a.change_id = c.id ORDER BY c.id"
         )
         return [_change(r) for r in rows]
+
+    async def accept(self, subject: str, slug: str, version: int, ts: int) -> None:
+        """Record a policy acceptance; a repeat keeps the first."""
+        await self._pool.execute(
+            f"INSERT INTO {self._s}.policy_acceptances (subject, slug, version, accepted_at) "
+            f"VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+            subject,
+            slug,
+            version,
+            ts,
+        )
+
+    async def accepted(self, subject: str) -> set[tuple[str, int]]:
+        rows = await self._pool.fetch(
+            f"SELECT slug, version FROM {self._s}.policy_acceptances WHERE subject = $1", subject
+        )
+        return {(r["slug"], r["version"]) for r in rows}
 
     async def unapplied_changes(self) -> Sequence[SettingChange]:
         rows = await self._pool.fetch(

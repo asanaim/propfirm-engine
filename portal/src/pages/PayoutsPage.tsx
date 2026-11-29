@@ -1,5 +1,7 @@
 import { useEffect, useState, type SyntheticEvent } from "react";
 import { useApi, useMe } from "../api/ApiProvider";
+import { payoutDelayText, useSiteStatus } from "../components/SiteStatus";
+import type { PayMethod } from "./ShopPage";
 import { ApiError } from "../api/client";
 import type { AccountRecord, Eligibility, Payout, PayoutStatus, Wallet } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
@@ -36,6 +38,7 @@ export function looksLikeTron(address: string): boolean {
 export function PayoutsPage() {
   const auth = useAuth();
   const me = useMe();
+  const site = useSiteStatus();
   const [round, setRound] = useState(0);
   if (me.status === "loading") return <Loading />;
   if (me.status === "anonymous") {
@@ -64,6 +67,7 @@ export function PayoutsPage() {
   return (
     <div className="page">
       <h1>Payouts</h1>
+      {site.status.payouts_delayed ? <Notice>{payoutDelayText(site.status.payouts_delayed_since)}</Notice> : null}
       <WalletCard onSaved={walletSaved} />
       {funded.length === 0 ? (
         <Card>
@@ -78,8 +82,32 @@ export function PayoutsPage() {
   );
 }
 
+/** A network a payout wallet may be on now (D-14.26). */
+export interface PayoutNetwork {
+  code: string;
+  name: string;
+  currency: string;
+  hint: string;
+}
+
+const TRON: PayoutNetwork = { code: "TRC20", name: "USDT on TRON (TRC-20)", currency: "USDT", hint: "starts with T, 34 characters" };
+const NETWORK_NAMES: Record<string, string> = {
+  TRC20: "USDT on TRON (TRC-20)",
+  ERC20: "USDT on Ethereum (ERC-20)",
+  BEP20: "USDT on BNB Smart Chain (BEP-20)",
+  POLYGON: "USDT on Polygon",
+};
+
+/** The shape of an address on a network; the server checks it fully
+(Base58Check on TRON, the EIP-55 checksum on the others). */
+export function looksLike(network: string, address: string): boolean {
+  return network === "TRC20" ? looksLikeTron(address) : /^0x[0-9a-fA-F]{40}$/.test(address);
+}
+
 function WalletCard({ onSaved }: { onSaved: () => void }) {
   const api = useApi();
+  const [networks, setNetworks] = useState<PayoutNetwork[]>([]);
+  const [chosenNetwork, setChosenNetwork] = useState<string | null>(null);
   const [wallet, setWallet] = useState<Wallet | null | undefined>(undefined);
   const [error, setError] = useState<unknown>(null);
   const [address, setAddress] = useState("");
@@ -87,6 +115,12 @@ function WalletCard({ onSaved }: { onSaved: () => void }) {
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let alive = true;
+    api.get<PayoutNetwork[]>("/payout-networks").then(
+      (found) => {
+        if (alive) setNetworks(found);
+      },
+      () => undefined, // TRON alone, as before
+    );
     api.get<Wallet>("/me/wallet").then(
       (found) => {
         if (alive) setWallet(found);
@@ -102,12 +136,14 @@ function WalletCard({ onSaved }: { onSaved: () => void }) {
     };
   }, [api]);
   const trimmed = address.trim();
+  const network = networks.find((n) => n.code === chosenNetwork) ?? networks[0] ?? TRON;
+  const looksRight = looksLike(network.code, trimmed);
   const submit = async (event: SyntheticEvent) => {
     event.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      setWallet(await api.post<Wallet>("/me/wallet", { address: trimmed }));
+      setWallet(await api.post<Wallet>("/me/wallet", { address: trimmed, network: network.code }));
       onSaved(); // the payout checks include the wallet
       setEditing(false);
       setAddress("");
@@ -120,28 +156,46 @@ function WalletCard({ onSaved }: { onSaved: () => void }) {
   if (wallet === undefined) return error !== null ? <Problem error={error} /> : <Loading label="Loading your wallet" />;
   const form = (
     <form className="form" onSubmit={(e) => void submit(e)}>
+      {networks.length > 1 && (
+        <label className="field">
+          <span>Network</span>
+          <select
+            value={network.code}
+            onChange={(e) => {
+              setChosenNetwork(e.target.value);
+            }}
+          >
+            {networks.map((n) => (
+              <option key={n.code} value={n.code}>
+                {n.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="field">
-        <span>USDT wallet address (TRON, TRC-20)</span>
+        <span>Wallet address ({network.name})</span>
         <input
           type="text"
           value={address}
           spellCheck={false}
           autoComplete="off"
-          maxLength={34}
+          maxLength={42}
           onChange={(e) => {
             setAddress(e.target.value);
           }}
-          aria-invalid={trimmed !== "" && !looksLikeTron(trimmed)}
+          aria-invalid={trimmed !== "" && !looksRight}
         />
       </label>
-      {trimmed !== "" && !looksLikeTron(trimmed) && (
-        <p className="muted">A TRON address starts with T and has 34 characters.</p>
+      {trimmed !== "" && !looksRight && <p className="muted">An address on this network: {network.hint}.</p>}
+      {networks.length > 1 && (
+        <p className="muted">Choose the network your wallet receives on: money sent on another network is lost.</p>
       )}
       <p className="muted">
         Changing the wallet needs your authenticator code. We email you every change; payouts go only to this wallet.
       </p>
       {error !== null && <Problem error={error} />}
-      <Button type="submit" busy={busy} disabled={!looksLikeTron(trimmed)}>
+      <Button type="submit" busy={busy} disabled={!looksRight}>
         Save wallet
       </Button>
     </form>
@@ -161,7 +215,7 @@ function WalletCard({ onSaved }: { onSaved: () => void }) {
               <code>{wallet.address}</code>
             </dd>
             <dt>Network</dt>
-            <dd>USDT on TRON (TRC-20)</dd>
+            <dd>{NETWORK_NAMES[wallet.network] ?? wallet.network}</dd>
             <dt>Added</dt>
             <dd>{formatDate(wallet.added_at)}</dd>
           </dl>
@@ -183,8 +237,28 @@ function WalletCard({ onSaved }: { onSaved: () => void }) {
   );
 }
 
+/** A withdrawal method's charge on an amount, as the server takes it: the
+fixed charge plus the percent, rounded up to a whole cent (D-14.25). */
+export function methodCharge(amountCents: number, fixedCents: number, percent: string): number {
+  const m = /^(\d+)(?:\.(\d+))?$/.exec(percent.trim());
+  if (m === null) return fixedCents;
+  const decimals = m[2] ?? "";
+  const scale = 10n ** BigInt(decimals.length);
+  const numerator = BigInt(m[1] ?? "0") * scale + BigInt(decimals === "" ? "0" : decimals);
+  const share = BigInt(amountCents) * numerator;
+  const denominator = 100n * scale;
+  return fixedCents + Number((share + denominator - 1n) / denominator);
+}
+
+/** Whether a method takes this amount (a maximum of 0: none). */
+export function methodAllows(m: PayMethod, amountCents: number): boolean {
+  return amountCents >= m.min_cents && (m.max_cents === 0 || amountCents <= m.max_cents);
+}
+
 function AccountPayouts({ account }: { account: AccountRecord }) {
   const api = useApi();
+  const [methods, setMethods] = useState<PayMethod[]>([]);
+  const [chosen, setChosen] = useState<string | null>(null);
   const [eligibility, setEligibility] = useState<Eligibility | null>(null);
   const [payouts, setPayouts] = useState<Payout[] | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -196,11 +270,13 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
     Promise.all([
       api.get<Eligibility>(`/accounts/${account.acc}/payout`),
       api.get<Payout[]>(`/accounts/${account.acc}/payouts`),
+      api.get<PayMethod[]>("/payment-methods?kind=withdrawal").catch(() => []),
     ]).then(
-      ([e, p]) => {
+      ([e, p, m]) => {
         if (!alive) return;
         setEligibility(e);
         setPayouts(p);
+        setMethods(m);
       },
       (e: unknown) => {
         if (alive) setError(e);
@@ -232,6 +308,10 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
     return <Card title={title}>{error !== null ? <Problem error={error} /> : <Loading />}</Card>;
   }
   const pending = payouts.some((p) => p.status === "requested" || p.status === "approved");
+  const amount = eligibility.trader_amount_cents;
+  const method = methods.find((m) => m.method_id === chosen) ?? methods[0] ?? null;
+  const charge = method === null ? 0 : methodCharge(amount, method.fixed_charge_cents, method.percent_charge);
+  const fits = method === null || (methodAllows(method, amount) && charge < amount);
   return (
     <Card title={title}>
       <dl className="facts">
@@ -245,9 +325,15 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
             <dd>{formatCents(eligibility.fee_refund_cents)}</dd>
           </>
         )}
+        {method !== null && charge > 0 && (
+          <>
+            <dt>{method.name} charge</dt>
+            <dd>{formatCents(charge)}</dd>
+          </>
+        )}
         <dt>You receive</dt>
         <dd>
-          <strong>{formatCents(eligibility.trader_amount_cents)}</strong>
+          <strong>{formatCents(amount - charge)}</strong>
         </dd>
         {eligibility.opens_at !== null && !eligibility.eligible && (
           <>
@@ -264,12 +350,40 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
         ))}
       </ul>
       {actionError !== null && <Problem error={actionError} />}
+      {eligibility.eligible && !pending && methods.length > 1 && (
+        <fieldset className="segmented" aria-label="Withdrawal method">
+          {methods.map((m) => (
+            <label key={m.method_id} className="segment">
+              <input
+                type="radio"
+                name={`method-${account.acc}`}
+                checked={method?.method_id === m.method_id}
+                onChange={() => {
+                  setChosen(m.method_id);
+                }}
+              />
+              <span>{m.name}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {eligibility.eligible && !pending && !fits && (
+        <Notice>
+          {method.name} takes payouts from {formatCents(method.min_cents)}
+          {method.max_cents > 0 ? ` to ${formatCents(method.max_cents)}` : ""}.
+        </Notice>
+      )}
       {eligibility.eligible && !pending && (
         <Button
           busy={busy}
-          onClick={() => void act(() => api.post<Payout>(`/accounts/${account.acc}/payouts`))}
+          disabled={!fits}
+          onClick={() =>
+            void act(() =>
+              api.post<Payout>(`/accounts/${account.acc}/payouts`, method === null ? undefined : { method: method.method_id }),
+            )
+          }
         >
-          Request payout of {formatCents(eligibility.trader_amount_cents)}
+          Request payout of {formatCents(amount - charge)}
         </Button>
       )}
       {pending && <Notice>A payout of this account is in progress. New orders wait until it is taken out.</Notice>}
@@ -292,7 +406,7 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
               {payouts.map((p) => (
                 <tr key={p.po}>
                   <th scope="row">{p.po}</th>
-                  <td>{formatCents(p.trader_amount_cents)}</td>
+                  <td>{formatCents(p.net_cents ?? p.trader_amount_cents)}</td>
                   <td>
                     {PAYOUT_TEXT[p.status]}
                     {p.failure !== null && ` (${p.failure})`}

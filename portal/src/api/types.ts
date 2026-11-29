@@ -6,7 +6,7 @@ export interface Stage {
   rsv_id: string;
   profit_target_percent: string | null;
   max_loss_percent: string | null;
-  max_loss_kind: "static" | "trailing";
+  max_loss_kind: "static" | "trailing" | "trailing_eod"; // trailing_eod: on the balance at each 17:00 New York close
   daily_loss_percent: string | null;
   min_trading_days: number;
   consistency_percent: string | null;
@@ -15,14 +15,23 @@ export interface Stage {
   flat_to_pass: boolean; // no open position or pending order to pass
   tie_rule: "breach_wins" | "pass_wins";
   news_restricted: boolean; // restricted news windows bind this stage (funded only, as FTMO)
+  floor_restarts_after_payout?: boolean; // trailing loss: a payout lowers the floor again (older Instant only)
+  news_breaches?: boolean; // funded: entries cancelled when a news window opens; a fill inside ends the account
+  flat_before_breaks?: boolean; // funded: made flat shortly before a market break of 2 hours or more
+  floor_locks_at_start?: boolean; // trailing loss: the floor stops rising at the starting balance
 }
 
 export interface Product {
   id: string;
   name: string;
   profit_split_percent: string;
+  split_after_payouts?: number | null; // the ladder: the payout rung, after this many paid payouts
+  split_percent_after_payouts?: string | null;
   code_discount_max_percent: string | null;
   repeat_discount_percent: string[];
+  retake_discount_percent?: string | null; // one retake after a breach, same size
+  code_free_sizes_cents?: number[]; // sizes on which no discount code is valid
+  addons?: { id: string; price_percent: string }[]; // on sale with this product
   fee_refund_with_payout: number | null;
   sizes: { size_cents: number; price_cents: number }[];
   stages: Stage[];
@@ -46,7 +55,11 @@ export interface Order {
 }
 
 export interface PlacedOrder extends Order {
+  /** where to pay: the sandbox, or the provider's hosted page; empty for a method paid by hand */
   pay_url: string;
+  /** a method paid by hand (a bank transfer): how to pay, and the reference to quote (D-14.24) */
+  pay_instructions?: string;
+  pay_reference?: string;
 }
 
 export interface AccountRecord {
@@ -71,11 +84,36 @@ export interface Customer {
   created_at: number;
 }
 
+/** A stage passed (PRG): the evaluation account and what it led to. */
+export interface Progression {
+  prg: string;
+  ord: string;
+  product_id: string;
+  size_cents: number;
+  from_acc: string;
+  from_stage: string;
+  to_stage: string | null;
+  status: string;
+  to_acc: string | null;
+  passed_at: number;
+}
+
 export interface Me extends Customer {
   accounts: AccountRecord[];
   orders: Order[];
-  progressions: unknown[];
+  progressions: Progression[];
   onboardings: Onboarding[];
+}
+
+/** One row of the public leaderboard. */
+export interface LeaderboardRow {
+  rank: number;
+  name: string;
+  country: string;
+  product_id: string;
+  size_cents: number;
+  gain_cents: number;
+  gain_basis_points: number;
 }
 
 /** Funded onboarding (ONB): identity check, review, contract, signature. */
@@ -173,6 +211,10 @@ export interface Payout {
   paid_at: number | null;
   provider_ref: string | null;
   failure: string | null;
+  /** D-14.25: the withdrawal method, its charge, and what reaches the trader */
+  method_id?: string | null;
+  charge_cents?: number;
+  net_cents?: number;
 }
 
 export interface Registration {
@@ -229,7 +271,7 @@ export interface LiveTrailingOrder {
 export interface LiveAccount {
   account_id: string;
   rsv_id: string;
-  status: "active" | "breached" | "passed" | "voided";
+  status: "active" | "breached" | "passed" | "voided" | "expired";
   locked: boolean;
   balance_cents: number;
   equity_cents: number;
@@ -260,6 +302,7 @@ export interface Quote {
   source_ts: number | null;
   digits: number;
   frozen: boolean;
+  open?: boolean; // inside its trading hours (absent from older servers: open)
   blocked: boolean;
 }
 
@@ -284,4 +327,34 @@ export interface Bar {
   low: number;
   close: number;
   updates: number;
+}
+
+/** The trader's referral code and what it earned (D-14.15). */
+export interface Referrals {
+  on: boolean;
+  code: string | null;
+  commission_percent: string;
+  holdback_days: number;
+  referred: number;
+  accrued_cents: number;
+  available_cents: number;
+  entries: { ord: string; kind: "accrued" | "clawback"; amount_cents: number; available_at: number; ts: number }[];
+}
+
+/** The free trial on offer (D-13.17). */
+export interface TrialOffer {
+  on: boolean;
+  product_id: string;
+  size_cents: number;
+  days: number;
+}
+
+/** A breached account the trader may retake at the retake price. */
+export interface RetakeOffer {
+  of_ord: string;
+  product_id: string;
+  size_cents: number;
+  list_price_cents: number;
+  discount_percent: string;
+  price_cents: number;
 }

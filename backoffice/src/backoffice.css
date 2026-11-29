@@ -209,6 +209,272 @@ pre.json {
   }
 }
 
+.todo-next {
+  flex: none;
+  opacity: 0.6;
+}
+
+/* --- the pipridge look: ridge terrain and depth (menu, sign in) ------------ */
+
+:root {
+  --ridge-start: #1a4651;
+  --summit: #f2a93b;
+  --bo-ink: #0f2b33;
+  --bo-glass: rgb(255 255 255 / 74%);
+  --bo-lift: 0 2px 6px rgb(16 24 40 / 6%), 0 14px 32px rgb(16 24 40 / 12%);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="dark"] {
+  --ridge-start: #7cc3cf;
+  --bo-glass: rgb(15 43 51 / 72%);
+  --bo-lift: 0 2px 6px rgb(0 0 0 / 30%), 0 14px 32px rgb(0 0 0 / 45%);
+}
+
+.terrain {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  animation: bo-fade 0.9s ease both;
+}
+
+.menu-ridge-fallback {
+  position: absolute;
+  inset: auto 0 0;
+  height: 40%;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 60% at 80% 100%, rgb(242 169 59 / 22%), transparent 60%),
+    linear-gradient(to top, color-mix(in srgb, var(--ridge-start) 20%, transparent), transparent);
+}
+
+@keyframes bo-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* the left menu: a plane in perspective */
+.menu-3d {
+  position: relative;
+  min-height: 100%;
+  perspective: 900px;
+  overflow: hidden;
+}
+
+.menu-3d > .terrain {
+  inset: auto 0 0;
+  height: 360px;
+  opacity: 0.8;
+  -webkit-mask-image: linear-gradient(to top, #000 35%, transparent);
+  mask-image: linear-gradient(to top, #000 35%, transparent);
+}
+
+.menu-3d-plane {
+  position: relative;
+  z-index: 1;
+  transform-style: preserve-3d;
+}
+
+.menu-3d .RaMenuItemLink-root {
+  position: relative;
+  margin: 2px 8px;
+  border-radius: 12px;
+  transform: translateZ(0);
+  transform-style: preserve-3d;
+  animation: menu-rise 620ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 32ms);
+  transition:
+    transform 260ms var(--ease-spring),
+    box-shadow 260ms var(--ease-out),
+    background-color 200ms ease;
+}
+
+.menu-3d .RaMenuItemLink-root:hover,
+.menu-3d .RaMenuItemLink-root:focus-visible {
+  transform: translateZ(26px) translateX(4px) rotateY(-6deg);
+  box-shadow: var(--bo-lift);
+  background-color: var(--bo-glass);
+}
+
+.menu-3d .RaMenuItemLink-icon svg {
+  transition: transform 320ms var(--ease-spring);
+}
+
+.menu-3d .RaMenuItemLink-root:hover .RaMenuItemLink-icon svg {
+  transform: scale(1.15) rotate(-8deg);
+}
+
+.menu-3d .RaMenuItemLink-active {
+  transform: translateZ(14px);
+  box-shadow: var(--bo-lift);
+  background-color: var(--bo-glass);
+  font-weight: 600;
+}
+
+.menu-3d .RaMenuItemLink-active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--summit);
+}
+
+.menu-3d .RaMenuItemLink-active .RaMenuItemLink-icon,
+.menu-3d .RaMenuItemLink-root:hover .RaMenuItemLink-icon {
+  color: var(--summit);
+}
+
+@keyframes menu-rise {
+  from {
+    opacity: 0;
+    transform: translateZ(-80px) rotateX(24deg) translateY(10px);
+  }
+}
+
+/* the sign-in screen */
+.login-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px;
+  overflow: hidden;
+  perspective: 1200px;
+  background: radial-gradient(120% 80% at 50% 0%, color-mix(in srgb, var(--summit) 10%, transparent), transparent 60%);
+}
+
+.login-card {
+  position: relative;
+  z-index: 1;
+  width: min(400px, 100%);
+  padding: 36px 32px 32px;
+  border-radius: 28px;
+  background: var(--bo-glass);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid rgb(127 127 127 / 18%);
+  box-shadow: var(--bo-lift);
+  transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 420ms var(--ease-spring);
+  animation: login-rise 800ms var(--ease-out) backwards;
+}
+
+.login-card img {
+  display: block;
+  height: 36px;
+  width: auto;
+}
+
+.logo-on-dark,
+:root[data-theme="dark"] .logo-on-light {
+  display: none !important;
+}
+
+:root[data-theme="dark"] .logo-on-dark {
+  display: block !important;
+}
+
+@keyframes login-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px) translateZ(-120px) rotateX(16deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .terrain,
+  .menu-3d .RaMenuItemLink-root,
+  .login-card {
+    animation: none;
+  }
+
+  .menu-3d-plane,
+  .login-card,
+  .menu-3d .RaMenuItemLink-root,
+  .menu-3d .RaMenuItemLink-root:hover,
+  .menu-3d .RaMenuItemLink-active {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* boxes on every page: rise in when the page opens (quickly: the page is
+   readable within 0.4 s), lift under the pointer */
+.RaLayout-content .MuiCard-root,
+.RaLayout-content .MuiPaper-root.MuiPaper-elevation1 {
+  animation: box-rise 280ms var(--ease-out) backwards;
+  transition:
+    box-shadow 260ms var(--ease-out),
+    transform 320ms var(--ease-spring);
+}
+
+.RaLayout-content .MuiCard-root:nth-of-type(2) {
+  animation-delay: 30ms;
+}
+
+.RaLayout-content .MuiCard-root:nth-of-type(3) {
+  animation-delay: 60ms;
+}
+
+.RaLayout-content .MuiCard-root:nth-of-type(n + 4) {
+  animation-delay: 90ms;
+}
+
+.RaLayout-content .MuiCard-root:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--bo-lift);
+}
+
+@keyframes box-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .RaLayout-content .MuiCard-root,
+  .RaLayout-content .MuiPaper-root.MuiPaper-elevation1 {
+    animation: none;
+    transition: none;
+  }
+
+  .RaLayout-content .MuiCard-root:hover,
+  .menu-3d .RaMenuItemLink-root:hover .RaMenuItemLink-icon svg {
+    transform: none;
+  }
+}
+
+/* each new page rises in softly; the menu and top bar stay still */
+/* opacity only: nothing moves under the pointer while a page arrives */
+.page-fade {
+  animation: page-fade-in 140ms ease-out both;
+}
+
+@keyframes page-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.page-loading {
+  min-height: 60vh;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-fade {
+    animation: none;
+  }
+}
+
+/* own to-do notes on "My work" */
 .add-note {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 240px auto;
@@ -225,4 +491,165 @@ pre.json {
   .add-note {
     grid-template-columns: 1fr;
   }
+}
+
+/* menu sections (rule AC28): a quiet heading that opens and closes */
+.menu-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  margin: 10px 0 2px;
+  padding: 6px 16px;
+  border: 0;
+  background: none;
+  color: var(--muted, #6b7280);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.menu-group-head:hover,
+.menu-group-head:focus-visible,
+.menu-group-here {
+  color: inherit;
+}
+
+.menu-group-chevron {
+  transition: transform 160ms ease;
+}
+
+.menu-group-head[aria-expanded="false"] .menu-group-chevron {
+  transform: rotate(-90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-group-chevron {
+    transition: none;
+  }
+}
+
+/* --- the notifications panel: a small floating window under the bell ------ */
+/* Non-modal (owner, 19 Nov): no backdrop and no blur; the page behind stays
+   sharp and usable. Solid surface, so text never sits on moving content. */
+
+.notification-popper {
+  z-index: 1300;
+}
+
+.notification-panel {
+  width: min(380px, calc(100vw - 24px));
+  max-height: min(70vh, 560px);
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--mui-palette-divider, rgb(0 0 0 / 12%));
+  border-radius: 14px !important;
+  box-shadow: var(--bo-lift) !important;
+  overflow: hidden;
+  animation: notification-in 160ms var(--ease-out);
+}
+
+@keyframes notification-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notification-panel {
+    animation: none;
+  }
+}
+
+.notification-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 10px;
+}
+
+.notification-panel-head h2 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.notification-panel-head .muted,
+.notification-panel-meta > span {
+  font-size: 0.8125rem;
+  opacity: 0.65;
+}
+
+.notification-panel-note,
+.notification-panel-empty {
+  margin: 0;
+  padding: 8px 16px 16px;
+  font-size: 0.875rem;
+}
+
+.notification-panel-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border-top: 1px solid var(--mui-palette-divider, rgb(0 0 0 / 12%));
+}
+
+.notification-panel-list li {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--mui-palette-divider, rgb(0 0 0 / 8%));
+}
+
+.notification-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 550;
+  font-size: 0.9375rem;
+}
+
+.notification-panel-title a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.notification-panel-title a:hover,
+.notification-panel-title a:focus-visible {
+  text-decoration: underline;
+}
+
+.notification-panel-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d92d20;
+}
+
+.notification-panel-body {
+  margin: 2px 0 0;
+  font-size: 0.875rem;
+  opacity: 0.8;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.notification-panel-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 2px;
+}
+
+.notification-panel-foot {
+  padding: 10px 16px;
+  font-size: 0.875rem;
+  text-align: right;
 }

@@ -73,9 +73,16 @@ def test_payable_profit_and_the_split() -> None:
         "identity": PASS,
         "residence": PASS,
         "cases": PASS,
+        "cohort": PASS,
         "no_pending_payout": PASS,
         "wallet": PASS,
     }
+
+
+def test_an_alarmed_cohort_holds_the_payout() -> None:
+    e = eligibility(POLICY, funded(cohort_held=True), NOW)
+    assert not e.eligible
+    assert {c.name: c.status for c in e.checks}["cohort"] == FAIL
 
 
 def test_no_profit_below_the_baseline_and_equity_basis() -> None:
@@ -237,6 +244,15 @@ def test_consistency_reads_the_period_and_the_accounts_own_rule() -> None:
     before = NEW_YORK_17.day_start(FUNDED - 5 * DAY)
     old = ((before, 900_000), *even.day_pnl)  # an evaluation day does not count
     assert statuses(consistency=half, day_pnl=old)["consistency"] == PASS
+
+
+def test_consistency_merges_days_joined_by_a_reentry() -> None:
+    half = Fraction(1, 2)
+    split = ((D1, 30_000), (D2, 30_000), (D3, 20_000))  # best day 37.5 %: passes
+    assert statuses(consistency=half, day_pnl=split)["consistency"] == PASS
+    # D1 and D2 are one trade split by the 17:00 boundary: 60,000 of 80,000
+    joined = statuses(consistency=half, day_pnl=split, day_links=((D1, D2),))
+    assert joined["consistency"] == FAIL
 
 
 def test_the_residence_gate_applies_when_switched_on() -> None:

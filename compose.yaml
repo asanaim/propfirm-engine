@@ -52,7 +52,10 @@ services:
   # --- the platform (P2): docker compose --profile platform up ---------------
   engine:
     profiles: ["platform"]
-    build: &runtime {context: ., target: runtime}  # non-root, no dev tools
+    build: &runtime  # non-root, no dev tools
+      context: .
+      target: runtime
+      args: {PIPRIDGE_REVISION: "${PIPRIDGE_REVISION:-unknown}"}
     depends_on: &services
       postgres:
         condition: service_healthy
@@ -102,6 +105,7 @@ services:
     volumes:
       - keycloak:/opt/keycloak/data  # users and sessions survive restarts
       - ./config/keycloak:/opt/keycloak/data/import:ro
+      - ./config/keycloak/themes:/opt/keycloak/themes:ro  # pipridge sign-in pages
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
@@ -109,6 +113,26 @@ services:
       interval: 5s
       timeout: 5s
       retries: 60
+
+  # Points an existing realm at the pipridge sign-in themes (a new realm gets
+  # them from the realm file), then exits. A one-shot job, so not part of
+  # `up` (whose --wait expects services that keep running): start-up runs
+  #   docker compose --profile platform run --rm keycloak-theme
+  keycloak-theme:
+    profiles: ["setup"]
+    image: quay.io/keycloak/keycloak:26.8.1
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    restart: "no"
+    environment:
+      ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin-dev}
+      # Sign in with Google (rule AC26): set both in .env to show the button
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    volumes:
+      - ./config/keycloak/setup.sh:/setup.sh:ro
+    entrypoint: ["/bin/bash", "/setup.sh"]
 
   api:
     profiles: ["platform"]
@@ -125,6 +149,8 @@ services:
       OIDC_ISSUER: http://localhost:8080/realms/propfirm
       OIDC_JWKS_URL: http://keycloak:8080/realms/propfirm/protocol/openid-connect/certs
       PROPFIRM_SANDBOX: "1"  # sandbox payments and screening: development only
+      # payment method secrets (rule AC14): a 32-byte key, base64; set it in .env
+      PROPFIRM_SECRETS_KEY: ${PROPFIRM_SECRETS_KEY:-}
       # leavers' logins disabled at Keycloak (development realm's service account)
       STAFF_IDP_URL: http://keycloak:8080
       STAFF_IDP_CLIENT_ID: staff-cutoff
@@ -204,6 +230,7 @@ services:
       PORT: "5173"
       API_UPSTREAM: api:8000
       OIDC_ORIGIN: http://localhost:8080
+      PUBLIC_SITE: "true"  # search engines may index it (review D10)
     ports:
       - "127.0.0.1:5173:5173"
     read_only: true
@@ -222,6 +249,7 @@ services:
     environment:
       <<: *web-env
       PORT: "5174"
+      PUBLIC_SITE: "false"  # staff only: robots.txt disallows everything
     ports:
       - "127.0.0.1:5174:5174"
     read_only: true

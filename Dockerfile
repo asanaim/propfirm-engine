@@ -2,8 +2,13 @@
 #   runtime (the default, last stage): the services. No development tools, no
 #     tests, no uv; runs as the unprivileged user `pipridge` (uid 10001).
 #   test: the test suite (`docker compose run --rm --build test`).
-# pinned by digest: rebuild with a newer digest to take Debian security fixes
-FROM python:3.14.10-slim@sha256:af8a5aa14780025dbfbcfbc81bd8a91ebd87711dd5b0f48ed71090949dd7cb1d AS base
+# pinned by digest; Debian security fixes published since the image was built
+# are installed on top (the upgrade below), so a fix does not wait for a new
+# digest. Grype in CI checks the result.
+FROM python:3.15.2-slim@sha256:e97b88e416c3c01eb427b21fd8cd3ebf006e6ee38afcfcc3cae1c54ee2ab0a75 AS base
+RUN apt-get update \
+    && apt-get -y --no-install-recommends upgrade \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.6 /uv /usr/local/bin/uv
 
@@ -15,7 +20,9 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     PYTHONUNBUFFERED=1
 
 WORKDIR /app
-COPY pyproject.toml uv.lock README.md ./
+# every file pyproject.toml names (readme, license-files): the build of the
+# project itself fails without them (tests/test_dockerfile.py)
+COPY pyproject.toml uv.lock README.md LICENSE ./
 
 
 FROM base AS test
@@ -40,5 +47,9 @@ RUN uv sync --frozen --no-dev \
     && useradd --system --uid 10001 --gid pipridge --no-create-home \
         --home-dir /nonexistent --shell /usr/sbin/nologin pipridge \
     && install -d -o pipridge -g pipridge -m 0750 /var/lib/propfirm
+# the build shown to admins (rule AC23): `git rev-parse --short HEAD`, passed
+# by compose from PIPRIDGE_REVISION; last, so a new revision reuses every layer
+ARG PIPRIDGE_REVISION=unknown
+ENV PIPRIDGE_REVISION=$PIPRIDGE_REVISION
 USER 10001:10001
 CMD ["/opt/venv/bin/python", "-m", "propfirm.service.engine"]

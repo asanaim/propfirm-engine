@@ -31,6 +31,11 @@ class RejectReason(StrEnum):
     NEWS_WINDOW = "news_window"
     INVALID_TRAILING = "invalid_trailing"  # distance or step below 1, or no level >= 1
     POSITION_CLOSED = "position_closed"  # a trailing stop whose position closed
+    STALE_QUOTE = "stale_quote"  # the last applied price is older than the quote age limit
+    MARKET_CLOSED = "market_closed"  # outside the symbol's trading hours
+    MARKET_BREAK = "market_break"  # flat-before-break account, minutes before a long break
+    CLOSE_ONLY = "close_only"  # an automatic risk limit allows closes only (D-14.34)
+    RISK_LIMIT = "risk_limit"  # within the lot caps, above an automatic cut of them
 
 
 class CloseReason(StrEnum):
@@ -40,6 +45,8 @@ class CloseReason(StrEnum):
     BREACH = "breach"
     VOID = "void"
     TRAILING_STOP = "trailing_stop"
+    MARKET_BREAK = "market_break"  # made flat before a long market break
+    EXPIRY = "expiry"  # the account's time ran out (free trial)
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +138,31 @@ class CommissionCharged:
 
 
 @dataclass(frozen=True, slots=True)
+class UpdateOutsideHours:
+    """A price that arrived while the symbol's market was closed: not
+    applied, so it moves no quote and fires no order or stop."""
+
+    ts: int
+    symbol: str
+    seq: int
+
+
+@dataclass(frozen=True, slots=True)
+class SwapCharged:
+    """The overnight swap of an open position at a 17:00 New York reset,
+    taken from the account's balance (K6, D-13.19)."""
+
+    ts: int  # the reset
+    position_id: str
+    account_id: str
+    symbol: str
+    nights: int  # nights the reset carries (3 on Wednesday for forex)
+    value_cents: int  # the position's value at the feed price, rounded half-even (for the record)
+    swap_cents: int  # exact charge of the exact value, rounded half-even
+    config_version: str
+
+
+@dataclass(frozen=True, slots=True)
 class StopsModified:
     ts: int
     position_id: str
@@ -210,6 +242,31 @@ class StaleUpdate:
 
 
 @dataclass(frozen=True, slots=True)
+class PriceHeld:
+    """A fresh update out of line with the market (the sanity filter): not
+    applied, so it fills, triggers and breaches nothing, until the next
+    update shows whether the move was real (review D9)."""
+
+    ts: int
+    symbol: str
+    seq: int
+    price: int
+    reference: int  # the last applied price it was compared with
+
+
+@dataclass(frozen=True, slots=True)
+class PriceReleased:
+    """The held update `seq` is decided by the next one: `confirmed` (the
+    move was real; the next update is applied) or not (dropped as an error;
+    the next update is applied from the last good price)."""
+
+    ts: int
+    symbol: str
+    seq: int
+    confirmed: bool
+
+
+@dataclass(frozen=True, slots=True)
 class NewsScheduled:
     """A restricted event entered the calendar: no trades on `symbols` and
     wider spreads while engine time is in [start_ts, end_ts)."""
@@ -239,6 +296,18 @@ class TradingConfigChanged:
     guard_changed: bool
 
 
+@dataclass(frozen=True, slots=True)
+class RiskLimitsSet:
+    """A new set of automatic risk limits applies from `ts` (D-14.34),
+    decided under settings `policy_version`: `accounts` with a class other
+    than B, `cuts` symbol and side cuts."""
+
+    ts: int
+    policy_version: int
+    accounts: int
+    cuts: int
+
+
 type EngineEvent = (
     AccountOpened
     | OrderRejected
@@ -247,6 +316,8 @@ type EngineEvent = (
     | PositionOpened
     | PositionClosed
     | CommissionCharged
+    | SwapCharged
+    | UpdateOutsideHours
     | StopsModified
     | TrailingPlaced
     | TrailingMoved
@@ -255,7 +326,10 @@ type EngineEvent = (
     | FeedGap
     | DuplicateUpdate
     | StaleUpdate
+    | PriceHeld
+    | PriceReleased
     | NewsScheduled
     | NewsCancelled
     | TradingConfigChanged
+    | RiskLimitsSet
 )

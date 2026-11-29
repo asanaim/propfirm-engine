@@ -8,6 +8,8 @@ Every input goes through `_run`:
    carried across the reset with a floating loss larger than the daily limit
    therefore breaches at the reset itself.
 2. Pass the input to the engine.
+   At each boundary the engine first charges the overnight swaps of open
+   positions (`TradingEngine.rollover`); they count in the closing day's P&L.
 3. Record trading days and realized P&L per day from the engine's fills.
 4. Check every active account: update the equity high-water mark (trailing
    max loss), then breach and pass in the order the tie rule sets (D11:
@@ -16,7 +18,13 @@ Every input goes through `_run`:
 Floors (all in integer cents, compared at-or-below):
 - daily floor = daily base - daily limit
 - static max floor = initial balance - max loss
-- trailing max floor = min(high-water mark - max loss, initial balance)
+- trailing max floor = high-water mark - max loss, capped at the initial
+  balance when the rule set locks the floor there (`floor_locks_at_start`).
+  Intraday trailing: the high-water mark follows equity on every check and
+  at each reset. End-of-day trailing: it follows the balance at each 17:00
+  New York reset only.
+  A payout lowers the high-water mark by the amount paid (the floor
+  restarts) only on rule sets with `floor_restarts_after_payout`.
 
 A breach closes every position at the current prices (gaps fill at the
 actual price; the extra loss is recorded, not capped) and locks the account.
@@ -37,8 +45,12 @@ from propfirm.market.types import PriceUpdate
 from propfirm.rules.clock import NEW_YORK_17, TradingClock
 from propfirm.rules.events import (
     AccountBreached,
+    AccountExpired,
+    AccountReinstated,
+    AccountScaled,
     AccountStatus,
     AccountVoided,
+    BalanceCorrected,
     BreachReason,
     DayStarted,
     NewsViolation,
@@ -47,18 +59,27 @@ from propfirm.rules.events import (
     StagePassed,
 )
 from propfirm.rules.products import MaxLossKind, RuleSet, TargetBasis, TieRule
-from propfirm.trading.engine import TradingEngine, payout_entry
+from propfirm.trading.engine import TradingEngine, correction_entry, payout_entry, scaling_entry
 from propfirm.trading.events import (
     CloseReason,
     CommissionCharged,
     EngineEvent,
     PositionClosed,
     PositionOpened,
+    SwapCharged,
 )
 from propfirm.trading.instruments import InstrumentSpec
 from propfirm.trading.orders import OrderRequest, Side
+from propfirm.trading.risk import RiskLimits
 
 type Event = EngineEvent | RuleEvent
+
+
+def _only(account_id: str) -> Callable[[], set[str]]:
+    """An input about one account: only it can change (and any account the
+    engine's events name)."""
+    return lambda: {account_id}
+
 
 _WINDOW_FILLS = frozenset(
     {CloseReason.STOP_LOSS, CloseReason.TAKE_PROFIT, CloseReason.TRAILING_STOP}
@@ -75,6 +96,18 @@ class _State:
     high_water: int
     trading_days: set[int] = field(default_factory=set)  # day ids with an opening fill
     day_pnl: dict[int, int] = field(default_factory=dict)  # realized cents per day id
+    # fixed by the rule set and the size, so worked out once (review D3)
+    daily_limit: int = field(init=False)
+    max_loss: int = field(init=False)
+    target: int | None = field(init=False)
+
+    def __post_init__(self) -> None:
+        rules, size = self.rules, self.initial_balance
+        self.daily_limit = rules.amount(rules.daily_loss, size)
+        self.max_loss = rules.amount(rules.max_loss, size)
+        self.target = (
+            None if rules.profit_target is None else size + rules.amount(rules.profit_target, size)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,6 +146,10 @@ class RuleSupervisor:
         events = self._roll(ts)
         events += self._engine.open_account(account_id, initial_balance_cents, ts)
         self._engine.set_news_restricted(account_id, rules.news_restricted)
+        self._engine.set_news_strict(account_id, rules.news_breaches)
+        self._engine.set_break_bound(account_id, rules.flat_before_breaks)
+        self._engine.set_leverage_cap(account_id, rules.leverage_cap)
+        self._engine.set_swap_free(account_id, rules.swap_free_nights)
         self._accounts[account_id] = _State(
             account_id=account_id,
             rules=rules,
@@ -124,16 +161,24 @@ class RuleSupervisor:
         return events
 
     def on_price(self, update: PriceUpdate) -> list[Event]:
-        return self._run(update.receive_ts, lambda: self._engine.on_price(update))
+        symbol = update.symbol
+        return self._run(
+            update.receive_ts,
+            lambda: self._engine.on_price(update),
+            moved=lambda: self._engine.accounts_priced_by(symbol),
+        )
 
     def advance(self, ts: int) -> list[Event]:
-        return self._run(ts, lambda: self._engine.advance(ts))
+        # time alone moves no price: only accounts the engine's events name
+        return self._run(ts, lambda: self._engine.advance(ts), moved=set)
 
     def on_outage(self, ts: int) -> list[Event]:
-        return self._run(ts, lambda: self._engine.on_outage(ts))
+        return self._run(ts, lambda: self._engine.on_outage(ts), moved=set)
 
     def place_order(self, request: OrderRequest, ts: int) -> list[Event]:
-        return self._run(ts, lambda: self._engine.place_order(request, ts))
+        return self._run(
+            ts, lambda: self._engine.place_order(request, ts), moved=_only(request.account_id)
+        )
 
     def place_trailing_entry(
         self,
@@ -151,6 +196,7 @@ class RuleSupervisor:
             lambda: self._engine.place_trailing_entry(
                 order_id, account_id, symbol, side, volume, distance, step, ts
             ),
+            moved=_only(account_id),
         )
 
     def set_trailing_stop(
@@ -161,16 +207,21 @@ class RuleSupervisor:
             lambda: self._engine.set_trailing_stop(
                 order_id, account_id, position_id, distance, step, ts
             ),
+            moved=_only(account_id),
         )
 
     def cancel_order(self, account_id: str, order_id: str, ts: int) -> list[Event]:
-        return self._run(ts, lambda: self._engine.cancel_order(account_id, order_id, ts))
+        return self._run(
+            ts, lambda: self._engine.cancel_order(account_id, order_id, ts), _only(account_id)
+        )
 
     def close_position(
         self, account_id: str, position_id: str, ts: int, volume: int | None = None
     ) -> list[Event]:
         return self._run(
-            ts, lambda: self._engine.close_position(account_id, position_id, ts, volume)
+            ts,
+            lambda: self._engine.close_position(account_id, position_id, ts, volume),
+            _only(account_id),
         )
 
     def modify_stops(
@@ -184,13 +235,14 @@ class RuleSupervisor:
         return self._run(
             ts,
             lambda: self._engine.modify_stops(account_id, position_id, stop_loss, take_profit, ts),
+            _only(account_id),
         )
 
     def schedule_news(self, event_id: str, window: NewsWindow, ts: int) -> list[Event]:
-        return self._run(ts, lambda: self._engine.schedule_news(event_id, window, ts))
+        return self._run(ts, lambda: self._engine.schedule_news(event_id, window, ts), set)
 
     def cancel_news(self, event_id: str, ts: int) -> list[Event]:
-        return self._run(ts, lambda: self._engine.cancel_news(event_id, ts))
+        return self._run(ts, lambda: self._engine.cancel_news(event_id, ts), set)
 
     def reconfigure(
         self,
@@ -202,6 +254,10 @@ class RuleSupervisor:
         return self._run(
             ts, lambda: self._engine.reconfigure(config_version, instruments, guard, ts)
         )
+
+    def set_risk_limits(self, limits: RiskLimits, ts: int) -> list[Event]:
+        """Automatic risk limits (D-14.34), applied by the engine."""
+        return self._run(ts, lambda: self._engine.set_risk_limits(limits, ts))
 
     # --- state --------------------------------------------------------------
 
@@ -246,6 +302,10 @@ class RuleSupervisor:
         self._day = state.day
         for a in accounts.values():  # derived from the rule sets, not engine state
             self._engine.set_news_restricted(a.account_id, a.rules.news_restricted)
+            self._engine.set_news_strict(a.account_id, a.rules.news_breaches)
+            self._engine.set_break_bound(a.account_id, a.rules.flat_before_breaks)
+            self._engine.set_leverage_cap(a.account_id, a.rules.leverage_cap)
+            self._engine.set_swap_free(a.account_id, a.rules.swap_free_nights)
 
     # --- queries ------------------------------------------------------------
 
@@ -272,6 +332,26 @@ class RuleSupervisor:
             events += self._check(other)
         return events
 
+    def expire_account(self, account_id: str, ts: int) -> list[Event]:
+        """The account's time ran out (free trial): close its positions at
+        the current prices and lock it (status expired). Only an active
+        account."""
+        state = self._state(account_id)
+        if state.status is not AccountStatus.ACTIVE:
+            raise ValueError(f"{account_id} is {state.status.value}")
+        events = self._roll(ts)
+        now = self._engine.now
+        equity = self._engine.equity(account_id)
+        events.append(AccountExpired(now, account_id, equity, state.rules.rsv_id))
+        closed = self._engine.close_all(account_id, now, CloseReason.EXPIRY)
+        self._record(closed)
+        events += closed
+        events += self._engine.lock_account(account_id, now)
+        state.status = AccountStatus.EXPIRED
+        for other in self._active():
+            events += self._check(other)
+        return events
+
     def payout_refusal(self, account_id: str, amount_cents: int, payout: str) -> str | None:
         """Why this payout debit cannot be applied, or None."""
         state = self._state(account_id)
@@ -284,6 +364,11 @@ class RuleSupervisor:
             return "positions_open"
         if amount_cents > engine.balance(account_id) - state.initial_balance:
             return "payout_exceeds_profit"  # the balance never goes below the baseline
+        # a floor that stays put: the account must stay above it (flat, so
+        # equity is the balance)
+        kept = not state.rules.floor_restarts_after_payout
+        if kept and engine.balance(account_id) - amount_cents <= self._max_floor(state):
+            return "payout_breaches_floor"
         return None
 
     def debit_payout(self, account_id: str, amount_cents: int, payout: str, ts: int) -> list[Event]:
@@ -295,7 +380,8 @@ class RuleSupervisor:
         events = self._roll(ts)
         self._engine.debit_payout(account_id, amount_cents, payout, ts)
         state.day_base -= amount_cents
-        state.high_water -= amount_cents
+        if state.rules.floor_restarts_after_payout:
+            state.high_water -= amount_cents  # the floor restarts below the new balance
         events.append(
             PayoutDebited(
                 self._engine.now,
@@ -308,6 +394,114 @@ class RuleSupervisor:
         )
         for other in self._active():
             events += self._check(other)
+        return events
+
+    def correction_refusal(self, account_id: str, correction: str) -> str | None:
+        """Why a balance correction cannot be applied, or None."""
+        if self._engine.has_entry(correction_entry(correction, account_id)):
+            return "duplicate_correction"
+        return None
+
+    def correct_balance(
+        self, account_id: str, amount_cents: int, correction: str, price_ts: int, ts: int
+    ) -> list[Event]:
+        """Reverse a bad price's effect on the balance (D-14.4), in any
+        status. A bad price of today: the correction counts in today's
+        result (it undoes it). Of an earlier day: the day's base moves with
+        it, so today's loss limit does not count it. An active account is
+        then checked as after any change."""
+        refusal = self.correction_refusal(account_id, correction)
+        if refusal is not None:
+            raise ValueError(refusal)
+        state = self._state(account_id)
+        events = self._roll(ts)
+        self._engine.correct_balance(account_id, amount_cents, correction, ts)
+        if self._day is not None and price_ts < self._day:
+            state.day_base += amount_cents
+        if amount_cents < 0 and state.rules.max_loss_kind.trails:
+            # a windfall taken back: the trailing floor's high-water mark it
+            # raised comes down with it, never below the starting balance
+            # (D-14.4 amended, 14 Nov 2026)
+            state.high_water = max(state.initial_balance, state.high_water + amount_cents)
+        events.append(
+            BalanceCorrected(
+                self._engine.now,
+                account_id,
+                correction,
+                amount_cents,
+                self._engine.balance(account_id),
+                state.rules.rsv_id,
+            )
+        )
+        if state.status is AccountStatus.ACTIVE:
+            events += self._check(state)
+        return events
+
+    def scaling_refusal(self, account_id: str, scaling: str) -> str | None:
+        """Why a scaling step cannot be applied, or None: once per step, on
+        an active account."""
+        if self._engine.has_entry(scaling_entry(scaling)):
+            return "duplicate_scaling"
+        if self._state(account_id).status is not AccountStatus.ACTIVE:
+            return "account_not_active"
+        return None
+
+    def scale(self, account_id: str, add_cents: int, scaling: str, ts: int) -> list[Event]:
+        """A scaling step (D-14.8): the allocation grows by `add_cents`, in the
+        balance and in the starting balance the loss limits use. The day's
+        base and the high-water mark move with it, so the step is neither
+        today's profit nor room taken from the trailing floor."""
+        refusal = self.scaling_refusal(account_id, scaling)
+        if refusal is not None:
+            raise ValueError(refusal)
+        state = self._state(account_id)
+        events = self._roll(ts)
+        self._engine.add_allocation(account_id, add_cents, scaling, ts)
+        state.initial_balance += add_cents
+        state.day_base += add_cents
+        state.high_water += add_cents
+        events.append(
+            AccountScaled(
+                self._engine.now,
+                account_id,
+                scaling,
+                add_cents,
+                state.initial_balance,
+                self._engine.balance(account_id),
+                state.rules.rsv_id,
+            )
+        )
+        return events
+
+    def reinstatement_refusal(self, account_id: str, price_ts: int | None = None) -> str | None:
+        """Why a breached account cannot be reinstated, or None: it must be
+        breached, and above its floors once corrected (the daily floor only
+        when the bad price was today's: an earlier day's base is replaced)."""
+        state = self._state(account_id)
+        if state.status is not AccountStatus.BREACHED:
+            return "account_not_breached"
+        equity = self._engine.equity(account_id)
+        today = price_ts is None or self._day is None or price_ts >= self._day
+        if (today and equity <= self._daily_floor(state)) or equity <= self._max_floor(state):
+            return "still_breached"
+        return None
+
+    def reinstate(self, account_id: str, correction: str, price_ts: int, ts: int) -> list[Event]:
+        """Undo a breach a bad price caused (D-14.4): active and unlocked
+        again; positions the breach closed stay closed."""
+        refusal = self.reinstatement_refusal(account_id, price_ts)
+        if refusal is not None:
+            raise ValueError(refusal)
+        state = self._state(account_id)
+        events = self._roll(ts)
+        events += self._engine.unlock_account(account_id, ts)
+        state.status = AccountStatus.ACTIVE
+        if self._day is not None and price_ts < self._day:  # breached on an earlier day
+            equity = self._engine.equity(account_id)
+            state.day_base = max(self._engine.balance(account_id), equity)
+        events.append(
+            AccountReinstated(self._engine.now, account_id, correction, state.rules.rsv_id)
+        )
         return events
 
     def has_account(self, account_id: str) -> bool:
@@ -387,14 +581,34 @@ class RuleSupervisor:
     def _active(self) -> list[_State]:
         return [s for s in self._accounts.values() if s.status is AccountStatus.ACTIVE]
 
-    def _run(self, ts: int, action: Callable[[], list[EngineEvent]]) -> list[Event]:
+    def _run(
+        self,
+        ts: int,
+        action: Callable[[], list[EngineEvent]],
+        moved: Callable[[], set[str]] | None = None,
+    ) -> list[Event]:
+        """`moved`: the accounts whose equity, floors or target the input
+        itself can change (a price: the accounts it values; an order: its
+        account; time or a calendar change: none). Then only those, and the
+        accounts the engine's events name, are checked (review D3). Every
+        other account's equity, floors and target are as at its last check,
+        which found nothing, so checking it again would find nothing: the
+        events, and their order (opening order), are those of checking every
+        account. A trading settings change checks every account, as before."""
         events = self._roll(ts)
         engine_events = action()
         events += engine_events
         self._record(engine_events)
         events += self._news_violations(engine_events)
+        if moved is None:
+            for state in self._active():
+                events += self._check(state)
+            return events
+        check = moved()
+        check.update(a for e in engine_events if (a := getattr(e, "account_id", None)))
         for state in self._active():
-            events += self._check(state)
+            if state.account_id in check:
+                events += self._check(state)
         return events
 
     def _roll(self, ts: int) -> list[Event]:
@@ -406,11 +620,18 @@ class RuleSupervisor:
         boundary = self._clock.next_boundary(self._day)
         while boundary <= now:
             events += self._engine.advance(boundary)
+            # swaps first: they belong to the day that closes, and the new
+            # day's base and floors are set from the balance after them
+            swaps = self._engine.rollover(boundary, self._clock.weekday(boundary))
+            self._record(swaps)
+            events += swaps
             self._day = boundary
             for state in self._active():
                 equity = self._engine.equity(state.account_id)
-                state.day_base = max(self._engine.balance(state.account_id), equity)
-                state.high_water = max(state.high_water, equity)
+                balance = self._engine.balance(state.account_id)
+                state.day_base = max(balance, equity)
+                eod = state.rules.max_loss_kind is MaxLossKind.TRAILING_EOD
+                state.high_water = max(state.high_water, balance if eod else equity)
                 events.append(
                     DayStarted(
                         boundary,
@@ -437,6 +658,8 @@ class RuleSupervisor:
                 state.day_pnl[self._day] = state.day_pnl.get(self._day, 0) + event.pnl_cents
             elif isinstance(event, CommissionCharged):  # the day's P&L is net of commission
                 state.day_pnl[self._day] = state.day_pnl.get(self._day, 0) - event.commission_cents
+            elif isinstance(event, SwapCharged):  # and of swaps, on the day the reset closes
+                state.day_pnl[self._day] = state.day_pnl.get(self._day, 0) - event.swap_cents
 
     def _news_violations(self, events: list[EngineEvent]) -> list[Event]:
         """Stop-loss, take-profit and trailing-stop fills inside a window that
@@ -461,11 +684,34 @@ class RuleSupervisor:
                     state.rules.rsv_id,
                 )
             )
+            if state.rules.news_breaches and state.status is AccountStatus.ACTIVE:
+                out += self._news_breach(state)
         return out
+
+    def _news_breach(self, state: _State) -> list[Event]:
+        """As FTMO: a fill inside a restricted window ends the account. The
+        close-out follows, as for a loss breach."""
+        now = self._engine.now
+        events: list[Event] = [
+            AccountBreached(
+                now,
+                state.account_id,
+                (BreachReason.NEWS,),
+                self._engine.equity(state.account_id),
+                self._daily_floor(state),
+                self._max_floor(state),
+                state.rules.rsv_id,
+            )
+        ]
+        events += self._engine.close_all(state.account_id, now, CloseReason.BREACH)
+        events += self._engine.lock_account(state.account_id, now)
+        state.status = AccountStatus.BREACHED
+        return events
 
     def _check(self, state: _State) -> list[Event]:
         equity = self._engine.equity(state.account_id)
-        state.high_water = max(state.high_water, equity)
+        if state.rules.max_loss_kind is not MaxLossKind.TRAILING_EOD:
+            state.high_water = max(state.high_water, equity)  # end of day: at the reset only
         if state.rules.tie_rule is TieRule.PASS_WINS:
             passed = self._pass(state, equity)
             return passed or self._breach(state, equity)
@@ -473,19 +719,19 @@ class RuleSupervisor:
         return breached or self._pass(state, equity)
 
     def _daily_floor(self, state: _State) -> int:
-        return state.day_base - state.rules.amount(state.rules.daily_loss, state.initial_balance)
+        return state.day_base - state.daily_limit
 
     def _target(self, state: _State) -> int | None:
-        rules = state.rules
-        if rules.profit_target is None:
-            return None
-        return state.initial_balance + rules.amount(rules.profit_target, state.initial_balance)
+        return state.target
 
     def _max_floor(self, state: _State) -> int:
-        loss = state.rules.amount(state.rules.max_loss, state.initial_balance)
+        loss = state.max_loss
         if state.rules.max_loss_kind is MaxLossKind.STATIC:
             return state.initial_balance - loss
-        return min(state.high_water - loss, state.initial_balance)
+        floor = state.high_water - loss
+        if state.rules.floor_locks_at_start:
+            return min(floor, state.initial_balance)
+        return floor
 
     def _breach(self, state: _State, equity: int) -> list[Event]:
         daily, maximum = self._daily_floor(state), self._max_floor(state)

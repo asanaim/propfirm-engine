@@ -1,5 +1,6 @@
 """Prices and discounts from the policy file, and the age check."""
 
+from dataclasses import replace
 from datetime import date
 from fractions import Fraction
 
@@ -12,25 +13,68 @@ from propfirm.policy import load_policy
 POLICY = load_policy()
 LITE = POLICY.product("lite")
 INSTANT = POLICY.product("instant")
+# the mechanism, on products that grant repeat discounts (the shipped policy
+# grants none since owner decision K4 of 12 Nov 2026)
+REPEATING = replace(LITE, repeat_discounts=(Fraction(10, 100), Fraction(15, 100)))
+REPEATING_INSTANT = replace(INSTANT, repeat_discounts=(Fraction(10, 100), Fraction(10, 100)))
 TEN = Fraction(1, 10)
 
 
 def test_first_account_pays_list_price() -> None:
     quote = price(LITE, 1_000_000, prior_accounts=0)
     assert (quote.list_price_cents, quote.discount_kind, quote.price_cents) == (
-        4_400,
+        5_500,
         DiscountKind.NONE,
-        4_400,
+        5_500,
     )
 
 
 def test_code_on_a_first_account() -> None:
-    quote = price(LITE, 1_000_000, 0, TEN)
+    quote = price(LITE, 2_500_000, 0, TEN)
     assert (quote.discount_kind, quote.discount_cents, quote.price_cents) == (
         DiscountKind.CODE,
-        440,
-        3_960,
+        1_090,
+        9_810,
     )
+
+
+def test_no_code_on_lite_10k() -> None:
+    """D-13.17: the shipped policy blocks codes on Lite 10K only."""
+    assert LITE.code_free_sizes == (1_000_000,)
+    assert all(not p.code_free_sizes for p in POLICY.products if p.id != "lite")
+    with pytest.raises(PricingError, match="account size"):
+        price(LITE, 1_000_000, 0, TEN)
+
+
+def test_retake_after_a_breach() -> None:
+    """D-13.6: 10 % off the list price, rounded down to the cent."""
+    quote = price(LITE, 1_000_000, 1, retake=True)
+    assert (quote.discount_kind, quote.discount, quote.discount_cents, quote.price_cents) == (
+        DiscountKind.RETAKE,
+        TEN,
+        550,
+        4_950,
+    )
+    one_step = price(POLICY.product("one-step"), 2_500_000, 3, retake=True)
+    assert (one_step.discount_cents, one_step.price_cents) == (1_990, 17_910)
+
+
+def test_no_retake_on_instant() -> None:
+    assert INSTANT.retake_discount == 0
+    quote = price(INSTANT, 1_000_000, 1, retake=True)
+    assert (quote.discount_kind, quote.price_cents) == (DiscountKind.NONE, 19_900)
+
+
+def test_retake_takes_the_place_of_a_repeat_discount() -> None:
+    retaking = replace(REPEATING, retake_discount=Fraction(5, 100))
+    quote = price(retaking, 1_000_000, 1, retake=True)
+    assert (quote.discount_kind, quote.discount) == (DiscountKind.RETAKE, Fraction(5, 100))
+    assert price(retaking, 1_000_000, 1).discount_kind is DiscountKind.REPEAT
+
+
+def test_retake_needs_an_earlier_account() -> None:
+    with pytest.raises(ValueError, match="earlier account"):
+        price(LITE, 1_000_000, 0, retake=True)
 
 
 @pytest.mark.parametrize(
@@ -44,17 +88,19 @@ def test_code_on_a_first_account() -> None:
 )
 def test_codes_that_do_not_apply(product: object, prior: int, code: Fraction) -> None:
     with pytest.raises(PricingError):
-        price(product, 1_000_000, prior, code)  # type: ignore[arg-type]
+        price(product, 2_500_000, prior, code)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(
     ("product", "prior", "share"),
     [
-        (LITE, 1, Fraction(10, 100)),  # 2nd account
-        (LITE, 2, Fraction(15, 100)),  # 3rd
-        (LITE, 3, Fraction(0)),  # 4th: the record defines no discount
-        (INSTANT, 1, Fraction(10, 100)),
-        (INSTANT, 2, Fraction(10, 100)),
+        (REPEATING, 1, Fraction(10, 100)),  # 2nd account
+        (REPEATING, 2, Fraction(15, 100)),  # 3rd
+        (REPEATING, 3, Fraction(0)),  # 4th: the record defines no discount
+        (REPEATING_INSTANT, 1, Fraction(10, 100)),
+        (REPEATING_INSTANT, 2, Fraction(10, 100)),
+        (LITE, 1, Fraction(0)),  # K4: no repeat discount on sale
+        (INSTANT, 2, Fraction(0)),
     ],
 )
 def test_repeat_account_discounts(product: object, prior: int, share: Fraction) -> None:
@@ -68,8 +114,8 @@ def test_repeat_account_discounts(product: object, prior: int, share: Fraction) 
 
 def test_discount_rounds_down_to_the_cent() -> None:
     assert discount_floor(999, Fraction(15, 100)) == 149  # 149.85
-    quote = price(LITE, 20_000_000, 2)  # 15% of $639.00 = $95.85 exactly
-    assert (quote.discount_cents, quote.price_cents) == (9_585, 54_315)
+    quote = price(REPEATING, 20_000_000, 2)  # 15% of $779.00 = $116.85 exactly
+    assert (quote.discount_cents, quote.price_cents) == (11_685, 66_215)
 
 
 def test_unknown_size_is_refused() -> None:
@@ -89,3 +135,9 @@ def test_unknown_size_is_refused() -> None:
 )
 def test_age(born: date, today: date, age: int) -> None:
     assert age_on(born, today) == age
+
+
+def test_no_product_on_sale_grants_a_repeat_discount() -> None:
+    """Owner decision K4 (12 Nov 2026, review D7): a second account for a
+    hedged pair is not sold cheaper."""
+    assert all(p.repeat_discounts == () for p in POLICY.products)

@@ -8,6 +8,19 @@ without a CIF. Every request reads the policy in force (`PolicySource`).
 Ordering: AML screening at the first purchase (CC-6), then the price from
 the policy (pricing), then an invoice from the payment provider.
 
+What may be bought (review D4, owner decisions of 12 Nov 2026), checked
+before the invoice:
+- the product and the size are on sale (`catalogue`);
+- the allocation cap (`scaling.max_allocation_cents`, $400,000): the sizes
+  of the trader's committed capital plus the new order may not exceed it.
+  Committed: every order whose account is open or has passed and waits for
+  its next stage, every order paid and not yet opened, and every order not
+  yet paid for up to `catalogue.unpaid_hold_hours`. A breached or voided
+  account no longer counts;
+- one Instant account per trader (`catalogue.one_instant_funding_per_
+  trader`): none of the trader's committed orders is a product sold
+  straight to a funded account.
+
 Every step is an event in the order's append-only history
 (`customers.history`); the order's status is a cache of that history.
 
@@ -34,9 +47,23 @@ from propfirm.access.gating import age_on, check_country
 from propfirm.customers.casework import Casework
 from propfirm.customers.pricing import DiscountKind, PricingError, price
 from propfirm.customers.providers import PaymentProvider, Screener
-from propfirm.customers.store import CifRecord, CustomerStore, OrderRecord
+from propfirm.customers.store import (
+    CifRecord,
+    CustomerStore,
+    OrderRecord,
+    RetakeTakenError,
+    TrialTakenError,
+)
 from propfirm.journal.inputs import Input, OpenAccount
-from propfirm.policy import PolicySource, stage_of
+from propfirm.policy import (
+    AddonOffer,
+    Policy,
+    PolicySource,
+    ProductPolicy,
+    instant_funding,
+    stage_of,
+)
+from propfirm.rules.addons import is_trial, ordered, with_addons
 from propfirm.rules.products import Stage
 from propfirm.service.gateway import Outcome
 
@@ -45,6 +72,17 @@ class Submitter(Protocol):
     async def publish(self, item: Input) -> str: ...
 
     async def outcome(self, entry_id: str, wait_s: float) -> Outcome: ...
+
+
+class AccountStatuses(Protocol):
+    """The engine's live view of an account (its `status`)."""
+
+    async def account(self, account_id: str) -> dict[str, Any] | None: ...
+
+
+# an account in one of these still holds its capital: open, or passed and
+# waiting for its next stage
+_HOLDING = ("active", "passed")
 
 
 class FundedGate(Protocol):
@@ -81,10 +119,12 @@ class Checkout:
         wait_s: float = 5.0,
         funded: FundedGate | None = None,
         cases: Casework | None = None,
+        live: AccountStatuses | None = None,
     ) -> None:
         """`funded` holds funded orders until onboarding is done (None: they
         open at payment, as before step 3b; tests only)."""
         self._store = store
+        self._live = live  # None: open accounts are counted from the records alone
         self._policy = policy
         self._payments = payments
         self._screener = screener
@@ -92,6 +132,11 @@ class Checkout:
         self._wait_s = wait_s
         self._funded = funded
         self._cases = cases
+
+    @property
+    def adapter(self) -> str:
+        """The payment provider this checkout uses (a method names it)."""
+        return str(self._payments.name)
 
     # --- registration ---------------------------------------------------------------
 
@@ -131,15 +176,29 @@ class Checkout:
     # --- ordering -------------------------------------------------------------------
 
     async def place_order(
-        self, cif: CifRecord, product_id: str, size_cents: int, code: str | None, ts: int
+        self,
+        cif: CifRecord,
+        product_id: str,
+        size_cents: int,
+        code: str | None,
+        ts: int,
+        addons: tuple[str, ...] = (),
+        rail: PaymentProvider | None = None,
     ) -> tuple[OrderRecord, str]:
-        """Create an order and its invoice; return (order, payment URL)."""
+        """Create an order and its invoice; return (order, payment URL).
+        `addons`: add-on ids (D-13.18); the account opens on its stage's
+        rule set with them. `rail`: the payment method's rail (D-14.24);
+        None: this checkout's own provider."""
+        payments = rail if rail is not None else self._payments
         if cif.status != "registered":
             raise CheckoutError("blocked", "this customer cannot buy")
+        policy = await self._policy.current()
         try:
-            product = (await self._policy.current()).product(product_id)
+            product = policy.product(product_id)
         except KeyError:
             raise CheckoutError("unknown_product", f"no product {product_id!r}") from None
+        await self._check_offer(policy, cif.cif, product_id, size_cents, ts)
+        offers = self._addon_offers(policy, product, addons)
         if not await self._store.screened_clear(cif.cif):
             screening = await self._screener.screen(
                 cif.full_name, cif.date_of_birth.isoformat(), cif.residence_country
@@ -155,33 +214,207 @@ class Checkout:
                 raise CheckoutError("screening", "this customer cannot buy")
         code_share: Fraction | None = None
         if code is not None:
-            code_share = await self._store.code_discount(code)
+            code_share = await self._store.code_discount(code, ts)
             if code_share is None:
                 raise CheckoutError("unknown_code", "this code is not valid")
         prior = await self._store.prior_accounts(cif.cif, product.id)
+        hold_since = ts - policy.catalogue.unpaid_hold_hours * 3_600_000
+        basis = None
+        if code_share is None:
+            basis = await self.retake_basis(cif.cif, product, size_cents, ts)
         try:
-            quote = price(product, size_cents, prior, code_share)
+            quote = price(
+                product, size_cents, prior, code_share, retake=basis is not None, addons=offers
+            )
         except PricingError as exc:
             raise CheckoutError("pricing", str(exc)) from exc
+        if quote.discount_kind is not DiscountKind.RETAKE:
+            basis = None
         first_stage = product.rule_sets[0]
-        order = await self._store.create_order(
-            cif=cif.cif,
-            product_id=product.id,
-            size_cents=size_cents,
-            list_price_cents=quote.list_price_cents,
-            discount_kind=quote.discount_kind.value,
-            discount=quote.discount,
-            discount_code=code if quote.discount_kind is DiscountKind.CODE else None,
-            price_cents=quote.price_cents,
-            rsv_id=first_stage.rsv_id,
-            provider=self._payments.name,
-            ts=ts,
-        )
-        invoice = await self._payments.create_invoice(order.ord, order.price_cents)
+        try:
+            order = await self._store.create_order(
+                cif=cif.cif,
+                product_id=product.id,
+                size_cents=size_cents,
+                list_price_cents=quote.list_price_cents,
+                discount_kind=quote.discount_kind.value,
+                discount=quote.discount,
+                discount_code=code if quote.discount_kind is DiscountKind.CODE else None,
+                price_cents=quote.price_cents,
+                rsv_id=with_addons(first_stage.rsv_id, quote.addons),
+                provider=payments.name,
+                ts=ts,
+                retake_of=basis,
+                hold_since=hold_since,
+                addon_cents=quote.addon_cents,
+            )
+        except RetakeTakenError:
+            raise CheckoutError("retake_taken", "this breach's retake is already in use") from None
+        try:
+            invoice = await payments.create_invoice(order.ord, order.price_cents)
+        except Exception as exc:  # the order stays pending, with no invoice: never paid
+            raise CheckoutError(
+                "payment_unavailable", "payment is not available right now; try again later"
+            ) from exc
         stored = await self._store.set_provider_ref(order.ord, invoice.provider_ref, ts)
         return stored, invoice.pay_url
 
+    async def start_trial(self, cif: CifRecord, ts: int) -> OrderRecord:
+        """Open the customer's free trial (D-13.17): the trial product's
+        first stage rules on the trial size, no payment, one per customer."""
+        if cif.status != "registered":
+            raise CheckoutError("blocked", "this customer cannot start a trial")
+        policy = await self._policy.current()
+        trial = policy.trial
+        if not trial.on:
+            raise CheckoutError("trial_off", "there is no free trial")
+        rules = policy.trial_rule_set()
+        product = policy.product(trial.product_id)
+        try:
+            order = await self._store.create_order(
+                cif=cif.cif,
+                product_id=trial.product_id,
+                size_cents=trial.size_cents,
+                # recorded at the size's list price, all of it off, so
+                # reports show what was given away
+                list_price_cents=dict(product.prices_cents)[trial.size_cents],
+                discount_kind=DiscountKind.TRIAL.value,
+                discount=Fraction(1),
+                discount_code=None,
+                price_cents=0,
+                rsv_id=rules.rsv_id,
+                provider="trial",
+                ts=ts,
+            )
+        except TrialTakenError:
+            raise CheckoutError("trial_used", "the free trial was already used") from None
+        await self._store.mark_paid(order.ord, ts)  # nothing to pay
+        return await self.provision(order.ord, ts)
+
+    @staticmethod
+    def _addon_offers(
+        policy: Policy, product: ProductPolicy, addons: tuple[str, ...]
+    ) -> tuple[AddonOffer, ...]:
+        """The offers for `addons`; CheckoutError for one unknown, not sold
+        with this product, switched off, or named twice."""
+        try:
+            chosen = ordered(list(addons))
+        except ValueError as exc:
+            raise CheckoutError("addon", str(exc)) from None
+        offers = []
+        for addon_id in chosen:
+            offer = policy.addons.offer(addon_id)
+            if offer is None or product.id not in offer.products:
+                raise CheckoutError("addon", f"{addon_id} is not sold with {product.name}")
+            if addon_id in policy.addons.off:
+                raise CheckoutError("addon", f"{addon_id} is not on sale")
+            offers.append(offer)
+        return tuple(offers)
+
+    async def retake_basis(
+        self, cif: str, product: ProductPolicy, size_cents: int, now: int
+    ) -> str | None:
+        """The breached order a new account of `product` and `size_cents`
+        may use for the retake price (D-13.6), oldest first, or None."""
+        if product.retake_discount <= 0:
+            return None
+        for order in await self.retake_offers(cif, now):
+            if order.product_id == product.id and order.size_cents == size_cents:
+                return order.ord
+        return None
+
+    async def retake_offers(self, cif: str, now: int) -> list[OrderRecord]:
+        """The breached orders the customer may retake at the retake price,
+        oldest first. One retake at a time: none while another retake order
+        is unpaid in its hold or its account still holds capital. Each
+        breach gives one retake; a failed or lapsed retake order frees it.
+        Products with no retake discount are left out."""
+        if self._live is None:
+            return []
+        policy = await self._policy.current()
+        rate = {p.id: p.retake_discount for p in policy.products}
+        hours = policy.catalogue.unpaid_hold_hours
+        live = await self._store.retakes(cif, now - hours * 3_600_000)
+        held = {o.ord for o in await self.committed(cif, now, hours)}
+        if held & live.keys():
+            return []
+        used = set(live.values())
+        accounts: dict[str, list[str]] = {}
+        for account in await self._store.accounts_for(cif):
+            accounts.setdefault(account.ord, []).append(account.acc)
+        offers = []
+        for order in await self._store.orders_for(cif):
+            opened = accounts.get(order.ord)
+            if (
+                is_trial(order.rsv_id)  # a trial gives no retake
+                or rate.get(order.product_id, 0) <= 0
+                or order.status != "provisioned"
+                or order.ord in used
+                or not opened
+            ):
+                continue
+            view = await self._live.account(max(opened))
+            if view is not None and view.get("status") == "breached":
+                offers.append(order)
+        return offers
+
+    async def committed(self, cif: str, now: int, hold_hours: int) -> list[OrderRecord]:
+        """The trader's orders that hold capital now (see the module text)."""
+        accounts: dict[str, list[str]] = {}
+        for account in await self._store.accounts_for(cif):
+            accounts.setdefault(account.ord, []).append(account.acc)
+        ended = await self._store.ended_orders(cif)
+        held = []
+        for order in await self._store.orders_for(cif):
+            if order.status == "failed" or order.ord in ended:
+                continue
+            if order.status == "pending":
+                if now - order.created_at < hold_hours * 3_600_000:
+                    held.append(order)
+                continue
+            opened = accounts.get(order.ord, [])
+            if not opened:
+                held.append(order)  # paid, not opened yet (Instant: until signed)
+                continue
+            latest = max(opened)  # the order's newest account: its current stage
+            view = await self._live.account(latest) if self._live is not None else None
+            if view is None or view.get("status") in _HOLDING:
+                held.append(order)
+        return held
+
+    async def _check_offer(
+        self, policy: Policy, cif: str, product_id: str, size_cents: int, ts: int
+    ) -> None:
+        """Refuse what is not on sale, over the allocation cap, or a second
+        Instant account (review D4)."""
+        catalogue = policy.catalogue
+        product = policy.product(product_id)
+        if product.id in catalogue.products_off:
+            raise CheckoutError("not_on_sale", f"{product.name} is not on sale")
+        if size_cents in catalogue.sizes_off:
+            raise CheckoutError("size_off", "this account size is not on sale")
+        held = await self.committed(cif, ts, catalogue.unpaid_hold_hours)
+        if catalogue.one_instant_funding_per_trader and instant_funding(product):
+            for order in held:
+                other = next((p for p in policy.products if p.id == order.product_id), None)
+                if other is not None and instant_funding(other):
+                    raise CheckoutError(
+                        "one_instant", f"one {product.name} account at a time: {order.ord} holds it"
+                    )
+        cap = policy.scaling.max_allocation_cents
+        total = sum(o.size_cents for o in held) + size_cents
+        if total > cap:
+            raise CheckoutError(
+                "allocation_cap",
+                f"your accounts would total ${total // 100:,}; "
+                f"the most one trader may hold at once is ${cap // 100:,}",
+            )
+
     # --- payment and provisioning ---------------------------------------------------
+
+    async def order_for_payment(self, provider: str, provider_ref: str) -> OrderRecord | None:
+        """The order a provider's invoice belongs to."""
+        return await self._store.order_by_ref(provider, provider_ref)
 
     async def payment_received(self, provider: str, provider_ref: str, ts: int) -> OrderRecord:
         order = await self._store.order_by_ref(provider, provider_ref)

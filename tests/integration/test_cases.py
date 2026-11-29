@@ -206,6 +206,17 @@ def test_actions_need_a_second_employee_and_take_effect(
             assert void["detail"]["result"]["voided"] is True
             assert void["detail"]["result"]["journal_seq"] > 0
 
+            # the trader's emails (D-14.1): the block at once, the void once the
+            # journal is read, never twice
+            assert p.notifications is not None
+            await p.lifecycle.poll(now_ms())
+            await p.lifecycle.poll(now_ms())
+            mail = await p.notifications.store.for_customer("CIF00000001")
+            kinds = [n["kind"] for n in mail]
+            assert kinds.count("customer_blocked") == 1 and kinds.count("account_voided") == 1
+            blocked = next(n for n in mail if n["kind"] == "customer_blocked")
+            assert "latency" not in blocked["body"]  # the case's reasons stay inside
+
     asyncio.run(scenario())
 
 
@@ -241,8 +252,11 @@ def test_an_open_case_holds_funded_reviews_and_contracts(
                 "/staff/cases/CAS00000001/decide",
                 body={"outcome": "warning", "reason": "first time"},
             )
+            # rule AC00: one proposes, another carries it out
+            proposed = await staff(p, "POST", f"{url}/approve", "staff-2", {"reason": "ok"})
+            assert proposed.json()["proposal"]["by"] == "staff-2", proposed.text
             approved = await staff(p, "POST", f"{url}/approve", body={"reason": "ok"})
-            assert approved.status_code == 200
+            assert approved.status_code == 200 and approved.json()["status"] == "approved"
 
             # a case opened during onboarding holds the contract
             assert p.onboarding is not None

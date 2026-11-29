@@ -5,6 +5,7 @@ the Didit webhook; the record's protection."""
 
 import asyncio
 import json
+from dataclasses import replace
 from datetime import date
 from typing import Any, cast
 
@@ -14,6 +15,8 @@ import pytest
 from propfirm.customers.funding import Onboarding
 from propfirm.customers.kyc import KycDecision, KycSession, SandboxKyc, didit_signature
 from propfirm.customers.providers import SandboxScreener
+from propfirm.journal.inputs import VoidAccount
+from propfirm.policy import Policy, load_policy
 from propfirm.service.feeder import now_ms
 from tests.integration.test_customers import ADULT, LITE_10K, Platform, eventually, platform
 from tests.integration.test_progression import STAFF, Market, quick_lite
@@ -36,6 +39,7 @@ async def funded_review_approved(p: Platform) -> None:
     await market.pass_stage("ACC00000002")
     await p.lifecycle.poll(now_ms())
     decision = {"reason": "clean record"}
+    await p.call("POST", "/staff/progressions/PRG00000002/approve", "staff-2", decision, STAFF)
     approved = await p.call(
         "POST", "/staff/progressions/PRG00000002/approve", "staff-1", decision, STAFF
     )
@@ -69,7 +73,7 @@ def test_a_funded_review_ends_in_a_signed_funded_account(
                 "verification",
                 "PRG00000002",
             )
-            assert onboarding["rsv_id"] == "lite-funded-v1"
+            assert onboarding["rsv_id"] == "lite-funded-v4"
             await p.onboarding.advance(now_ms())  # nothing new
             assert len((await p.call("GET", "/me")).json()["onboardings"]) == 1
 
@@ -94,7 +98,7 @@ def test_a_funded_review_ends_in_a_signed_funded_account(
                 "CTR00000001",
             )
             contract = (await p.call("GET", "/me/onboardings/ONB00000001/contract")).json()
-            assert contract["draft"] is True and contract["template"] == "funded-agreement-v2"
+            assert contract["draft"] is True and contract["template"] == "funded-agreement-v4"
             assert "Account ACC00000003" in contract["body"] and "Ada Trader" in contract["body"]
 
             url = "/me/onboardings/ONB00000001/sign"
@@ -118,7 +122,7 @@ def test_a_funded_review_ends_in_a_signed_funded_account(
             assert (funded["acc"], funded["stage"], funded["rsv_id"]) == (
                 "ACC00000003",
                 "funded",
-                "lite-funded-v1",
+                "lite-funded-v4",
             )
             assert (funded["progression"], funded["onboarding"]) == (
                 "PRG00000002",
@@ -183,7 +187,7 @@ def test_an_instant_account_opens_only_after_the_agreement_is_signed(
             assert (onboarding["source"], onboarding["ord"], onboarding["rsv_id"]) == (
                 "order",
                 order["ord"],
-                "instant-funded-v1",
+                "instant-funded-v4",
             )
             mine = await verify(p, onboarding["onb"])
             assert (mine["status"], mine["acc"]) == ("signature", "ACC00000001")
@@ -203,6 +207,17 @@ def test_an_instant_account_opens_only_after_the_agreement_is_signed(
             ]
             await eventually(lambda: p.live.account("ACC00000001"))
 
+            # one Instant account at a time (review D4): a second is refused
+            # while the first is open, and sold once it has ended
+            refused = await p.call("POST", "/orders", body=INSTANT_5K)
+            assert (refused.status_code, refused.json()["detail"]["code"]) == (422, "one_instant")
+            await p.writer.publish(VoidAccount("ACC00000001", "CAS00000001", now_ms()))
+
+            async def ended() -> Any:
+                view = await p.live.account("ACC00000001")
+                return view if view and view["status"] == "voided" else None
+
+            await eventually(ended)
             again = (await p.call("POST", "/orders", body=INSTANT_5K)).json()
             await p.call("POST", again["pay_url"])
             second = (await p.call("GET", "/me")).json()["onboardings"][1]
@@ -213,11 +228,22 @@ def test_an_instant_account_opens_only_after_the_agreement_is_signed(
     asyncio.run(scenario())
 
 
+def several_instant() -> Policy:
+    """The shipped policy, allowing several Instant accounts per trader (the
+    test needs three onboardings at once)."""
+    policy = load_policy()
+    return replace(
+        policy, catalogue=replace(policy.catalogue, one_instant_funding_per_trader=False)
+    )
+
+
 def test_a_different_identity_goes_to_an_employee(
     database_url: str, valkey_url: str, pg_schema: str
 ) -> None:
     async def scenario() -> None:
-        async with platform(database_url, valkey_url, pg_schema, funded=True) as p:
+        async with platform(
+            database_url, valkey_url, pg_schema, several_instant(), funded=True
+        ) as p:
             await p.call("POST", "/me", body=ADULT)
             for _ in range(3):
                 order = (await p.call("POST", "/orders", body=INSTANT_5K)).json()
@@ -248,6 +274,7 @@ def test_a_different_identity_goes_to_an_employee(
                 None,
                 sandbox=False,
             )
+            await production.decide("ONB00000001", True, "staff-2", None, "ok", now_ms())
             held = await production.decide("ONB00000001", True, "staff-1", None, "ok", now_ms())
             assert (held.status, held.contract) == ("contract", None)
             await p.onboarding.advance(now_ms())  # the sandbox issues it, as a draft
@@ -260,10 +287,12 @@ def test_a_different_identity_goes_to_an_employee(
             for onb in ("ONB00000002", "ONB00000003"):
                 reused = await p.call("POST", f"/me/onboardings/{onb}/verification")
                 assert reused.json()["status"] == "review"
+            await p.call("POST", "/staff/onboardings/ONB00000002/approve", "staff-2", reason, STAFF)
             approved = await p.call(
                 "POST", "/staff/onboardings/ONB00000002/approve", "staff-1", reason, STAFF
             )
             assert approved.json()["status"] == "signature", approved.text
+            await p.call("POST", "/staff/onboardings/ONB00000003/deny", "staff-1", reason, STAFF)
             denied = await p.call(
                 "POST", "/staff/onboardings/ONB00000003/deny", "staff-2", reason, STAFF
             )

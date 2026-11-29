@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Iterable
+from dataclasses import replace
 from datetime import datetime
 
 from propfirm.ledger import Ledger
@@ -14,7 +15,9 @@ from propfirm.rules.news import RestrictedEvent, trade_blocks
 from propfirm.rules.products import RuleSet
 from propfirm.rules.supervisor import Event, RuleSupervisor
 from propfirm.trading.engine import TradingEngine
+from propfirm.trading.hours import TradingHours
 from propfirm.trading.orders import OrderRequest, OrderType, Side
+from propfirm.trading.swaps import SwapTerms
 from tests.engine_rig import SYMS, instruments
 
 
@@ -35,13 +38,22 @@ class RulesRig:
         start: int,
         news: Iterable[RestrictedEvent] = (),
         spread_windows: Iterable[NewsWindow] = (),
+        guard: GuardConfig | None = None,
+        swap: SwapTerms | None = None,
+        hours: TradingHours | None = None,
     ) -> None:
         self.ledger = Ledger()
+        specs = instruments()
+        if swap is not None:  # every test symbol pays this swap
+            specs = {name: replace(spec, swap=swap) for name, spec in specs.items()}
+        if hours is not None:  # every test symbol keeps these hours
+            specs = {name: replace(spec, hours=hours) for name, spec in specs.items()}
         engine = TradingEngine(
-            instruments(),
+            specs,
             self.ledger,
             config_version="engine-test",
-            guard_config=GuardConfig(delay_threshold_ms=2_000, default_gap_threshold_ms=60_000),
+            guard_config=guard
+            or GuardConfig(delay_threshold_ms=2_000, default_gap_threshold_ms=60_000),
             news_windows=spread_windows,
             trade_blocks=trade_blocks(news, {s: SYMBOLS[s] for s in SYMS}),
         )

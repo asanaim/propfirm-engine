@@ -32,7 +32,7 @@ from propfirm.policy import (
     parse_policy,
     percent_text,
 )
-from propfirm.rules.products import RULESETS
+from propfirm.rules.products import PRODUCTS
 from propfirm.service.setup import policy_changes, setup_from_policy
 from propfirm.trading.events import OrderRejected, PositionOpened, TradingConfigChanged
 from propfirm.trading.instruments import SpreadAndCommission, default_instruments
@@ -40,6 +40,7 @@ from propfirm.trading.orders import OrderRequest, OrderType, Side
 
 RAW: dict[str, Any] = tomllib.loads(DEFAULT_POLICY.read_text("utf-8"))
 SHIPPED = load_policy()
+SIZES_V1 = (1_000_000, 2_500_000, 5_000_000, 10_000_000, 20_000_000)
 T0 = 1_790_000_000_000
 
 
@@ -58,13 +59,14 @@ def lite(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def test_shipped_policy_is_the_confirmed_configuration() -> None:
-    assert SHIPPED.rule_sets() == tuple(RULESETS.values())
+    assert SHIPPED.rule_sets() == tuple(r for stages in PRODUCTS.values() for r in stages)
     defaults = tuple(default_instruments().values())
-    assert SHIPPED.trading.config_version == "trading-v3"  # crypto: raw spread + commission
+    assert SHIPPED.trading.config_version == "trading-v8"  # v8: market break rule
     shipped = SHIPPED.trading.instruments
-    assert tuple(replace(s, spread=d.spread) for s, d in zip(shipped, defaults, strict=True)) == (
-        defaults
-    )  # only the spread differs from the engine defaults
+    assert tuple(
+        replace(s, spread=d.spread, swap=None, hours=None)
+        for s, d in zip(shipped, defaults, strict=True)
+    ) == (defaults)  # only the spread, swap and hours differ from the engine defaults
     normal = {s.name: s.spread_model.min_points for s in shipped}
     assert (normal["EUR/USD"], normal["GBP/USD"], normal["USD/JPY"]) == (8, 11, 14)  # pips x 10
     assert (normal["XAU/USD"], normal["WTI"], normal["BTC/USD"]) == (47, 6, 1_089)  # cents
@@ -82,13 +84,20 @@ def test_shipped_policy_is_the_confirmed_configuration() -> None:
         rollover_before_ms=300_000,
         rollover_after_ms=900_000,
     )
-    assert SHIPPED.trading.guard == GuardConfig()
+    assert SHIPPED.trading.guard == GuardConfig(
+        default_quote_age_ms=3_000, sanity_multiple=8, sanity_min_bp=50, sanity_min_changes=5
+    )  # review D2 and D9 (12 Nov 2026); delay and gap thresholds as before
     assert SHIPPED.access == AccessPolicy(False, frozenset({"BD", "IN"}))  # gating off
     prices = {p.id: dict(p.prices_cents) for p in SHIPPED.products}
-    assert prices["lite"][1_000_000] == 4_400  # Lite 10K $44 (CC-2)
+    # product line version 1 (13 Nov 2026, D-13.17): no 5K Lite or 1-Step
+    assert prices["lite"] == dict(
+        zip(SIZES_V1, (5_500, 10_900, 21_500, 38_900, 77_900), strict=True)
+    )
+    assert prices["one-step"] == dict(
+        zip(SIZES_V1, (9_500, 19_900, 29_900, 49_900, 99_900), strict=True)
+    )
+    assert prices["instant"] == {500_000: 10_900, 1_000_000: 19_900, 2_500_000: 47_900}
     assert prices["classic"][2_500_000] == 11_900
-    assert prices["one-step"][500_000] == 3_700
-    assert prices["instant"][2_500_000] == 47_900
     assert 500_000 not in prices["classic"]  # no Classic 5K
     assert SHIPPED.product("one-step").fee_refund_with_payout == 3
     assert SHIPPED.product("instant").code_discount_max == 0
@@ -106,15 +115,15 @@ def test_shipped_policy_is_the_confirmed_configuration() -> None:
 def test_numbers_are_editable() -> None:
     def change(data: dict[str, Any]) -> None:
         stage = lite(data)["stages"][0]
-        stage.update(version=3, profit_target_percent="8", max_loss_percent="5.5")
+        stage.update(version=4, profit_target_percent="8", max_loss_percent="5.5")
         stage.update(daily_loss_percent="2.5", min_trading_days=3)
-        lite(data)["prices_cents"][1] = 4_900
+        lite(data)["prices_cents"][0] = 4_900
         data["trading"]["leverage"]["forex"] = "50"
         data["access"]["country_gating"] = True
 
     policy = parse_policy(edited(change))
     s1 = policy.product("lite").rule_sets[0]
-    assert s1.rsv_id == "lite-s1-v3"
+    assert s1.rsv_id == "lite-s1-v4"
     assert (s1.profit_target, s1.max_loss, s1.daily_loss, s1.min_trading_days) == (
         Fraction(8, 100),
         Fraction(55, 1000),
@@ -196,6 +205,22 @@ def test_invalid_policies_are_refused(change: Callable[[dict[str, Any]], None]) 
         parse_policy(edited(change))
 
 
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("retake_discount_percent", "100"),
+        ("retake_discount_percent", "-1"),
+        ("code_free_sizes_cents", [123]),  # not a size of the product
+    ],
+)
+def test_bad_retake_and_code_free_sizes_are_refused(key: str, value: object) -> None:
+    def change(data: dict[str, Any]) -> None:
+        lite(data)[key] = value
+
+    with pytest.raises(PolicyError):
+        parse_policy(edited(change))
+
+
 def test_reversed_stage_order_is_refused() -> None:
     def change(data: dict[str, Any]) -> None:
         lite(data)["stages"].reverse()
@@ -245,11 +270,22 @@ def test_no_changes_for_the_policy_a_journal_started_with() -> None:
 
 def test_a_new_rule_set_version_is_published() -> None:
     def change(data: dict[str, Any]) -> None:
-        lite(data)["stages"][0].update(version=3, daily_loss_percent="4")
+        lite(data)["stages"][0].update(version=4, daily_loss_percent="4")
 
     policy = parse_policy(edited(change))
-    (item,) = policy_changes(policy, machine(), T0)
-    assert isinstance(item, AddRuleSet) and item.rule_set.rsv_id == "lite-s1-v3"
+    items = policy_changes(policy, machine(), T0)
+    assert all(isinstance(i, AddRuleSet) for i in items)
+    assert [i.rule_set.rsv_id for i in items if isinstance(i, AddRuleSet)] == [
+        "lite-s1-v4",  # and one per combination of Lite's three add-ons (D-13.18)
+        "lite-s1-v4-split90",
+        "lite-s1-v4-swing",
+        "lite-s1-v4-split90-swing",
+        "lite-s1-v4-swapfree",
+        "lite-s1-v4-split90-swapfree",
+        "lite-s1-v4-swing-swapfree",
+        "lite-s1-v4-split90-swing-swapfree",
+        "lite-s1-v4-trial",  # the free trial runs on Lite stage 1 (D-13.17)
+    ]
 
 
 def test_changed_numbers_without_a_new_version_are_refused() -> None:
@@ -269,11 +305,11 @@ def test_trading_changes_need_a_new_config_version() -> None:
 
     def versioned(data: dict[str, Any]) -> None:
         leverage(data)
-        data["trading"]["config_version"] = "trading-v4"
+        data["trading"]["config_version"] = "trading-v9"
         data["trading"]["delay_threshold_ms"] = 3_000
 
     (item,) = policy_changes(parse_policy(edited(versioned)), machine(), T0)
-    assert isinstance(item, UpdateTrading) and item.config_version == "trading-v4"
+    assert isinstance(item, UpdateTrading) and item.config_version == "trading-v9"
     assert {s.name for s in item.instruments} == {"XAU/USD", "XAG/USD"}  # only what changed
     assert item.guard is not None and item.guard.delay_threshold_ms == 3_000
 
@@ -299,7 +335,7 @@ class Driver:
 
 def opened() -> Driver:
     d = Driver()
-    d.send(OpenAccount("A", "lite-s1-v2", 10_000_000, T0))
+    d.send(OpenAccount("A", "lite-s1-v3", 10_000_000, T0))
     d.send(PriceUpdate("XAU/USD", 1, T0, T0, 330_000))
     return d
 
@@ -312,10 +348,10 @@ def gold(**changes: Any) -> Any:
 def test_new_leverage_applies_to_new_positions_only() -> None:
     d = opened()
     first = next(e for e in d.buy("o1", 10, T0 + 1) if isinstance(e, PositionOpened))
-    events = d.send(UpdateTrading("trading-v4", (gold(leverage=Fraction(25)),), None, T0 + 2))
-    assert events == [TradingConfigChanged(T0 + 2, "trading-v4", ("XAU/USD",), False)]
+    events = d.send(UpdateTrading("trading-v9", (gold(leverage=Fraction(25)),), None, T0 + 2))
+    assert events == [TradingConfigChanged(T0 + 2, "trading-v9", ("XAU/USD",), False)]
     second = next(e for e in d.buy("o2", 10, T0 + 3) if isinstance(e, PositionOpened))
-    assert second.config_version == "trading-v4" and first.config_version == "trading-v3"
+    assert second.config_version == "trading-v9" and first.config_version == "trading-v8"
     held = {p.position_id: p.margin_usd for p in d.machine.supervisor.engine.positions("A")}
     assert held["o2"] == 2 * held["o1"]  # 1:25 instead of 1:50, same price
     assert cents_ceil(held["o1"]) == first.margin_cents  # the open position kept its margin
@@ -325,7 +361,7 @@ def test_new_lot_caps_and_guards_apply() -> None:
     d = opened()
     d.send(
         UpdateTrading(
-            "trading-v4",
+            "trading-v9",
             (gold(max_order_volume_per_100k=50, max_symbol_volume_per_100k=50),),
             GuardConfig(delay_threshold_ms=500),
             T0 + 1,
@@ -340,9 +376,9 @@ def test_new_lot_caps_and_guards_apply() -> None:
 @pytest.mark.parametrize(
     "update",
     [
-        UpdateTrading("trading-v3", (), None, T0),  # version already in force
-        UpdateTrading("trading-v4", (gold(contract_size=1),), None, T0),  # fixed field
-        UpdateTrading("trading-v4", (gold(), gold()), None, T0),  # listed twice
+        UpdateTrading("trading-v8", (), None, T0),  # version already in force
+        UpdateTrading("trading-v9", (gold(contract_size=1),), None, T0),  # fixed field
+        UpdateTrading("trading-v9", (gold(), gold()), None, T0),  # listed twice
     ],
 )
 def test_trading_changes_that_are_refused(update: UpdateTrading) -> None:
@@ -356,10 +392,10 @@ def test_trading_changes_that_are_refused(update: UpdateTrading) -> None:
 
 def test_changed_settings_survive_a_snapshot() -> None:
     d = opened()
-    d.send(UpdateTrading("trading-v4", (gold(leverage=Fraction(25)),), GuardConfig(500), T0 + 1))
+    d.send(UpdateTrading("trading-v9", (gold(leverage=Fraction(25)),), GuardConfig(500), T0 + 1))
     state = CODEC.decode(CODEC.encode(d.machine.state()))
     assert state == d.machine.state()
     engine = machine().supervisor.engine
     engine.restore(d.machine.state().engine)
-    assert engine.config_version == "trading-v4"
+    assert engine.config_version == "trading-v9"
     assert engine.instruments["XAU/USD"].leverage == 25 and engine.guard_config == GuardConfig(500)

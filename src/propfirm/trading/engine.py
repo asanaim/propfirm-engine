@@ -57,6 +57,14 @@ Rules hooks (step 5): `close_all` closes every position of an account at the
 current prices, ignoring freezes and news blocks (breach close-out), and
 `lock_account` cancels its pending orders and rejects all further trading.
 
+Trading hours (build plan step 1; `propfirm.trading.hours`): a symbol with
+hours is closed outside them. Closed is handled like frozen: new orders,
+closes and stop changes are rejected (`market_closed`), pending orders,
+stop-losses and take-profits are held, a pending order cannot be cancelled
+either (as MetaTrader), and a price
+that arrives is not applied (`UpdateOutsideHours`). A breach close-out
+still closes at the last price.
+
 Money:
 - Account currency USD; balances are ledger balances in integer cents.
 - P&L and margin are exact rationals until rounded: P&L half-even to the
@@ -72,6 +80,13 @@ Money:
   posted to the ledger at once, so it counts in balance, equity, the loss
   limits and the day's P&L. Rounded half-even to the cent. The margin
   check requires margin plus commission.
+- Swaps (K6, D-13.19; formulas in `propfirm.trading.swaps`): at each
+  17:00 New York reset the rules supervisor calls `rollover`; every open
+  position on a symbol with swap terms pays value x annual rate x nights /
+  360, the value at the symbol's feed price (midpoint) in US dollars,
+  rounded half-even to the cent, posted to the ledger at once like a
+  commission. Never credited. A position whose value cannot be converted to
+  US dollars at that moment (no conversion price yet) is not charged.
 - Not implemented: margin call and stop-out (not in the project record; the
   loss limits of the rules engine, step 5, act far earlier).
 """
@@ -81,6 +96,7 @@ from dataclasses import dataclass, replace
 from fractions import Fraction
 
 from propfirm._checks import is_int, require_int, require_text
+from propfirm.journal.codec import added_field
 from propfirm.ledger import Ledger, transfer
 from propfirm.market.guards import FeedGuards, GuardChange, GuardConfig, GuardState
 from propfirm.market.sequence import SeqStatus, SequenceTracker
@@ -88,6 +104,7 @@ from propfirm.market.spread import NewsWindow, Quote, SpreadModel, SpreadState, 
 from propfirm.market.symbols import SymbolSpec
 from propfirm.market.types import PriceUpdate
 from propfirm.money import cents_ceil, cents_half_even
+from propfirm.trading.book import OrderBook, PositionBook
 from propfirm.trading.events import (
     AccountOpened,
     CloseReason,
@@ -102,14 +119,19 @@ from propfirm.trading.events import (
     OrderRejected,
     PositionClosed,
     PositionOpened,
+    PriceHeld,
+    PriceReleased,
     RejectReason,
+    RiskLimitsSet,
     StaleUpdate,
     StopsModified,
+    SwapCharged,
     SymbolFrozen,
     SymbolResumed,
     TradingConfigChanged,
     TrailingMoved,
     TrailingPlaced,
+    UpdateOutsideHours,
 )
 from propfirm.trading.instruments import InstrumentSpec, conversion_route, scaled_cap
 from propfirm.trading.orders import (
@@ -124,11 +146,25 @@ from propfirm.trading.orders import (
     trailing_move,
     trailing_reached,
 )
+from propfirm.trading.risk import NO_LIMITS, RiskLimits, limited_cap
+from propfirm.trading.swaps import YEAR_DAYS
 
 FIRM_CAPITAL = "firm:capital"
 FIRM_TRADING_PNL = "firm:trading_pnl"
 FIRM_COMMISSION = "firm:commission"
+FIRM_SWAP = "firm:swap"
+_BREAK_RECHECK_MS = 24 * 3_600_000  # no long break ahead: look again a day later
+FIRM_CORRECTIONS = "firm:corrections"  # bad-price corrections (D-14.4)
+FIRM_SCALING = "firm:scaling"  # allocation added by scaling steps (D-14.8)
 FIRM_PAYOUTS = "firm:payouts"  # paid out of trading accounts, owed to traders until sent
+
+
+def scaling_entry(scaling: str) -> str:
+    return f"scaling:{scaling}"
+
+
+def correction_entry(correction: str, account_id: str) -> str:
+    return f"correction:{correction}:{account_id}"
 
 
 def payout_entry(payout: str) -> str:
@@ -168,6 +204,16 @@ class EngineState:
     config_version: str  # the trading settings in force (they can change by input)
     instruments: tuple[InstrumentSpec, ...]  # configured order
     guard: GuardConfig
+    # updates held by the sanity filter, one per symbol at most (configured
+    # order); added after records existed: none before
+    held: tuple[PriceUpdate, ...] = added_field(())
+    # (symbol, flat-by time) of the last market break each symbol's bound
+    # accounts were made flat for (configured order); added after records
+    # existed: none before
+    flattened: tuple[tuple[str, int], ...] = added_field(())
+    # automatic risk limits in force (D-14.34); added after records existed:
+    # none before
+    risk: RiskLimits = added_field(NO_LIMITS)  # noqa: RUF009 a frozen value, shared safely
 
 
 class _NoRate(Exception):
@@ -202,17 +248,38 @@ class TradingEngine:
             currency = spec.quote_currency
             if currency != "USD" and currency not in self._routes:
                 self._routes[currency] = conversion_route(currency, self._instruments)
+        # symbol -> the symbols whose profit converts to US dollars through it
+        self._converted_by: dict[str, tuple[str, ...]] = {}
+        for spec in self._instruments.values():
+            route = self._routes.get(spec.quote_currency)
+            if route is not None:
+                via = route[0]
+                self._converted_by[via] = (*self._converted_by.get(via, ()), spec.name)
         self._quotes: dict[str, Quote] = {}
         self._accounts: dict[str, _Account] = {}
-        self._orders: dict[str, PendingOrder] = {}  # pending, in placement order
-        self._positions: dict[str, Position] = {}  # open, in opening order
+        self._orders = OrderBook()  # pending, in placement order (indexed)
+        self._positions = PositionBook()  # open, in opening order (indexed)
         self._used_ids: set[str] = set()
         self._locked: set[str] = set()
+        self._risk: RiskLimits = NO_LIMITS
         self._calendar: dict[str, NewsWindow] = {}  # event id -> window, both uses
         self._calendar_ids: set[str] = set()
+        self._held: dict[str, PriceUpdate] = {}  # sanity filter: one update per symbol
         # accounts whose rule set is not news-restricted (evaluations): set by
         # the rules supervisor from each account's rule set, so not engine state
         self._news_exempt: set[str] = set()
+        self._news_strict: set[str] = set()  # entries cancelled when a window opens
+        # accounts the market break rule binds (funded, not Swing): set by the
+        # supervisor from each account's rule set, so not engine state
+        self._break_bound: set[str] = set()
+        # add-ons (D-13.18), from each account's rule set like the two above
+        self._leverage_cap: dict[str, Fraction] = {}
+        self._swap_free: dict[str, int] = {}
+        # symbol -> ((flat-by, close, open) of its next long break or None,
+        # when to look again); derived from the hours and engine time, so
+        # not engine state either
+        self._breaks: dict[str, tuple[tuple[int, int, int] | None, int]] = {}
+        self._flattened: dict[str, int] = {}  # symbol -> the flat-by time already handled
         self._now = 0
 
     # --- inputs -------------------------------------------------------------
@@ -254,6 +321,11 @@ class TradingEngine:
         if seq.status is SeqStatus.GAP:
             assert seq.missing_from is not None and seq.missing_to is not None
             events.append(FeedGap(self._now, symbol, seq.missing_from, seq.missing_to))
+        if self._closed(symbol):
+            # a stray price outside trading hours is never applied, so it
+            # cannot fire a stop; its sequence number is still used
+            events.append(UpdateOutsideHours(self._now, symbol, update.seq))
+            return events
         apply, changes = self._guards.on_update(update)
         events.extend(_guard_event(c) for c in changes)
         if not apply:
@@ -261,6 +333,9 @@ class TradingEngine:
             events.append(StaleUpdate(self._now, symbol, update.seq, lag))
             return events
         model = self._spreads[symbol]
+        held = self._sanity(update, model, events)
+        if held:
+            return events
         model.observe(update.price)
         quote = model.quote(
             symbol,
@@ -270,15 +345,92 @@ class TradingEngine:
             update.receive_ts,
             self._spread_news(symbol),
             self._now,
+            update.bid,
+            update.ask,
         )
         self._quotes[symbol] = quote
         events.extend(self._trigger_orders(quote))
         events.extend(self._trigger_stops(quote))
         return events
 
+    def _sanity(self, update: PriceUpdate, model: SpreadModel, events: list[EngineEvent]) -> bool:
+        """The sanity filter (review D9); True: `update` is held, not applied.
+        Appends what it decided to `events`."""
+        guard = self._guards.config
+        symbol, last, changes = update.symbol, model.last, model.changes()
+        held = self._held.pop(symbol, None)
+        if held is not None:
+            # the held update is decided by this one: a normal move from it
+            # confirms it; anything else drops it as an error
+            confirmed = not guard.out_of_line(update.price, held.price, changes)
+            events.append(PriceReleased(self._now, symbol, held.seq, confirmed))
+            if confirmed:
+                return False
+        if last is None or not guard.out_of_line(update.price, last, changes):
+            return False
+        self._held[symbol] = update
+        events.append(PriceHeld(self._now, symbol, update.seq, update.price, last))
+        return True
+
     def advance(self, ts: int) -> list[EngineEvent]:
         """Move engine time forward; freezes symbols whose updates are overdue."""
         return self._advance(ts)
+
+    def rollover(self, reset: int, weekday: int) -> list[EngineEvent]:
+        """Charge the swaps of a 17:00 New York reset (ms UTC) falling on
+        `weekday` (New York, Monday = 0), in position opening order. The
+        supervisor calls it once per reset, after advancing to it."""
+        require_int("weekday", weekday, minimum=0)
+        if weekday > 6:
+            raise ValueError("weekday must be 0 (Monday) to 6")
+        events = self._advance(reset)
+        for position in list(self._positions.values()):
+            spec = self._instruments[position.symbol]
+            terms = spec.swap
+            if terms is None:
+                continue
+            nights = terms.nights[weekday]
+            free = self._swap_free.get(position.account_id, 0)
+            if free and nights:
+                # swap-free: count every night; charge only those past the free ones
+                held = position.swap_nights
+                self._positions[position.position_id] = replace(position, swap_nights=held + nights)
+                nights -= min(nights, max(0, free - held))
+            rate = terms.rate(position.side is Side.BUY)
+            quote = self._quotes.get(position.symbol)
+            if nights == 0 or rate == 0 or quote is None:
+                continue
+            try:
+                value = self._notional_usd(spec, quote.mid, position.volume)
+            except _NoRate:
+                continue
+            swap_cents = cents_half_even(value * rate * nights / YEAR_DAYS)
+            if swap_cents == 0:
+                continue
+            self._ledger.post(
+                transfer(
+                    f"swap:{position.position_id}:{self._now}",
+                    self._now,
+                    "swap",
+                    debit=FIRM_SWAP,
+                    credit=balance_account(position.account_id),
+                    amount=swap_cents,
+                    reference=position.position_id,
+                )
+            )
+            events.append(
+                SwapCharged(
+                    ts=self._now,
+                    position_id=position.position_id,
+                    account_id=position.account_id,
+                    symbol=position.symbol,
+                    nights=nights,
+                    value_cents=cents_half_even(value),
+                    swap_cents=swap_cents,
+                    config_version=self._version,
+                )
+            )
+        return events
 
     def on_outage(self, ts: int) -> list[EngineEvent]:
         """The feed connection is down: freeze every symbol."""
@@ -324,6 +476,11 @@ class TradingEngine:
         if pending is None or pending.request.account_id != account_id:
             events.append(self._reject(order_id, account_id, RejectReason.UNKNOWN_ORDER))
             return events
+        if self._closed(pending.request.symbol):
+            # as MetaTrader at FTMO and FundedNext: a closed market takes no
+            # request at all, a deletion included [decided 13 Nov 2026]
+            events.append(self._reject(order_id, account_id, RejectReason.MARKET_CLOSED))
+            return events
         del self._orders[order_id]
         events.append(OrderCancelled(self._now, order_id, account_id, None))
         return events
@@ -341,7 +498,7 @@ class TradingEngine:
     ) -> list[EngineEvent]:
         """A trailing buy (follows the ask) or trailing sell (follows the bid)."""
         events = self._advance(ts)
-        reason = self._check_trailing_entry(order_id, account_id, symbol, volume)
+        reason = self._check_trailing_entry(order_id, account_id, symbol, side, volume)
         if reason is None:
             reason = _trailing_params(distance, step)
         if reason is not None:
@@ -393,6 +550,9 @@ class TradingEngine:
         if order_id in self._used_ids or order_id in self._positions:
             events.append(self._reject(order_id, account_id, RejectReason.DUPLICATE_ID))
             return events
+        if self._closed(position.symbol):
+            events.append(self._reject(order_id, account_id, RejectReason.MARKET_CLOSED))
+            return events
         if self._guards.is_frozen(position.symbol):
             events.append(self._reject(order_id, account_id, RejectReason.SYMBOL_FROZEN))
             return events
@@ -439,6 +599,9 @@ class TradingEngine:
         if account_id in self._locked:
             events.append(self._reject(position_id, account_id, RejectReason.ACCOUNT_LOCKED))
             return events
+        if self._closed(position.symbol):
+            events.append(self._reject(position_id, account_id, RejectReason.MARKET_CLOSED))
+            return events
         if self._guards.is_frozen(position.symbol):
             events.append(self._reject(position_id, account_id, RejectReason.SYMBOL_FROZEN))
             return events
@@ -450,6 +613,9 @@ class TradingEngine:
             events.append(self._reject(position_id, account_id, RejectReason.INVALID_VOLUME))
             return events
         quote = self._quotes[position.symbol]
+        if self._stale(quote):
+            events.append(self._reject(position_id, account_id, RejectReason.STALE_QUOTE))
+            return events
         events.extend(self._close(position, amount, quote, CloseReason.CLIENT))
         return events
 
@@ -469,6 +635,9 @@ class TradingEngine:
             return events
         if account_id in self._locked:
             events.append(self._reject(position_id, account_id, RejectReason.ACCOUNT_LOCKED))
+            return events
+        if self._closed(position.symbol):
+            events.append(self._reject(position_id, account_id, RejectReason.MARKET_CLOSED))
             return events
         if self._guards.is_frozen(position.symbol):
             events.append(self._reject(position_id, account_id, RejectReason.SYMBOL_FROZEN))
@@ -586,6 +755,23 @@ class TradingEngine:
                 self._instruments[spec.name] = spec
             self._spreads[spec.name].reconfigure(spec.spread_model)
         self._guards.reconfigure(guard)
+        self._breaks.clear()  # the hours may have changed: look again
+
+    def set_risk_limits(self, limits: RiskLimits, ts: int) -> list[EngineEvent]:
+        """Replace the automatic risk limits from now on (D-14.34). They bind
+        new exposure only; open positions and working orders are untouched."""
+        if not isinstance(limits, RiskLimits):
+            raise TypeError("limits must be RiskLimits")
+        events = self._advance(ts)
+        self._risk = limits
+        events.append(
+            RiskLimitsSet(self._now, limits.policy_version, len(limits.classes), len(limits.cuts))
+        )
+        return events
+
+    @property
+    def risk_limits(self) -> RiskLimits:
+        return self._risk
 
     def debit_payout(self, account_id: str, amount_cents: int, payout: str, ts: int) -> None:
         """Take a payout's amount out of the account's balance (ledger entry
@@ -604,6 +790,53 @@ class TradingEngine:
             )
         )
 
+    def correct_balance(self, account_id: str, amount_cents: int, correction: str, ts: int) -> None:
+        """Add a signed bad-price correction to the balance (ledger entry
+        `correction:<correction>:<account>`)."""
+        self._account(account_id)
+        self._advance(ts)
+        # a posting of +x raises the balance (see `debit_payout`, which credits it)
+        debit, credit = (
+            (balance_account(account_id), FIRM_CORRECTIONS)
+            if amount_cents > 0
+            else (FIRM_CORRECTIONS, balance_account(account_id))
+        )
+        self._ledger.post(
+            transfer(
+                correction_entry(correction, account_id),
+                self._now,
+                "correction",
+                debit=debit,
+                credit=credit,
+                amount=abs(amount_cents),
+                reference=correction,
+            )
+        )
+
+    def add_allocation(self, account_id: str, amount_cents: int, scaling: str, ts: int) -> None:
+        """Add a scaling step's allocation to the balance (ledger entry
+        `scaling:<scaling>`)."""
+        self._account(account_id)
+        self._advance(ts)
+        self._ledger.post(
+            transfer(
+                scaling_entry(scaling),
+                self._now,
+                "scaling",
+                debit=balance_account(account_id),
+                credit=FIRM_SCALING,
+                amount=amount_cents,
+                reference=scaling,
+            )
+        )
+
+    def unlock_account(self, account_id: str, ts: int) -> list[EngineEvent]:
+        """Allow trading again (a reinstated account)."""
+        self._account(account_id)
+        events = self._advance(ts)
+        self._locked.discard(account_id)
+        return events
+
     def has_entry(self, entry_id: str) -> bool:
         return self._ledger.has(entry_id)
 
@@ -611,8 +844,9 @@ class TradingEngine:
         """Cancel the account's pending orders and reject all further trading."""
         self._account(account_id)
         events = self._advance(ts)
-        for order_id, pending in list(self._orders.items()):
-            if pending.request.account_id == account_id:
+        for pending in self._orders.of_account(account_id):  # placement order
+            order_id = pending.request.order_id
+            if order_id in self._orders:
                 del self._orders[order_id]
                 events.append(
                     OrderCancelled(self._now, order_id, account_id, RejectReason.ACCOUNT_LOCKED)
@@ -673,6 +907,11 @@ class TradingEngine:
             config_version=self._version,
             instruments=tuple(self._instruments.values()),
             guard=self._guards.config,
+            held=tuple(u for s in self._instruments if (u := self._held.get(s)) is not None),
+            flattened=tuple(
+                (s, at) for s in self._instruments if (at := self._flattened.get(s)) is not None
+            ),
+            risk=self._risk,
         )
 
     def restore(self, state: EngineState) -> None:
@@ -703,10 +942,21 @@ class TradingEngine:
         self._locked = set(state.locked)
         self._used_ids = set(state.used_ids)
         self._quotes = {q.symbol: q for q in state.quotes}
-        self._orders = {o.request.order_id: o for o in state.orders}
-        self._positions = {p.position_id: p for p in state.positions}
+        self._orders = OrderBook(state.orders)
+        self._positions = PositionBook(state.positions)
         self._calendar = dict(state.calendar)
         self._calendar_ids = set(state.calendar_ids)
+        held = {u.symbol: u for u in state.held}
+        if len(held) != len(state.held) or not set(held) <= known:
+            raise ValueError("bad held updates")
+        self._held = held
+        flattened = dict(state.flattened)
+        if len(flattened) != len(state.flattened) or not set(flattened) <= known:
+            raise ValueError("bad market break state")
+        self._flattened = flattened
+        if not isinstance(state.risk, RiskLimits):
+            raise ValueError("bad risk limits state")
+        self._risk = state.risk
         if not set(self._calendar) <= self._calendar_ids:
             raise ValueError("scheduled event without an id record")
 
@@ -716,6 +966,44 @@ class TradingEngine:
     def is_frozen(self, symbol: str) -> bool:
         return self._guards.is_frozen(symbol)
 
+    def is_open(self, symbol: str) -> bool:
+        """Whether the symbol's trading hours are open at engine time."""
+        return not self._closed(symbol)
+
+    def _closed(self, symbol: str) -> bool:
+        hours = self._instruments[symbol].hours
+        return hours is not None and not hours.is_open(self._now)
+
+    def set_break_bound(self, account_id: str, bound: bool) -> None:
+        """Whether the market break rule binds this account (from its rule set)."""
+        self._account(account_id)
+        if bound:
+            self._break_bound.add(account_id)
+        else:
+            self._break_bound.discard(account_id)
+
+    def next_break(self, symbol: str) -> tuple[int, int, int] | None:
+        """(flat-by, close, open) of the symbol's next long break, or None."""
+        return self._next_break(symbol)
+
+    def set_leverage_cap(self, account_id: str, cap: Fraction | None) -> None:
+        """The highest leverage a new position of this account may use (the
+        Swing add-on); None: each instrument's own."""
+        self._account(account_id)
+        if cap is None:
+            self._leverage_cap.pop(account_id, None)
+        else:
+            self._leverage_cap[account_id] = cap
+
+    def set_swap_free(self, account_id: str, nights: int) -> None:
+        """Nights at the start of each position of this account with no swap
+        (the swap-free add-on); 0: none."""
+        self._account(account_id)
+        if nights:
+            self._swap_free[account_id] = nights
+        else:
+            self._swap_free.pop(account_id, None)
+
     def set_news_restricted(self, account_id: str, restricted: bool) -> None:
         """Whether news trade blocks bind this account (from its rule set)."""
         self._account(account_id)
@@ -723,6 +1011,15 @@ class TradingEngine:
             self._news_exempt.discard(account_id)
         else:
             self._news_exempt.add(account_id)
+
+    def set_news_strict(self, account_id: str, strict: bool) -> None:
+        """Whether this account's pending entries on a symbol are cancelled
+        when a news window opens on it (RuleSet.news_breaches)."""
+        self._account(account_id)
+        if strict:
+            self._news_strict.add(account_id)
+        else:
+            self._news_strict.discard(account_id)
 
     def is_blocked_for(self, account_id: str, symbol: str) -> bool:
         """Whether a news trade block binds this account on `symbol` now."""
@@ -785,6 +1082,15 @@ class TradingEngine:
     def free_margin(self, account_id: str) -> int:
         return self.equity(account_id) - self.used_margin(account_id)
 
+    def accounts_priced_by(self, symbol: str) -> set[str]:
+        """Accounts whose equity a new price of `symbol` can change: those
+        holding it, and those holding a symbol whose profit converts to US
+        dollars through it (EUR/JPY through USD/JPY)."""
+        out: set[str] = set()
+        for held in (symbol, *self._converted_by.get(symbol, ())):
+            out.update(self._positions.accounts_on(held))
+        return out
+
     def positions(self, account_id: str) -> tuple[Position, ...]:
         self._account(account_id)
         return tuple(self._open(account_id))
@@ -794,9 +1100,7 @@ class TradingEngine:
         `trailing_orders`)."""
         self._account(account_id)
         return tuple(
-            o
-            for o in self._orders.values()
-            if isinstance(o.request, OrderRequest) and o.request.account_id == account_id
+            o for o in self._orders.of_account(account_id) if isinstance(o.request, OrderRequest)
         )
 
     def trailing_orders(self, account_id: str) -> tuple[tuple[TrailingOrder, int], ...]:
@@ -804,24 +1108,148 @@ class TradingEngine:
         self._account(account_id)
         return tuple(
             (o.request, o.placed_at)
-            for o in self._orders.values()
-            if isinstance(o.request, TrailingOrder) and o.request.account_id == account_id
+            for o in self._orders.of_account(account_id)
+            if isinstance(o.request, TrailingOrder)
         )
 
     def has_working_orders(self, account_id: str) -> bool:
         """Whether any order of the account (pending or trailing) is working."""
         self._account(account_id)
-        return any(o.request.account_id == account_id for o in self._orders.values())
+        return bool(self._orders.of_account(account_id))
 
     # --- internals ----------------------------------------------------------
 
     def _advance(self, ts: int) -> list[EngineEvent]:
         require_int("ts", ts, minimum=0)
-        self._now = max(self._now, ts)
+        target = max(self._now, ts)
+        events = self._flatten_before_breaks(target)
+        self._now = target
+        events.extend(self._cancel_news_entries())
         for event_id, window in list(self._calendar.items()):
             if window.end_ts <= self._now:  # time only moves forward: never covers again
                 del self._calendar[event_id]
-        return [_guard_event(c) for c in self._guards.advance(self._now)]
+        events.extend(_guard_event(c) for c in self._guards.advance(self._now))
+        return events
+
+    def _cancel_news_entries(self) -> list[EngineEvent]:
+        """Cancel the pending and trailing entries of strict accounts on every
+        symbol a news window covers now (RejectReason.NEWS_WINDOW), in
+        placement order. Stops of open positions stay."""
+        if not self._news_strict:
+            return []
+        events: list[EngineEvent] = []
+        for symbol in self._instruments:
+            if not self.is_blocked(symbol):
+                continue
+            for order_id, pending in list(self._orders.on_symbol(symbol)):
+                request = pending.request
+                if request.account_id not in self._news_strict or (
+                    isinstance(request, TrailingOrder) and request.kind is not TrailingKind.ENTRY
+                ):
+                    continue
+                del self._orders[order_id]
+                events.append(
+                    OrderCancelled(
+                        self._now, order_id, request.account_id, RejectReason.NEWS_WINDOW
+                    )
+                )
+        return events
+
+    def _break_after(self, symbol: str, ts: int) -> tuple[tuple[int, int, int] | None, int]:
+        """The symbol's first long break that closes after `ts`, as
+        (flat-by, close, open), with the time to look again when there is
+        none in the schedule's horizon."""
+        hours = self._instruments[symbol].hours
+        assert hours is not None
+        found = hours.next_long_break(ts)
+        if found is None:
+            return None, ts + _BREAK_RECHECK_MS
+        close, reopen = found
+        return (close - hours.flat_before_minutes * 60_000, close, reopen), reopen
+
+    def _next_break(self, symbol: str) -> tuple[int, int, int] | None:
+        """(flat-by, close, open) of the symbol's next long break not yet
+        handled; None when the rule is off on it or none is due soon."""
+        hours = self._instruments[symbol].hours
+        if hours is None or hours.flat_before_minutes == 0:
+            return None
+        cached = self._breaks.get(symbol)
+        if cached is None or cached[1] <= self._now:
+            cached = self._break_after(symbol, self._now)
+            self._breaks[symbol] = cached
+        return cached[0]
+
+    def _flatten_before_breaks(self, target: int) -> list[EngineEvent]:
+        """Make every account the break rule binds flat on each symbol whose
+        flat-by time is at or before `target`, at that time and at that
+        moment's prices, earliest first (CloseReason.MARKET_BREAK)."""
+        if not self._break_bound:
+            return []
+        events: list[EngineEvent] = []
+        while True:
+            due = [
+                (upcoming[0], symbol)
+                for symbol in sorted(self._instruments)
+                if (upcoming := self._due_break(symbol, target)) is not None
+            ]
+            if not due:
+                return events
+            flat_by, symbol = min(due)
+            self._now = max(self._now, flat_by)
+            for account_id in sorted(self._break_bound):
+                events.extend(self._flatten(account_id, symbol))
+            self._flattened[symbol] = flat_by
+
+    def _due_break(self, symbol: str, target: int) -> tuple[int, int, int] | None:
+        """The symbol's break whose flat-by time is at or before `target` and
+        not yet handled. Moves the cache over breaks already handled, and
+        over empty horizons, that end by `target`, so one long advance
+        misses no break."""
+        upcoming = self._next_break(symbol)
+        while True:
+            cached = self._breaks.get(symbol)
+            if cached is None:  # the rule is off on this symbol
+                return None
+            if upcoming is None:
+                if cached[1] > target:
+                    return None
+                after = cached[1]  # no break in the last horizon: look on
+            elif self._flattened.get(symbol) == upcoming[0]:
+                if upcoming[2] > target:
+                    return None
+                after = upcoming[2]  # handled, and this advance passes its reopening
+            else:
+                return upcoming if upcoming[0] <= target else None
+            self._breaks[symbol] = self._break_after(symbol, after)
+            upcoming = self._breaks[symbol][0]
+
+    def _flatten(self, account_id: str, symbol: str) -> list[EngineEvent]:
+        """Close the account's positions and cancel its pending orders on
+        one symbol, at the current prices (ignores freezes and hours)."""
+        events: list[EngineEvent] = []
+        for pending in self._orders.of_account(account_id):
+            order_id = pending.request.order_id
+            if pending.request.symbol == symbol and order_id in self._orders:
+                del self._orders[order_id]
+                events.append(
+                    OrderCancelled(self._now, order_id, account_id, RejectReason.MARKET_BREAK)
+                )
+        quote = self._quotes.get(symbol)
+        if quote is None:
+            return events
+        for position in self._open(account_id):
+            if position.symbol == symbol:
+                events.extend(
+                    self._close(position, position.volume, quote, CloseReason.MARKET_BREAK)
+                )
+        return events
+
+    def _in_break_window(self, account_id: str, symbol: str) -> bool:
+        """Whether a bound account is between its flat-by time and the close."""
+        if account_id not in self._break_bound:
+            return False
+        upcoming = self._next_break(symbol)
+        return upcoming is not None and upcoming[0] <= self._now < upcoming[1]
 
     def _spread_news(self, symbol: str) -> bool:
         return in_news(self._news, symbol, self._now) or in_news(
@@ -835,10 +1263,16 @@ class TradingEngine:
             raise KeyError(f"unknown account {account_id!r}") from None
 
     def _open(self, account_id: str) -> list[Position]:
-        return [p for p in self._positions.values() if p.account_id == account_id]
+        return self._positions.of_account(account_id)
 
     def _reject(self, ref: str, account_id: str, reason: RejectReason) -> OrderRejected:
         return OrderRejected(self._now, ref, account_id, reason, self._version)
+
+    def _stale(self, quote: Quote) -> bool:
+        """Whether `quote` is older than its symbol's quote age limit at
+        engine time (review D2); never with no limit set."""
+        limit = self._guards.config.quote_age_limit(quote.symbol)
+        return limit > 0 and self._now - quote.receive_ts > limit
 
     def _check_new_order(self, request: OrderRequest) -> RejectReason | None:
         account = self._accounts.get(request.account_id)
@@ -853,19 +1287,23 @@ class TradingEngine:
         spec = self._instruments.get(request.symbol)
         if spec is None:
             return RejectReason.UNKNOWN_SYMBOL
+        if self._closed(request.symbol):
+            return RejectReason.MARKET_CLOSED
+        if self._in_break_window(request.account_id, request.symbol):
+            return RejectReason.MARKET_BREAK
         if self._guards.is_frozen(request.symbol):
             return RejectReason.SYMBOL_FROZEN
         if self.is_blocked_for(request.account_id, request.symbol):
             return RejectReason.NEWS_WINDOW
         if request.volume < 1:
             return RejectReason.INVALID_VOLUME
-        if request.volume > scaled_cap(spec.max_order_volume_per_100k, account.initial_balance):
-            return RejectReason.ORDER_VOLUME_CAP
-        exposure = request.volume + self._symbol_volume(request.account_id, request.symbol)
-        if exposure > scaled_cap(spec.max_symbol_volume_per_100k, account.initial_balance):
-            return RejectReason.SYMBOL_VOLUME_CAP
+        cap = self._cap_reason(account, request.symbol, request.side, request.volume)
+        if cap is not None:
+            return cap
         quote = self._quotes[request.symbol]
         if request.order_type is OrderType.MARKET:
+            if self._stale(quote):
+                return RejectReason.STALE_QUOTE
             exit_price = quote.bid if request.side is Side.BUY else quote.ask
             if not _valid_stops(request.side, exit_price, request.stop_loss, request.take_profit):
                 return RejectReason.INVALID_STOPS
@@ -878,7 +1316,7 @@ class TradingEngine:
         return None
 
     def _check_trailing_entry(
-        self, order_id: str, account_id: str, symbol: str, volume: int
+        self, order_id: str, account_id: str, symbol: str, side: Side, volume: int
     ) -> RejectReason | None:
         """The checks of a new pending order, except news blocks (a trailing
         entry may be placed inside one and is held) and the level."""
@@ -891,43 +1329,54 @@ class TradingEngine:
             return RejectReason.DUPLICATE_ID
         if symbol not in self._instruments:
             return RejectReason.UNKNOWN_SYMBOL
+        if self._closed(symbol):
+            return RejectReason.MARKET_CLOSED
+        if self._in_break_window(account_id, symbol):
+            return RejectReason.MARKET_BREAK
         if self._guards.is_frozen(symbol):
             return RejectReason.SYMBOL_FROZEN
         if not is_int(volume) or volume < 1:
             return RejectReason.INVALID_VOLUME
-        return self._cap_reason(account, symbol, volume)
+        return self._cap_reason(account, symbol, side, volume)
 
-    def _cap_reason(self, account: _Account, symbol: str, volume: int) -> RejectReason | None:
-        """Lot caps for `volume` more on `symbol` (besides open and working volume)."""
+    def _cap_reason(
+        self, account: _Account, symbol: str, side: Side, volume: int, *, risk: bool = True
+    ) -> RejectReason | None:
+        """Lot caps for `volume` more on `symbol` (besides open and working
+        volume), then, with `risk`, the same caps cut by the automatic risk
+        limits (D-14.34): a cut alone gives RISK_LIMIT, a cut to 0
+        CLOSE_ONLY. Limits bind new orders: a working order placed before
+        them fills as placed."""
         spec = self._instruments[symbol]
-        if volume > scaled_cap(spec.max_order_volume_per_100k, account.initial_balance):
+        order_cap = scaled_cap(spec.max_order_volume_per_100k, account.initial_balance)
+        symbol_cap = scaled_cap(spec.max_symbol_volume_per_100k, account.initial_balance)
+        if volume > order_cap:
             return RejectReason.ORDER_VOLUME_CAP
         exposure = volume + self._symbol_volume(account.account_id, symbol)
-        if exposure > scaled_cap(spec.max_symbol_volume_per_100k, account.initial_balance):
+        if exposure > symbol_cap:
             return RejectReason.SYMBOL_VOLUME_CAP
+        if not risk:
+            return None
+        percent = self._risk.percent(account.account_id, symbol, side)
+        if percent == 0:
+            return RejectReason.CLOSE_ONLY
+        if volume > limited_cap(order_cap, percent) or exposure > limited_cap(symbol_cap, percent):
+            return RejectReason.RISK_LIMIT
         return None
 
     def _symbol_volume(self, account_id: str, symbol: str) -> int:
         """Open volume plus the volume of working orders that open positions
         (limit, stop and trailing entries; a trailing stop adds none)."""
-        open_volume = sum(
-            p.volume
-            for p in self._positions.values()
-            if p.account_id == account_id and p.symbol == symbol
-        )
+        open_volume = sum(p.volume for p in self._open(account_id) if p.symbol == symbol)
         working_volume = 0
-        for o in self._orders.values():
+        for o in self._orders.of_account(account_id):
             r = o.request
-            if r.account_id == account_id and r.symbol == symbol and r.volume is not None:
+            if r.symbol == symbol and r.volume is not None:
                 working_volume += r.volume
         return open_volume + working_volume
 
     def _trailing_stop_of(self, position_id: str) -> TrailingOrder | None:
-        for o in self._orders.values():
-            r = o.request
-            if isinstance(r, TrailingOrder) and r.position_id == position_id:
-                return r
-        return None
+        return self._orders.stop_of(position_id)
 
     def _trailing_placed(self, order: TrailingOrder) -> TrailingPlaced:
         return TrailingPlaced(
@@ -968,7 +1417,11 @@ class TradingEngine:
             free = self.free_margin(request.account_id)
         except _NoRate:
             return RejectReason.NO_CONVERSION_RATE
-        margin = notional / spec.leverage
+        leverage = spec.leverage
+        cap = self._leverage_cap.get(request.account_id)
+        if cap is not None and cap < leverage:
+            leverage = cap  # Swing add-on: at most 1:30
+        margin = notional / leverage
         margin_cents = cents_ceil(margin)
         commission_cents = cents_half_even(notional * spec.commission)
         if margin_cents + commission_cents > free:
@@ -1030,10 +1483,8 @@ class TradingEngine:
         still move."""
         events: list[EngineEvent] = []
         in_window = self.is_blocked(quote.symbol)
-        for order_id, pending in list(self._orders.items()):
+        for order_id, pending in self._orders.on_symbol(quote.symbol):
             request = pending.request
-            if request.symbol != quote.symbol:
-                continue
             blocked = in_window and request.account_id not in self._news_exempt
             if isinstance(request, TrailingOrder):
                 if request.kind is not TrailingKind.ENTRY:
@@ -1062,7 +1513,8 @@ class TradingEngine:
         from the working orders): caps, then margin, at the trigger."""
         assert order.volume is not None
         account = self._accounts[order.account_id]
-        reason = self._cap_reason(account, order.symbol, order.volume)
+        # caps again at the trigger; the risk limits bind at placement only
+        reason = self._cap_reason(account, order.symbol, order.side, order.volume, risk=False)
         if reason is None:
             request = OrderRequest(
                 order_id=order.order_id,
@@ -1086,9 +1538,7 @@ class TradingEngine:
 
     def _trigger_stops(self, quote: Quote) -> list[EngineEvent]:
         events: list[EngineEvent] = []
-        for position in list(self._positions.values()):
-            if position.symbol != quote.symbol:
-                continue
+        for position in self._positions.on_symbol(quote.symbol):
             if position.side is Side.BUY:
                 price = quote.bid
                 sl_hit = position.stop_loss is not None and price <= position.stop_loss

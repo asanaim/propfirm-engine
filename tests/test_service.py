@@ -20,10 +20,11 @@ from propfirm.journal.inputs import (
     PlaceTrailingEntry,
     SetTrailingStop,
 )
+from propfirm.market.synthetic import SyntheticConfig, generate
 from propfirm.market.types import PriceUpdate
 from propfirm.policy import FixedPolicy, load_policy
 from propfirm.service.config import ConfigError, ServiceConfig
-from propfirm.service.feeder import feed
+from propfirm.service.feeder import continued, feed, resume
 from propfirm.service.gateway import Outcome
 from propfirm.service.jsonview import view
 from propfirm.service.scheduler import schedule
@@ -89,7 +90,7 @@ def test_bad_settings_are_refused(env: dict[str, str]) -> None:
 def test_development_setup_has_every_symbol_and_product() -> None:
     setup = development_setup()
     assert len(setup.instruments) == 30
-    assert {r.rsv_id for r in setup.rule_sets} >= {"lite-s1-v2", "instant-funded-v1"}
+    assert {r.rsv_id for r in setup.rule_sets} >= {"lite-s1-v3", "instant-funded-v4"}
     assert setup.trade_blocks == () and setup.news_windows == ()
 
 
@@ -376,10 +377,10 @@ def test_public_catalogue_shows_targets_and_limits_but_not_gating() -> None:
     products = call(FakeGateway(), "GET", "/catalogue", policy=policy, user=None).json()
     lite = products[0]
     assert (lite["id"], lite["name"], lite["profit_split_percent"]) == ("lite", "Lite", "80")
-    assert lite["sizes"][1] == {"size_cents": 1_000_000, "price_cents": 4_400}
+    assert lite["sizes"][0] == {"size_cents": 1_000_000, "price_cents": 5_500}
     assert lite["stages"][0] == {
         "stage": "s1",
-        "rsv_id": "lite-s1-v2",
+        "rsv_id": "lite-s1-v3",
         "profit_target_percent": "6",
         "max_loss_percent": "6",
         "max_loss_kind": "static",
@@ -391,7 +392,16 @@ def test_public_catalogue_shows_targets_and_limits_but_not_gating() -> None:
         "flat_to_pass": True,
         "tie_rule": "breach_wins",
         "news_restricted": False,  # evaluations: news windows do not bind (as FTMO)
+        "floor_restarts_after_payout": True,  # a static loss: the key keeps its default
+        "floor_locks_at_start": True,  # a static loss: the key keeps its default
+        "flat_before_breaks": False,  # evaluations: hold over breaks (as FTMO)
+        "news_breaches": False,  # evaluations: news windows do not bind
+        "addons": [],  # D-13.18: a stage as sold, without add-ons
+        "leverage_cap": None,
+        "swap_free_nights": 0,
     }
+    assert products[0]["stages"][-1]["flat_before_breaks"] is True  # funded (D-13.23)
+    assert products[0]["stages"][-1]["news_breaches"] is True  # funded: news rule as FTMO
     instant = products[-1]["stages"][0]
     assert (instant["max_loss_kind"], instant["consistency_percent"]) == ("trailing", "50")
     assert instant["profit_target_percent"] is None  # funded: no target
@@ -483,3 +493,53 @@ def test_a_token_with_no_role_sees_only_public_data_and_quotes() -> None:
     assert call(g, "GET", "/quotes", roles=()).status_code == 200
     for url in ("/me", "/accounts/A", "/accounts/A/history", "/inputs/5-0", "/admin/access"):
         assert call(g, "GET", url, roles=()).status_code == 403, url
+
+
+def test_feeder_continues_numbers_and_prices_after_a_restart() -> None:
+    # the engine dedupes by sequence number: a feed starting again at 1 froze the quotes
+    seqs, prices = resume(
+        {"EUR/USD": "5165 109373", "GBP/USD": "10 126000"},
+        {
+            "EUR/USD": {"seq": 900, "mid": 100_000},
+            "USD/JPY": {"seq": 42, "mid": 15_100_000},
+            "X": {"seq": None},
+        },
+    )
+    assert seqs == {"EUR/USD": 5165, "GBP/USD": 10, "USD/JPY": 42}
+    assert prices == {"EUR/USD": 109373, "GBP/USD": 126000, "USD/JPY": 15_100_000}
+    # the feeder's own record loses to a later engine quote (first start after the change)
+    assert resume({"EUR/USD": "3 1"}, {"EUR/USD": {"seq": 7, "mid": 2}}) == (
+        {"EUR/USD": 7},
+        {"EUR/USD": 2},
+    )
+    generated = generate(
+        SyntheticConfig(seed="t", symbols=("EUR/USD", "GBP/USD")), NOW, NOW + 3_000
+    )
+    out = list(continued(generated, {"EUR/USD": 5165}))
+    eur = [u.seq for u in out if u.symbol == "EUR/USD"]
+    gbp = [u.seq for u in out if u.symbol == "GBP/USD"]
+    assert eur[:3] == [5166, 5167, 5168] and gbp[:2] == [1, 2]
+
+
+def test_feeder_records_each_update_before_sending_it() -> None:
+    updates = list(generate(SyntheticConfig(seed="t", symbols=("EUR/USD",)), NOW, NOW + 2_000))[:3]
+    log: list[str] = []
+
+    async def go() -> int:
+        stop = asyncio.Event()
+        writer = Recorder(stop, after=10)
+
+        async def record(u: PriceUpdate) -> None:
+            log.append(f"record {u.seq}")
+
+        orig = writer.publish
+
+        async def publish(item: Input, entry_id: str = "*") -> str:
+            log.append(f"send {getattr(item, 'seq', '?')}")
+            return await orig(item)
+
+        writer.publish = publish  # type: ignore[method-assign]
+        return await feed(writer, iter(updates), stop, clock=lambda: NOW + 10_000, record=record)  # type: ignore[arg-type]
+
+    assert asyncio.run(go()) == 3
+    assert log == ["record 1", "send 1", "record 2", "send 2", "record 3", "send 3"]

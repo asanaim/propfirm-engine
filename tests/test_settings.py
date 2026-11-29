@@ -5,6 +5,7 @@ import asyncio
 import copy
 import dataclasses
 import json
+import re
 import tomllib
 from collections.abc import Sequence
 from fractions import Fraction
@@ -20,18 +21,24 @@ from propfirm.policy import DEFAULT_POLICY, PolicyError, load_policy, parse_poli
 from propfirm.rules.products import MaxLossKind, Stage
 from propfirm.service.gateway import Outcome
 from propfirm.service.setup import policy_changes, setup_from_policy
+from propfirm.settings.authority import Refused, check_approver
 from propfirm.settings.overlay import (
     CountryGating,
+    PolicyPage,
     Setting,
     SettingChange,
+    StandIn,
     apply_changes,
     from_json,
     limits_rule_set,
     stage_limits,
+    stand_in_in_force,
     to_json,
 )
 from propfirm.settings.service import Settings, SettingsError
+from propfirm.settings.site import SiteMode, SiteSection, rendered
 from propfirm.settings.store import ChangeStatus, Proposal, ProposalDecided
+from propfirm.staff.model import ROLES, Access, Tier, legacy_access
 from tests.auth_rig import FakeCustomers, bearer, verifier
 
 BASE = load_policy()
@@ -65,7 +72,7 @@ def test_the_latest_change_of_each_setting_wins() -> None:
     assert policy.access.blocked_countries == {"IN"}
     assert policy.access.min_age == BASE.access.min_age  # not an admin setting
     s1 = policy.product("one-step").rule_set(Stage.S1)
-    assert s1 is not None and s1.rsv_id == "one-step-s1-v2-a3"
+    assert s1 is not None and s1.rsv_id == "one-step-s1-v4-a3"
     assert (s1.profit_target, s1.daily_loss, s1.max_loss) == (
         Fraction(9, 100),
         Fraction(4, 100),
@@ -81,17 +88,17 @@ def test_the_latest_change_of_each_setting_wins() -> None:
         base_s1.sizes_cents,
     )
     others = [r for p in policy.products for r in p.rule_sets if r.rsv_id != s1.rsv_id]
-    assert others == [r for r in BASE.rule_sets() if r.rsv_id != "one-step-s1-v2"]
+    assert others == [r for r in BASE.rule_sets() if r.rsv_id != "one-step-s1-v4"]
 
 
 def test_a_file_version_of_a_changed_stage_keeps_the_admin_limits() -> None:
     raw: dict[str, Any] = tomllib.loads(DEFAULT_POLICY.read_text("utf-8"))
     data = copy.deepcopy(raw)
     one_step = next(p for p in data["products"] if p["id"] == "one-step")
-    one_step["stages"][0].update(version=3, min_trading_days=5)
+    one_step["stages"][0].update(version=5, min_trading_days=5)
     policy = apply_changes(parse_policy(data), [change(7, ONE_STEP_S1)])
     s1 = policy.product("one-step").rule_set(Stage.S1)
-    assert s1 is not None and s1.rsv_id == "one-step-s1-v3-a7"
+    assert s1 is not None and s1.rsv_id == "one-step-s1-v5-a7"
     assert (s1.min_trading_days, s1.profit_target) == (5, Fraction(8, 100))
 
 
@@ -141,10 +148,13 @@ def test_malformed_limits_are_refused(args: tuple[Any, ...]) -> None:
 def test_an_engine_started_after_a_change_publishes_only_what_it_lacks() -> None:
     machine = Machine(CODEC.encode(setup_from_policy(BASE)), {1: bytes(32)})
     in_force = apply_changes(BASE, [change(7, ONE_STEP_S1)])
-    (item,) = policy_changes(in_force, machine, T0)
-    assert isinstance(item, AddRuleSet) and item.rule_set.rsv_id == "one-step-s1-v2-a7"
+    items = policy_changes(in_force, machine, T0)
+    ids = [i.rule_set.rsv_id for i in items if isinstance(i, AddRuleSet)]
+    assert len(ids) == len(items) == 8  # with its add-on rule sets (D-13.18)
+    assert ids[0] == "one-step-s1-v4-a7" and "one-step-s1-v4-a7-swing" in ids
     machine.use_price_key(1)
-    machine.apply("1-0", item)
+    for n, item in enumerate(items):
+        machine.apply(f"1-{n}", item)
     assert policy_changes(in_force, machine, T0) == []
 
 
@@ -279,7 +289,7 @@ def test_new_limits_are_in_force_once_the_engine_has_them() -> None:
         status, rule_set = await settings.set_stage_limits(
             "admin-1", None, ONE_STEP_S1, "launch offer", T0
         )
-        assert rule_set.rsv_id == "one-step-s1-v2-a1"
+        assert rule_set.rsv_id == "one-step-s1-v4-a1"
         assert (status.applied_at, status.journal_seq) == (T0, 101)
         s1 = (await settings.current()).product("one-step").rule_set(Stage.S1)
         assert s1 == rule_set
@@ -368,24 +378,36 @@ def api(
     signed_in: bool = True,
     proposals: MemoryProposals | None = None,
     user: str = "admin-1",
+    tiers: dict[str, Tier] | None = None,
+    acceptances: MemoryAcceptances | None = None,
+    customers: FakeCustomers | None = None,
 ) -> httpx.Response:
     """Without `proposals`, the policy runs without maker-checker (the
-    direct path); with them, as shipped (a second admin approves)."""
+    direct path); with them, as shipped (a second person approves).
+    `tiers`: firm-wide tiers from a staff directory (owners, admins); others
+    keep their Keycloak roles."""
     base = BASE
     if proposals is None:
         staff = dataclasses.replace(BASE.staff, settings_need_second_admin=False)
         base = dataclasses.replace(BASE, staff=staff)
     records = records if records is not None else MemoryRecords()
-    settings = Settings(base, records, engine or Engine(), proposals=proposals)
+    settings = Settings(
+        base,
+        records,
+        engine or Engine(),
+        proposals=proposals,
+        acceptances=acceptances if acceptances is not None else MemoryAcceptances(),
+    )
     deps = Deps(
         None,  # type: ignore[arg-type]
         None,  # type: ignore[arg-type]
         engine or Engine(),
         verifier(),
-        FakeCustomers(),
+        customers or FakeCustomers(),
         policy=settings,
         settings=settings,
         clock=lambda: T0,
+        staff=None if tiers is None else TierStaff(tiers),  # type: ignore[arg-type]
     )
     app = create_app(deps)
     headers = bearer(user, roles) if signed_in else {}
@@ -397,6 +419,33 @@ def api(
 
     return asyncio.run(go())
 
+
+class MemoryAcceptances:
+    def __init__(self) -> None:
+        self.rows: dict[tuple[str, str, int], int] = {}
+
+    async def accept(self, subject: str, slug: str, version: int, ts: int) -> None:
+        self.rows.setdefault((subject, slug, version), ts)
+
+    async def accepted(self, subject: str) -> set[tuple[str, int]]:
+        return {(slug, v) for (who, slug, v) in self.rows if who == subject}
+
+
+class TierStaff:
+    """A staff directory that knows only firm-wide tiers."""
+
+    def __init__(self, tiers: dict[str, Tier]) -> None:
+        self._tiers = tiers
+
+    async def access(self, actor: Any, now: int) -> Access:
+        tier = self._tiers.get(actor.subject)
+        if tier is None:
+            return legacy_access(actor.subject, frozenset(actor.roles))
+        return Access(actor.subject, "directory", tier, frozenset(ROLES))
+
+
+OWNERS = {"owner-a": Tier.OWNER, "owner-b": Tier.OWNER, "admin-1": Tier.ADMIN,
+          "admin-2": Tier.ADMIN}  # fmt: skip
 
 GATING = {"country_gating": True, "blocked_countries": ["BD", "IN"], "reason": "counsel C8"}
 LIMITS = {
@@ -459,10 +508,10 @@ def test_admin_changes_gating_and_the_history_shows_who_and_why() -> None:
 
 def test_admin_changes_stage_limits() -> None:
     records = MemoryRecords()
-    changed = api("PUT", LIMITS_URL, LIMITS, records=records)
+    changed = api("PUT", LIMITS_URL, LIMITS, records=records, tiers=OWNERS, user="owner-a")
     assert changed.status_code == 200, changed.text
     body = changed.json()
-    assert (body["status"], body["rsv_id"]) == ("applied", "one-step-s1-v2-a1")
+    assert (body["status"], body["rsv_id"]) == ("applied", "one-step-s1-v4-a1")
     assert body["change"]["value"] == {
         "product_id": "one-step",
         "stage": "s1",
@@ -474,13 +523,14 @@ def test_admin_changes_stage_limits() -> None:
     assert body["change"]["journal_seq"] == 101
     public = api("GET", "/catalogue", records=records, signed_in=False).json()
     public_s1 = next(p for p in public if p["id"] == "one-step")["stages"][0]
-    assert public_s1["rsv_id"] == "one-step-s1-v2-a1"
+    assert public_s1["rsv_id"] == "one-step-s1-v4-a1"
     assert (public_s1["profit_target_percent"], public_s1["max_loss_percent"]) == ("8", "5")
 
 
 def test_stage_limits_while_the_engine_is_down_answer_202() -> None:
     records = MemoryRecords()
-    pending = api("PUT", LIMITS_URL, LIMITS, records=records, engine=Engine(down=True))
+    pending = api("PUT", LIMITS_URL, LIMITS, records=records, engine=Engine(down=True),
+                  tiers=OWNERS, user="owner-a")  # fmt: skip
     assert pending.status_code == 202
     assert pending.json()["status"] == "pending" and pending.json()["change"]["status"] == "pending"
     (entry,) = api("GET", "/admin/settings/changes", records=records).json()
@@ -509,15 +559,18 @@ def test_stage_limits_while_the_engine_is_down_answer_202() -> None:
 )
 def test_admin_changes_the_api_refuses(url: str, body: Any, status: int) -> None:
     records = MemoryRecords()
-    assert api("PUT", url, body, records=records).status_code == status
+    assert (
+        api("PUT", url, body, records=records, tiers=OWNERS, user="owner-a").status_code == status
+    )
     assert records.changes == []
 
 
 def test_funded_limits_take_no_profit_target() -> None:
     funded = {**LIMITS, "profit_target_percent": None}
-    changed = api("PUT", "/admin/products/one-step/stages/funded/limits", funded)
+    changed = api("PUT", "/admin/products/one-step/stages/funded/limits", funded, tiers=OWNERS,
+                  user="owner-a")  # fmt: skip
     assert changed.status_code == 200, changed.text
-    assert changed.json()["rsv_id"] == "one-step-funded-v1-a1"
+    assert changed.json()["rsv_id"] == "one-step-funded-v5-a1"
 
 
 # --- maker-checker: a second admin approves every settings change ----------------------
@@ -566,17 +619,17 @@ def test_a_gating_change_waits_for_a_second_admin() -> None:
 def test_stage_limits_are_checked_when_proposed_and_published_when_approved() -> None:
     records = MemoryRecords()
     proposals = MemoryProposals(records)
-    bad = api("PUT", LIMITS_URL, {**LIMITS, "daily_loss_percent": "6"}, records=records,
-              proposals=proposals)  # fmt: skip
+    kw: dict[str, Any] = {"records": records, "proposals": proposals, "tiers": OWNERS}
+    bad = api("PUT", LIMITS_URL, {**LIMITS, "daily_loss_percent": "6"}, user="owner-a", **kw)
     assert bad.status_code == 422 and proposals.items == {}
-    proposed = api("PUT", LIMITS_URL, LIMITS, records=records, proposals=proposals)
+    proposed = api("PUT", LIMITS_URL, LIMITS, user="owner-a", **kw)
     assert proposed.status_code == 202 and proposed.json()["status"] == "proposed"
     approved = api("POST", "/admin/settings/proposals/1/approve", {"reason": "ok"},
-                   records=records, proposals=proposals, user="admin-2")  # fmt: skip
+                   user="owner-b", **kw)  # fmt: skip
     assert approved.status_code == 200, approved.text
     assert (approved.json()["status"], approved.json()["rsv_id"]) == (
         "applied",
-        "one-step-s1-v2-a1",
+        "one-step-s1-v4-a1",
     )
 
 
@@ -644,3 +697,496 @@ def test_realm_gives_each_app_only_its_roles() -> None:
         "staff1@example.com": {"staff"},
         "admin1@example.com": {"admin"},
     }
+
+
+# --- rule AC00 and AC01: two people for every decision; products are owner level ----------
+
+DAY = 86_400_000
+
+
+def test_the_policy_file_cannot_switch_the_two_person_rule_off() -> None:
+    with DEFAULT_POLICY.open("rb") as fh:
+        raw = tomllib.load(fh)
+    raw["staff"]["settings_need_second_admin"] = False
+    with pytest.raises(PolicyError, match="AC00"):
+        parse_policy(raw)
+    assert BASE.staff.stand_in_max_days == 30
+
+
+def test_only_an_owner_proposes_a_product_change_and_only_the_other_owner_approves() -> None:
+    records = MemoryRecords()
+    proposals = MemoryProposals(records)
+    kw: dict[str, Any] = {"records": records, "proposals": proposals, "tiers": OWNERS}
+    by_admin = api("PUT", LIMITS_URL, LIMITS, user="admin-1", **kw)
+    assert (by_admin.status_code, by_admin.json()["detail"]["code"]) == (403, "owners_only")
+    assert proposals.items == {}
+    assert api("PUT", LIMITS_URL, LIMITS, user="owner-a", **kw).status_code == 202
+    url = "/admin/settings/proposals/1"
+    for user, code in (("owner-a", "four_eyes"), ("admin-2", "owners_only")):
+        refused = api("POST", f"{url}/approve", {"reason": "x"}, user=user, **kw)
+        assert (refused.status_code, refused.json()["detail"]["code"]) == (403, code)
+    assert records.changes == []
+    by_admin_reject = api("POST", f"{url}/reject", {"reason": "x"}, user="admin-2", **kw)
+    assert by_admin_reject.json()["detail"]["code"] == "owners_only"
+    approved = api("POST", f"{url}/approve", {"reason": "agreed"}, user="owner-b", **kw)
+    assert approved.status_code == 200, approved.text
+    change = approved.json()["change"]
+    assert (change["author"], change["approved_by"]) == ("owner-a", "owner-b")
+
+
+def test_country_gating_stays_with_admins_and_owners() -> None:
+    records = MemoryRecords()
+    proposals = MemoryProposals(records)
+    kw: dict[str, Any] = {"records": records, "proposals": proposals, "tiers": OWNERS}
+    assert (
+        api("PUT", "/admin/access/country-gating", GATING, user="admin-1", **kw).status_code == 200
+    )
+    approved = api("POST", "/admin/settings/proposals/1/approve", {"reason": "ok"},
+                   user="owner-b", **kw)  # fmt: skip
+    assert approved.status_code == 200, approved.text
+
+
+def stand_in(user: str, subject: str | None, until: int, **kw: Any) -> httpx.Response:
+    body = {"subject": subject, "until": until, "reason": "owner B travelling"}
+    return api("PUT", "/admin/owners/stand-in", body, user=user, **kw)
+
+
+def test_both_owners_appoint_a_stand_in_who_approves_a_product_change() -> None:
+    records = MemoryRecords()
+    proposals = MemoryProposals(records)
+    kw: dict[str, Any] = {"records": records, "proposals": proposals, "tiers": OWNERS}
+    # an admin cannot appoint; the stand-in must be an admin, for a limited time
+    assert stand_in("admin-1", "admin-2", T0 + DAY, **kw).json()["detail"]["code"] == "owners_only"
+    for subject, until in (("owner-b", T0 + DAY), ("nobody", T0 + DAY), ("admin-2", T0 + 31 * DAY),
+                           ("admin-2", T0)):  # fmt: skip
+        refused = stand_in("owner-a", subject, until, **kw)
+        assert (refused.status_code, refused.json()["detail"]["code"]) == (422, "invalid")
+    assert stand_in("owner-a", "admin-2", T0 + 7 * DAY, **kw).status_code == 200
+    # the appointment itself needs the other owner; the stand-in never approves it
+    own = api("POST", "/admin/settings/proposals/1/approve", {"reason": "x"}, user="admin-2", **kw)
+    assert own.json()["detail"]["code"] == "owners_only"
+    assert api("GET", "/admin/owners/stand-in", **kw).json()["stand_in"] is None
+    ok = api("POST", "/admin/settings/proposals/1/approve", {"reason": "ok"}, user="owner-b", **kw)
+    assert ok.status_code == 200, ok.text
+    view = api("GET", "/admin/owners/stand-in", **kw).json()
+    assert view == {"stand_in": {"subject": "admin-2", "until": T0 + 7 * DAY}, "max_days": 30}
+    # owner A proposes a product change; owner B is away: the stand-in approves
+    assert api("PUT", LIMITS_URL, LIMITS, user="owner-a", **kw).status_code == 202
+    other_admin = api("POST", "/admin/settings/proposals/2/approve", {"reason": "x"},
+                      user="admin-1", **kw)  # fmt: skip
+    assert other_admin.json()["detail"]["code"] == "owners_only"
+    approved = api("POST", "/admin/settings/proposals/2/approve", {"reason": "checked"},
+                   user="admin-2", **kw)  # fmt: skip
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["change"]["approved_by"] == "admin-2"
+
+
+def test_a_stand_in_runs_out_and_never_approves_a_stand_in_change() -> None:
+    later = SettingChange(1, StandIn("admin-2", T0 + DAY), "owner-a", None, "r", T0, "owner-b", 1)
+    assert stand_in_in_force([later], T0) == StandIn("admin-2", T0 + DAY)
+    assert stand_in_in_force([later], T0 + DAY) is None
+    ended = SettingChange(2, StandIn(None, 0), "owner-b", None, "back", T0, "owner-a", 2)
+    assert stand_in_in_force([later, ended], T0) is None
+    with pytest.raises(Refused) as exc:
+        check_approver(StandIn(None, 0), "owner-a", "admin-2", Tier.ADMIN,
+                       StandIn("admin-2", T0 + DAY))  # fmt: skip
+    assert exc.value.code == "owners_only"
+    kind, value = to_json(StandIn("admin-2", 5))
+    assert from_json(kind, json.loads(json.dumps(value))) == StandIn("admin-2", 5)
+    assert apply_changes(BASE, [later]) == BASE  # not part of the policy
+
+
+def test_admins_see_the_locked_security_switches() -> None:
+    switches = api("GET", "/admin/security").json()
+    assert [s["name"] for s in switches][:2] == ["payouts.require_mfa", "staff.login_needs_mfa"]
+    assert all(s["locked"] for s in switches)
+    staff = api("GET", "/admin/security", roles=("staff",), user="staff-1")
+    assert staff.status_code == 403
+
+
+# --- rule AC10: versioned policy pages, accepted again after every new version ---------
+
+TERMS = {"title": "Terms of Service", "body": "1. Simulated accounts only.", "reason": "launch"}
+
+
+def test_owners_publish_a_policy_page_and_traders_accept_each_new_version() -> None:
+    records = MemoryRecords()
+    proposals = MemoryProposals(records)
+    accepts = MemoryAcceptances()
+    kw: dict[str, Any] = {"records": records, "proposals": proposals, "tiers": OWNERS,
+                          "acceptances": accepts}  # fmt: skip
+    trader: dict[str, Any] = {**kw, "roles": ("trader",), "user": "u1"}
+    assert api("GET", "/policies", signed_in=False, **kw).json() == []
+    assert api("GET", "/me/policies/pending", **trader).json() == []
+    by_admin = api("PUT", "/admin/policies/terms", TERMS, user="admin-1", **kw)
+    assert by_admin.json()["detail"]["code"] == "owners_only"
+    assert api("PUT", "/admin/policies/terms", TERMS, user="owner-a", **kw).status_code == 200
+    assert api("GET", "/policies", signed_in=False, **kw).json() == []  # not yet approved
+    ok = api("POST", "/admin/settings/proposals/1/approve", {"reason": "ok"}, user="owner-b", **kw)
+    assert ok.status_code == 200, ok.text
+    listed = api("GET", "/policies", signed_in=False, **kw).json()
+    assert listed == [{"slug": "terms", "version": 1, "title": "Terms of Service",
+                       "published_at": T0}]  # fmt: skip
+    page = api("GET", "/policies/terms", signed_in=False, **kw).json()
+    assert page["body"] == "1. Simulated accounts only."
+    assert [p["version"] for p in api("GET", "/me/policies/pending", **trader).json()] == [1]
+    accepted = api("POST", "/me/policies/terms/accept", {"version": 1}, **trader)
+    assert accepted.status_code == 200, accepted.text
+    assert api("GET", "/me/policies/pending", **trader).json() == []
+    # a new version: asked again; only the version in force can be accepted
+    v2 = {**TERMS, "body": "1. Simulated accounts only.\n2. One account per person."}
+    api("PUT", "/admin/policies/terms", v2, user="owner-b", **kw)
+    api("POST", "/admin/settings/proposals/2/approve", {"reason": "ok"}, user="owner-a", **kw)
+    assert [p["version"] for p in api("GET", "/me/policies/pending", **trader).json()] == [2]
+    stale = api("POST", "/me/policies/terms/accept", {"version": 1}, **trader)
+    assert (stale.status_code, stale.json()["detail"]["code"]) == (409, "stale")
+    old = api("GET", "/policies/terms?version=1", signed_in=False, **kw).json()
+    assert old["version"] == 1 and "One account" not in old["body"]
+    assert api("GET", "/policies/privacy", signed_in=False, **kw).status_code == 404
+
+
+def test_a_trader_with_policies_to_accept_cannot_buy() -> None:
+    records = MemoryRecords()
+    proposals = MemoryProposals(records)
+    kw: dict[str, Any] = {"records": records, "proposals": proposals, "tiers": OWNERS,
+                          "acceptances": MemoryAcceptances()}  # fmt: skip
+    api("PUT", "/admin/policies/terms", TERMS, user="owner-a", **kw)
+    api("POST", "/admin/settings/proposals/1/approve", {"reason": "ok"}, user="owner-b", **kw)
+    order = {"product_id": "one-step", "size_cents": 2_500_000}
+    refused = api("POST", "/orders", order, roles=("trader",), user="u1",
+                  customers=FakeCustomers(cifs={"u1": "CIF00000001"}), **kw)  # fmt: skip
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "policies_pending")
+
+
+def test_a_policy_page_is_checked() -> None:
+    for slug, title, body in (("Terms", "t", "b"), ("terms", " ", "b"), ("terms", "t", "")):
+        with pytest.raises(PolicyError):
+            PolicyPage(slug, title, body)
+    kind, value = to_json(PolicyPage("terms", "T", "B"))
+    assert from_json(kind, value) == PolicyPage("terms", "T", "B")
+
+
+# --- rules AC07, AC08: the website's text, figures from the products ---------------------
+
+HERO = {
+    "fields": {
+        "title_line_1": "Trade the evaluation.",
+        "title_line_2": "Keep up to {max_split} of the profit.",
+        "lead": "Accounts from {min_size} to {max_size}, challenges from {min_price}.",
+        "button": "Choose a challenge",
+    },
+    "reason": "launch copy",
+}
+
+
+def test_admins_edit_a_website_section_and_figures_come_from_the_products() -> None:
+    records = MemoryRecords()
+    proposals = MemoryProposals(records)
+    kw: dict[str, Any] = {"records": records, "proposals": proposals, "tiers": OWNERS}
+    assert api("GET", "/site", signed_in=False, **kw).json() == {}  # the site's own words
+    assert api("PUT", "/admin/site/hero", HERO, user="admin-1", **kw).status_code == 200
+    assert api("GET", "/site", signed_in=False, **kw).json() == {}  # not approved yet
+    own = api("POST", "/admin/settings/proposals/1/approve", {"reason": "x"}, user="admin-1", **kw)
+    assert own.json()["detail"]["code"] == "four_eyes"
+    ok = api("POST", "/admin/settings/proposals/1/approve", {"reason": "ok"}, user="admin-2", **kw)
+    assert ok.status_code == 200, ok.text
+    hero = api("GET", "/site", signed_in=False, **kw).json()["hero"]["fields"]
+    tokens = api("GET", "/admin/site", **kw).json()["tokens"]
+    assert hero["title_line_2"] == f"Keep up to {tokens['max_split']} of the profit."
+    assert tokens["max_split"].endswith("%") and tokens["min_price"].startswith("$")
+    assert "{" not in hero["lead"]
+    editor = api("GET", "/admin/site", **kw).json()
+    assert (
+        editor["sections"]["hero"]["fields"]["title_line_2"]
+        == "Keep up to {max_split} of the profit."
+    )
+    assert editor["shapes"]["how"]["max_items"] == 6
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["Keep 90% of the profit.", "Keep 90 percent.", "Only $99 today", "Up to 200K", "{nope}"],
+)
+def test_typed_figures_and_unknown_tokens_are_refused(text: str) -> None:
+    body = {**HERO, "fields": {**HERO["fields"], "lead": text}}  # type: ignore[dict-item]
+    refused = api("PUT", "/admin/site/hero", body, proposals=MemoryProposals(MemoryRecords()))
+    assert refused.status_code == 422
+
+
+def test_a_section_keeps_its_shape() -> None:
+    steps = [{"title": f"Step {n}", "text": "Do this."} for n in range(7)]
+    with pytest.raises(PolicyError, match="at most 6"):
+        SiteSection("how", {"heading": "How it works", "footnote": "Simulated."}, tuple(steps))
+    with pytest.raises(PolicyError, match="fields"):
+        SiteSection("hero", {"lead": "x"})
+    with pytest.raises(PolicyError, match="section"):
+        SiteSection("footer", {})
+    section = SiteSection("how", {"heading": "How", "footnote": "Simulated."},
+                          ({"title": "Choose", "text": "From {min_price}."},))  # fmt: skip
+    kind, value = to_json(section)
+    assert from_json(kind, json.loads(json.dumps(value))) == section
+    assert rendered(section, {"min_price": "$59"})["items"][0]["text"] == "From $59."
+
+
+# --- rule AC17: maintenance mode and the registration closed page ------------------------
+
+CLOSED_PAGE = {
+    "fields": {
+        "title": "Registration is closed",
+        "message": "We open again soon. Traders with accounts can sign in as usual.",
+        "image": "/brand/closed.svg",
+    },
+    "reason": "launch copy",
+}
+
+
+def _approve(kw: dict[str, Any], pid: int) -> None:
+    ok = api("POST", f"/admin/settings/proposals/{pid}/approve", {"reason": "ok"},
+             user="admin-2", **kw)  # fmt: skip
+    assert ok.status_code == 200, ok.text
+
+
+def test_the_site_is_open_until_a_second_person_approves_a_change_of_mode() -> None:
+    records = MemoryRecords()
+    kw: dict[str, Any] = {"records": records, "proposals": MemoryProposals(records),
+                          "tiers": OWNERS}  # fmt: skip
+    status = api("GET", "/site/status", signed_in=False, **kw).json()
+    assert status == {"maintenance": False, "registration_open": True,
+                      "registering": True, "selling": True,
+                      "payouts_delayed": False, "payouts_delayed_since": None}  # fmt: skip
+    body = {"maintenance": True, "registration_open": True, "reason": "database upgrade"}
+    assert api("PUT", "/admin/site-mode", body, user="admin-1", **kw).status_code == 200
+    assert api("GET", "/site/status", signed_in=False, **kw).json()["maintenance"] is False
+    own = api("POST", "/admin/settings/proposals/1/approve", {"reason": "x"}, user="admin-1", **kw)
+    assert own.json()["detail"]["code"] == "four_eyes"
+    _approve(kw, 1)
+    status = api("GET", "/site/status", signed_in=False, **kw).json()
+    assert (status["maintenance"], status["registering"], status["selling"]) == (True, False, False)
+    assert api("GET", "/admin/site", **kw).json()["mode"]["maintenance"] is True
+
+
+def test_a_trader_below_admin_cannot_propose_a_mode() -> None:
+    body = {"maintenance": True, "registration_open": True, "reason": "x"}
+    refused = api("PUT", "/admin/site-mode", body, roles=("trader",),
+                  proposals=MemoryProposals(MemoryRecords()))  # fmt: skip
+    assert refused.status_code in (401, 403)
+    loose = {"maintenance": "yes", "registration_open": True, "reason": "x"}
+    assert api("PUT", "/admin/site-mode", loose).status_code == 422
+
+
+def _staffed() -> dict[str, Any]:
+    records = MemoryRecords()
+    return {"records": records, "proposals": MemoryProposals(records), "tiers": OWNERS}
+
+
+def _set_mode(kw: dict[str, Any], maintenance: bool, registration_open: bool) -> None:
+    body = {"maintenance": maintenance, "registration_open": registration_open, "reason": "x"}
+    put = api("PUT", "/admin/site-mode", body, user="admin-1", **kw)
+    assert put.status_code == 200, put.text
+    _approve(kw, put.json()["proposal"]["id"])
+
+
+REGISTER = {"full_name": "Ada Trader", "date_of_birth": "1990-01-01", "residence_country": "GB"}
+
+
+@pytest.mark.parametrize(
+    ("maintenance", "registration_open", "code"),
+    [(True, True, "maintenance"), (False, False, "registration_closed")],
+)
+def test_registration_is_refused_while_closed_or_in_maintenance(
+    maintenance: bool, registration_open: bool, code: str
+) -> None:
+    kw = _staffed()
+    _set_mode(kw, maintenance, registration_open)
+    refused = api("POST", "/me", REGISTER, roles=("trader",), user="u9", **kw)
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (409, code)
+
+
+def test_no_challenge_is_sold_in_maintenance_but_closing_registration_alone_keeps_the_shop() -> (
+    None
+):
+    kw = _staffed()
+    order = {"product_id": "one-step", "size_cents": 2_500_000}
+    trader: dict[str, Any] = {"roles": ("trader",), "user": "u1",
+                              "customers": FakeCustomers(cifs={"u1": "CIF00000001"})}  # fmt: skip
+    _set_mode(kw, maintenance=False, registration_open=False)
+    kept = api("POST", "/orders", order, **trader, **kw)
+    assert kept.json()["detail"] == "checkout not available"  # past the gate (no checkout here)
+    _set_mode(kw, maintenance=True, registration_open=False)
+    refused = api("POST", "/orders", order, **trader, **kw)
+    assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "maintenance")
+
+
+def test_the_closed_and_maintenance_pages_are_sections_with_an_optional_image() -> None:
+    records = MemoryRecords()
+    kw: dict[str, Any] = {"records": records, "proposals": MemoryProposals(records),
+                          "tiers": OWNERS}  # fmt: skip
+    put = api("PUT", "/admin/site/registration_closed", CLOSED_PAGE, user="admin-1", **kw)
+    assert put.status_code == 200, put.text
+    _approve(kw, 1)
+    page = api("GET", "/site", signed_in=False, **kw).json()["registration_closed"]["fields"]
+    assert page["image"] == "/brand/closed.svg"
+    shapes = api("GET", "/admin/site", **kw).json()["shapes"]
+    assert shapes["maintenance"]["optional"] == ["image"]
+    SiteSection("maintenance", {"title": "Back soon", "message": "Upgrading.", "image": ""})
+
+
+@pytest.mark.parametrize(
+    "image",
+    [
+        "closed.svg",
+        "//evil.example/x.png",
+        "http://cdn.example/x.png",
+        "https://cdn.example.com/a.webp",
+        "/brand/../secret.png",
+        "/brand/closed.gif",
+        "javascript:alert(1)//.png",
+        "/brand/closed.svg?x=1",
+    ],
+)
+def test_an_image_address_is_checked(image: str) -> None:
+    with pytest.raises(PolicyError, match="image"):
+        SiteSection("maintenance", {"title": "Back soon", "message": "Upgrading.", "image": image})
+
+
+def test_an_image_is_on_the_site_and_the_mode_round_trips() -> None:
+    for image in ("/brand/closed.svg", "/media/a/b-1.webp", "/x.jpg"):
+        SiteSection("maintenance", {"title": "Back soon", "message": "Upgrading.", "image": image})
+    with pytest.raises(PolicyError, match="title"):
+        SiteSection("maintenance", {"title": "", "message": "Upgrading.", "image": ""})
+    with pytest.raises(PolicyError):
+        SiteMode(1, True)  # type: ignore[arg-type]
+    mode = SiteMode(maintenance=True, registration_open=False)
+    kind, value = to_json(mode)
+    assert from_json(kind, json.loads(json.dumps(value))) == mode
+
+
+# --- rule AC15: the identity-check texts are a website section ----------------------------
+
+KYC_TEXT = {
+    "required_title": "Verify your identity",
+    "required_text": "We check a photo ID and a selfie at our identity provider.",
+    "pending_title": "Checks and review",
+    "pending_text": "Your check is done; we review your account within one business day.",
+    "declined_text": "The check was declined. Use a valid ID in your own name.",
+}
+
+
+def test_the_identity_check_texts_are_edited_like_any_section() -> None:
+    records = MemoryRecords()
+    kw: dict[str, Any] = {"records": records, "proposals": MemoryProposals(records),
+                          "tiers": OWNERS}  # fmt: skip
+    put = api("PUT", "/admin/site/kyc", {"fields": KYC_TEXT, "reason": "clearer"},
+              user="admin-1", **kw)  # fmt: skip
+    assert put.status_code == 200, put.text
+    _approve(kw, put.json()["proposal"]["id"])
+    assert api("GET", "/site", signed_in=False, **kw).json()["kyc"]["fields"] == KYC_TEXT
+    with pytest.raises(PolicyError):
+        SiteSection("kyc", {**KYC_TEXT, "pending_text": "Pay $50 and we review it faster."})
+    with pytest.raises(PolicyError):
+        SiteSection("kyc", {k: v for k, v in KYC_TEXT.items() if k != "declined_text"})
+
+
+# --- rule AC05: the General card opens the firm-wide basics, read only ---------------------
+
+
+def test_the_general_page_lists_the_fixed_basics_with_why_each_is_fixed() -> None:
+    general = api("GET", "/admin/general")
+    assert general.status_code == 200, general.text
+    items = {g["name"]: g for g in general.json()}
+    assert items["Base currency"]["value"] == "US dollar (USD)"
+    day = items["Trading day"]
+    assert "America/New_York" in day["value"]
+    assert re.search(r"the next is at \d{4}-\d\d-\d\d (21|22):00 UTC\.$", day["explains"])
+    assert all(g["why_fixed"] for g in general.json())
+    refused = api("GET", "/admin/general", roles=("trader",), user="u9")
+    assert refused.status_code in (401, 403)
+
+
+# --- the public trading calculators' instrument list ---------------------------------------
+
+
+def test_the_calculators_get_each_symbols_specs_without_prices() -> None:
+    got = api("GET", "/tools/instruments", signed_in=False)
+    assert got.status_code == 200, got.text
+    by = {i["symbol"]: i for i in got.json()}
+    assert by["EUR/USD"] | {} == {
+        "symbol": "EUR/USD", "asset_class": "forex", "digits": 5, "contract_size": 100_000,
+        "leverage": "100/1", "quote_currency": "USD", "pip": "0.0001", "pip_name": "pip",
+        "commission_percent": "0",
+    }  # fmt: skip
+    crypto = [i for i in got.json() if i["asset_class"] == "crypto"]
+    assert crypto and all(i["commission_percent"] != "0" for i in crypto)
+    assert by["USD/JPY"]["pip"] == "0.01" and by["USD/JPY"]["quote_currency"] == "JPY"
+    assert by["XAU/USD"]["pip_name"] == "point" and by["XAU/USD"]["contract_size"] == 100
+    assert not any("bid" in i or "price" in i for i in got.json())
+
+
+# --- rule AC09: statistics only with evidence on file, never shown publicly ---------------
+
+STATS = {
+    "fields": {"heading": "pipridge in numbers"},
+    "items": [
+        {"label": "Paid to traders", "value": "$1.2M+",
+         "evidence": "Payout ledger export of 31 March 2027, filed in Finance/evidence"},
+        {"label": "Countries", "value": "140+",
+         "evidence": "Customer register by residence country, 31 March 2027"},
+    ],
+    "reason": "first figures",
+}  # fmt: skip
+
+
+def test_statistics_need_evidence_which_the_public_site_never_shows() -> None:
+    records = MemoryRecords()
+    kw: dict[str, Any] = {"records": records, "proposals": MemoryProposals(records),
+                          "tiers": OWNERS}  # fmt: skip
+    put = api("PUT", "/admin/site/stats", STATS, user="admin-1", **kw)
+    assert put.status_code == 200, put.text
+    _approve(kw, put.json()["proposal"]["id"])
+    public = api("GET", "/site", signed_in=False, **kw).json()["stats"]
+    assert public["items"] == [
+        {"label": "Paid to traders", "value": "$1.2M+"},
+        {"label": "Countries", "value": "140+"},
+    ]
+    staff = api("GET", "/admin/site", **kw).json()
+    assert staff["sections"]["stats"]["items"][0]["evidence"].startswith("Payout ledger")
+    assert staff["shapes"]["stats"]["private"] == ["evidence"]
+
+
+@pytest.mark.parametrize(
+    "item",
+    [
+        {"label": "Paid", "value": "$1.2M+", "evidence": ""},  # no evidence
+        {"label": "Paid", "value": "lots", "evidence": "ledger"},  # not a figure
+        {"label": "Paid $5M", "value": "5M", "evidence": "ledger"},  # figure in the label
+        {"label": "Paid", "value": "$1.2M+"},  # evidence field missing
+    ],
+)
+def test_a_statistic_without_evidence_or_a_real_figure_is_refused(item: dict[str, str]) -> None:
+    with pytest.raises(PolicyError):
+        SiteSection("stats", {"heading": "In numbers"}, (item,))
+
+
+def test_no_statistics_is_allowed_and_figures_take_the_usual_forms() -> None:
+    SiteSection("stats", {"heading": "In numbers"}, ())
+    for value in ("$500M+", "140+", "98%", "4.8/5", "3.5M+", "24/7", "€2,000"):
+        SiteSection("stats", {"heading": "In numbers"},
+                    ({"label": "x", "value": value, "evidence": "on file"},))  # fmt: skip
+
+
+def test_the_contact_section_takes_an_address_with_digits_and_a_valid_email() -> None:
+    from propfirm.settings.site import SiteSection
+
+    contact = SiteSection(
+        "contact",
+        {
+            "company_name": "Pipridge Ltd",
+            "support_email": "help@pipridge.example",
+            "address": "House 12, Road 5, Dhaka 1219",  # digits are facts here, not figures
+        },
+    )
+    assert contact.fields["address"].startswith("House 12")
+    assert SiteSection("contact", {"company_name": "", "support_email": "", "address": ""})
+    for bad in ({"support_email": "not an address"}, {"company_name": "{max_split}"}):
+        with pytest.raises(PolicyError):
+            SiteSection("contact", {"company_name": "", "support_email": "", "address": "", **bad})

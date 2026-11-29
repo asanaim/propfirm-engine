@@ -9,6 +9,7 @@ loop) retries whatever a crash or an unanswered call left undone.
 """
 
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -33,6 +34,7 @@ from propfirm.customers.providers import Screener
 from propfirm.customers.store import CifRecord, CustomerStore
 from propfirm.journal.inputs import Input, OpenAccount
 from propfirm.policy import PolicySource
+from propfirm.rules.addons import addons_of, base_id
 from propfirm.service.gateway import Outcome
 
 log = logging.getLogger(__name__)
@@ -71,6 +73,7 @@ class Onboarding:
         callback_url: str | None = None,
         wait_s: float = 5.0,
         cases: Casework | None = None,
+        held: Callable[[], Awaitable[bool]] | None = None,
     ) -> None:
         """`checkout` opens Instant accounts (None: Instant onboardings stop
         after signing). Outside the sandbox, a contract whose firm name or
@@ -86,6 +89,7 @@ class Onboarding:
         self._callback = callback_url
         self._wait_s = wait_s
         self._cases = cases
+        self._held = held  # whether new funded accounts wait (reserve red)
 
     @property
     def store(self) -> OnboardingStore:
@@ -280,9 +284,12 @@ class Onboarding:
         except KeyError:
             log.warning("%s waits: product %s is not in the policy", onb, record.product_id)
             return record
-        rule_set = next((r for r in product.rule_sets if r.rsv_id == record.rsv_id), None)
+        base = base_id(record.rsv_id)
+        rule_set = next((r for r in product.rule_sets if r.rsv_id == base), None)
         if rule_set is None:
             rule_set = funded_rule_set(product)
+        if rule_set is not None and addons_of(record.rsv_id):
+            rule_set = policy.with_addons(rule_set, addons_of(record.rsv_id))  # D-13.18
         if rule_set is None or rule_set.rsv_id != record.rsv_id:
             log.warning("%s waits: rule set %s is not in the policy", onb, record.rsv_id)
             return record
@@ -351,6 +358,8 @@ class Onboarding:
         record = await self._get(onb)
         if record.status != "signed" or record.acc is None:
             return record
+        if record.source != "order" and self._held is not None and await self._held():
+            return record  # D-14.23: new funded accounts queue in red; retried each round
         if record.source == "order":
             if self._checkout is None:
                 return record

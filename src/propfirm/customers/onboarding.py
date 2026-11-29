@@ -44,8 +44,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from propfirm.policy import Policy, ProductPolicy, percent_text
-from propfirm.rules.products import MaxLossKind, RuleSet
+from propfirm.policy import Policy, ProductPolicy, ScalingPolicy, instant_funding, percent_text
+from propfirm.rules.addons import SPLIT90, SWAPFREE, SWING, addons_of
+from propfirm.rules.products import RuleSet, max_loss_words
 
 ONBOARDING_KINDS = (
     "created",
@@ -56,6 +57,8 @@ ONBOARDING_KINDS = (
     "review_required",
     "approved",
     "denied",
+    "proposed",  # rule AC00: the first of two people
+    "proposal_rejected",  # the second disagreed: the review stays open
     "rejected",
     "cleared",
     "account_assigned",
@@ -150,6 +153,8 @@ def onboarding_state(onb: str, events: Iterable[OnboardingEvent]) -> OnboardingS
             case "review_required":
                 need(event, "checks")
                 status = "review"
+            case "proposed" | "proposal_rejected":
+                need(event, "review")
             case "approved":
                 need(event, "review")
                 status = "contract"
@@ -230,6 +235,40 @@ DISCLOSURE = {
 }
 
 
+def split_ladder_words(product: ProductPolicy, scaling: ScalingPolicy) -> str:
+    """The ladder after the first split, as a clause tail ("" for none):
+    "; X % from the payout after N paid payouts while no case of the Trader
+    has been confirmed, and Y % from the first scaling step"."""
+    if instant_funding(product):
+        return ""
+    parts = []
+    if product.split_after_payouts_value is not None:
+        parts.append(
+            f"{percent_text(product.split_after_payouts_value)} % from the payout after "
+            f"{product.split_after_payouts} paid payouts while no case against the Trader "
+            "has been confirmed"
+        )
+    step = "first" if scaling.split_after_step == 1 else f"number {scaling.split_after_step}"
+    parts.append(f"{percent_text(scaling.split_after)} % from the {step} scaling step")
+    return "; " + ", and ".join(parts)
+
+
+def addons_clause(policy: Policy, addons: tuple[str, ...]) -> str:
+    """The add-ons bought with the account (D-13.18), as a paragraph of
+    clause 2 ("" for none)."""
+    a = policy.addons
+    words = {
+        SPLIT90: f"the profit split is {percent_text(a.split)} % from the first payout",
+        SWING: "positions may be held over news releases and market breaks, and "
+        f"leverage is at most 1:{a.swing_leverage}",
+        SWAPFREE: f"no swap is charged on the first {a.swap_free_nights} nights of each position",
+    }
+    chosen = [words[x] for x in addons if x in words]
+    if not chosen:
+        return ""
+    return "\n   Add-ons bought with the account: " + "; ".join(chosen) + "."
+
+
 def render_contract(
     policy: Policy,
     *,
@@ -251,6 +290,10 @@ def render_contract(
     draft = not terms.complete
     pending = "[NOT SET: to be decided]"
     payouts, scaling = policy.payouts, policy.scaling
+    addons = addons_of(rule_set.rsv_id)
+    split = product.profit_split
+    if SPLIT90 in addons:
+        split = max(split, policy.addons.split)
     values = {
         "draft_notice": "DRAFT: not for signature outside the sandbox." if draft else "",
         "contract_id": contract_id,
@@ -264,18 +307,21 @@ def render_contract(
         "allocation_usd": _usd(size_cents),
         "rsv_id": rule_set.rsv_id,
         "max_loss_percent": percent_text(rule_set.max_loss),
-        "max_loss_kind": "trailing" if rule_set.max_loss_kind is MaxLossKind.TRAILING else "static",
+        "max_loss_kind": max_loss_words(rule_set),
         "daily_loss_percent": percent_text(rule_set.daily_loss),
         "consistency": "none"
         if rule_set.consistency is None
         else f"best day at most {percent_text(rule_set.consistency)} % of total profit",
         "disclosure": DISCLOSURE[terms.account_disclosure],
-        "split_percent": percent_text(product.profit_split),
+        "split_percent": percent_text(split),
+        "split_ladder": "" if SPLIT90 in addons else split_ladder_words(product, scaling),
+        "addons_clause": addons_clause(policy, addons),
         "first_after_days": str(payouts.first_after_days),
         "interval_days": str(payouts.interval_days),
         "minimum_usd": _usd(payouts.minimum_cents),
         "approvals": str(payouts.approvals_required),
-        "review_months": str(scaling.review_months),
+        "review_days": str(scaling.review_days),
+        "review_months": str(scaling.review_days // 30),  # earlier templates
         "min_net_profit_percent": percent_text(scaling.min_net_profit),
         "min_paid_payouts": str(scaling.min_paid_payouts),
         "scaling_step_percent": percent_text(scaling.step),

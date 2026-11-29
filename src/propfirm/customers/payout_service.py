@@ -12,10 +12,13 @@ import logging
 from collections.abc import Awaitable, Callable
 from typing import Any, Protocol
 
+from propfirm.analysis import ShortHold, short_hold, trades_from
 from propfirm.customers.casework import Casework, Submitter
+from propfirm.customers.detectors import legs_from, reentries
+from propfirm.customers.networks import NETWORKS
 from propfirm.customers.notifications import wallet_notice
 from propfirm.customers.onboarding_store import OnboardingStore
-from propfirm.customers.payout_flow import payout_state, tron_address_valid
+from propfirm.customers.payout_flow import payout_state
 from propfirm.customers.payout_store import PayoutRecord, PayoutRefused, PayoutStore, Wallet
 from propfirm.customers.payouts import (
     FAIL,
@@ -24,15 +27,36 @@ from propfirm.customers.payouts import (
     eligibility,
     eligibility_json,
 )
-from propfirm.customers.providers import PayoutProvider
+from propfirm.customers.providers import PayoutOrder, PayoutProvider
 from propfirm.customers.store import CifRecord, CustomerStore
+from propfirm.customers.transfers import WithdrawalRails, WithdrawalUnavailable
 from propfirm.journal.inputs import DebitPayout
 from propfirm.policy import PolicySource, parse_percent
+from propfirm.rules.addons import addons_of
+from propfirm.rules.clock import NEW_YORK_17
+from propfirm.settings.notices import Notices
 
 log = logging.getLogger(__name__)
-NETWORK = "TRC20"  # USDT on TRON, the only payout method [CONFIRMED]
 SEND_RETRY_MS = 60_000  # a failed send is tried again after this
 DEBIT_RETRY_MS = 60_000  # an unanswered debit is published again after this
+
+
+class StepUps(Protocol):
+    async def step_up_since(self, cif: str) -> int | None: ...
+
+
+class CohortHolds(Protocol):
+    async def held(self, acc: str) -> bool: ...
+
+
+class StepCount(Protocol):
+    async def steps_taken(self, ord_id: str) -> int: ...
+
+
+class TradeHistory(Protocol):
+    async def account_events(
+        self, account_id: str, after_seq: int = 0, limit: int = 200
+    ) -> list[dict[str, Any]]: ...
 
 
 class LiveAccounts(Protocol):
@@ -41,6 +65,10 @@ class LiveAccounts(Protocol):
 
 def _failing(e: Eligibility) -> list[str]:
     return [c.name for c in e.checks if c.status == FAIL]
+
+
+class NoticeSource(Protocol):
+    async def notices(self) -> Notices: ...
 
 
 class Payouts:
@@ -55,8 +83,15 @@ class Payouts:
         *,
         identity: OnboardingStore | None = None,  # Tier 2 identity checks
         cases: Casework | None = None,
+        notices: NoticeSource | None = None,  # notification templates (rule AC12)
+        history: TradeHistory | None = None,  # projected account events (short holds)
+        scaling: StepCount | None = None,  # scaling steps taken (the split ladder)
+        withdrawals: WithdrawalRails | None = None,  # withdrawal methods (D-14.25)
+        cohorts: CohortHolds | None = None,  # cohort alarm holds (D-14.33)
         wait_s: float = 5.0,
     ) -> None:
+        self.cohorts = cohorts
+        self.step_ups: StepUps | None = None  # account sharing step ups (D-14.35)
         self._store = store
         self._customers = customers
         self._live = live
@@ -65,6 +100,10 @@ class Payouts:
         self._provider = provider
         self._identity = identity
         self._cases = cases
+        self._notices = notices
+        self._history = history
+        self._scaling = scaling
+        self._withdrawals = withdrawals
         self._wait_s = wait_s
 
     @property
@@ -117,17 +156,42 @@ class Payouts:
             residence_country=cif.residence_country,
             document_country=tier2.document_country if tier2 else None,
             open_case=await self._cases.has_open_case(cif.cif) if self._cases else False,
+            cohort_held=await self.cohorts.held(acc) if self.cohorts else False,
             violations_cents=violations,
+            confirmed_cases=await self._cases.confirmed_cases(cif.cif) if self._cases else 0,
+            scaling_steps=await self._scaling.steps_taken(record.ord) if self._scaling else 0,
+            addons=addons_of(rules["rsv_id"]),
+            day_links=(
+                await self.day_links(acc, cif.cif, now) if rules["consistency_percent"] else []
+            ),
             pending_payout=pending is not None and pending.po != ignore,
             wallet_added_at=wallet.added_at if wallet else None,
+            kept_floor_cents=(
+                None if rules.get("floor_restarts_after_payout", True) else live["max_floor_cents"]
+            ),
         )
         return eligibility(policy, account, now)
 
     # --- the trader -----------------------------------------------------------------
 
-    async def _mfa(self, mfa: bool, auth_time: int | None, now: int) -> None:
-        """MFA by policy, entered at most `step_up_minutes` ago (step-up)."""
+    async def _mfa(
+        self, mfa: bool, auth_time: int | None, now: int, cif: str | None = None
+    ) -> None:
+        """MFA by policy, entered at most `step_up_minutes` ago (step-up).
+        A customer asked to step up (account sharing, D-14.35) needs a
+        second factor entered after that, whatever the policy."""
         payouts = (await self._policy.current()).payouts
+        since = (
+            await self.step_ups.step_up_since(cif)
+            if self.step_ups is not None and cif is not None
+            else None
+        )
+        if since is not None and (not mfa or auth_time is None or auth_time < since):
+            raise PayoutRefused(
+                "reauth_required",
+                "we saw an unusual sign in: confirm it is you with your second factor",
+                max_age_s=0,
+            )
         if not payouts.require_mfa:
             return
         if not mfa:
@@ -148,19 +212,106 @@ class Payouts:
         address: str,
         ts: int,
         auth_time: int | None = None,
+        network: str = "TRC20",
     ) -> Wallet:
         """A new payout wallet replaces the one in use (after the cooling-off
         period, if one is set); the customer is emailed at the registered
-        address."""
-        await self._mfa(mfa, auth_time, ts)
-        if not tron_address_valid(address):
-            raise PayoutRefused("invalid", "not a TRON (TRC-20) address")
+        address. The network must be open (D-14.26) and the address valid
+        for it."""
+        await self._mfa(mfa, auth_time, ts, cif.cif)
+        found = NETWORKS.get(network)
+        if found is None or network not in (await self._policy.current()).payouts.networks:
+            raise PayoutRefused("invalid", f"payouts are not sent on {network}")
+        if not found.valid(address):
+            raise PayoutRefused("invalid", f"not an address on {found.name}: {found.hint}")
         previous = await self._store.wallet(cif.cif)
+        wording = None if self._notices is None else await self._notices.notices()
         notice = wallet_notice(
-            cif.email, cif.full_name, address, previous.address if previous else None, ts
+            cif.email,
+            cif.full_name,
+            address,
+            previous.address if previous else None,
+            ts,
+            wording,
         )
         detail = {"mfa": mfa, "auth_time": auth_time}
-        return await self._store.add_wallet(cif.cif, NETWORK, address, subject, ts, detail, notice)
+        return await self._store.add_wallet(cif.cif, network, address, subject, ts, detail, notice)
+
+    async def short_hold(self, acc: str) -> ShortHold | None:
+        """The short-hold measure of the account's current payout period;
+        None without trade history."""
+        if self._history is None:
+            return None
+        record = await self._customers.account(acc)
+        if record is None:
+            raise PayoutRefused("unknown", f"no account {acc}")
+        policy = await self._policy.current()
+        since = await self._store.last_debited(acc) or record.created_at
+        events = await self._events(acc)
+        return short_hold(trades_from(events), policy.payouts.short_hold_seconds, since)
+
+    async def _events(self, acc: str) -> list[dict[str, Any]]:
+        """The account's projected journal events, every page."""
+        assert self._history is not None
+        events: list[dict[str, Any]] = []
+        after = 0
+        while True:
+            page = await self._history.account_events(acc, after, 1_000)
+            events += page
+            if len(page) < 1_000:
+                break
+            after = int(page[-1]["seq"])
+        return events
+
+    async def day_links(self, acc: str, cif: str, now: int) -> list[tuple[int, int]]:
+        """Trading days joined by a re-entry across the boundary (D-14.30),
+        when the consistency gaming detector is on; none without history."""
+        window = (await self._policy.current()).detectors
+        if self._history is None or not window.reentry:
+            return []
+        try:
+            events = await self._events(acc)
+        except Exception:  # history not readable: staff still approve every payout
+            log.exception("re-entries of %s unavailable", acc)
+            return []
+        legs = legs_from(events, {acc: cif}, now)
+        found = reentries(legs, NEW_YORK_17.next_boundary, window.reentry_seconds * 1000)
+        return [r.days(NEW_YORK_17.day_start) for r in found]
+
+    async def _hold_short_holds(self, acc: str, cif: CifRecord, ts: int) -> None:
+        """Raise an integrity case, once per payout period, when the period's
+        profit comes mostly from trades closed within seconds; the open case
+        then holds the request for review (section 1, 13 Nov 2026)."""
+        if self._cases is None:
+            return
+        percent = (await self._policy.current()).payouts.short_hold_share_percent
+        try:
+            measure = await self.short_hold(acc) if percent > 0 else None
+        except Exception:  # history not readable: staff still approve every payout
+            log.exception("short-hold measure of %s unavailable", acc)
+            return
+        if measure is None:
+            return
+        key = f"period:{measure.since}"
+        if measure.over(percent):
+            # D-14.5: the account is class C from now on, and this period is reviewed
+            current = await self._customers.account_class(acc)
+            if current is None or current[0] not in ("C", "D"):
+                reason = f"short holds: {measure.share_basis_points / 100:.2f}% of profit"
+                await self._customers.set_account_class(acc, "C", reason, "system", ts)
+            if not await self._cases.has_alert(acc, "short_hold", key):
+                detail = {"key": key, "threshold_percent": percent, **measure.view()}
+                await self._cases.alert(
+                    cif.cif, acc, "short_hold", "integrity", "medium", detail, ts
+                )
+            return
+        # a class C account has every payout reviewed, short holds or not
+        current = await self._customers.account_class(acc)
+        reviewed = current is not None and current[0] in ("C", "D")
+        if reviewed and not await self._cases.has_alert(acc, "risk_class", key):
+            assert current is not None
+            detail = {"key": key, "class": current[0], "reason": current[1], **measure.view()}
+            await self._cases.alert(cif.cif, acc, "risk_class", "integrity", "low", detail, ts)
 
     async def request(
         self,
@@ -170,14 +321,17 @@ class Payouts:
         mfa: bool,
         ts: int,
         auth_time: int | None = None,
+        method: str | None = None,
     ) -> PayoutRecord:
-        await self._mfa(mfa, auth_time, ts)
+        await self._mfa(mfa, auth_time, ts, cif.cif)
         policy = await self._policy.current()
+        await self._hold_short_holds(acc, cif, ts)
         e = await self.eligibility(acc, ts)
         if not e.eligible:
             raise PayoutRefused("not_eligible", f"checks failing: {', '.join(_failing(e))}")
         if e.debit_cents <= 0:
             raise PayoutRefused("not_eligible", "no profit to pay out")
+        method_id, charge = await self._method(method, e.trader_amount_cents)
         record = await self._customers.account(acc)
         wallet = await self._store.wallet(cif.cif)
         live = await self._live.account(acc)
@@ -195,6 +349,7 @@ class Payouts:
             "rsv_id": live["rules"]["rsv_id"],
             "trading_during_payout": policy.payouts.trading_during_payout,
             "eligibility": eligibility_json(e),
+            **({"method": method_id, "charge_cents": charge} if method_id else {}),
         }
         return await self._store.request(
             acc,
@@ -205,7 +360,45 @@ class Payouts:
             e.debit_cents,
             ts,
             detail,
+            method_id=method_id,
+            charge_cents=charge,
         )
+
+    async def methods(self) -> list[Any]:
+        """The withdrawal methods a trader may choose now (none: the default)."""
+        return [] if self._withdrawals is None else await self._withdrawals.enabled()
+
+    async def _method(self, method: str | None, amount_cents: int) -> tuple[str | None, int]:
+        """The method a payout goes through and its charge, at request time
+        (rule AC13): once any withdrawal method is on, one must be chosen,
+        the amount must be inside its limits, and its charge is taken from
+        the amount. With none on, the platform's default rail, no charge."""
+        enabled = await self.methods()
+        if not enabled:
+            if method is not None:
+                raise PayoutRefused("unknown_method", "no withdrawal method is offered")
+            if self._provider.name == "none":
+                raise PayoutRefused("method_unavailable", "no withdrawal method is offered yet")
+            return None, 0
+        chosen = next((m for m in enabled if m.method_id == method), None)
+        if chosen is None:
+            names = ", ".join(m.method_id for m in enabled)
+            raise PayoutRefused("choose_method", f"choose a withdrawal method: {names}")
+        assert self._withdrawals is not None
+        try:
+            await self._withdrawals.for_method(chosen.method_id)
+        except WithdrawalUnavailable as exc:
+            raise PayoutRefused("method_unavailable", str(exc)) from exc
+        if not chosen.allows(amount_cents):
+            raise PayoutRefused(
+                "outside_limits",
+                f"{chosen.name} takes {chosen.min_cents} to "
+                f"{chosen.max_cents or 'any'} cents; this payout is {amount_cents}",
+            )
+        charge = chosen.charge_cents(amount_cents)
+        if charge >= amount_cents:
+            raise PayoutRefused("charge_too_high", "the method's charge takes the whole payout")
+        return chosen.method_id, charge
 
     async def cancel(self, po: str, cif: CifRecord, subject: str, ts: int) -> PayoutRecord:
         payout = await self._store.payout(po)
@@ -330,20 +523,32 @@ class Payouts:
             return
         wallet = await self._store.wallet_by_id(payout.wal)
         assert wallet is not None
+        order = PayoutOrder(
+            payout.po,
+            payout.method_id,
+            {"network": wallet.network, "address": wallet.address},
+            payout.net_cents,  # the trader's amount less the method's charge
+            payout.currency,
+        )
         try:
-            ref = await self._provider.send(
-                payout.po, wallet.network, wallet.address, payout.trader_amount_cents
-            )
+            provider = await self._rail(payout)
+            ref = await provider.send(order)
         except Exception as exc:
             log.warning("payout %s: sending failed: %s", payout.po, exc)
-            error = {"error": type(exc).__name__, "provider": self._provider.name}
+            error = {"error": type(exc).__name__, "method": payout.method_id}
             await self._store.append(payout.po, "send_failed", ts, error, when=("debited",))
             return
-        detail = {"ref": ref, "provider": self._provider.name}
+        detail = {"ref": ref, "provider": provider.name, "amount_cents": order.amount_cents}
         await self._store.append(payout.po, "sent", ts, detail, when=("debited",))
+
+    async def _rail(self, payout: PayoutRecord) -> PayoutProvider:
+        """The rail of the payout's method; the default without one."""
+        if payout.method_id is None or self._withdrawals is None:
+            return self._provider
+        return await self._withdrawals.for_method(payout.method_id)
 
     async def _confirm(self, payout: PayoutRecord, ts: int) -> None:
         assert payout.provider_ref is not None
-        found = await self._provider.status(payout.provider_ref)
+        found = await (await self._rail(payout)).status(payout.provider_ref)
         if found.status == "paid":
             await self._store.append(payout.po, "paid", ts, found.detail, when=("sent",))

@@ -13,8 +13,8 @@ from propfirm.trading.orders import Side
 from tests.engine_rig import USD_100K, one, rejected
 from tests.rules_rig import RulesRig, ny
 
-LITE_S1 = PRODUCTS["lite"][0]
-ONE_STEP_S1 = PRODUCTS["one-step"][0]
+LITE_S1 = RULESETS["lite-s1-v2"]  # sold before product line v1: has a 5K size
+ONE_STEP_S1 = RULESETS["one-step-s1-v2"]  # static 6 % (before line v1)
 INSTANT = PRODUCTS["instant"][0]
 WEEK = [ny(2026, 10, d, 10) for d in (19, 20, 21, 22, 23, 26, 27)]  # Mon-Fri, Mon, Tue
 
@@ -63,7 +63,27 @@ def test_catalogue_matches_confirmed_configuration() -> None:
         "classic-funded-v1": None,
         "one-step-s1-v2": Fraction(10, 100),
         "one-step-funded-v1": None,
-        "instant-funded-v1": None,
+        "instant-funded-v1": None,  # retired 12 Nov 2026; open accounts keep it
+        "instant-funded-v2": None,
+        # product line version 1 (13 Nov 2026); the versions above it are retired
+        "lite-s1-v3": Fraction(6, 100),
+        "lite-s2-v3": Fraction(6, 100),
+        "lite-funded-v2": None,
+        "one-step-s1-v3": Fraction(10, 100),
+        "one-step-funded-v2": None,
+        # market break rule (13 Nov 2026); the funded versions above it are retired
+        "lite-funded-v3": None,
+        "classic-funded-v2": None,
+        "one-step-funded-v3": None,
+        "instant-funded-v3": None,
+        # news rule as FTMO (14 Nov 2026); the funded versions above it are retired
+        "lite-funded-v4": None,
+        "classic-funded-v3": None,
+        "one-step-funded-v4": None,
+        "instant-funded-v4": None,
+        # 1-Step floor stops at the starting balance (D-14.10, 14 Nov 2026)
+        "one-step-s1-v4": Fraction(10, 100),
+        "one-step-funded-v5": None,
     }
     assert [s.stage for s in PRODUCTS["lite"]] == [Stage.S1, Stage.S2, Stage.FUNDED]
     assert INSTANT.max_loss_kind is MaxLossKind.TRAILING
@@ -72,8 +92,36 @@ def test_catalogue_matches_confirmed_configuration() -> None:
     assert {r.rsv_id for r in RULESETS.values() if r.consistency} == {
         "one-step-s1-v2",
         "one-step-funded-v1",
+        "one-step-s1-v3",
+        "one-step-funded-v2",
+        "one-step-funded-v3",
+        "one-step-funded-v4",
+        "one-step-s1-v4",
+        "one-step-funded-v5",
         "instant-funded-v1",
+        "instant-funded-v2",
+        "instant-funded-v3",
+        "instant-funded-v4",
     }
+    on_sale = PRODUCTS["one-step"]
+    assert all(r.max_loss_kind is MaxLossKind.TRAILING_EOD for r in on_sale)  # D-13.17
+    assert [r.rsv_id for r in on_sale] == ["one-step-s1-v4", "one-step-funded-v5"]
+    assert all(r.floor_locks_at_start for r in on_sale)  # D-14.10: stops at the start
+    assert not RULESETS["one-step-s1-v3"].floor_locks_at_start  # sold accounts keep D-13.20
+    assert not RULESETS["one-step-funded-v4"].floor_locks_at_start
+    assert RULESETS["one-step-funded-v4"].floor_restarts_after_payout
+    assert all(500_000 not in r.sizes_cents for r in (*PRODUCTS["lite"], *on_sale))  # no 5K
+    restart = {r.rsv_id for r in RULESETS.values() if not r.floor_restarts_after_payout}
+    kept = {"instant-funded-v2", "instant-funded-v3", "instant-funded-v4", "one-step-funded-v5"}
+    assert restart == kept  # D1: Instant keeps its floor; D-14.10: funded 1-Step too
+    every = [r for st in PRODUCTS.values() for r in st]
+    on_sale_funded = {r.rsv_id for r in every if r.stage is Stage.FUNDED}
+    breaks = {r.rsv_id for r in every if r.flat_before_breaks}
+    assert breaks == on_sale_funded  # D-13.23: every funded stage on sale, no evaluation
+    news = {r.rsv_id for r in RULESETS.values() if r.news_breaches}
+    # news rule as FTMO: funded stages from 14 Nov 2026; one-step-funded-v4 was
+    # retired the same day by D-14.10 and keeps the rule for accounts sold on it
+    assert news == on_sale_funded | {"one-step-funded-v4"}
 
 
 def test_size_must_be_on_the_price_list() -> None:
@@ -159,7 +207,7 @@ def test_one_step_needs_consistency_best_day_at_most_half() -> None:
 
 
 def test_funded_stages_never_pass() -> None:
-    rig = RulesRig(PRODUCTS["lite"][2], USD_100K, WEEK[0])
+    rig = RulesRig(RULESETS["lite-funded-v1"], USD_100K, WEEK[0])
     for day in WEEK[:5]:
         assert not passed(rig.round_trip(500, day))
     assert rig.sup.status("A") is AccountStatus.ACTIVE

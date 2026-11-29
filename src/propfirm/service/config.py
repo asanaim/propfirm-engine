@@ -68,9 +68,17 @@ class ServiceConfig:
     oidc_issuer: str = ""  # e.g. http://localhost:8080/realms/propfirm (API only)
     oidc_jwks_url: str = ""  # where the API fetches the realm's signing keys
     oidc_audience: str = "propfirm-api"
+    # D-14.19: the OIDC clients (token `azp`) of each app; `dev-cli` is a
+    # development client the production realm does not have
+    oidc_portal_clients: tuple[str, ...] = ("portal", "dev-cli")
+    oidc_office_clients: tuple[str, ...] = ("backoffice", "dev-cli")
     sandbox: bool = False  # sandbox payments and screening; never in production
     country_header: str | None = None  # header a trusted proxy sets with the IP country
     client_ip_header: str | None = None  # header a trusted proxy sets with the client's address
+    # headers a trusted proxy sets with the client's rough place (D-14.35),
+    # e.g. Cloudflare's cf-iplatitude and cf-iplongitude
+    latitude_header: str | None = None
+    longitude_header: str | None = None
     didit_api_key: str | None = None  # Tier 2 identity checks (C7); secret
     didit_workflow_id: str | None = None
     didit_webhook_secret: str | None = None  # secret
@@ -215,9 +223,13 @@ class ServiceConfig:
             oidc_issuer=text("OIDC_ISSUER", ""),
             oidc_jwks_url=text("OIDC_JWKS_URL", ""),
             oidc_audience=text("OIDC_AUDIENCE", "propfirm-api"),
+            oidc_portal_clients=_clients(env.get("OIDC_PORTAL_CLIENTS", "portal,dev-cli")),
+            oidc_office_clients=_clients(env.get("OIDC_OFFICE_CLIENTS", "backoffice,dev-cli")),
             sandbox=sandbox == "1",
             country_header=env.get("PROPFIRM_COUNTRY_HEADER") or None,
             client_ip_header=env.get("PROPFIRM_CLIENT_IP_HEADER") or None,
+            latitude_header=env.get("PROPFIRM_LATITUDE_HEADER") or None,
+            longitude_header=env.get("PROPFIRM_LONGITUDE_HEADER") or None,
             didit_api_key=env.get("DIDIT_API_KEY") or None,
             didit_workflow_id=env.get("DIDIT_WORKFLOW_ID") or None,
             didit_webhook_secret=env.get("DIDIT_WEBHOOK_SECRET") or None,
@@ -233,3 +245,11 @@ class ServiceConfig:
             block_ms=number("PROPFIRM_BLOCK_MS", 1_000),
             publish_ms=number("PROPFIRM_PUBLISH_MS", 250),
         )
+
+
+def _clients(text: str) -> tuple[str, ...]:
+    """A comma list of OIDC client ids; at least one."""
+    found = tuple(c.strip() for c in text.split(",") if c.strip())
+    if not found:
+        raise ValueError("an app needs at least one OIDC client")
+    return found

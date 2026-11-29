@@ -7,17 +7,40 @@ import { Ridge } from "../components/Ridge";
 import { Terrain } from "../components/Terrain";
 import { formatCents, formatPercent, formatSize } from "../lib/money";
 import { Ring } from "../components/Gauges";
-import { countdown, type NewsEvent } from "./NewsPage";
+import { countdown, ImpactMark, type NewsEvent } from "./NewsPage";
 import { useReveal, useTilt } from "../lib/motion";
 import { Link } from "../router";
 import { RegisterForm } from "./RegisterForm";
+import { ClosedPage, useSiteStatus } from "../components/SiteStatus";
 
 export function OverviewPage() {
   const auth = useAuth();
   const me = useMe();
+  const site = useSiteStatus();
   if (auth.status === "loading" || me.status === "loading") return <Loading />;
-  if (me.status === "anonymous") return <Landing onSignIn={() => void auth.signIn("/")} />;
+  if (me.status === "anonymous") {
+    if (site.status.maintenance) {
+      return (
+        <div className="page narrow">
+          <ClosedPage kind="maintenance" page={site.pages.maintenance} />
+          <button type="button" className="button button-secondary" onClick={() => void auth.signIn("/")}>
+            Sign in
+          </button>
+        </div>
+      );
+    }
+    return <Landing onSignIn={() => void auth.signIn("/")} onSignUp={() => void auth.signUp("/")} registering={site.status.registering} />;
+  }
   if (me.status === "unregistered") {
+    if (!site.status.registering) {
+      // rule AC17: no new traders while closed or under maintenance
+      const kind = site.status.maintenance ? "maintenance" : "registration_closed";
+      return (
+        <div className="page narrow">
+          <ClosedPage kind={kind} page={site.pages[kind]} />
+        </div>
+      );
+    }
     return (
       <div className="page narrow">
         <h1>Welcome</h1>
@@ -133,8 +156,8 @@ function UpcomingNews() {
       ) : (
         <ul className="mini-news">
           {next.map((e) => (
-            <li key={e.event_id}>
-              <span className="impact" aria-hidden="true" />
+            <li key={e.event_id} className={e.restricted === false ? undefined : "restricted"}>
+              <ImpactMark impact={e.impact} />
               <span>
                 <strong>{e.title ?? e.event_id}</strong>
                 <span className="muted">
@@ -234,18 +257,33 @@ function Tile({ children }: { children: ReactNode }) {
   );
 }
 
+/** One home page section as the firm's editors approved it (rule AC07); its
+figures already filled from the products in force (AC08). */
+export interface SiteSection {
+  fields: Record<string, string>;
+  items: Record<string, string>[];
+}
+export type Site = Partial<Record<"hero" | "challenges" | "how" | "stats" | "testimonials" | "partners", SiteSection>>;
+
 /** The signed-out home page: what a challenge is, what it costs, how it works. */
-function Landing({ onSignIn }: { onSignIn: () => void }) {
+function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; onSignUp: () => void; registering: boolean }) {
   const api = useApi();
   const [products, setProducts] = useState<Product[] | null>(null);
+  const [site, setSite] = useState<Site>({});
   useEffect(() => {
     api.get<Product[]>("/catalogue").then(setProducts, () => {
       setProducts([]);
     });
+    api.get<Site>("/site").then(setSite, () => {
+      setSite({}); // the page's own words
+    });
   }, [api]);
+  const hero = site.hero?.fields;
+  const how = site.how;
+  const steps = how !== undefined && how.items.length > 0 ? how.items.map((i) => ({ title: i.title ?? "", text: i.text ?? "" })) : STEPS;
   const first = products?.[0]?.stages[0];
   const page = useRef<HTMLDivElement>(null);
-  const hero = useRef<HTMLElement>(null);
+  const heroArea = useRef<HTMLElement>(null);
   useReveal(page, [products]);
   const [webgl, setWebgl] = useState(true);
   const noWebgl = useCallback(() => {
@@ -254,38 +292,62 @@ function Landing({ onSignIn }: { onSignIn: () => void }) {
   const split = products?.reduce((best, p) => Math.max(best, Number(p.profit_split_percent)), 0);
   return (
     <div className="landing" ref={page}>
-      <section className="hero" aria-labelledby="hero-title" ref={hero}>
-        {webgl ? <Terrain area={hero} onUnavailable={noWebgl} /> : null}
+      <section className="hero" aria-labelledby="hero-title" ref={heroArea}>
+        {webgl ? <Terrain area={heroArea} onUnavailable={noWebgl} /> : null}
         <h1 id="hero-title">
-          Trade the evaluation.
+          {hero?.title_line_1 ?? "Trade the evaluation."}
           <br />
-          Keep {split === undefined || split === 0 ? "most" : `${split.toString()} %`} of the profit.
+          {hero?.title_line_2 ?? `Keep ${split === undefined || split === 0 ? "most" : `${split.toString()} %`} of the profit.`}
         </h1>
         <p className="lead">
-          Prove your trading on a simulated account. Pass, and trade a funded account with a share of every profit.
+          {hero?.lead ?? "Prove your trading on a simulated account. Pass, and trade a funded account with a share of every profit."}
         </p>
         <div className="row">
-          <Link className="button button-primary button-large" href="/shop">
-            Choose a challenge
+          {registering ? (
+            <button type="button" className="button button-primary button-large" onClick={onSignUp}>
+              Get started
+            </button>
+          ) : null}
+          <Link className={`button button-large ${registering ? "button-secondary" : "button-primary"}`} href="/shop">
+            {hero?.button ?? "Choose a challenge"}
           </Link>
-          <button type="button" className="button button-secondary button-large" onClick={onSignIn}>
+        </div>
+        <p className="hero-signin muted">
+          Already a trader?{" "}
+          <button type="button" className="link-button" onClick={onSignIn}>
             Sign in
           </button>
-        </div>
+        </p>
         <Ridge
           target={first?.profit_target_percent === null || first === undefined ? undefined : formatPercent(first.profit_target_percent)}
           maxLoss={first === undefined ? undefined : formatPercent(first.max_loss_percent)}
-          area={hero}
+          area={heroArea}
           layers={!webgl}
         />
       </section>
 
-      {products !== null && products.length > 0 && (
-        <section className="tiles" aria-labelledby="tiles-title">
-          <h2 id="tiles-title" data-reveal="">
-            Challenges
+      {site.stats !== undefined && site.stats.items.length > 0 ? (
+        <section className="stats" aria-labelledby="stats-title" data-reveal="">
+          <h2 id="stats-title" className="visually-hidden">
+            {site.stats.fields.heading ?? "In numbers"}
           </h2>
-          <ul className="tile-list">
+          <ul>
+            {site.stats.items.map((i) => (
+              <li key={`${i.label ?? ""}${i.value ?? ""}`}>
+                <strong>{i.value}</strong>
+                <span className="muted">{i.label}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {products !== null && products.length > 0 && (
+        <section className="tiles" id="challenges" aria-labelledby="tiles-title">
+          <h2 id="tiles-title" data-reveal="">
+            {site.challenges?.fields.heading ?? "Challenges"}
+          </h2>
+          <ul className="tile-list" aria-label="Challenges: swipe for more on a phone">
             {products.map((p) => {
               const from = cheapest(p);
               const evaluations = p.stages.filter((st) => st.stage !== "funded").length;
@@ -311,20 +373,108 @@ function Landing({ onSignIn }: { onSignIn: () => void }) {
         </section>
       )}
 
-      <section className="how" aria-labelledby="how-title">
+      <section className="how" id="how" aria-labelledby="how-title">
         <h2 id="how-title" data-reveal="">
-          How it works
+          {how?.fields.heading ?? "How it works"}
         </h2>
         <ol className="how-steps">
-          {STEPS.map((s) => (
+          {steps.map((s) => (
             <li key={s.title} data-reveal="">
               <h3>{s.title}</h3>
               <p className="muted">{s.text}</p>
             </li>
           ))}
         </ol>
-        <p className="muted small">All trading here is simulated. Each challenge's rules are shown before you buy.</p>
+        <p className="muted small">{how?.fields.footnote ?? "All trading here is simulated. Each challenge's rules are shown before you buy."}</p>
+      </section>
+
+      {site.testimonials !== undefined && site.testimonials.items.length > 0 ? (
+        <section className="testimonials" aria-labelledby="testimonials-title" data-reveal="">
+          <h2 id="testimonials-title">{site.testimonials.fields.heading ?? "Traders say"}</h2>
+          <ul>
+            {site.testimonials.items.map((t) => (
+              <li key={t.id}>
+                <blockquote>{t.quote}</blockquote>
+                <p>
+                  <strong>{t.name}</strong> <span className="muted">{t.country}</span>
+                </p>
+                <p className="verified muted">{t.verified}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {site.partners !== undefined && site.partners.items.length > 0 ? (
+        <section className="partners" aria-labelledby="partners-title" data-reveal="">
+          <h2 id="partners-title">{site.partners.fields.heading ?? "Partners"}</h2>
+          <ul>
+            {site.partners.items.map((p) => (
+              <li key={p.name}>
+                <img src={p.logo} alt={p.name} loading="lazy" />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section className="faq" id="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title" data-reveal="">
+          Questions traders ask
+        </h2>
+        <div className="faq-list">
+          {FAQ.map((q) => (
+            <details key={q.q} data-reveal="">
+              <summary>{q.q}</summary>
+              <p className="muted">{q.a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <section className="closing" aria-labelledby="closing-title" data-reveal="">
+        <h2 id="closing-title">Start your challenge today</h2>
+        <p className="muted">Pick an evaluation, trade it on a simulated account, and earn a share of the profit on a funded account.</p>
+        <div className="row">
+          {registering ? (
+            <button type="button" className="button button-primary button-large" onClick={onSignUp}>
+              Get started
+            </button>
+          ) : null}
+          <Link className="button button-secondary button-large" href="/shop">
+            See the challenges
+          </Link>
+        </div>
       </section>
     </div>
   );
 }
+
+/** Plain answers that hold for every product; figures live on each
+challenge's own rules (rule AC08: no typed figures). */
+const FAQ: { q: string; a: string }[] = [
+  {
+    q: "Is the trading real?",
+    a: "No. Every account here, in the evaluation and when funded, is simulated. You trade real market prices without risking your own money beyond the challenge fee.",
+  },
+  {
+    q: "How do I join?",
+    a: "Press Get started, create your account with your email and a password, and add an authenticator app. Then choose a challenge and pay for it.",
+  },
+  {
+    q: "What are the rules?",
+    a: "Each challenge shows its profit target, daily loss limit and maximum loss before you buy, and your account page shows them while you trade. The trading day resets at 17:00 New York time.",
+  },
+  {
+    q: "What happens when I pass?",
+    a: "We check your identity with our provider (a photo ID and a selfie), review the account, and you sign the funded agreement. Then your funded account opens.",
+  },
+  {
+    q: "How am I paid?",
+    a: "From a funded account you request a payout of your share of the profit. It is sent to your USDT wallet on the TRON network (TRC-20).",
+  },
+  {
+    q: "Can I trade during news?",
+    a: "On funded accounts, trading around the restricted high-impact releases shown in the economic calendar is not allowed. Evaluations are not restricted.",
+  },
+];

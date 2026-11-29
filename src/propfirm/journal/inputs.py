@@ -26,6 +26,7 @@ from propfirm.rules.products import RuleSet
 from propfirm.rules.supervisor import Event, RuleSupervisor
 from propfirm.trading.instruments import InstrumentSpec
 from propfirm.trading.orders import OrderRequest, Side
+from propfirm.trading.risk import RiskLimits
 
 
 def _ts(value: int) -> None:
@@ -262,6 +263,19 @@ class UpdateTrading:
 
 
 @dataclass(frozen=True, slots=True)
+class ExpireAccount:
+    """End an active account whose time ran out (the free trial, D-13.17):
+    positions close, the account is locked. Not a breach."""
+
+    account_id: str
+    ts: int
+
+    def __post_init__(self) -> None:
+        require_text("account_id", self.account_id)
+        require_int("ts", self.ts, minimum=0)
+
+
+@dataclass(frozen=True, slots=True)
 class VoidAccount:
     """Void an active account on an integrity decision (`case`, a CAS id,
     confirmed by two employees): positions close, the account is locked."""
@@ -290,6 +304,84 @@ class DebitPayout:
         require_text("account_id", self.account_id)
         require_int("amount_cents", self.amount_cents, minimum=1)
         require_text("payout", self.payout)
+        _ts(self.ts)
+
+
+@dataclass(frozen=True, slots=True)
+class CorrectBalance:
+    """Reverse a bad price's effect on an account (D-14.4): add the signed
+    `amount_cents` to its balance. `correction` is the COR id of the
+    decision, approved by two people; once per account. `price_ts`: when the
+    bad price was applied; within today's trading day the correction counts
+    in today's result (it undoes today's effect), before it it does not."""
+
+    account_id: str
+    amount_cents: int
+    correction: str
+    price_ts: int
+    ts: int
+
+    def __post_init__(self) -> None:
+        require_text("account_id", self.account_id)
+        if isinstance(self.amount_cents, bool) or not isinstance(self.amount_cents, int):
+            raise TypeError("amount_cents must be an int")
+        if self.amount_cents == 0:
+            raise ValueError("amount_cents must not be 0")
+        require_text("correction", self.correction)
+        _ts(self.price_ts)
+        _ts(self.ts)
+
+
+@dataclass(frozen=True, slots=True)
+class ReinstateAccount:
+    """Undo a breach a bad price caused (D-14.4), after its correction.
+    `price_ts` as in CorrectBalance: from an earlier trading day, today's
+    base is set afresh from the account."""
+
+    account_id: str
+    correction: str
+    price_ts: int
+    ts: int
+
+    def __post_init__(self) -> None:
+        require_text("account_id", self.account_id)
+        require_text("correction", self.correction)
+        _ts(self.price_ts)
+        _ts(self.ts)
+
+
+@dataclass(frozen=True, slots=True)
+class ScaleAccount:
+    """A scaling step approved by two people (D-14.8): add `add_cents` of
+    allocation; `scaling` is the step's SCL id, applied once."""
+
+    account_id: str
+    add_cents: int
+    scaling: str
+    ts: int
+
+    def __post_init__(self) -> None:
+        require_text("account_id", self.account_id)
+        if isinstance(self.add_cents, bool) or not isinstance(self.add_cents, int):
+            raise TypeError("add_cents must be an int")
+        if self.add_cents <= 0:
+            raise ValueError("add_cents must be positive")
+        require_text("scaling", self.scaling)
+        _ts(self.ts)
+
+
+@dataclass(frozen=True, slots=True)
+class SetRiskLimits:
+    """The automatic risk limits in force from now on (D-14.34): the whole
+    set, decided by the platform from trader classes and exposure cuts,
+    with the settings version it was decided under. Replaces the last set."""
+
+    limits: RiskLimits
+    ts: int
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.limits, RiskLimits):
+            raise TypeError("limits must be RiskLimits")
         _ts(self.ts)
 
 
@@ -323,6 +415,11 @@ type Input = (
     | Malformed
     | PlaceTrailingEntry
     | SetTrailingStop
+    | CorrectBalance
+    | ReinstateAccount
+    | ScaleAccount
+    | ExpireAccount
+    | SetRiskLimits
 )
 
 INPUT_TYPES = (
@@ -344,6 +441,11 @@ INPUT_TYPES = (
     Malformed,
     PlaceTrailingEntry,
     SetTrailingStop,
+    CorrectBalance,
+    ReinstateAccount,
+    ScaleAccount,
+    ExpireAccount,
+    SetRiskLimits,
 )
 
 
@@ -364,6 +466,11 @@ class InputRejectReason(StrEnum):
     DUPLICATE_PAYOUT = "duplicate_payout"
     POSITIONS_OPEN = "positions_open"
     PAYOUT_EXCEEDS_PROFIT = "payout_exceeds_profit"
+    PAYOUT_BREACHES_FLOOR = "payout_breaches_floor"  # a floor that does not restart
+    DUPLICATE_CORRECTION = "duplicate_correction"
+    ACCOUNT_NOT_BREACHED = "account_not_breached"
+    STILL_BREACHED = "still_breached"  # correct the balance first
+    DUPLICATE_SCALING = "duplicate_scaling"
 
 
 @dataclass(frozen=True, slots=True)
@@ -504,6 +611,39 @@ def apply(
             if refusal is not None:
                 return reject(item.account_id, InputRejectReason(refusal))
             return list(sup.debit_payout(item.account_id, item.amount_cents, item.payout, item.ts))
+        case CorrectBalance():
+            if not sup.has_account(item.account_id):
+                return reject(item.account_id, InputRejectReason.UNKNOWN_ACCOUNT)
+            refusal = sup.correction_refusal(item.account_id, item.correction)
+            if refusal is not None:
+                return reject(item.account_id, InputRejectReason(refusal))
+            return list(
+                sup.correct_balance(
+                    item.account_id, item.amount_cents, item.correction, item.price_ts, item.ts
+                )
+            )
+        case ReinstateAccount():
+            if not sup.has_account(item.account_id):
+                return reject(item.account_id, InputRejectReason.UNKNOWN_ACCOUNT)
+            refusal = sup.reinstatement_refusal(item.account_id, item.price_ts)
+            if refusal is not None:
+                return reject(item.account_id, InputRejectReason(refusal))
+            return list(sup.reinstate(item.account_id, item.correction, item.price_ts, item.ts))
+        case ScaleAccount():
+            if not sup.has_account(item.account_id):
+                return reject(item.account_id, InputRejectReason.UNKNOWN_ACCOUNT)
+            refusal = sup.scaling_refusal(item.account_id, item.scaling)
+            if refusal is not None:
+                return reject(item.account_id, InputRejectReason(refusal))
+            return list(sup.scale(item.account_id, item.add_cents, item.scaling, item.ts))
+        case ExpireAccount():
+            if not sup.has_account(item.account_id):
+                return reject(item.account_id, InputRejectReason.UNKNOWN_ACCOUNT)
+            if sup.status(item.account_id) is not AccountStatus.ACTIVE:
+                return reject(item.account_id, InputRejectReason.ACCOUNT_NOT_ACTIVE)
+            return list(sup.expire_account(item.account_id, item.ts))
+        case SetRiskLimits():
+            return list(sup.set_risk_limits(item.limits, item.ts))
         case Checkpoint():
             raise TypeError("Checkpoint is applied by the journal machine")
         case Malformed():

@@ -172,7 +172,7 @@ def opened(events: list[object]) -> PositionOpened:
 
 def test_a_market_order_right_after_a_jump_pays_the_normal_spread() -> None:
     shipped = load_policy()
-    inputs = [OpenAccount("A", "lite-s1-v2", 1_000_000, T0), *jump_then_buy("o1", 1)]
+    inputs = [OpenAccount("A", "lite-s1-v3", 1_000_000, T0), *jump_then_buy("o1", 1)]
     _, out = run(shipped, inputs)
     assert opened(out[-1]).price == 110_304  # ask = 110,300 + 8 / 2 (EUR/USD 0.8 pip)
 
@@ -189,7 +189,7 @@ def test_the_switch_is_journaled_and_replays_exactly() -> None:
     )
     to_market = UpdateTrading("trading-v2", shipped.trading.instruments, None, T0 + 100)
     inputs = [
-        OpenAccount("A", "lite-s1-v2", 1_000_000, T0),
+        OpenAccount("A", "lite-s1-v3", 1_000_000, T0),
         *jump_then_buy("o1", 1),  # under the first model
         to_market,
         *(
@@ -210,7 +210,7 @@ def test_the_switch_is_journaled_and_replays_exactly() -> None:
 
 def test_an_existing_journal_switches_at_engine_start() -> None:
     """A journal begun under trading-v1 gets one UpdateTrading for every
-    symbol when the engine starts with the shipped policy (trading-v3)."""
+    symbol when the engine starts with the shipped policy (trading-v8)."""
     shipped = load_policy()
     legacy = replace(
         shipped,
@@ -222,7 +222,7 @@ def test_an_existing_journal_switches_at_engine_start() -> None:
     )
     machine, _ = run(legacy, [])
     (update,) = policy_changes(shipped, machine, T0)
-    assert isinstance(update, UpdateTrading) and update.config_version == "trading-v3"
+    assert isinstance(update, UpdateTrading) and update.config_version == "trading-v8"
     assert len(update.instruments) == 30 and update.guard is None
     events = CODEC.decode(machine.apply("1-0", update).record.events)
     assert isinstance(events, tuple) and not any(isinstance(e, InputRejected) for e in events)
@@ -280,7 +280,7 @@ def test_the_engine_widens_quotes_made_at_rollover() -> None:
     shipped = load_policy()
     five = ny("2026-07-15", "17:05:00")
     inputs = [
-        OpenAccount("A", "lite-s1-v2", 1_000_000, five - 1_000),
+        OpenAccount("A", "lite-s1-v3", 1_000_000, five - 1_000),
         PriceUpdate("EUR/USD", 1, five, five, 110_000),
         eurusd_buy("o1", five + 1),
     ]

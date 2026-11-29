@@ -1,0 +1,23 @@
+/* staff: the same look, labelled for the back office */
+#kc-header-wrapper::after {
+  content: "Back office";
+  display: block;
+  margin-top: 10px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pp-muted);
+}
+
+/* staff logins are created by admins: no self-registration link, and no
+empty footer band where it was */
+#kc-registration-container,
+.pf-v5-c-login__main-footer:has(#kc-registration-container) {
+  display: none;
+}
+
+/* staff sign in with their pipridge account only, never Google */
+#kc-social-providers {
+  display: none;
+}

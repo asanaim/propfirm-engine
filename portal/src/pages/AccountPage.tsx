@@ -21,6 +21,7 @@ const STATUS: Record<LiveAccount["status"], string> = {
   passed: "Passed",
   breached: "Breached",
   voided: "Closed",
+  expired: "Trial ended",
 };
 
 function clamp(x: number): number {
@@ -136,7 +137,7 @@ function Quotes({ quotes, attribution }: { quotes: Record<string, Quote>; attrib
                 <th scope="row">{q.symbol}</th>
                 <td>{q.bid === null ? "—" : formatPrice(q.bid, q.digits)}</td>
                 <td>{q.ask === null ? "—" : formatPrice(q.ask, q.digits)}</td>
-                <td>{q.frozen ? "No price" : q.blocked ? "News window" : "Open"}</td>
+                <td>{q.open === false ? "Market closed" : q.frozen ? "No price" : q.blocked ? "News window" : "Open"}</td>
               </tr>
             ))}
           </tbody>
@@ -226,7 +227,7 @@ type Check = "done" | "open" | "failed";
 
 /** What is left to pass this stage, item by item. */
 export function objectives(account: LiveAccount): { label: string; detail: string; state: Check }[] {
-  const failed = account.status === "breached" || account.status === "voided";
+  const failed = account.status === "breached" || account.status === "voided" || account.status === "expired";
   const out: { label: string; detail: string; state: Check }[] = [];
   const target = account.target_balance_cents;
   if (target !== null) {

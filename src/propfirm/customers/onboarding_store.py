@@ -16,6 +16,7 @@ from typing import Any
 
 import asyncpg
 
+from propfirm.customers.four_eyes import SameProposer, next_event, open_proposal
 from propfirm.customers.kyc import KycDecision
 from propfirm.customers.onboarding import (
     ONBOARDING_KINDS,
@@ -24,6 +25,7 @@ from propfirm.customers.onboarding import (
 )
 from propfirm.customers.store import OrderRecord
 from propfirm.pgschema import Conn, check_schema
+from propfirm.rules.addons import addons_of, with_addons
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,7 +104,9 @@ class OnboardingStore:
         missing from it wait). Return the new ONB ids."""
         s = self._s
         rows = await self._pool.fetch(
-            f"SELECT p.* FROM {s}.progressions p LEFT JOIN {s}.onboardings o ON o.prg = p.prg "
+            f"SELECT p.*, a.rsv_id AS from_rsv_id FROM {s}.progressions p "
+            f"JOIN {s}.accounts a ON a.acc = p.from_acc "
+            f"LEFT JOIN {s}.onboardings o ON o.prg = p.prg "
             f"WHERE p.status = 'approved' AND p.to_stage = 'funded' AND o.onb IS NULL "
             f"ORDER BY p.prg"
         )
@@ -111,6 +115,8 @@ class OnboardingStore:
             rsv_id = rsv_for.get(row["product_id"])
             if rsv_id is None:
                 continue
+            # the passed account's add-ons (D-13.18) go with it to funded
+            rsv_id = with_addons(rsv_id, addons_of(row["from_rsv_id"]))
             async with self._pool.acquire() as conn, conn.transaction():
                 await conn.execute(
                     f"SELECT 1 FROM {s}.progressions WHERE prg = $1 FOR UPDATE", row["prg"]
@@ -444,8 +450,12 @@ class OnboardingStore:
             own = await conn.fetchval(f"SELECT cif FROM {s}.cif WHERE subject = $1", subject)
             if own == record.cif:
                 raise OnboardingStateError("own_onboarding", "nobody decides their own review")
-            kind = "approved" if approve else "denied"
-            detail = {"by": subject, "by_email": email, "reason": reason}
+            # rule AC00: the first decision is a proposal; a second person decides
+            proposal = open_proposal(await self._events(conn, onb))
+            try:
+                kind, detail = next_event(proposal, approve, subject, email, reason)
+            except SameProposer as exc:
+                raise OnboardingStateError("four_eyes", str(exc)) from exc
             return await self._append(conn, onb, kind, ts, detail)
 
     # --- cache --------------------------------------------------------------------

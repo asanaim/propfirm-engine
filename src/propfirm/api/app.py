@@ -50,44 +50,106 @@ money integer cents, times integer UTC milliseconds; floats are refused.
 """
 
 import asyncio
+import base64
+import csv
+import io
 import json
 import logging
+import os
+import re
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
-from datetime import UTC, date, datetime
-from typing import Annotated, Any, Literal, Protocol
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from fractions import Fraction
+from importlib import metadata
+from typing import Annotated, Any, Literal, Protocol, get_args
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
 
-from propfirm.api.auth import AuthError, Principal, TokenVerifier, bearer_token
+from propfirm.analysis import analyse, trades_from
+from propfirm.api.auth import AppClients, AuthError, Principal, TokenVerifier, bearer_token
 from propfirm.audit.chain import AuditEvent
 from propfirm.audit.http import UNMATCHED, audited, clean, client_ip
 from propfirm.audit.http import target as audit_target
 from propfirm.audit.store import AuditStore
+from propfirm.customers import drafts
+from propfirm.customers.books import Books, ExpenseRefused, statement_csv
+from propfirm.customers.captcha import Verifier, turnstile
 from propfirm.customers.cases import needs_authorisation
 from propfirm.customers.cases_store import CaseRecord, CaseRefused
 from propfirm.customers.casework import Casework
 from propfirm.customers.checkout import Checkout, CheckoutError, Registration
+from propfirm.customers.claims import CONSENT, CONSENT_VERSION, Claims, TestimonialRefused
+from propfirm.customers.classes import Classes
+from propfirm.customers.classes import counts as class_counts
+from propfirm.customers.clusters import Clusters
+from propfirm.customers.cohorts import ClearRefused as CohortClearRefused
+from propfirm.customers.cohorts import Cohorts
+from propfirm.customers.cohorts import alarmed as cohort_alarmed
+from propfirm.customers.cohorts import percent as cohort_percent
+from propfirm.customers.corrections import CorrectionRefused, Corrections
+from propfirm.customers.directory import (
+    SEGMENTS,
+    TX_STATUSES,
+    TX_TYPES,
+    TxFilter,
+    export_rows,
+)
+from propfirm.customers.disputes import DisputeRefused, Disputes
+from propfirm.customers.erasure import ErasureRefused, Erasures
+from propfirm.customers.exposure import CLASSES_CUT, Exposure
+from propfirm.customers.exposure import percent_text as ratio_text
+from propfirm.customers.four_eyes import open_proposal, proposal_json
 from propfirm.customers.funding import Onboarding, Signature
 from propfirm.customers.kyc import KycDecision, KycError, SandboxKyc, alpha2, didit_webhook_valid
+from propfirm.customers.leaderboard import TTL_MS as LEADERBOARD_TTL_MS
+from propfirm.customers.leaderboard import Leaderboard
+from propfirm.customers.liability import Claim, Liabilities
 from propfirm.customers.lifecycle import Lifecycle
 from propfirm.customers.lifecycle_store import DecisionError, ProgressionRecord
+from propfirm.customers.networks import NETWORKS
+from propfirm.customers.newsletter import CampaignRefused, Newsletter
 from propfirm.customers.onboarding_store import OnboardingRecord, OnboardingStateError
 from propfirm.customers.payout_flow import payout_state
 from propfirm.customers.payout_service import Payouts
 from propfirm.customers.payout_store import PayoutRecord, PayoutRefused, Wallet
 from propfirm.customers.payouts import Eligibility, eligibility_json
+from propfirm.customers.pricing import discount_floor, price
+from propfirm.customers.rails import RailRejected, Rails, RailUnavailable
+from propfirm.customers.receipts import ReceiptRefused, Receipts
+from propfirm.customers.reconciliation import Reconciliations, StatementRefused
+from propfirm.customers.referrals import ReferralRefused, Referrals
+from propfirm.customers.request_rate import RequestRate, RequestRateExceeded
+from propfirm.customers.reserve import (
+    Evaluations,
+    MoveRefused,
+    Reserve,
+    coverage,
+    instant_cap,
+    k_text,
+    limits,
+)
+from propfirm.customers.scaling import Scaling, ScalingRefused
+from propfirm.customers.sign_ins import SignIns, device_hash, tenths
+from propfirm.customers.stale_price import StalePrice
+from propfirm.customers.statements import Statements
 from propfirm.customers.store import (
     AccountRecord,
     AlreadyRegisteredError,
     CifRecord,
+    CodeTakenError,
     OrderRecord,
+    share_of,
 )
+from propfirm.customers.subscribers import SubscribeRefused, Subscribers
+from propfirm.customers.support import Category, DisputeOutcome, Support, TicketRefused, check_file
+from propfirm.customers.transfers import TransferRefused, Transfers
 from propfirm.journal.inputs import (
     CancelOrder,
     ClosePosition,
@@ -97,25 +159,91 @@ from propfirm.journal.inputs import (
     PlaceTrailingEntry,
     SetTrailingStop,
 )
+from propfirm.market.symbols import AssetClass
 from propfirm.newsfeed.alerts import SourceAlerts, alert_view
 from propfirm.policy import (
+    LOCKED_SWITCHES,
+    AddonsPolicy,
+    CataloguePolicy,
     Policy,
     PolicyError,
     PolicySource,
     ProductPolicy,
     StaffPolicy,
+    all_sizes,
+    check_catalogue,
+    instant_funding,
     parse_countries,
+    parse_percent,
     percent_text,
     rule_set_view,
+    switch_value,
 )
+from propfirm.rules.addons import addons_of, is_trial
 from propfirm.rules.calendar import Calendar
+from propfirm.rules.clock import NEW_YORK_17
 from propfirm.rules.news import EventScope
+from propfirm.rules.products import KIND_WORDS
+from propfirm.seo import (
+    ProductText,
+    body_html,
+    dollars,
+    head_html,
+    meta,
+    robots_txt,
+    sitemap_xml,
+)
 from propfirm.service.feeder import now_ms
 from propfirm.service.gateway import Outcome
 from propfirm.service.projector import INTERVALS
-from propfirm.settings.newsdesk import Author, NewsDesk, NewsRefused, action_view
-from propfirm.settings.overlay import CountryGating, StageLimits, stage_limits, to_json
+from propfirm.settings.authority import OWNER_APPROVES, Refused, check_appointment, owner_level
+from propfirm.settings.extensions import PROVIDERS as EXTENSION_PROVIDERS
+from propfirm.settings.extensions import SECRETS as EXTENSION_SECRETS
+from propfirm.settings.extensions import Extension, public_view, secret_owner
+from propfirm.settings.methods import (
+    ADAPTERS,
+    METHOD_ID,
+    SECRET_NAME,
+    SecretsUnavailable,
+    Vault,
+    method_from_json,
+    method_json,
+)
+from propfirm.settings.newsdesk import DEFAULT_IMPACT, Author, NewsDesk, NewsRefused, action_view
+from propfirm.settings.notices import (
+    BODY_MAX,
+    CHANNELS,
+    DEFAULT_WRAPPER,
+    EVENTS,
+    SUBJECT_MAX,
+    WRAPPER_MAX,
+    Notices,
+    NoticeTemplate,
+    NoticeWrapper,
+    utc_text,
+)
+from propfirm.settings.offering import Offering
+from propfirm.settings.overlay import (
+    PAGE_SLUG,
+    CountryGating,
+    PageVersion,
+    PolicyPage,
+    Setting,
+    StandIn,
+    public_json,
+    stage_limits,
+    to_json,
+)
 from propfirm.settings.service import Settings, SettingsError
+from propfirm.settings.site import (
+    SECTIONS,
+    SiteMode,
+    SiteSection,
+    mode_json,
+    rendered,
+    section_json,
+    token_values,
+)
 from propfirm.settings.store import ChangeStatus, Proposal
 from propfirm.staff.cutoff import Cutoffs, IdentityError, cutoff_view
 from propfirm.staff.desk import (
@@ -136,6 +264,8 @@ from propfirm.staff.screening import checks as screening_checks
 from propfirm.staff.training import courses, current, valid_until
 from propfirm.trading.orders import OrderRequest, OrderType, Side
 
+log = logging.getLogger(__name__)
+
 ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 Ident = Annotated[str, Path(pattern=ID_PATTERN)]
 REJECTIONS = frozenset({"OrderRejected", "InputRejected"})
@@ -155,6 +285,45 @@ class LiveSource(Protocol):
     async def news(self) -> list[dict[str, Any]]: ...
 
 
+class ClassStore(Protocol):
+    async def account_class(self, acc: str) -> tuple[str, str, int] | None: ...
+
+    async def set_account_class(
+        self, acc: str, cls: str, reason: str, by: str, ts: int
+    ) -> None: ...
+
+    async def account(self, acc: str) -> AccountRecord | None: ...
+
+
+class CodeStore(Protocol):
+    """Discount codes (D-14.14)."""
+
+    async def codes(self) -> list[dict[str, Any]]: ...
+
+    async def code_changes(self, code: str) -> list[dict[str, object]]: ...
+
+    async def create_code(
+        self,
+        code: str,
+        discount: Fraction,
+        expires_at: int | None,
+        max_uses: int | None,
+        by: str,
+        reason: str,
+        ts: int,
+    ) -> None: ...
+
+    async def switch_code(self, code: str, on: bool, by: str, reason: str, ts: int) -> bool: ...
+
+
+class LeaderboardStore(Protocol):
+    async def leaderboard_entrants(self) -> list[tuple[AccountRecord, str, str]]: ...
+
+    async def leaderboard_visible(self, cif: str) -> bool: ...
+
+    async def set_leaderboard_visible(self, cif: str, visible: bool, ts: int) -> None: ...
+
+
 class HistorySource(Protocol):
     async def account_events(
         self, account_id: str, after_seq: int = 0, limit: int = 200
@@ -169,6 +338,36 @@ class Submitter(Protocol):
     async def submit(self, item: Input, wait_s: float = 5.0) -> Outcome: ...
 
     async def outcome(self, entry_id: str, wait_s: float) -> Outcome: ...
+
+
+class Traders(Protocol):
+    async def counts(self) -> dict[str, int]: ...
+
+    async def traders(
+        self,
+        segment: str = "all",
+        q: str | None = None,
+        limit: int = 200,
+        offset: int = 0,
+        *,
+        cif_only: bool = False,
+    ) -> list[dict[str, Any]]: ...
+
+    async def trader(self, cif: str) -> dict[str, Any] | None: ...
+
+
+class ReportSource(Protocol):
+    async def transactions(
+        self, f: TxFilter, limit: int = 100, offset: int = 0
+    ) -> dict[str, Any]: ...
+
+    async def emails(
+        self, delivery: str | None = None, limit: int = 100, offset: int = 0
+    ) -> list[dict[str, Any]]: ...
+
+
+class SystemSource(Protocol):
+    async def info(self) -> dict[str, Any]: ...
 
 
 class Customers(Protocol):
@@ -219,6 +418,10 @@ class Deps:
     onboarding: Onboarding | None = None  # funded onboarding
     cases: Casework | None = None  # integrity, fraud and compliance cases
     payouts: Payouts | None = None  # payout wallets, requests and approvals
+    traders: Traders | None = None  # traders by status, and each trader's file (AC19)
+    reports: ReportSource | None = None  # transaction and email logs (AC20)
+    system: SystemSource | None = None  # versions and parts for admins (AC23)
+    public_url: str | None = None  # the portal's address, for canonical links (D10)
     news: NewsDesk | None = None  # restricted-events calendar and the risk desk's actions
     source_alerts: SourceAlerts | None = None  # news sources the collector cannot read
     staff: Directory | None = None  # the staff directory; None: Keycloak roles only
@@ -227,11 +430,43 @@ class Deps:
     apprentices: ApprenticeDesk | None = None  # apprentices' proposals to their mentors
     oversight: Oversight | None = None  # sign-ins, dormant accounts, reviews, anomalies
     audit: AuditStore | None = None  # the security audit trail (7b); None: not recorded
-    customer_list: CustomerList | None = None  # the back office's customer and account lists
+    leaderboard: LeaderboardStore | None = None  # the public leaderboard and its opt-outs
+    codes: CodeStore | None = None  # the coupons screen (D-14.14)
+    referrals: Referrals | None = None  # the referral ledger (D-14.15)
+    books: Books | None = None  # the operator ledger (D-14.16)
+    app_clients: AppClients | None = None  # token-to-app binding (D-14.19); None: off
+    liabilities: Liabilities | None = None  # the liability desk (D-14.18)
+    exposure: Exposure | None = None  # the exposure desk (D-14.32)
+    cohorts: Cohorts | None = None  # the cohort alarm (D-14.33)
+    evaluations: Evaluations | None = None  # reserve coverage: evaluations (D-14.20)
+    reconciliations: Reconciliations | None = None  # processor statements (D-14.21)
+    disputes: Disputes | None = None  # refunds and chargebacks (D-14.22)
+    reserve: Reserve | None = None  # coverage states and moves (D-14.23)
+    rails: Rails | None = None  # the rail of each payment method (D-14.24)
+    receipts: Receipts | None = None  # manual payments, checked by two (D-14.24)
+    transfers: Transfers | None = None  # payouts sent by hand (D-14.25)
+    clusters: Clusters | None = None  # identity clusters (D-14.27)
+    corrections: Corrections | None = None  # bad-price corrections (D-14.4)
+    classes: ClassStore | None = None  # trader classes (D-14.5)
+    daily_classes: Classes | None = None  # the daily classing job's view (D-14.28)
+    request_rate: RequestRate | None = None  # order request limit (D-14.31)
+    scaling: Scaling | None = None  # scaling steps (D-14.8)
     client_ip_header: str | None = None  # set by a trusted proxy (X-Forwarded-For), else None
     didit_webhook_secret: str | None = None
     sandbox: bool = False  # sandbox payments endpoint; never in production
     country_header: str | None = None  # set by a trusted proxy (GeoIP), else None
+    latitude_header: str | None = None  # the client's rough place, by the proxy (D-14.35)
+    longitude_header: str | None = None
+    sign_ins: SignIns | None = None  # account sharing (D-14.35)
+    stale: StalePrice | None = None  # stale price detector (D-14.36)
+    subscribers: Subscribers | None = None  # newsletter consents (AC25)
+    newsletter: Newsletter | None = None  # newsletter campaigns (D-15.2)
+    captcha: Verifier = turnstile  # captcha verification (AC22)
+    erasures: Erasures | None = None  # erasure of personal data (AC27, D-15.5)
+    claims: Claims | None = None  # live figures and testimonials (AC09, D-15.6)
+    support: Support | None = None  # tickets, disputes and appeals (AC21, D-15.7)
+    statements: Statements | None = None  # the weekly account statement (D-15.10)
+    vault: Vault = field(default_factory=Vault.from_env)  # method secrets (AC14)
     clock: Callable[[], int] = now_ms
     today: Callable[[], date] = _today
     new_id: Callable[[], str] = lambda: uuid.uuid4().hex
@@ -317,6 +552,105 @@ class PublishedNewsBody(NewsReasonBody):
     currency: Currency
 
 
+class ClassBody(_Body):
+    cls: Annotated[Literal["A", "B", "C", "D"], Field(alias="class")]
+    reason: Annotated[str, StringConstraints(min_length=3, max_length=500)]
+
+
+class SubscribeBody(_Body):
+    email: Annotated[str, StringConstraints(min_length=3, max_length=320)]
+    source: Annotated[str, StringConstraints(min_length=1, max_length=20)]
+    version: Annotated[str, StringConstraints(min_length=12, max_length=12)]
+    captcha: Annotated[str, StringConstraints(max_length=2_048)] | None = None
+
+
+class ExtensionBody(_Body):
+    enabled: bool
+    public_id: Annotated[str, StringConstraints(max_length=100)]
+    reason: Reason
+
+
+class CampaignBody(_Body):
+    subject: Annotated[str, StringConstraints(min_length=3, max_length=200)]
+    body: Annotated[str, StringConstraints(min_length=10, max_length=50_000)]
+
+
+class TestimonialBody(_Body):
+    quote: Annotated[str, StringConstraints(min_length=1, max_length=600)]
+    consent: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{12}$")]
+
+
+class TicketFileBody(_Body):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    # base64 of at most 4 MiB
+    data: Annotated[str, StringConstraints(min_length=4, max_length=5_592_408)]
+
+
+TicketFiles = Annotated[list[TicketFileBody], Field(max_length=3)]
+TicketText = Annotated[str, StringConstraints(min_length=1, max_length=5000)]
+
+
+class TicketBody(_Body):
+    category: Category
+    subject: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    body: TicketText
+    acc: Annotated[str, StringConstraints(pattern=r"^ACC[0-9]{8}$")] | None = None
+    po: Annotated[str, StringConstraints(pattern=r"^PO[0-9]{8}$")] | None = None
+    files: TicketFiles = []
+
+
+class TicketReplyBody(_Body):
+    body: TicketText
+    files: TicketFiles = []
+
+
+class AppealBody(_Body):
+    reason: TicketText
+
+
+class TicketDecisionBody(_Body):
+    outcome: DisputeOutcome
+    rationale: TicketText
+
+
+class ErasureBody(_Body):
+    cif: Annotated[str, StringConstraints(pattern=r"^CIF[0-9]{8}$")]
+    reason: Annotated[str, StringConstraints(min_length=3, max_length=500)]
+
+
+class ErasureDecisionBody(_Body):
+    decision: Literal["approve", "reject", "cancel"]
+    reason: Annotated[str, StringConstraints(min_length=3, max_length=500)]
+
+
+class CampaignDecisionBody(_Body):
+    decision: Literal["approve", "reject", "cancel"]
+    reason: Annotated[str, StringConstraints(max_length=500)] | None = None
+
+
+class TokenBody(_Body):
+    token: Annotated[str, StringConstraints(min_length=10, max_length=100)]
+
+
+class ClearBody(_Body):
+    reason: Annotated[str, StringConstraints(min_length=3, max_length=500)]
+
+
+class CorrectionBody(_Body):
+    symbol: Annotated[str, StringConstraints(min_length=3, max_length=20)]
+    price_seq: Annotated[int, Field(ge=1)]
+    good_price: Annotated[int, Field(ge=1)]  # points, at the symbol's digits
+    reason: Annotated[str, StringConstraints(min_length=3, max_length=500)]
+
+
+class LeaderboardBody(_Body):
+    visible: StrictBool
+
+
+class StatementChoiceBody(_Body):
+    wanted: StrictBool
+
+
 class CloseBody(_Body):
     volume: StrictInt | None = None
 
@@ -330,6 +664,120 @@ class RegisterBody(_Body):
     full_name: Annotated[str, StringConstraints(min_length=1, max_length=200)]
     date_of_birth: Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$")]
     residence_country: Annotated[str, StringConstraints(pattern=r"^[A-Z]{2}$")]
+    # a referrer's code (D-14.15); a refused one does not stop registration
+    ref: Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9]{8}$")] | None = None
+
+
+class StatementBody(_Body):
+    """A processor statement to reconcile (D-14.21), CSV text."""
+
+    provider: Annotated[str, StringConstraints(min_length=1, max_length=40)]
+    covers: Literal["in", "out", "both"]
+    period_from: StrictInt = Field(ge=0)
+    period_to: StrictInt = Field(ge=0)
+    filename: Annotated[str, StringConstraints(max_length=200)] = ""
+    csv: Annotated[str, StringConstraints(min_length=1, max_length=1_000_000)]
+
+
+class ExpenseBody(_Body):
+    """An operating expense to post (D-14.16); a second member of staff approves."""
+
+    category: Literal[
+        "hosting",
+        "market_data",
+        "software",
+        "identity_checks",
+        "processor_fees",
+        "legal",
+        "marketing",
+        "staff",
+        "other",
+    ]
+    amount_cents: Annotated[int, Field(ge=1, le=10**12)]
+    memo: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    paid: bool  # paid now (cash) or owed (payables)
+    incurred_at: Annotated[int, Field(ge=0)]
+
+
+_Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class RefundBody(_Body):
+    """A refund on a paid order (D-14.22); a second member of staff decides."""
+
+    amount_cents: Annotated[int, Field(ge=1, le=10**12)]
+    reason: _Reason
+
+
+class RefundDecision(_Body):
+    approve: bool
+    reason: _Reason
+
+
+class ChargebackBody(_Body):
+    """A chargeback the processor reported (D-14.22)."""
+
+    amount_cents: Annotated[int, Field(ge=1, le=10**12)]
+    fee_cents: Annotated[int, Field(ge=0, le=10**9)] = 0
+    provider_case: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+    ]
+    reason: _Reason
+    received_at: Annotated[int, Field(ge=0)]
+
+
+class ChargebackDecision(_Body):
+    outcome: Literal["won", "lost"]
+    reason: _Reason
+
+
+class PayoutRequestBody(_Body):
+    """The withdrawal method a payout goes through (D-14.25)."""
+
+    method: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")] | None = None
+
+
+class TransferBody(_Body):
+    """A payout sent by hand: the transaction that carried it (D-14.25)."""
+
+    tx_ref: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+
+
+class ReceiptBody(_Body):
+    """Money seen for an order paid by hand (D-14.24)."""
+
+    amount_cents: Annotated[int, Field(ge=1, le=10**12)]
+    reference: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+    ]
+    received_at: Annotated[int, Field(ge=0)]
+
+
+class ReceiptDecision(_Body):
+    confirm: bool
+    reason: _Reason
+
+
+class ReserveMoveBody(_Body):
+    """Owners' capital into the reserve, or surplus back to cash (D-14.23)."""
+
+    kind: Literal["topup", "release"]
+    amount_cents: Annotated[int, Field(ge=1, le=10**12)]
+    reason: _Reason
+
+
+class ReserveMoveDecision(_Body):
+    approve: bool
+    reason: _Reason
+
+
+class ExpenseDecision(_Body):
+    approve: bool
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class ClawbackBody(_Body):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
 PRODUCT_PATTERN = r"^[a-z][a-z0-9-]{0,30}$"
@@ -337,10 +785,34 @@ Percent = Annotated[str, StringConstraints(pattern=r"^(0|[1-9][0-9]*)(\.[0-9]+)?
 Reason = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
+CodeText = Annotated[str, StringConstraints(pattern=r"^[A-Z0-9-]{3,32}$")]
+
+
+class CodeBody(_Body):
+    """A new discount code (D-14.14)."""
+
+    code: CodeText
+    discount_percent: Percent  # at most the highest any product allows
+    expires_at: Annotated[int, Field(ge=0)] | None = None  # ms; none: no end
+    max_uses: Annotated[int, Field(ge=1, le=1_000_000)] | None = None
+    reason: Reason
+
+
+class CodeSwitchBody(_Body):
+    on: bool
+    reason: Reason
+
+
 class PurchaseBody(_Body):
     product_id: Annotated[str, StringConstraints(pattern=PRODUCT_PATTERN)]
     size_cents: StrictInt
+    method: Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")] | None = None
     code: Annotated[str, StringConstraints(pattern=r"^[A-Z0-9-]{3,32}$")] | None = None
+    # D-13.18: add-on ids (split90, swing, swapfree), at most one of each
+    addons: Annotated[
+        list[Annotated[str, StringConstraints(pattern=r"^[a-z0-9]{1,16}$")]],
+        Field(max_length=3),
+    ] = []
 
 
 class DecisionBody(_Body):
@@ -444,7 +916,8 @@ class GraduateBody(_Body):
 
 
 class WalletBody(_Body):
-    address: Annotated[str, StringConstraints(min_length=34, max_length=34)]
+    address: Annotated[str, StringConstraints(min_length=34, max_length=42)]
+    network: Literal["TRC20", "ERC20", "BEP20", "POLYGON"] = "TRC20"  # D-14.26
 
 
 class AlertBody(_Body):
@@ -492,27 +965,133 @@ class CountryGatingBody(_Body):
     reason: Reason
 
 
+class UserFieldBody(_Body):
+    name: Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,39}$")]
+    label: Annotated[str, StringConstraints(min_length=1, max_length=60)]
+    type: Literal["text", "number", "email"] = "text"
+    required: bool = True
+
+
+class MethodBody(_Body):
+    kind: Literal["payment", "withdrawal"]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    adapter: str
+    enabled: bool
+    min_cents: Annotated[StrictInt, Field(ge=0)]
+    max_cents: Annotated[StrictInt, Field(ge=0)]  # 0: no maximum
+    fixed_charge_cents: Annotated[StrictInt, Field(ge=0)]
+    percent_charge: Percent
+    instructions: Annotated[str, StringConstraints(max_length=2_000)] = ""
+    user_fields: list[UserFieldBody] = []
+    reason: Reason
+
+
+class SecretBody(_Body):
+    value: Annotated[str, StringConstraints(min_length=1, max_length=4_000)]
+    reason: Reason
+
+
+class SiteSectionBody(_Body):
+    fields: dict[str, Annotated[str, StringConstraints(max_length=300)]]
+    items: list[dict[str, Annotated[str, StringConstraints(max_length=300)]]] = []
+    reason: Reason
+
+
+class NoticeTemplateBody(_Body):
+    subject: Annotated[str, Field(min_length=1, max_length=SUBJECT_MAX)]
+    body: Annotated[str, Field(min_length=1, max_length=BODY_MAX)]
+    reason: Reason
+
+
+class NoticeWrapperBody(_Body):
+    text: Annotated[str, Field(min_length=1, max_length=WRAPPER_MAX)]
+    reason: Reason
+
+
+class OfferingBody(_Body):
+    products_off: Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=40)]], Field(max_length=50)
+    ]
+    sizes_off: Annotated[list[Annotated[int, Field(ge=1)]], Field(max_length=50)]
+    # D-13.18; left out: the add-on switches stay as they are
+    addons_off: (
+        Annotated[list[Annotated[str, Field(min_length=1, max_length=16)]], Field(max_length=10)]
+        | None
+    ) = None
+    reason: Reason
+
+
+class SiteModeBody(_Body):
+    maintenance: StrictBool
+    registration_open: StrictBool
+    reason: Reason
+
+
+class PolicyPageBody(_Body):
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    body: Annotated[str, StringConstraints(min_length=1, max_length=100_000)]
+    reason: Reason
+
+
+class AcceptPolicyBody(_Body):
+    version: Annotated[int, Field(ge=1)]
+
+
+class ImpactBody(_Body):
+    impact: Literal["high", "medium", "low"]
+    reason: Reason
+
+
+class StandInBody(_Body):
+    subject: Login | None  # the admin's Keycloak id; null ends the appointment
+    until: Annotated[int, Field(ge=0)]  # UTC milliseconds
+    reason: Reason
+
+
 class StageLimitsBody(_Body):
     profit_target_percent: Percent | None  # null: no target (funded stages)
     daily_loss_percent: Percent
     max_loss_percent: Percent  # the drawdown limit
-    max_loss_kind: Literal["static", "trailing"]
+    max_loss_kind: Literal["static", "trailing", "trailing_eod"]
+    # trailing kinds only; null keeps the stage's current switch
+    floor_restarts_after_payout: bool | None = None
+    floor_locks_at_start: bool | None = None
     reason: Reason
 
 
 # --- views ----------------------------------------------------------------------------
 
 
-def product_view(p: ProductPolicy) -> dict[str, Any]:
+def product_view(
+    p: ProductPolicy,
+    catalogue: CataloguePolicy | None = None,
+    addons: AddonsPolicy | None = None,
+) -> dict[str, Any]:
+    """A product as the shop shows it; with `catalogue`, only the sizes on
+    sale; with `addons`, the add-ons on sale with it (D-13.18)."""
+    sizes = p.prices_cents if catalogue is None else catalogue.sizes(p)
+    offered = [] if addons is None else addons.for_product(p.id)
     return {
         "id": p.id,
         "name": p.name,
         "profit_split_percent": percent_text(p.profit_split),
+        # the ladder (section 1): None where the product has no payout rung
+        "split_after_payouts": p.split_after_payouts or None,
+        "split_percent_after_payouts": percent_text(p.split_after_payouts_value)
+        if p.split_after_payouts_value is not None
+        else None,
         "code_discount_max_percent": percent_text(p.code_discount_max),
         "repeat_discount_percent": [percent_text(d) for d in p.repeat_discounts],
+        "retake_discount_percent": percent_text(p.retake_discount) if p.retake_discount else None,
+        "code_free_sizes_cents": list(p.code_free_sizes),
         "fee_refund_with_payout": p.fee_refund_with_payout or None,
-        "sizes": [{"size_cents": s, "price_cents": c} for s, c in p.prices_cents],
+        "sizes": [{"size_cents": s, "price_cents": c} for s, c in sizes],
         "stages": [rule_set_view(r) for r in p.rule_sets],
+        "addons": [
+            {"id": o.id, "price_percent": percent_text(o.price)}
+            for o in offered
+            if addons is not None and o.id not in addons.off
+        ],
     }
 
 
@@ -617,7 +1196,7 @@ def _staff_refused(exc: StaffRefused) -> HTTPException:
 
 def change_view(status: ChangeStatus) -> dict[str, Any]:
     change = status.change
-    kind, value = to_json(change.setting)
+    kind, value = public_json(change.setting)
     return {
         "id": change.id,
         "kind": kind,
@@ -634,8 +1213,20 @@ def change_view(status: ChangeStatus) -> dict[str, Any]:
     }
 
 
+def page_view(p: PageVersion, *, body: bool) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "slug": p.slug,
+        "version": p.version,
+        "title": p.title,
+        "published_at": p.published_at,
+    }
+    if body:
+        out["body"] = p.body
+    return out
+
+
 def proposal_view(p: Proposal, now: int, expiry_ms: int) -> dict[str, Any]:
-    kind, value = to_json(p.setting)
+    kind, value = public_json(p.setting)
     status = p.decision or ("expired" if expiry_ms and now - p.ts > expiry_ms else "open")
     return {
         "id": p.id,
@@ -658,9 +1249,12 @@ SETTINGS_ERRORS = {
     "unknown": 404,
     "engine_refused": 502,
     "four_eyes": 403,
+    "owners_only": 403,
+    "forbidden": 403,
     "not_maker": 403,
     "decided": 409,
     "expired": 409,
+    "stale": 409,
 }
 
 
@@ -693,6 +1287,11 @@ def order_view(o: OrderRecord) -> dict[str, Any]:
         "discount_kind": o.discount_kind,
         "discount_percent": percent_text(o.discount),
         "discount_code": o.discount_code,
+        "addons": list(addons_of(o.rsv_id)),  # D-13.18
+        "trial": is_trial(o.rsv_id),  # D-13.17
+        # what the add-ons cost: the price less the discounted list price
+        "addon_cents": o.price_cents
+        - (o.list_price_cents - discount_floor(o.list_price_cents, o.discount)),
         "price_cents": o.price_cents,
         "rsv_id": o.rsv_id,
         "status": o.status,
@@ -776,6 +1375,7 @@ ONBOARDING_ERRORS = {
     "not_signer": 403,
     "blocked": 403,
     "own_onboarding": 403,
+    "four_eyes": 403,
     "other_text": 422,
     "name": 422,
 }
@@ -810,6 +1410,10 @@ def payout_view(p: PayoutRecord) -> dict[str, Any]:
         "paid_at": p.paid_at,
         "provider_ref": p.provider_ref,
         "failure": p.failure,
+        "method_id": p.method_id,
+        "charge_cents": p.charge_cents,
+        "net_cents": p.net_cents,
+        "currency": p.currency,
     }
 
 
@@ -823,6 +1427,11 @@ PAYOUT_ERRORS = {
     "not_eligible": 409,
     "product": 409,
     "invalid": 422,
+    "unknown_method": 422,  # D-14.25: withdrawal methods at request time
+    "choose_method": 422,
+    "method_unavailable": 409,
+    "outside_limits": 409,
+    "charge_too_high": 409,
 }
 
 
@@ -922,9 +1531,31 @@ async def _staff_policy(deps: Deps) -> StaffPolicy:
     return (await deps.policy.current()).staff if deps.policy is not None else StaffPolicy()
 
 
-async def _trader(deps: D, me: Me) -> Principal:
+def _wrong_app(use: str) -> HTTPException:
+    return HTTPException(
+        status_code=403,
+        detail={
+            "code": "wrong_app",
+            "message": f"this sign-in is not for this app; use the {use}",
+        },
+    )
+
+
+def _bound(deps: Deps, me: Principal, side: str) -> None:
+    """D-14.19: a token works only on the app it was issued to."""
+    clients = deps.app_clients
+    if clients is None:
+        return  # no binding configured (tests, local tools)
+    if side == "portal" and me.client not in clients.portal:
+        raise _wrong_app("back office")
+    if side == "office" and me.client not in clients.office:
+        raise _wrong_app("trader portal")
+
+
+async def _trader(request: Request, deps: D, me: Me) -> Principal:
     """A trader, never staff: staff and apprentices do not buy or trade
     (`staff.staff_may_trade`, decided 6 Nov 2026)."""
+    _bound(deps, me, "portal")
     _role(me, TRADER_ROLES)
     banned = not (await _staff_policy(deps)).staff_may_trade
     if banned and (await _access(deps, me)).tier is not None:
@@ -935,7 +1566,29 @@ async def _trader(deps: D, me: Me) -> Principal:
                 "message": "staff do not hold challenges or trade",
             },
         )
+    await _note_sign_in(request, deps, me)
     return me
+
+
+async def _note_sign_in(request: Request, deps: Deps, me: Principal) -> None:
+    """Record the trader's sign in the first time it is seen (D-14.35): the
+    device as a hash, the country and rough place from the proxy. Never
+    fails the request."""
+    if deps.sign_ins is None:
+        return
+    headers = request.headers
+    try:
+        await deps.sign_ins.record(
+            me.subject,
+            me.auth_time,
+            device_hash(headers.get("x-device-id"), headers.get("user-agent")),
+            headers.get(deps.country_header) if deps.country_header else None,
+            tenths(headers.get(deps.latitude_header), 90) if deps.latitude_header else None,
+            tenths(headers.get(deps.longitude_header), 180) if deps.longitude_header else None,
+            deps.clock(),
+        )
+    except Exception:  # a record lost is better than a refused request
+        log.exception("sign in not recorded")
 
 
 def _actor(me: Principal) -> Actor:
@@ -951,6 +1604,7 @@ async def _access(deps: Deps, me: Principal) -> Access:
 async def _staff_access(deps: Deps, me: Principal) -> Access:
     """The login's staff access; a login with any staff access must have
     signed in with a second factor (`staff.login_needs_mfa`)."""
+    _bound(deps, me, "office")
     access = await _access(deps, me)
     if access.source == "screening":
         raise HTTPException(
@@ -1045,7 +1699,10 @@ async def _employee(deps: D, me: Me) -> Principal:
     """Anyone with staff access now (an apprentice too)."""
     access = await _staff_access(deps, me)
     if access.tier is None:
-        raise HTTPException(status_code=403, detail="not in this login's view")
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "not_staff", "message": "this sign-in is not a staff login"},
+        )
     return me
 
 
@@ -1069,11 +1726,23 @@ STATUSES = Literal[
 OnbId = Annotated[str, Path(pattern=r"^ONB[0-9]{8}$")]
 CasId = Annotated[str, Path(pattern=r"^CAS[0-9]{8}$")]
 PoId = Annotated[str, Path(pattern=r"^PO[0-9]{8}$")]
-CifId = Annotated[str, Path(pattern=r"^CIF[0-9]{8}$")]
+CorId = Annotated[str, Path(pattern=r"^COR[0-9]{8}$")]
+SclId = Annotated[str, Path(pattern=r"^SCL[0-9]{8}$")]
 PAYOUT_STATUS = Literal[
     "requested", "approved", "debited", "sent", "paid", "denied", "cancelled", "failed"
 ]
 CASE_STATUSES = Literal["open", "decision_pending", "actioning", "closed"]
+TX_TYPE = Literal["purchase", "payout"]
+TX_STATUS = Literal[
+    "pending", "paid", "provisioned", "failed", "requested", "approved", "debited", "sent",
+    "denied", "cancelled",
+]  # fmt: skip
+assert set(get_args(TX_TYPE)) == set(TX_TYPES) and set(get_args(TX_STATUS)) == set(TX_STATUSES)
+EXPORT_LIMIT = 10_000
+SEGMENT = Literal[
+    "all", "trading", "funded", "no_account", "kyc_pending", "kyc_declined", "open_case", "blocked"
+]
+assert set(get_args(SEGMENT)) == set(SEGMENTS)  # the directory's segments, one list
 ONB_STATUSES = Literal[
     "verification",
     "verification_declined",
@@ -1086,6 +1755,13 @@ ONB_STATUSES = Literal[
     "provisioned",
     "failed",
 ]
+
+
+def _engine_version() -> str:
+    try:
+        return metadata.version("propfirm-engine")
+    except metadata.PackageNotFoundError:
+        return "unknown"
 
 
 async def _policy(deps: Deps) -> Policy:
@@ -1301,8 +1977,19 @@ def _refused(exc: CheckoutError) -> HTTPException:
         "unknown_product": 404,
         "unknown_order": 404,
         "unknown_payment": 404,
+        "trial_used": 409,
+        "trial_off": 404,
     }.get(exc.code, 422)
     return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+
+async def _mode(deps: Deps) -> SiteMode:
+    """The site mode in force (rule AC17); open when settings are not attached."""
+    return SiteMode() if deps.settings is None else await deps.settings.mode()
+
+
+def _closed(code: str, message: str) -> HTTPException:
+    return HTTPException(status_code=409, detail={"code": code, "message": message})
 
 
 # --- the app --------------------------------------------------------------------------
@@ -1366,6 +2053,17 @@ def create_app(
             )
         return response
 
+    async def throttle(deps: Deps, account_id: str) -> None:
+        """Count an order request; 429 above the day's limit (D-14.31)."""
+        if deps.request_rate is None:
+            return
+        try:
+            await deps.request_rate.check(account_id, deps.clock())
+        except RequestRateExceeded as exc:
+            raise HTTPException(
+                status_code=429, detail={"code": "request_rate", "message": str(exc)}
+            ) from exc
+
     async def submit(deps: Deps, build: Callable[[int], Input]) -> JSONResponse:
         try:
             item = build(deps.clock())
@@ -1380,10 +2078,40 @@ def create_app(
         head = await deps.live.head()
         return {"status": "ok", "journal_seq": head["seq"] if head else None}
 
+    @app.get("/tools/instruments")
+    async def tool_instruments(deps: D) -> list[dict[str, Any]]:
+        """What the public trading calculators need per symbol: contract size,
+        leverage, quote currency and the size of one pip (forex: the fourth
+        decimal, or the second for JPY pairs; others: one point). No prices:
+        those are licensed to signed-in users only."""
+        out = []
+        for i in (await _policy(deps)).trading.instruments:
+            forex = i.symbol.asset_class == AssetClass.FOREX
+            places = i.digits - 1 if forex else i.digits
+            pct = Decimal(i.commission.numerator * 100) / Decimal(i.commission.denominator)
+            out.append(
+                {
+                    "symbol": i.name,
+                    "asset_class": str(i.symbol.asset_class),
+                    "digits": i.digits,
+                    "contract_size": i.contract_size,
+                    "leverage": f"{i.leverage.numerator}/{i.leverage.denominator}",
+                    "quote_currency": i.quote_currency,
+                    "pip": f"{Decimal(1).scaleb(-places):f}",
+                    "pip_name": "pip" if forex else "point",
+                    # charged once when a position opens, as a share of the notional
+                    "commission_percent": f"{pct.normalize():f}",
+                }
+            )
+        return out
+
     @app.get("/catalogue")
     async def catalogue(deps: D) -> list[dict[str, Any]]:
-        """Products in force: sizes, prices, terms, targets and loss limits."""
-        return [product_view(p) for p in (await _policy(deps)).products]
+        """Products on sale: sizes on sale, prices, terms, targets and loss
+        limits (review D4: products and sizes switched off are not shown)."""
+        policy = await _policy(deps)
+        on_sale = [p for p in policy.products if policy.catalogue.on_sale(p)]
+        return [product_view(p, policy.catalogue, policy.addons) for p in on_sale]
 
     @app.get("/access")
     async def access(deps: D) -> dict[str, Any]:
@@ -1415,16 +2143,1011 @@ def create_app(
 
     @app.post("/me/wallet", status_code=201)
     async def add_wallet(deps: D, me: Trader, body: WalletBody) -> dict[str, Any]:
-        """A new payout wallet (USDT, TRC-20): used after the cooling-off
-        period; replaces the one in use (MFA login, by policy)."""
+        """A new payout wallet (USDT, on an open network, D-14.26): used after
+        the cooling-off period; replaces the one in use (MFA login, by
+        policy)."""
         cif = await _cif(deps, me)
         try:
             wallet = await _payouts(deps).add_wallet(
-                cif, me.subject, me.mfa, body.address, deps.clock(), me.auth_time
+                cif,
+                me.subject,
+                me.mfa,
+                body.address,
+                deps.clock(),
+                me.auth_time,
+                network=body.network,
             )
         except PayoutRefused as exc:
             raise _payout_refused(exc) from exc
         return wallet_view(wallet)
+
+    def _corrections(deps: Deps) -> Corrections:
+        if deps.corrections is None:
+            raise HTTPException(status_code=503, detail="corrections not available")
+        return deps.corrections
+
+    def _correction_refused(exc: CorrectionRefused) -> HTTPException:
+        status = {"unknown": 404, "no_fills": 404, "no_price": 404}.get(exc.code, 409)
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    @app.put("/staff/accounts/{acc}/class")
+    async def set_class(deps: D, me: CaseWorker, acc: Ident, body: ClassBody) -> dict[str, Any]:
+        """Set an account's trader class (D-14.5), with a reason; kept with
+        who set it. Class C or D: every payout of the account is reviewed."""
+        store = deps.classes
+        if store is None:
+            raise HTTPException(status_code=503, detail="classes not available")
+        if await store.account(acc) is None:
+            raise HTTPException(status_code=404, detail="unknown account")
+        await store.set_account_class(acc, body.cls, body.reason, me.subject, deps.clock())
+        found = await store.account_class(acc)
+        assert found is not None
+        return {"acc": acc, "class": found[0], "reason": found[1], "since": found[2]}
+
+    def _scaling(deps: Deps) -> Scaling:
+        if deps.scaling is None:
+            raise HTTPException(status_code=503, detail="scaling not available")
+        return deps.scaling
+
+    def _scaling_refused(exc: ScalingRefused) -> HTTPException:
+        status = 404 if exc.code == "unknown" else 409
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    def _books(deps: Deps) -> Books:
+        if deps.books is None:
+            raise HTTPException(status_code=503, detail="the books are not configured")
+        return deps.books
+
+    def claim_view(c: Claim) -> dict[str, Any]:
+        return {
+            "acc": c.acc,
+            "cif": c.cif,
+            "product_id": c.product_id,
+            "certain_cents": c.certain_cents,
+            "open_cents": c.open_cents,
+            "expected_cents": c.expected_cents,
+            "total_cents": c.total_cents,
+            "open_profit_cents": c.open_profit_cents,
+        }
+
+    @app.get("/staff/exposure")
+    async def exposure_desk(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """Scenario liability per symbol and bloc against the free reserve,
+        the lot cap cuts in force and their record (D-14.32)."""
+        if deps.exposure is None:
+            raise HTTPException(status_code=503, detail="the exposure desk is not configured")
+        d = await deps.exposure.desk(deps.clock())
+        return {
+            "as_of": d.as_of,
+            "free_reserve_cents": d.free_reserve_cents,
+            "accounts": d.accounts,
+            "unread": list(d.unread),
+            "groups": [
+                {
+                    "kind": g.kind,
+                    "name": g.name,
+                    "scenario": g.worst.scenario.name,
+                    "loss_cents": g.worst.loss_cents,
+                    "limit_cents": g.limit_cents,
+                    "ratio": None if g.ratio is None else ratio_text(g.ratio),
+                    "level": level,
+                }
+                for g, level in zip(d.groups, d.levels, strict=True)
+            ],
+            "cuts": [
+                {
+                    "symbol": symbol,
+                    "side": side,
+                    "level": c.level,
+                    "classes": list(CLASSES_CUT[c.level]),
+                    "since": c.since,
+                    "under_since": c.under_since,
+                }
+                for (symbol, side), c in sorted(d.cuts.items())
+            ],
+            "moves": await deps.exposure.moves(50),
+        }
+
+    @app.get("/staff/liabilities")
+    async def liability_desk(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """What the firm owes or may owe traders (D-14.18): certain, open
+        and expected, the largest single claim and the largest claims."""
+        if deps.liabilities is None:
+            raise HTTPException(status_code=503, detail="the liability desk is not configured")
+        d = await deps.liabilities.desk(deps.clock())
+        reserve: dict[str, Any] | None = None
+        policy = (await deps.policy.current()).reserve if deps.policy is not None else None
+        if policy is not None and policy.on and deps.books and deps.evaluations:
+            expected, evaluations = await deps.evaluations.expected(policy)
+            c = coverage(await deps.books.reserve_cents(), d, expected, evaluations, policy)
+            reserve = {
+                "reserve_cents": c.reserve_cents,
+                "certain_cents": c.certain_cents,
+                "open_profit_cents": c.open_profit_cents,
+                "expected_cents": c.expected_cents,
+                "evaluations": c.evaluations,
+                "largest_customer_cents": c.largest_customer_cents,
+                "required_cents": c.required_cents,
+                "k": k_text(c.k),
+                "state": c.state,
+                "releasable_cents": c.releasable_cents,
+                "thresholds": {
+                    "amber_below": k_text(policy.amber_below),
+                    "red_below": k_text(policy.red_below),
+                    "breach_below": k_text(policy.breach_below),
+                    "release_above": k_text(policy.release_above),
+                },
+                "weights": {
+                    "open": k_text(policy.open_weight),
+                    "expected": k_text(policy.expected_weight),
+                },
+            }
+        return {
+            "as_of": d.as_of,
+            "certain_cents": d.certain_cents,
+            "payouts_certain_cents": d.payouts_certain_cents,
+            "commissions_cents": d.commissions_cents,
+            "open_cents": d.open_cents,
+            "expected_cents": d.expected_cents,
+            "total_cents": d.total_cents,
+            "funded_accounts": d.funded_accounts,
+            "largest": None if d.largest is None else claim_view(d.largest),
+            "claims": [claim_view(c) for c in d.claims],
+            "unread": list(d.unread),
+            "open_profit_cents": d.open_profit_cents,
+            "largest_customer_cents": d.largest_customer_cents,
+            "reserve": reserve,
+        }
+
+    @app.get("/staff/books/trial-balance")
+    async def trial_balance(
+        deps: D, me: SettingsReader, until: Annotated[int | None, Query(ge=0)] = None
+    ) -> dict[str, Any]:
+        """Every account's balance (debit positive) up to `until` (ms); the
+        balances sum to zero."""
+        lines = await _books(deps).trial_balance(until)
+        return {
+            "until": until,
+            "lines": [
+                {
+                    "account": x.account,
+                    "type": x.type,
+                    "name": x.name,
+                    "balance_cents": x.balance_cents,
+                }
+                for x in lines
+            ],
+            "total_cents": sum(x.balance_cents for x in lines),
+        }
+
+    async def _statement(deps: Deps, view: str, first: str, last: str) -> list[dict[str, Any]]:
+        if last < first:
+            raise HTTPException(status_code=422, detail="to is before from")
+        try:
+            return await _books(deps).statement(view, first, last)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.get("/staff/books/income-statement")
+    async def income_statement(
+        deps: D,
+        me: SettingsReader,
+        first: Annotated[str, Query(alias="from", pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")],
+        last: Annotated[str, Query(alias="to", pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")],
+        view: Literal["accrual", "cash"] = "accrual",
+    ) -> dict[str, Any]:
+        """Income statement by UTC month and product (D-14.17), cents;
+        income and costs positive. Product `all` is every product together;
+        `none` holds costs of no product."""
+        rows = await _statement(deps, view, first, last)
+        return {"view": view, "from": first, "to": last, "rows": rows}
+
+    @app.get("/staff/books/income-statement.csv")
+    async def income_statement_csv(
+        deps: D,
+        me: SettingsReader,
+        first: Annotated[str, Query(alias="from", pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")],
+        last: Annotated[str, Query(alias="to", pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")],
+        view: Literal["accrual", "cash"] = "accrual",
+    ) -> Response:
+        rows = await _statement(deps, view, first, last)
+        return Response(
+            statement_csv(rows, view),
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": f'attachment; filename="income-{view}-{first}-{last}.csv"'
+            },
+        )
+
+    @app.get("/staff/books/entries")
+    async def book_entries(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        return await _books(deps).entries()
+
+    @app.get("/staff/books/expenses")
+    async def book_expenses(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        return await _books(deps).expenses()
+
+    def _recon(deps: Deps) -> Reconciliations:
+        if deps.reconciliations is None:
+            raise HTTPException(status_code=503, detail="reconciliation is not configured")
+        return deps.reconciliations
+
+    def _statement_refused(exc: StatementRefused) -> HTTPException:
+        status = {"unknown": 404, "duplicate": 409}.get(exc.code, 422)
+        message = str(exc) + (": " + "; ".join(exc.problems) if exc.problems else "")
+        detail = {"code": exc.code, "message": message, "problems": list(exc.problems)}
+        return HTTPException(status_code=status, detail=detail)
+
+    async def _reserve_allows(deps: Deps, product_id: str, code: str | None) -> None:
+        """The purchase limits of the reserve state (D-14.23)."""
+        assert deps.reserve is not None
+        held = limits(await deps.reserve.state())
+        if code and held.codes_paused:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "promotions_paused",
+                    "message": "discount codes are paused for now; buy at the list price",
+                },
+            )
+        if held.instant == "open":
+            return
+        if deps.policy is None:
+            return
+        try:
+            product = (await deps.policy.current()).product(product_id)
+        except KeyError:
+            return  # refused later as unknown
+        if not instant_funding(product):
+            return
+        sold_today, sold_before = await deps.reserve.instant_sold(product_id, deps.clock())
+        if held.instant == "stopped" or sold_today >= instant_cap(sold_before):
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "sold_out_today",
+                    "message": "this product is not on sale right now; try again tomorrow",
+                },
+            )
+
+    async def _no_instant_when_watched(deps: Deps, product_id: str) -> None:
+        """D-14.28: a customer in class C or D does not buy Instant."""
+        if deps.policy is None:
+            return
+        try:
+            product = (await deps.policy.current()).product(product_id)
+        except KeyError:
+            return
+        if instant_funding(product):
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "code": "instant_not_offered",
+                    "message": "instant funding is not offered on this profile; an evaluation is",
+                },
+            )
+
+    def _classes(deps: Deps) -> Classes:
+        if deps.daily_classes is None:
+            raise HTTPException(status_code=503, detail="classes are not configured")
+        return deps.daily_classes
+
+    @app.get("/staff/classes")
+    async def class_list(deps: D, me: CaseWorker) -> dict[str, Any]:
+        """Every classed account's class in force (D-14.28), with counts;
+        an account with no record is class B."""
+        rows = await _classes(deps).current()
+        return {"counts": class_counts(rows), "accounts": rows}
+
+    @app.get("/staff/accounts/{acc}/class")
+    async def class_history(deps: D, me: CaseWorker, acc: Ident) -> dict[str, Any]:
+        """An account's class in force (B when none) and every change."""
+        history = await _classes(deps).history(acc)
+        return {"class": history[-1]["class"] if history else "B", "history": history}
+
+    @app.get("/staff/accounts/{acc}/stale-fills")
+    async def stale_fills(deps: D, me: CaseWorker, acc: Ident) -> list[dict[str, Any]]:
+        """An account's stale fills, each with the reference quote it was
+        measured against (D-14.36)."""
+        if deps.stale is None:
+            raise HTTPException(status_code=503, detail="the stale price check is not configured")
+        return await deps.stale.of(acc)
+
+    @app.get("/staff/customers/{cif}/sign-ins")
+    async def customer_sign_ins(deps: D, me: CaseWorker, cif: Ident) -> dict[str, Any]:
+        """A customer's recent sign ins (device hash, country, rough place)
+        and when they were last asked to step up (D-14.35)."""
+        if deps.sign_ins is None:
+            raise HTTPException(status_code=503, detail="sign ins are not recorded")
+        return {
+            "step_up_since": await deps.sign_ins.step_up_since(cif),
+            "sign_ins": await deps.sign_ins.of(cif),
+        }
+
+    def _cohorts(deps: Deps) -> Cohorts:
+        if deps.cohorts is None:
+            raise HTTPException(status_code=503, detail="the cohort alarm is not configured")
+        return deps.cohorts
+
+    @app.get("/staff/cohorts")
+    async def cohort_list(deps: D, me: CaseWorker) -> dict[str, Any]:
+        """Every cohort's results against its zero edge bound, and the
+        alarms with their clears (D-14.33)."""
+        c = _cohorts(deps)
+        policy = await c.policy()
+        return {
+            "significance": cohort_percent(policy.significance),
+            "min_resolved": policy.min_resolved,
+            "cohorts": [
+                {
+                    "kind": t.kind,
+                    "key": t.key,
+                    "product_id": t.product_id,
+                    "resolved": t.resolved,
+                    "passed": t.passed,
+                    "rate": cohort_percent(t.rate),
+                    "bound": cohort_percent(t.bound),
+                    "above": t.rate > t.bound,
+                    "alarmed": cohort_alarmed(t, policy.significance, policy.min_resolved),
+                }
+                for t in await c.tallies()
+            ],
+            "alarms": await c.alarms(),
+        }
+
+    @app.post("/staff/cohorts/{alarm}/clear")
+    async def cohort_clear(deps: D, me: CaseWorker, alarm: int, body: ClearBody) -> dict[str, Any]:
+        """Ask to clear an alarm, or confirm another person's request: once
+        confirmed, the cohort's payouts and the affiliate's commission
+        resume (D-14.33)."""
+        try:
+            status = await _cohorts(deps).clear(alarm, me.subject, body.reason, deps.clock())
+        except CohortClearRefused as exc:
+            if exc.code == "same_person":
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "same_person",
+                        "message": "a second person confirms the clear",
+                    },
+                ) from exc
+            raise HTTPException(status_code=404, detail="no open alarm by that number") from exc
+        return {"alarm": alarm, "status": status}
+
+    def _clusters(deps: Deps) -> Clusters:
+        if deps.clusters is None:
+            raise HTTPException(status_code=503, detail="clusters are not configured")
+        return deps.clusters
+
+    @app.get("/staff/clusters")
+    async def cluster_list(deps: D, me: CaseWorker) -> list[dict[str, Any]]:
+        """Customers linked as one person (D-14.27), largest first."""
+        return await _clusters(deps).clusters()
+
+    @app.get("/staff/customers/{cif}/cluster")
+    async def customer_cluster(
+        deps: D, me: CaseWorker, cif: Annotated[str, Path(pattern=r"^CIF[0-9]{8}$")]
+    ) -> dict[str, Any]:
+        found = await _clusters(deps).cluster_of(cif)
+        if found is None:
+            return {"cluster": None, "members": [cif], "links": []}
+        return found
+
+    def _transfers(deps: Deps) -> Transfers:
+        if deps.transfers is None:
+            raise HTTPException(status_code=503, detail="manual payouts are not configured")
+        return deps.transfers
+
+    @app.get("/staff/transfers")
+    async def transfers_waiting(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """Payouts debited and waiting to be sent by hand (D-14.25)."""
+        return await _transfers(deps).waiting()
+
+    @app.post("/staff/payouts/{po}/transfer")
+    async def record_transfer(
+        deps: D,
+        me: SettingsChanger,
+        po: Annotated[str, Path(pattern=r"^PO[0-9]{8}$")],
+        body: TransferBody,
+    ) -> dict[str, Any]:
+        """Record the transaction that sent a payout by hand; it is paid at
+        the next round."""
+        try:
+            return await _transfers(deps).record(po, body.tx_ref, me.subject, deps.clock())
+        except TransferRefused as exc:
+            status = {"unknown": 404}.get(exc.code, 409)
+            raise HTTPException(
+                status_code=status, detail={"code": exc.code, "message": str(exc)}
+            ) from exc
+
+    def _receipts(deps: Deps) -> Receipts:
+        if deps.receipts is None:
+            raise HTTPException(status_code=503, detail="manual payments are not configured")
+        return deps.receipts
+
+    def _receipt_refused(exc: ReceiptRefused) -> HTTPException:
+        status = {"unknown": 404, "same_person": 403}.get(exc.code, 409)
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    @app.get("/staff/receipts")
+    async def receipt_list(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """Receipts recorded, and pending orders of manual methods awaiting one."""
+        r = _receipts(deps)
+        return {"receipts": await r.receipts(), "awaiting": await r.awaiting()}
+
+    @app.post("/staff/orders/{ord_id}/receipts", status_code=201)
+    async def record_receipt(
+        deps: D,
+        me: SettingsChanger,
+        ord_id: Annotated[str, Path(pattern=r"^ORD[0-9]{8}$")],
+        body: ReceiptBody,
+    ) -> dict[str, Any]:
+        """Record money seen for an order paid by hand; someone else confirms it."""
+        try:
+            return await _receipts(deps).record(
+                ord_id,
+                body.amount_cents,
+                body.reference,
+                body.received_at,
+                me.subject,
+                deps.clock(),
+            )
+        except ReceiptRefused as exc:
+            raise _receipt_refused(exc) from exc
+
+    @app.post("/staff/receipts/{rcp}/decision")
+    async def decide_receipt(
+        deps: D,
+        me: SettingsChanger,
+        rcp: Annotated[str, Path(pattern=r"^RCP[0-9]{8}$")],
+        body: ReceiptDecision,
+    ) -> dict[str, Any]:
+        """Confirm (the order is paid, its account opens) or reject."""
+        try:
+            return await _receipts(deps).decide(
+                rcp, body.confirm, body.reason, me.subject, deps.clock()
+            )
+        except ReceiptRefused as exc:
+            raise _receipt_refused(exc) from exc
+
+    def _reserve(deps: Deps) -> Reserve:
+        if deps.reserve is None:
+            raise HTTPException(status_code=503, detail="the reserve is not configured")
+        return deps.reserve
+
+    def _move_refused(exc: MoveRefused) -> HTTPException:
+        status = {"unknown": 404, "same_person": 403, "invalid": 422}.get(exc.code, 409)
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    @app.get("/staff/reserve/moves")
+    async def reserve_moves(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        return await _reserve(deps).moves()
+
+    @app.post("/staff/reserve/moves", status_code=201)
+    async def propose_reserve_move(
+        deps: D, me: SettingsChanger, body: ReserveMoveBody
+    ) -> dict[str, Any]:
+        """Propose a top-up or a release; someone else decides. A release is
+        bounded by what lies above the release line, checked again at the
+        decision."""
+        try:
+            return await _reserve(deps).propose(
+                body.kind, body.amount_cents, body.reason, me.subject, deps.clock()
+            )
+        except MoveRefused as exc:
+            raise _move_refused(exc) from exc
+
+    @app.post("/staff/reserve/moves/{rsm}/decision")
+    async def decide_reserve_move(
+        deps: D,
+        me: SettingsChanger,
+        rsm: Annotated[str, Path(pattern=r"^RSM[0-9]{8}$")],
+        body: ReserveMoveDecision,
+    ) -> dict[str, Any]:
+        try:
+            return await _reserve(deps).decide(
+                rsm, body.approve, body.reason, me.subject, deps.clock()
+            )
+        except MoveRefused as exc:
+            raise _move_refused(exc) from exc
+
+    def _disputes(deps: Deps) -> Disputes:
+        if deps.disputes is None:
+            raise HTTPException(status_code=503, detail="refunds are not configured")
+        return deps.disputes
+
+    def _dispute_refused(exc: DisputeRefused) -> HTTPException:
+        status = {"unknown": 404, "same_person": 403}.get(exc.code, 409)
+        if exc.code == "invalid":
+            status = 422
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    OrdPath = Annotated[str, Path(pattern=r"^ORD[0-9]{8}$")]
+
+    @app.get("/staff/refunds")
+    async def refund_list(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        return await _disputes(deps).refunds()
+
+    @app.post("/staff/orders/{ord_id}/refunds", status_code=201)
+    async def propose_refund(
+        deps: D, me: SettingsChanger, ord_id: OrdPath, body: RefundBody
+    ) -> dict[str, Any]:
+        """Propose a refund; a different member of staff decides it."""
+        try:
+            return await _disputes(deps).propose_refund(
+                ord_id, body.amount_cents, body.reason, me.subject, deps.clock()
+            )
+        except DisputeRefused as exc:
+            raise _dispute_refused(exc) from exc
+
+    @app.post("/staff/refunds/{rfd}/decision")
+    async def decide_refund(
+        deps: D,
+        me: SettingsChanger,
+        rfd: Annotated[str, Path(pattern=r"^RFD[0-9]{8}$")],
+        body: RefundDecision,
+    ) -> dict[str, Any]:
+        try:
+            return await _disputes(deps).decide_refund(
+                rfd, body.approve, body.reason, me.subject, deps.clock()
+            )
+        except DisputeRefused as exc:
+            raise _dispute_refused(exc) from exc
+
+    @app.get("/staff/chargebacks")
+    async def chargeback_list(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        return await _disputes(deps).chargebacks()
+
+    @app.post("/staff/orders/{ord_id}/chargebacks", status_code=201)
+    async def record_chargeback(
+        deps: D, me: SettingsChanger, ord_id: OrdPath, body: ChargebackBody
+    ) -> dict[str, Any]:
+        """Record a chargeback: the account ends, payouts are held by a case
+        and the customer cannot buy, at once."""
+        try:
+            return await _disputes(deps).record_chargeback(
+                ord_id,
+                body.amount_cents,
+                body.fee_cents,
+                body.provider_case,
+                body.reason,
+                body.received_at,
+                me.subject,
+                deps.clock(),
+            )
+        except DisputeRefused as exc:
+            raise _dispute_refused(exc) from exc
+
+    @app.post("/staff/chargebacks/{cbk}/decision")
+    async def decide_chargeback(
+        deps: D,
+        me: SettingsChanger,
+        cbk: Annotated[str, Path(pattern=r"^CBK[0-9]{8}$")],
+        body: ChargebackDecision,
+    ) -> dict[str, Any]:
+        try:
+            return await _disputes(deps).decide_chargeback(
+                cbk, body.outcome, body.reason, me.subject, deps.clock()
+            )
+        except DisputeRefused as exc:
+            raise _dispute_refused(exc) from exc
+
+    @app.post("/staff/reconciliations", status_code=201)
+    async def upload_statement(deps: D, me: SettingsChanger, body: StatementBody) -> dict[str, Any]:
+        """Match a processor statement to orders and payouts (D-14.21);
+        refused whole if any line is bad."""
+        try:
+            return await _recon(deps).upload(
+                body.provider,
+                body.covers,
+                body.period_from,
+                body.period_to,
+                body.filename,
+                body.csv,
+                me.subject,
+                deps.clock(),
+            )
+        except StatementRefused as exc:
+            raise _statement_refused(exc) from exc
+
+    @app.get("/staff/reconciliations")
+    async def statement_runs(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        return await _recon(deps).runs()
+
+    @app.get("/staff/reconciliations/{run}")
+    async def statement_run(
+        deps: D,
+        me: SettingsReader,
+        run: Annotated[str, Path(pattern=r"^REC[0-9]{8}$")],
+    ) -> dict[str, Any]:
+        try:
+            return await _recon(deps).detail(run)
+        except StatementRefused as exc:
+            raise _statement_refused(exc) from exc
+
+    @app.post("/staff/books/expenses", status_code=201)
+    async def propose_expense(deps: D, me: SettingsChanger, body: ExpenseBody) -> dict[str, Any]:
+        """Propose an operating expense; it is posted when a second member
+        of staff approves it."""
+        return await _books(deps).propose_expense(
+            body.category,
+            body.amount_cents,
+            body.memo,
+            body.paid,
+            body.incurred_at,
+            me.subject,
+            deps.clock(),
+        )
+
+    @app.post("/staff/books/expenses/{exp}/decision")
+    async def decide_expense(
+        deps: D,
+        me: SettingsChanger,
+        exp: Annotated[str, Path(pattern=r"^EXP[0-9]{8}$")],
+        body: ExpenseDecision,
+    ) -> dict[str, Any]:
+        try:
+            return await _books(deps).decide_expense(
+                exp, body.approve, me.subject, body.reason, deps.clock()
+            )
+        except ExpenseRefused as exc:
+            status = {"unknown": 404, "same_person": 403}.get(exc.code, 409)
+            raise HTTPException(
+                status_code=status, detail={"code": exc.code, "message": str(exc)}
+            ) from exc
+
+    def _referrals(deps: Deps) -> Referrals:
+        if deps.referrals is None:
+            raise HTTPException(status_code=503, detail="referrals are not configured")
+        return deps.referrals
+
+    @app.get("/me/referrals")
+    async def my_referrals(deps: D, me: Trader) -> dict[str, Any]:
+        """The trader's referral code, what it has earned and the ledger
+        (D-14.15)."""
+        cif = await _cif(deps, me)
+        referrals = _referrals(deps)
+        policy = (await _policy(deps)).referrals
+        now = deps.clock()
+        refused = cif.residence_country in policy.refused_countries
+        code = None if refused or not policy.on else await referrals.code_for(cif.cif, now)
+        b = await referrals.balance(cif.cif, now)
+        return {
+            "on": policy.on and not refused,
+            "code": code,
+            "commission_percent": percent_text(policy.commission),
+            "holdback_days": policy.holdback_days,
+            "referred": b.referred,
+            "accrued_cents": b.accrued_cents,
+            "available_cents": b.available_cents,
+            "entries": [
+                {k: e[k] for k in ("ord", "kind", "amount_cents", "available_at", "ts")}
+                for e in await referrals.entries(cif.cif)
+            ],
+        }
+
+    @app.get("/staff/referrals")
+    async def staff_referrals(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """The referral ledger, newest first."""
+        return await _referrals(deps).entries()
+
+    @app.post("/staff/referrals/{ord_id}/clawback")
+    async def claw_back(
+        deps: D,
+        me: CaseWorker,
+        ord_id: Annotated[str, Path(pattern=r"^ORD[0-9]{8}$")],
+        body: ClawbackBody,
+    ) -> dict[str, Any]:
+        """Take back the commission on an order (refund, self-referral):
+        a new negative entry, kept with who and why."""
+        try:
+            return await _referrals(deps).claw_back(ord_id, me.subject, body.reason, deps.clock())
+        except ReferralRefused as exc:
+            status = 404 if exc.code == "unknown" else 409
+            raise HTTPException(
+                status_code=status, detail={"code": exc.code, "message": str(exc)}
+            ) from exc
+
+    def _codes(deps: Deps) -> CodeStore:
+        if deps.codes is None:
+            raise HTTPException(status_code=503, detail="discount codes are not configured")
+        return deps.codes
+
+    def code_view(row: dict[str, Any], now: int) -> dict[str, Any]:
+        share = share_of(row["discount"])
+        expires = row["expires_at"]
+        used_up = row["max_uses"] is not None and row["uses"] >= row["max_uses"]
+        ended = expires is not None and expires <= now
+        return {
+            "code": row["code"],
+            "discount_percent": percent_text(share),
+            "on": row["active"],
+            "valid": bool(row["active"]) and not used_up and not ended,
+            "created_at": row["created_at"],
+            "created_by": row["created_by"],
+            "expires_at": expires,
+            "max_uses": row["max_uses"],
+            "uses": row["uses"],
+            "paid": row["paid"],
+            "given_cents": row["given_cents"],
+        }
+
+    @app.get("/staff/codes")
+    async def list_codes(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """Discount codes with their uses and what they gave away (D-14.14)."""
+        now = deps.clock()
+        return [code_view(r, now) for r in await _codes(deps).codes()]
+
+    @app.post("/staff/codes", status_code=201)
+    async def create_code(deps: D, me: SettingsChanger, body: CodeBody) -> dict[str, Any]:
+        """A new code, on at once. Capped at the highest code discount any
+        product allows; a product with a lower cap refuses it at checkout."""
+        policy = await _policy(deps)
+        cap = max((p.code_discount_max for p in policy.products), default=Fraction(0))
+        share = parse_percent(body.discount_percent, "discount_percent")
+        assert share is not None
+        if not 0 < share <= cap:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "discount",
+                    "message": f"a code takes off more than 0 % and at most {percent_text(cap)} %",
+                },
+            )
+        now = deps.clock()
+        if body.expires_at is not None and body.expires_at <= now:
+            raise HTTPException(
+                status_code=422, detail={"code": "expires_at", "message": "the end has passed"}
+            )
+        try:
+            await _codes(deps).create_code(
+                body.code, share, body.expires_at, body.max_uses, me.subject, body.reason, now
+            )
+        except CodeTakenError:
+            raise HTTPException(
+                status_code=409, detail={"code": "code_taken", "message": "this code exists"}
+            ) from None
+        row = next(r for r in await _codes(deps).codes() if r["code"] == body.code)
+        return code_view(row, now)
+
+    @app.post("/staff/codes/{code}/switch")
+    async def switch_code(
+        deps: D,
+        me: SettingsChanger,
+        code: Annotated[str, Path(pattern=r"^[A-Z0-9-]{3,32}$")],
+        body: CodeSwitchBody,
+    ) -> dict[str, Any]:
+        now = deps.clock()
+        if not await _codes(deps).switch_code(code, body.on, me.subject, body.reason, now):
+            raise HTTPException(status_code=404, detail="unknown code")
+        row = next(r for r in await _codes(deps).codes() if r["code"] == code)
+        return {**code_view(row, now), "changes": await _codes(deps).code_changes(code)}
+
+    @app.get("/staff/codes/{code}")
+    async def get_code(
+        deps: D, me: SettingsReader, code: Annotated[str, Path(pattern=r"^[A-Z0-9-]{3,32}$")]
+    ) -> dict[str, Any]:
+        row = next((r for r in await _codes(deps).codes() if r["code"] == code), None)
+        if row is None:
+            raise HTTPException(status_code=404, detail="unknown code")
+        return {**code_view(row, deps.clock()), "changes": await _codes(deps).code_changes(code)}
+
+    @app.get("/staff/scaling")
+    async def list_scaling(deps: D, me: Approver) -> list[dict[str, Any]]:
+        """Scaling steps, newest first: proposed by the daily job, applied
+        or rejected by staff (D-14.8)."""
+        return await _scaling(deps).recent()
+
+    @app.post("/staff/scaling/run")
+    async def run_scaling(deps: D, me: Approver) -> dict[str, Any]:
+        """Run the scaling check now, instead of waiting for the hourly run."""
+        return {"proposed": await _scaling(deps).run(deps.clock(), every_ms=0)}
+
+    @app.post("/staff/scaling/{scl}/approve")
+    async def approve_scaling(deps: D, me: Approver, scl: SclId) -> dict[str, Any]:
+        if deps.reserve is not None and limits(await deps.reserve.state()).scaling_frozen:
+            raise HTTPException(  # D-14.23
+                status_code=409,
+                detail={
+                    "code": "scaling_frozen",
+                    "message": "scaling is frozen: reserve cover is thin",
+                },
+            )
+        try:
+            return await _scaling(deps).approve(scl, me.subject, deps.clock())
+        except ScalingRefused as exc:
+            raise _scaling_refused(exc) from exc
+
+    @app.post("/staff/scaling/{scl}/reject")
+    async def reject_scaling(deps: D, me: Approver, scl: SclId) -> dict[str, Any]:
+        try:
+            return await _scaling(deps).reject(scl, me.subject, deps.clock())
+        except ScalingRefused as exc:
+            raise _scaling_refused(exc) from exc
+
+    @app.get("/staff/corrections")
+    async def list_corrections(deps: D, me: CaseWorker) -> list[dict[str, Any]]:
+        return await _corrections(deps).recent()
+
+    @app.get("/staff/corrections/suspects")
+    async def suspect_prices(
+        deps: D,
+        me: CaseWorker,
+        hours: Annotated[int, Query(ge=1, le=24 * 31)] = 72,
+        min_basis_points: Annotated[int, Query(ge=1, le=10_000)] = 20,
+    ) -> list[dict[str, Any]]:
+        """Spikes in the stored prices (a move out and straight back), newest
+        first, with the fills each caused: candidates for a correction."""
+        since = deps.clock() - hours * 3_600_000
+        return await _corrections(deps).suspects(since, min_basis_points)
+
+    @app.get("/staff/corrections/preview")
+    async def preview_correction(
+        deps: D,
+        me: CaseWorker,
+        symbol: Annotated[str, Query(min_length=3, max_length=20)],
+        price_seq: Annotated[int, Query(ge=1)],
+        good_price: Annotated[int, Query(ge=1)],
+    ) -> dict[str, Any]:
+        """What a correction would do, before it is proposed."""
+        try:
+            update, items = await _corrections(deps).preview(symbol, price_seq, good_price)
+        except CorrectionRefused as exc:
+            raise _correction_refused(exc) from exc
+        return {
+            "bad_price": update.price,
+            "price_ts": update.receive_ts,
+            "items": [i.view() for i in items],
+        }
+
+    @app.post("/staff/corrections", status_code=201)
+    async def propose_correction(deps: D, me: CaseWorker, body: CorrectionBody) -> dict[str, Any]:
+        """Flag an applied price as bad (D-14.4); a second person approves."""
+        try:
+            return await _corrections(deps).propose(
+                body.symbol, body.price_seq, body.good_price, body.reason, me.subject, deps.clock()
+            )
+        except CorrectionRefused as exc:
+            raise _correction_refused(exc) from exc
+
+    @app.get("/staff/corrections/{cor}")
+    async def get_correction(deps: D, me: CaseWorker, cor: CorId) -> dict[str, Any]:
+        found = await _corrections(deps).get(cor)
+        if found is None:
+            raise HTTPException(status_code=404, detail="unknown correction")
+        return found
+
+    @app.post("/staff/corrections/{cor}/approve")
+    async def approve_correction(deps: D, me: CaseWorker, cor: CorId) -> dict[str, Any]:
+        """The second person: the balances are corrected and the accounts the
+        bad price breached reinstated."""
+        try:
+            return await _corrections(deps).approve(cor, me.subject, deps.clock())
+        except CorrectionRefused as exc:
+            raise _correction_refused(exc) from exc
+
+    @app.post("/staff/corrections/{cor}/reject")
+    async def reject_correction(deps: D, me: CaseWorker, cor: CorId) -> dict[str, Any]:
+        try:
+            return await _corrections(deps).reject(cor, me.subject, deps.clock())
+        except CorrectionRefused as exc:
+            raise _correction_refused(exc) from exc
+
+    boards: dict[int, Leaderboard] = {}
+
+    def _board(deps: Deps) -> Leaderboard:
+        store = deps.leaderboard
+        if store is None:
+            raise HTTPException(status_code=404, detail="no leaderboard")
+        board = boards.get(id(deps))
+        if board is None:
+            board = boards[id(deps)] = Leaderboard(store.leaderboard_entrants, deps.live.account)
+        return board
+
+    @app.get("/leaderboard")
+    async def leaderboard(deps: D) -> dict[str, Any]:
+        """The public leaderboard: active funded accounts by gain on the
+        starting balance (first name and initial, country); refreshed at
+        most once a minute. Traders who opted out are left off."""
+        rows = await _board(deps).rows(deps.clock())
+        return {"rows": [r.view() for r in rows], "refresh_ms": LEADERBOARD_TTL_MS}
+
+    @app.get("/me/leaderboard")
+    async def my_leaderboard(deps: D, me: Trader) -> dict[str, Any]:
+        cif = await _cif(deps, me)
+        store = deps.leaderboard
+        visible = True if store is None else await store.leaderboard_visible(cif.cif)
+        return {"visible": visible}
+
+    @app.put("/me/leaderboard")
+    async def set_my_leaderboard(deps: D, me: Trader, body: LeaderboardBody) -> dict[str, Any]:
+        """Show or hide my funded accounts on the public leaderboard."""
+        cif = await _cif(deps, me)
+        store = deps.leaderboard
+        if store is None:
+            raise HTTPException(status_code=404, detail="no leaderboard")
+        await store.set_leaderboard_visible(cif.cif, body.visible, deps.clock())
+        return {"visible": body.visible}
+
+    @app.get("/me/statements")
+    async def my_statements(deps: D, me: Trader) -> dict[str, Any]:
+        """Whether the weekly account statement is emailed (D-15.10)."""
+        cif = await _cif(deps, me)
+        wanted = True if deps.statements is None else await deps.statements.wanted(cif.cif)
+        return {"wanted": wanted}
+
+    @app.put("/me/statements")
+    async def set_my_statements(deps: D, me: Trader, body: StatementChoiceBody) -> dict[str, Any]:
+        cif = await _cif(deps, me)
+        if deps.statements is None:
+            raise HTTPException(status_code=503, detail="statements are not configured")
+        await deps.statements.choose(cif.cif, body.wanted, deps.clock())
+        return {"wanted": body.wanted}
+
+    @app.get("/me/analysis")
+    async def my_analysis(
+        deps: D,
+        me: Trader,
+        account: Annotated[str | None, Query(pattern=r"^ACC[0-9]{8}$")] = None,
+        since: Annotated[int, Query(ge=0)] = 0,
+        until: Annotated[int | None, Query(ge=0)] = None,
+    ) -> dict[str, Any]:
+        """Trader's analysis: figures from the trader's own closed trades,
+        over all their accounts or one, in [since, until) (ms UTC)."""
+        cif = await _cif(deps, me)
+        owned = (
+            [a.acc for a in await deps.customers.accounts_for(cif.cif)] if deps.customers else []
+        )
+        if account is not None:
+            if account not in owned:
+                raise HTTPException(status_code=404, detail="unknown account")
+            owned = [account]
+        events: list[dict[str, Any]] = []
+        for acc in owned:
+            after = 0
+            while True:
+                page = await deps.history.account_events(acc, after, 1_000)
+                events += page
+                if len(page) < 1_000:
+                    break
+                after = int(page[-1]["seq"])
+        return {"accounts": owned, **analyse(trades_from(events), since, until)}
+
+    @app.get("/me/retakes")
+    async def my_retakes(deps: D, me: Trader) -> list[dict[str, Any]]:
+        """Breached accounts the trader may retake at the retake price (D-13.6)."""
+        cif = await _cif(deps, me)
+        policy = await _policy(deps)
+        out = []
+        for order in await _checkout(deps).retake_offers(cif.cif, deps.clock()):
+            product = policy.product(order.product_id)
+            on_sale = dict(policy.catalogue.sizes(product))
+            if product.id in policy.catalogue.products_off or order.size_cents not in on_sale:
+                continue  # not on sale now
+            quote = price(product, order.size_cents, 1, retake=True)
+            out.append(
+                {
+                    "of_ord": order.ord,
+                    "product_id": product.id,
+                    "size_cents": order.size_cents,
+                    "list_price_cents": quote.list_price_cents,
+                    "discount_percent": percent_text(quote.discount),
+                    "price_cents": quote.price_cents,
+                }
+            )
+        return out
+
+    @app.get("/payout-networks")
+    async def payout_networks(deps: D) -> list[dict[str, str]]:
+        """The networks a payout wallet may be added on now (D-14.26)."""
+        if deps.policy is None:
+            return []
+        open_ = (await deps.policy.current()).payouts.networks
+        return [
+            {"code": n.code, "name": n.name, "currency": n.currency, "hint": n.hint}
+            for code in open_
+            if (n := NETWORKS.get(code)) is not None
+        ]
 
     @app.get("/me/wallet")
     async def my_wallet(deps: D, me: Trader) -> dict[str, Any]:
@@ -1577,6 +3300,11 @@ def create_app(
         ip_country = request.headers.get(deps.country_header) if deps.country_header else None
         if ip_country is not None and not (len(ip_country) == 2 and ip_country.isupper()):
             ip_country = None  # unknown or malformed: no signal
+        mode = await _mode(deps)
+        if mode.maintenance:
+            raise _closed("maintenance", "the site is under maintenance; try again later")
+        if not mode.registering:
+            raise _closed("registration_closed", "registration is closed for now")
         form = Registration(body.full_name, dob, body.residence_country)
         try:
             cif = await _checkout(deps).register(
@@ -1586,18 +3314,179 @@ def create_app(
             raise HTTPException(status_code=409, detail="already registered") from exc
         except CheckoutError as exc:
             raise _refused(exc) from exc
-        return cif_view(cif)
+        view = cif_view(cif)
+        if body.ref is not None and deps.referrals is not None:
+            try:
+                await deps.referrals.attribute(cif.cif, body.ref, deps.clock())
+                view["referral"] = {"accepted": True, "code": None}
+            except ReferralRefused as exc:
+                view["referral"] = {"accepted": False, "code": exc.code}
+        return view
 
     @app.post("/orders", status_code=201)
     async def purchase(deps: D, me: Trader, body: PurchaseBody) -> dict[str, Any]:
         cif = await _cif(deps, me)
+        if not (await _mode(deps)).selling:  # rule AC17
+            raise _closed("maintenance", "challenges are not on sale during maintenance")
+        if deps.settings is not None and await deps.settings.pending_pages(me.subject):
+            raise HTTPException(  # rule AC10: accept the policies in force first
+                status_code=409,
+                detail={"code": "policies_pending", "message": "accept the updated policies"},
+            )
+        await check_method(deps, body)
+        if deps.reserve is not None:
+            await _reserve_allows(deps, body.product_id, body.code)
+        if deps.daily_classes is not None and await deps.daily_classes.watched(cif.cif):
+            await _no_instant_when_watched(deps, body.product_id)
+        if deps.disputes is not None and await deps.disputes.blocks_purchase(cif.cif):
+            raise HTTPException(  # D-14.22: a chargeback open or lost
+                status_code=403,
+                detail={
+                    "code": "purchases_held",
+                    "message": "purchases are held on this account; contact support",
+                },
+            )
+        rail = None
+        instructions = None
+        if deps.rails is not None and body.method is not None:
+            try:  # D-14.24: the method's own rail
+                rail = await deps.rails.for_method(body.method)
+                if rail.adapter == "manual":
+                    instructions = (await deps.rails.method(body.method)).instructions
+            except RailUnavailable as exc:
+                raise HTTPException(
+                    status_code=503,
+                    detail={"code": "payment_unavailable", "message": "payment is not available"},
+                ) from exc
         try:
             order, pay_url = await _checkout(deps).place_order(
-                cif, body.product_id, body.size_cents, body.code, deps.clock()
+                cif,
+                body.product_id,
+                body.size_cents,
+                body.code,
+                deps.clock(),
+                tuple(body.addons),
+                rail=rail,
             )
         except CheckoutError as exc:
             raise _refused(exc) from exc
-        return {**order_view(order), "pay_url": pay_url}
+        placed = {**order_view(order), "pay_url": pay_url}
+        if instructions is not None:  # a manual method: pay by hand, quoting the order
+            placed["pay_instructions"] = instructions
+            placed["pay_reference"] = order.ord
+        return placed
+
+    @app.post("/webhooks/payments/{method_id}")
+    async def payment_webhook(
+        deps: D,
+        request: Request,
+        method_id: Annotated[str, Path(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")],
+    ) -> dict[str, Any]:
+        """A payment provider's signed notice (D-14.24). Paid: the order is
+        paid and its account opens, once however often it is sent; the
+        amount must be the order's price. Disputed: recorded as a
+        chargeback at once (D-14.22). Refunded: staff are told to record
+        it. Anything else is acknowledged and ignored."""
+        if deps.rails is None:
+            raise HTTPException(status_code=404, detail="not found")
+        try:
+            rail = await deps.rails.for_method(method_id)
+            event = rail.parse(request.headers, await request.body())
+        except (RailUnavailable, RailRejected) as exc:
+            log.warning("payment notice for %s refused: %s", method_id, exc)
+            raise HTTPException(status_code=401, detail="not accepted") from exc
+        if event.kind == "nothing":
+            return {"ok": True, "done": "nothing"}
+        order = await _checkout(deps).order_for_payment(rail.name, event.provider_ref)
+        if order is None:
+            log.warning("payment notice for unknown invoice %s/%s", method_id, event.provider_ref)
+            return {"ok": True, "done": "unknown_invoice"}
+        now = deps.clock()
+        if event.kind == "paid":
+            if event.amount_cents != order.price_cents:
+                log.error(
+                    "payment notice %s: %s cents, order %s",
+                    order.ord,
+                    event.amount_cents,
+                    order.price_cents,
+                )
+                await _tell_finance(
+                    deps,
+                    "payment_mismatch",
+                    order.ord,
+                    f"Payment amount differs on {order.ord}",
+                    f"{method_id} reports {event.amount_cents} cents; "
+                    f"the order is {order.price_cents}. Not opened.",
+                    now,
+                )
+                return {"ok": True, "done": "amount_differs"}
+            try:
+                await _checkout(deps).payment_received(rail.name, event.provider_ref, now)
+            except CheckoutError as exc:
+                raise _refused(exc) from exc
+            return {"ok": True, "done": "paid"}
+        if event.kind == "disputed" and deps.disputes is not None:
+            try:
+                await deps.disputes.record_chargeback(
+                    order.ord,
+                    event.amount_cents or order.price_cents,
+                    0,
+                    str(event.detail.get("payment_id", event.provider_ref)),
+                    "reported by the payment provider",
+                    now,
+                    f"rail:{method_id}",
+                    now,
+                )
+            except DisputeRefused as exc:
+                log.warning("dispute on %s not recorded: %s", order.ord, exc)
+            return {"ok": True, "done": "disputed"}
+        if event.kind == "refunded":
+            await _tell_finance(
+                deps,
+                "refund_reported",
+                order.ord,
+                f"Refund reported on {order.ord}",
+                f"{method_id} reports a refund. Record it under Refunds and chargebacks.",
+                now,
+            )
+            return {"ok": True, "done": "refunded"}
+        return {"ok": True, "done": "nothing"}
+
+    async def _tell_finance(
+        deps: Deps, kind: str, ref: str, title: str, body: str, now: int
+    ) -> None:
+        if deps.desk is not None:
+            await deps.desk.notify("settings.change", kind, ref, title, body, now, urgent=True)
+
+    @app.get("/trial")
+    async def trial_offer(deps: D) -> dict[str, Any]:
+        """The free trial on offer (D-13.17); public."""
+        policy = await _policy(deps)
+        t = policy.trial
+        return {
+            "on": t.on,
+            "product_id": t.product_id,
+            "size_cents": t.size_cents,
+            "days": t.days,
+            "stage": rule_set_view(policy.trial_rule_set()) if t.on else None,
+        }
+
+    @app.post("/me/trial", status_code=201)
+    async def start_trial(deps: D, me: Trader) -> dict[str, Any]:
+        """Open the trader's free trial: no payment, one per customer."""
+        cif = await _cif(deps, me)
+        if not (await _mode(deps)).selling:  # rule AC17
+            raise _closed("maintenance", "trials do not start during maintenance")
+        if deps.settings is not None and await deps.settings.pending_pages(me.subject):
+            raise HTTPException(  # rule AC10: accept the policies in force first
+                status_code=409,
+                detail={"code": "policies_pending", "message": "accept the updated policies"},
+            )
+        try:
+            order = await _checkout(deps).start_trial(cif, deps.clock())
+        except CheckoutError as exc:
+            raise _refused(exc) from exc
+        return order_view(order)
 
     @app.get("/orders/{ord_id}")
     async def get_order(deps: D, me: Trader, ord_id: Ident) -> dict[str, Any]:
@@ -1646,6 +3535,7 @@ def create_app(
         [`start_ts`, `end_ts`), the symbols, a title, the currency and the
         publisher's schedule page where the firm's calendar files name them."""
         titles = await deps.news.titles() if deps.news is not None else {}
+        impacts = await deps.news.impacts() if deps.news is not None else {}
         listed = {
             e.event.event_id: e
             for c in (deps.news.calendars if deps.news is not None else ())
@@ -1661,6 +3551,9 @@ def create_app(
                     "release_ts": item.event.ts if item else None,
                     "currency": item.event.currency if item else None,
                     "source": item.source if item else None,
+                    # marked by the risk desk; every event here is restricted
+                    "impact": impacts.get(e["event_id"], DEFAULT_IMPACT),
+                    "restricted": True,
                 }
             )
         return sorted(out, key=lambda x: (x["start_ts"], x["event_id"]))
@@ -1747,13 +3640,23 @@ def create_app(
         return eligibility_view(found)
 
     @app.post("/accounts/{account_id}/payouts", status_code=201)
-    async def request_payout(deps: D, me: Trader, account_id: Ident) -> dict[str, Any]:
-        """Ask for the payout the eligibility shows now (MFA login, by policy)."""
+    async def request_payout(
+        deps: D, me: Trader, account_id: Ident, body: PayoutRequestBody | None = None
+    ) -> dict[str, Any]:
+        """Ask for the payout the eligibility shows now (MFA login, by policy),
+        through a withdrawal method when any is offered (D-14.25): its limits
+        are checked and its charge taken now."""
         await _owns(deps, me, account_id)
         cif = await _cif(deps, me)
         try:
             record = await _payouts(deps).request(
-                account_id, cif, me.subject, me.mfa, deps.clock(), me.auth_time
+                account_id,
+                cif,
+                me.subject,
+                me.mfa,
+                deps.clock(),
+                me.auth_time,
+                method=None if body is None else body.method,
             )
         except PayoutRefused as exc:
             raise _payout_refused(exc) from exc
@@ -1802,6 +3705,7 @@ def create_app(
     @app.post("/accounts/{account_id}/orders")
     async def place(deps: D, me: Trader, account_id: Ident, body: OrderBody) -> JSONResponse:
         await _owns(deps, me, account_id)
+        await throttle(deps, account_id)
         await no_payout_pending(deps, account_id)
 
         def build(ts: int) -> Input:
@@ -1827,6 +3731,7 @@ def create_app(
         """A trailing buy (follows the ask) or trailing sell (follows the bid);
         cancelled like any order (DELETE .../orders/{order_id})."""
         await _owns(deps, me, account_id)
+        await throttle(deps, account_id)
         await no_payout_pending(deps, account_id)
         order_id = body.order_id or deps.new_id()
         return await submit(
@@ -1850,6 +3755,7 @@ def create_app(
         """Set the position's trailing stop, replacing any it has; removed
         with DELETE .../orders/{order_id}."""
         await _owns(deps, me, account_id)
+        await throttle(deps, account_id)
         order_id = body.order_id or deps.new_id()
         return await submit(
             deps,
@@ -1861,6 +3767,7 @@ def create_app(
     @app.delete("/accounts/{account_id}/orders/{order_id}")
     async def cancel(deps: D, me: Trader, account_id: Ident, order_id: Ident) -> JSONResponse:
         await _owns(deps, me, account_id)
+        await throttle(deps, account_id)
         return await submit(deps, lambda ts: CancelOrder(account_id, order_id, ts))
 
     @app.post("/accounts/{account_id}/positions/{position_id}/close")
@@ -1868,6 +3775,7 @@ def create_app(
         deps: D, me: Trader, account_id: Ident, position_id: Ident, body: CloseBody
     ) -> JSONResponse:
         await _owns(deps, me, account_id)
+        await throttle(deps, account_id)
         return await submit(
             deps, lambda ts: ClosePosition(account_id, position_id, ts, body.volume)
         )
@@ -1877,6 +3785,7 @@ def create_app(
         deps: D, me: Trader, account_id: Ident, position_id: Ident, body: StopsBody
     ) -> JSONResponse:
         await _owns(deps, me, account_id)
+        await throttle(deps, account_id)
         return await submit(
             deps,
             lambda ts: ModifyStops(account_id, position_id, body.stop_loss, body.take_profit, ts),
@@ -1905,7 +3814,8 @@ def create_app(
         history = [
             {"kind": e.kind, "ts": e.ts, "detail": dict(e.detail)} for e in await store.history(prg)
         ]
-        return {**progression_view(record), "history": history}
+        waiting = proposal_json(open_proposal(await store.history(prg)))
+        return {**progression_view(record), "proposal": waiting, "history": history}
 
     async def decide(deps: Deps, me: Principal, prg: str, approve: bool, reason: str) -> Any:
         try:
@@ -1917,16 +3827,20 @@ def create_app(
                 "unknown": 404,
                 "not_in_review": 409,
                 "own_progression": 403,
+                "four_eyes": 403,
                 "open_case": 409,
             }[exc.code]
             raise HTTPException(
                 status_code=status, detail={"code": exc.code, "message": str(exc)}
             ) from exc
-        return progression_view(record)
+        waiting = open_proposal(await _lifecycle(deps).store.history(prg))
+        return {**progression_view(record), "proposal": proposal_json(waiting)}
 
     @app.post("/staff/progressions/{prg}/approve")
     async def approve(deps: D, me: Approver, prg: PrgId, body: DecisionBody) -> dict[str, Any]:
-        """Approve a funded review: funded onboarding follows (step 3b)."""
+        """Approve a funded review: funded onboarding follows (step 3b). Rule
+        AC00: the first decision is a proposal; a second person, never the
+        proposer, carries it out (the same decision) or rejects it."""
         result: dict[str, Any] = await decide(deps, me, prg, True, body.reason)
         return result
 
@@ -1936,73 +3850,6 @@ def create_app(
         return result
 
     # --- employees: identity reviews ---------------------------------------------------
-
-    def _lists(deps: Deps) -> CustomerList:
-        if deps.customer_list is None:
-            raise HTTPException(status_code=404, detail="no customer lists on this server")
-        return deps.customer_list
-
-    @app.get("/staff/customers")
-    async def staff_customers(
-        deps: D,
-        me: Viewer,
-        q: Annotated[str | None, Query(max_length=100)] = None,
-        status: Annotated[str | None, Query(pattern="^(registered|blocked)$")] = None,
-        limit: Annotated[int, Query(ge=1, le=1_000)] = 200,
-    ) -> list[dict[str, Any]]:
-        """Registered customers, newest first, with how many accounts each
-        has; `q` searches the CIF, email and name (apprentices: masked)."""
-        lists = _lists(deps)
-        counts = await lists.account_counts()
-        return [
-            {**cif_view(c), "accounts": counts.get(c.cif, 0)}
-            for c in await lists.customers(q or None, status, limit)
-        ]
-
-    @app.get("/staff/customers/{cif}")
-    async def staff_customer(deps: D, me: Viewer, cif: CifId) -> dict[str, Any]:
-        """One customer: the record, each account with its live state, the
-        orders."""
-        record = await deps.customers.cif(cif)
-        if record is None:
-            raise HTTPException(status_code=404, detail="unknown customer")
-        accounts = []
-        for a in await deps.customers.accounts_for(cif):
-            live = await deps.live.account(a.acc)
-            accounts.append({**account_record_view(a), **_live_summary(live)})
-        orders = [order_view(o) for o in await deps.customers.orders_for(cif)]
-        return {**cif_view(record), "account_list": accounts, "orders": orders}
-
-    @app.get("/staff/accounts")
-    async def staff_accounts(
-        deps: D,
-        me: Viewer,
-        stage: Annotated[str | None, Query(pattern="^(s1|s2|funded)$")] = None,
-        status: Annotated[str | None, Query(pattern="^(active|passed|breached|voided)$")] = None,
-        limit: Annotated[int, Query(ge=1, le=1_000)] = 500,
-    ) -> list[dict[str, Any]]:
-        """Every trading account, newest first, with its owner and live state
-        (status, balance, equity); filter by stage and status."""
-        lists = _lists(deps)
-        owners: dict[str, CifRecord | None] = {}
-        out = []
-        for a in await lists.all_accounts(stage, limit):
-            live = _live_summary(await deps.live.account(a.acc))
-            if status is not None and live["status"] != status:
-                continue
-            if a.cif not in owners:
-                owners[a.cif] = await deps.customers.cif(a.cif)
-            owner = owners[a.cif]
-            out.append(
-                {
-                    **account_record_view(a),
-                    **live,
-                    "cif": a.cif,
-                    "full_name": owner.full_name if owner else None,
-                    "email": owner.email if owner else None,
-                }
-            )
-        return out
 
     @app.get("/staff/onboardings")
     async def onboardings(
@@ -2038,7 +3885,13 @@ def create_app(
                     else None,
                     "document_country": result.document_country,
                 }
-        return {**onboarding_view(record), "verified": verified, "history": history}
+        waiting = proposal_json(open_proposal(await store.history(onb)))
+        return {
+            **onboarding_view(record),
+            "verified": verified,
+            "proposal": waiting,
+            "history": history,
+        }
 
     async def decide_onboarding(
         deps: Deps, me: Principal, onb: str, approve: bool, reason: str
@@ -2049,13 +3902,15 @@ def create_app(
             )
         except OnboardingStateError as exc:
             raise _onboarding_refused(exc) from exc
-        return onboarding_view(record)
+        waiting = open_proposal(await _onboarding(deps).store.history(onb))
+        return {**onboarding_view(record), "proposal": proposal_json(waiting)}
 
     @app.post("/staff/onboardings/{onb}/approve")
     async def approve_onboarding(
         deps: D, me: IdentityReviewer, onb: OnbId, body: DecisionBody
     ) -> dict[str, Any]:
-        """Accept a verified identity that differs from the customer record."""
+        """Accept a verified identity that differs from the customer record.
+        Rule AC00: two people, as a funded review."""
         return await decide_onboarding(deps, me, onb, True, body.reason)
 
     @app.post("/staff/onboardings/{onb}/deny")
@@ -2091,6 +3946,115 @@ def create_app(
         record = await _cases(deps).store.case(cas)
         assert record is not None
         return {**case_view(record), "alert": alr}
+
+    def _traders(deps: Deps) -> Traders:
+        if deps.traders is None:
+            raise HTTPException(status_code=503, detail="trader directory not available")
+        return deps.traders
+
+    @app.get("/staff/traders")
+    async def list_traders(
+        request: Request,
+        deps: D,
+        me: Viewer,
+        segment: SEGMENT = "all",
+        q: Annotated[str | None, Query(min_length=2, max_length=80)] = None,
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> dict[str, Any]:
+        """Traders by status (rule AC19), newest first, with each segment's
+        count; an apprentice sees names and emails masked, and searches by
+        CIF only (a name or email search would confirm what the mask hides)."""
+        d = _traders(deps)
+        by_cif = bool(getattr(request.state, "mask_pii", False))
+        found = await d.traders(segment, q, limit, offset, cif_only=by_cif)
+        return {"counts": await d.counts(), "traders": found}
+
+    def _reports(deps: Deps) -> ReportSource:
+        if deps.reports is None:
+            raise HTTPException(status_code=503, detail="reports not available")
+        return deps.reports
+
+    def _tx_filter(
+        type: TX_TYPE | None,
+        status: TX_STATUS | None,
+        cif: str | None,
+        remark: str | None,
+        since: int | None,
+        until: int | None,
+    ) -> TxFilter:
+        return TxFilter(type, status, cif, remark, since, until)
+
+    @app.get("/staff/reports/transactions")
+    async def transaction_log(
+        deps: D,
+        me: Viewer,
+        type: TX_TYPE | None = None,
+        status: TX_STATUS | None = None,
+        cif: Annotated[str | None, Query(pattern=r"^CIF[0-9]{8}$")] = None,
+        remark: Annotated[str | None, Query(min_length=2, max_length=80)] = None,
+        since: Annotated[int | None, Query(ge=0)] = None,
+        until: Annotated[int | None, Query(ge=0)] = None,
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> dict[str, Any]:
+        """The transaction log (rule AC20): purchases (money in) and payouts
+        (money out), newest first, filtered by type, status, trader, remark
+        and time (epoch ms, `until` excluded); totals count money once
+        settled."""
+        f = _tx_filter(type, status, cif, remark, since, until)
+        return await _reports(deps).transactions(f, limit, offset)
+
+    @app.get("/staff/reports/transactions/export")
+    async def transaction_export(
+        deps: D,
+        me: Annotated[Principal, Depends(_can("staff.view"))],
+        type: TX_TYPE | None = None,
+        status: TX_STATUS | None = None,
+        cif: Annotated[str | None, Query(pattern=r"^CIF[0-9]{8}$")] = None,
+        remark: Annotated[str | None, Query(min_length=2, max_length=80)] = None,
+        since: Annotated[int | None, Query(ge=0)] = None,
+        until: Annotated[int | None, Query(ge=0)] = None,
+    ) -> Response:
+        """The filtered transaction log as CSV, at most EXPORT_LIMIT rows
+        (staff with full view; an apprentice does not export)."""
+        f = _tx_filter(type, status, cif, remark, since, until)
+        found = await _reports(deps).transactions(f, EXPORT_LIMIT + 1, 0)
+        rows = found["rows"]
+        if len(rows) > EXPORT_LIMIT:
+            raise HTTPException(
+                status_code=422, detail=f"over {EXPORT_LIMIT} rows: narrow the filters"
+            )
+        buffer = io.StringIO()
+        csv.writer(buffer, lineterminator="\r\n").writerows(export_rows(rows))
+        return Response(
+            content=buffer.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="transactions.csv"'},
+        )
+
+    @app.get("/staff/reports/emails")
+    async def email_log(
+        deps: D,
+        me: Viewer,
+        delivery: Literal["sent", "failed", "waiting"] | None = None,
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> list[dict[str, Any]]:
+        """Emails sent to traders (rule AC20), newest first, with the latest
+        delivery state; subjects only, never bodies."""
+        return await _reports(deps).emails(delivery, limit, offset)
+
+    @app.get("/staff/traders/{cif}")
+    async def get_trader(
+        deps: D, me: Viewer, cif: Annotated[str, Path(pattern=r"^CIF[0-9]{8}$")]
+    ) -> dict[str, Any]:
+        """One trader's file (rule AC19): accounts, purchases, identity checks,
+        cases, payouts, emails sent and registration events."""
+        found = await _traders(deps).trader(cif)
+        if found is None:
+            raise HTTPException(status_code=404, detail="unknown trader")
+        return found
 
     @app.get("/staff/cases")
     async def list_cases(
@@ -2229,7 +4193,20 @@ def create_app(
         history = [
             {"kind": e.kind, "ts": e.ts, "detail": e.detail} for e in await store.history(po)
         ]
-        return {**payout_view(record), "wallet": wallet_view(wallet), "history": history}
+        try:
+            measure = await _payouts(deps).short_hold(record.acc)
+        except Exception:  # the history projection is not readable
+            measure = None
+        found = None if deps.classes is None else await deps.classes.account_class(record.acc)
+        return {
+            **payout_view(record),
+            "wallet": wallet_view(wallet),
+            "history": history,
+            "short_hold": None if measure is None else measure.view(),
+            "risk_class": None
+            if found is None
+            else {"class": found[0], "reason": found[1], "since": found[2]},
+        }
 
     async def payout_step(step: Callable[[], Awaitable[PayoutRecord]]) -> dict[str, Any]:
         try:
@@ -2260,6 +4237,66 @@ def create_app(
         payouts = _payouts(deps)
         return await payout_step(lambda: payouts.deny(po, me.subject, body.reason, deps.clock()))
 
+    @app.get("/admin/general")
+    async def admin_general(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """The firm-wide basics (rule AC05, General), read only: each with
+        what it means and why it is fixed in the deployment rather than a
+        console setting."""
+        policy = await _policy(deps)
+        now = deps.clock()
+        reset = NEW_YORK_17.next_boundary(now)
+        return [
+            {
+                "name": "Base currency",
+                "value": "US dollar (USD)",
+                "explains": "Prices, balances, fees and payouts are kept in US cents.",
+                "why_fixed": "Every amount in the records is in US cents; another currency "
+                "would need a conversion of every record, not a switch.",
+            },
+            {
+                "name": "Trading day",
+                "value": "17:00 to 17:00 New York time (America/New_York)",
+                "explains": "Daily loss limits and trading days are counted from this "
+                f"reset; the next is at {utc_text(reset)}.",
+                "why_fixed": "The forex market's day close. Moving it would move every "
+                "running account's daily limit in the middle of a day.",
+            },
+            {
+                "name": "Time in records",
+                "value": "UTC, to the millisecond",
+                "explains": "Every record carries its time in UTC; screens may show local time.",
+                "why_fixed": "Records must replay the same way on any machine.",
+            },
+            {
+                "name": "Trading configuration version",
+                "value": policy.trading.config_version,
+                "explains": "The version of the instrument and trading settings in force.",
+                "why_fixed": "Set by the policy file; product changes go through Setting "
+                "proposals.",
+            },
+            {
+                "name": "Engine version",
+                "value": _engine_version(),
+                "explains": "The version of the engine serving this console.",
+                "why_fixed": "Changes with each release.",
+            },
+        ]
+
+    @app.get("/admin/security")
+    async def admin_security(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """The security switches (rule AC16), each with what it does; all are
+        locked in the policy file and cannot be changed from the console."""
+        policy = await _policy(deps)
+        return [
+            {
+                "name": s.name,
+                "value": switch_value(policy, s.name),
+                "locked": True,
+                "explains": s.explains,
+            }
+            for s in LOCKED_SWITCHES
+        ]
+
     @app.get("/admin/access")
     async def admin_access(deps: D, me: SettingsReader) -> dict[str, Any]:
         """The country-gating switch and list in force, and the minimum age."""
@@ -2276,21 +4313,32 @@ def create_app(
         return (await _staff_policy(deps)).proposal_expiry_hours * 3_600_000
 
     async def propose_setting(
-        deps: Deps, me: Principal, setting: CountryGating | StageLimits, reason: str
+        deps: Deps, me: Principal, setting: Setting, reason: str
     ) -> dict[str, Any]:
-        """The change waits for a second admin; they are notified."""
+        """The change waits for a second person (rule AC00); they are
+        notified. Owner-level changes (AC01) wait for the other owner."""
         now = deps.clock()
+        tier = (await _access(deps, me)).tier
         try:
-            proposal = await _settings(deps).propose(me.subject, me.email, setting, reason, now)
+            proposal = await _settings(deps).propose(
+                me.subject, me.email, setting, reason, now, tier=tier
+            )
         except SettingsError as exc:
             raise _settings_refused(exc) from exc
         if deps.desk is not None:
             kind, _ = to_json(setting)
+            who = (
+                "the other owner"
+                if owner_level(setting)
+                else "an owner"
+                if isinstance(setting, OWNER_APPROVES)
+                else "a second admin"
+            )
             await deps.desk.notify(
                 "settings.change",
                 "settings_proposal",
                 f"setting-proposal:{proposal.id}",
-                f"A {kind.replace('_', ' ')} change waits for a second admin",
+                f"A {kind.replace('_', ' ')} change waits for {who}",
                 f"Proposal {proposal.id} by {me.email or me.subject}: {reason}",
                 now,
             )
@@ -2314,17 +4362,15 @@ def create_app(
     async def approve_setting(
         deps: D, me: Me, pid: Annotated[int, Path(ge=1)], body: DecisionBody
     ) -> JSONResponse:
-        """The second admin (T4 or above, never the maker): the change takes
-        effect. 200 when in force, 202 while the engine has not answered."""
+        """The second person, never the maker (rule AC00): an admin or owner
+        for country gating; the other owner, or the owners' stand-in, for a
+        product change; the other owner for a stand-in appointment. The
+        change takes effect: 200 when in force, 202 while the engine has
+        not answered."""
         access = await _need(deps, me, "settings.change")
-        if access.tier is None or access.tier < Tier.ADMIN:
-            raise HTTPException(
-                status_code=403,
-                detail={"code": "forbidden", "message": "a second admin (T4) approves settings"},
-            )
         try:
             status, rule_set = await _settings(deps).approve(
-                pid, me.subject, body.reason, deps.clock(), await expiry_ms(deps)
+                pid, me.subject, body.reason, deps.clock(), await expiry_ms(deps), tier=access.tier
             )
         except SettingsError as exc:
             raise _settings_refused(exc) from exc
@@ -2339,8 +4385,11 @@ def create_app(
     async def reject_setting(
         deps: D, me: SettingsChanger, pid: Annotated[int, Path(ge=1)], body: DecisionBody
     ) -> dict[str, Any]:
+        tier = (await _access(deps, me)).tier
         try:
-            found = await _settings(deps).reject(pid, me.subject, body.reason, deps.clock())
+            found = await _settings(deps).reject(
+                pid, me.subject, body.reason, deps.clock(), tier=tier
+            )
         except SettingsError as exc:
             raise _settings_refused(exc) from exc
         await close_proposal(deps, pid, "rejected")
@@ -2393,21 +4442,22 @@ def create_app(
                 body.daily_loss_percent,
                 body.max_loss_percent,
                 body.max_loss_kind,
+                body.floor_restarts_after_payout,
+                body.floor_locks_at_start,
             )
             if (await _staff_policy(deps)).settings_need_second_admin:
                 return JSONResponse(
                     await propose_setting(deps, me, setting, body.reason), status_code=202
                 )
+            if (await _access(deps, me)).tier != Tier.OWNER:
+                raise SettingsError("owners_only", "an owner changes a product (rule AC01)")
             status, rule_set = await settings.set_stage_limits(
                 me.subject, me.email, setting, body.reason, deps.clock()
             )
         except PolicyError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         except SettingsError as exc:
-            http_status = {"unknown": 404, "engine_refused": 502}.get(exc.code, 422)
-            raise HTTPException(
-                status_code=http_status, detail={"code": exc.code, "message": str(exc)}
-            ) from exc
+            raise _settings_refused(exc) from exc
         applied = status.applied_at is not None
         return JSONResponse(
             {
@@ -2417,6 +4467,1011 @@ def create_app(
             },
             status_code=200 if applied else 202,
         )
+
+    # --- the owners' stand-in approver (rule AC00, decided 8 Nov 2026) -----------------
+
+    # --- payment and withdrawal methods (rules AC02, AC13, AC14) ------------------------
+
+    async def check_method(deps: Deps, body: PurchaseBody) -> None:
+        """Rule AC13: once payment methods are attached, a purchase names an
+        enabled one, its provider is this checkout's, and the list price is
+        within its limits. With none attached the checkout's provider is used."""
+        if deps.settings is None:
+            return
+        methods = {
+            m.method_id: m
+            for m in (await deps.settings.methods()).values()
+            if m.kind == "payment" and m.enabled
+        }
+        if not methods:
+            return
+        method = methods.get(body.method or "")
+        wrong = (
+            deps.rails is None  # with rails, each method brings its own (D-14.24)
+            and deps.checkout is not None
+            and method is not None
+            and (method.adapter != deps.checkout.adapter)
+        )
+        if method is None or wrong:
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "method", "message": f"choose one of {sorted(methods)}"},
+            )
+        try:
+            prices = dict((await _policy(deps)).product(body.product_id).prices_cents)
+        except KeyError:
+            return  # the checkout refuses an unknown product
+        price = prices.get(body.size_cents)
+        if price is not None and not method.allows(price):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "method_limits",
+                    "message": f"{method.name} does not take this amount",
+                },
+            )
+
+    @app.get("/payment-methods")
+    async def payment_methods(
+        deps: D, kind: Literal["payment", "withdrawal"] = "payment"
+    ) -> list[dict[str, Any]]:
+        """The enabled methods of one kind, with limits and charges (public)."""
+        return [
+            {k: v for k, v in method_json(m).items() if k != "adapter"}
+            for m in sorted((await _settings(deps).methods()).values(), key=lambda m: m.method_id)
+            if m.kind == kind and m.enabled
+        ]
+
+    @app.get("/admin/payment-methods")
+    async def admin_payment_methods(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """Every method, and which secrets each has set (never their values)."""
+        settings = _settings(deps)
+        secrets = await settings.secrets()
+        return {
+            "adapters": list(ADAPTERS),
+            "methods": [
+                {
+                    **method_json(m),
+                    "secrets": sorted(name for (mid, name) in secrets if mid == m.method_id),
+                }
+                for m in sorted((await settings.methods()).values(), key=lambda m: m.method_id)
+            ],
+        }
+
+    @app.put("/admin/payment-methods/{method_id}")
+    async def propose_method(
+        deps: D,
+        me: SettingsChanger,
+        method_id: Annotated[str, Path(pattern=METHOD_ID.pattern)],
+        body: MethodBody,
+    ) -> dict[str, Any]:
+        """Attach or change a method (enable or disable it too): an admin or
+        owner proposes, an owner who is not the proposer approves (AC02)."""
+        try:
+            method = method_from_json(
+                {**body.model_dump(exclude={"reason"}), "method_id": method_id}
+            )
+        except (PolicyError, KeyError) as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return await propose_setting(deps, me, method, body.reason)
+
+    @app.put("/admin/payment-methods/{method_id}/secrets/{name}")
+    async def propose_secret(
+        deps: D,
+        me: SettingsChanger,
+        method_id: Annotated[str, Path(pattern=METHOD_ID.pattern)],
+        name: Annotated[str, Path(pattern=SECRET_NAME.pattern)],
+        body: SecretBody,
+    ) -> dict[str, Any]:
+        """Set or replace a secret (AC14): encrypted at once, never shown
+        again; it takes effect when an owner approves."""
+        if method_id not in await _settings(deps).methods():
+            raise HTTPException(status_code=404, detail="unknown method")
+        try:
+            sealed = deps.vault.seal(method_id, name, body.value, os.urandom(12))
+        except SecretsUnavailable as exc:
+            raise HTTPException(
+                status_code=503, detail={"code": "no_secrets_key", "message": str(exc)}
+            ) from exc
+        out = await propose_setting(deps, me, sealed, body.reason)
+        return out
+
+    # --- the website's text (rules AC07, AC08) ------------------------------------------
+
+    @app.get("/site")
+    async def site(deps: D) -> dict[str, Any]:
+        """The home page text approved for each section (sections not edited
+        are absent: the site keeps its own wording), with every product figure
+        filled from the products and policy in force (public)."""
+        return await _public_site(deps)
+
+    async def _site_values(deps: Deps) -> dict[str, str]:
+        """Each token's value now: product figures (AC08) and live figures
+        counted from the records (AC09)."""
+        values = token_values(await _policy(deps))
+        if deps.claims is not None:
+            values |= await deps.claims.live(deps.clock())
+        return values
+
+    async def _public_site(deps: Deps) -> dict[str, Any]:
+        """The approved sections as the public site shows them; testimonials
+        filled from the traders' own records, those withdrawn left out."""
+        values = await _site_values(deps)
+        sections = await _settings(deps).site() if deps.settings is not None else {}
+        site = {name: rendered(s, values) for name, s in sorted(sections.items())}
+        chosen = site.get("testimonials")
+        if chosen is not None:
+            ids = [int(i["testimonial"]) for i in chosen["items"]]
+            found = {} if deps.claims is None else await deps.claims.shown(ids)
+            chosen["items"] = [found[i] | {"id": i} for i in ids if i in found]
+        return site
+
+    @app.get("/admin/notices")
+    async def admin_notices(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """The notification templates (rule AC12): each event's variables and
+        built-in wording, the wording in force, and the email wrapper."""
+        current = Notices() if deps.settings is None else await deps.settings.notices()
+        return {
+            "channels": list(CHANNELS),
+            "events": {
+                name: {
+                    "label": e.label,
+                    "variables": dict(e.variables),
+                    "required": sorted(e.required),
+                    "default": {"subject": e.subject, "body": e.body},
+                    "sample": dict(e.sample),
+                }
+                for name, e in EVENTS.items()
+            },
+            "templates": {
+                name: {
+                    "subject": current.template(name).subject,
+                    "body": current.template(name).body,
+                    "approved": name in current.templates,
+                }
+                for name in EVENTS
+            },
+            "wrapper": {"email": current.wrapper},
+            "default_wrapper": DEFAULT_WRAPPER,
+            "limits": {"subject": SUBJECT_MAX, "body": BODY_MAX, "wrapper": WRAPPER_MAX},
+        }
+
+    @app.put("/admin/notices/{event}")
+    async def propose_notice(
+        deps: D,
+        me: SettingsChanger,
+        event: Annotated[str, Path(pattern=r"^[a-z_]{1,40}$")],
+        body: NoticeTemplateBody,
+    ) -> dict[str, Any]:
+        """New wording for one event's email: a proposal a second admin or
+        owner approves (rules AC00, AC12)."""
+        try:
+            setting = NoticeTemplate(event, body.subject, body.body)
+        except PolicyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return await propose_setting(deps, me, setting, body.reason)
+
+    @app.put("/admin/notice-wrapper/{channel}")
+    async def propose_wrapper(
+        deps: D,
+        me: SettingsChanger,
+        channel: Annotated[str, Path(pattern=r"^[a-z]{1,20}$")],
+        body: NoticeWrapperBody,
+    ) -> dict[str, Any]:
+        """New text around every email body ({body} once), by proposal."""
+        try:
+            setting = NoticeWrapper(channel, body.text)
+        except PolicyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return await propose_setting(deps, me, setting, body.reason)
+
+    @app.get("/admin/offering")
+    async def admin_offering(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """Products and account sizes, each on sale or switched off, with the
+        allocation cap and the one-Instant rule (review D4)."""
+        policy = await _policy(deps)
+        c = policy.catalogue
+        return {
+            "products": [
+                {
+                    "id": p.id,
+                    "name": p.name,
+                    "on": p.id not in c.products_off,
+                    "instant": instant_funding(p),
+                    "sizes": [
+                        {"size_cents": s, "price_cents": price, "on": s not in c.sizes_off}
+                        for s, price in p.prices_cents
+                    ],
+                }
+                for p in policy.products
+            ],
+            "sizes": [{"size_cents": s, "on": s not in c.sizes_off} for s in all_sizes(policy)],
+            "allocation_cap_cents": policy.scaling.max_allocation_cents,
+            "one_instant_funding_per_trader": c.one_instant_funding_per_trader,
+            "unpaid_hold_hours": c.unpaid_hold_hours,
+            "addons": [
+                {
+                    "id": o.id,
+                    "price_percent": percent_text(o.price),
+                    "products": sorted(o.products),
+                    "on": o.id not in policy.addons.off,
+                }
+                for o in policy.addons.offers
+            ],
+        }
+
+    @app.put("/admin/offering")
+    async def propose_offering(deps: D, me: SettingsChanger, body: OfferingBody) -> dict[str, Any]:
+        """Switch products or account sizes off (or on again): a proposal a
+        second admin or owner approves (rule AC00). Stops new sales only."""
+        policy = await _policy(deps)
+        addons_off = policy.addons.off if body.addons_off is None else frozenset(body.addons_off)
+        setting = Offering(frozenset(body.products_off), frozenset(body.sizes_off), addons_off)
+        try:
+            check_catalogue(policy, setting.products_off, setting.sizes_off)
+            if unknown := sorted(addons_off - {o.id for o in policy.addons.offers}):
+                raise PolicyError(f"unknown add-ons {unknown}")
+        except PolicyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return await propose_setting(deps, me, setting, body.reason)
+
+    # --- subscribers (rule AC25) -----------------------------------------------------
+
+    def _subscribers(deps: Deps) -> Subscribers:
+        if deps.subscribers is None:
+            raise HTTPException(status_code=503, detail="the newsletter is not configured")
+        return deps.subscribers
+
+    async def _captcha(deps: Deps, request: Request, token: str | None) -> None:
+        """When the captcha is on, a public form needs a good token (AC22)."""
+        if deps.settings is None:
+            return
+        ext = (await deps.settings.extensions()).get("captcha")
+        if ext is None or not ext.enabled:
+            return
+        sealed = (await deps.settings.secrets()).get((secret_owner("captcha"), "secret_key"))
+        if sealed is None:
+            # cannot happen through the API (the captcha is switched on only
+            # with its secret in force); if it does, refuse rather than pass
+            raise HTTPException(
+                status_code=503,
+                detail={"code": "captcha_unset", "message": "this form is closed; try again later"},
+            )
+        ip = client_ip(
+            request.headers.get(deps.client_ip_header) if deps.client_ip_header else None,
+            request.client.host if request.client else None,
+        )
+        if not token or not await deps.captcha(deps.vault.open(sealed), token, ip or None):
+            raise HTTPException(
+                status_code=400,
+                detail={"code": "captcha", "message": "confirm you are not a robot and try again"},
+            )
+
+    @app.get("/site/extensions")
+    async def site_extensions(deps: D) -> dict[str, Any]:
+        """Live chat, captcha and analytics switched on, with their public
+        ids (public; rule AC22). Never a secret."""
+        found = {} if deps.settings is None else await deps.settings.extensions()
+        return public_view(found)
+
+    @app.get("/admin/extensions")
+    async def admin_extensions(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """Each slot: its provider, whether on, its public id and whether its
+        secret is set (never the secret; rules AC14, AC22)."""
+        found = await _settings(deps).extensions()
+        sealed = await _settings(deps).secrets()
+        return {
+            slot: {
+                "provider": provider,
+                "enabled": (e := found.get(slot)) is not None and e.enabled,
+                "public_id": "" if e is None else e.public_id,
+                "secret": None
+                if slot not in EXTENSION_SECRETS
+                else (secret_owner(slot), EXTENSION_SECRETS[slot]) in sealed,
+            }
+            for slot, provider in EXTENSION_PROVIDERS.items()
+        }
+
+    @app.put("/admin/extensions/{slot}")
+    async def propose_extension(
+        deps: D,
+        me: SettingsChanger,
+        slot: Annotated[str, Path(pattern="^(chat|captcha|analytics)$")],
+        body: ExtensionBody,
+    ) -> dict[str, Any]:
+        """Switch a slot on or off, or change its public id: a proposal a
+        second admin or owner approves (AC00, AC22)."""
+        try:
+            setting = Extension(slot, body.enabled, body.public_id)
+        except PolicyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if body.enabled and slot in EXTENSION_SECRETS:
+            sealed = await _settings(deps).secrets()
+            if (secret_owner(slot), EXTENSION_SECRETS[slot]) not in sealed:
+                raise HTTPException(
+                    status_code=409,
+                    detail={
+                        "code": "secret_first",
+                        "message": "approve this slot's secret key first, then switch it on",
+                    },
+                )
+        return await propose_setting(deps, me, setting, body.reason)
+
+    @app.put("/admin/extensions/{slot}/secret")
+    async def propose_extension_secret(
+        deps: D,
+        me: SettingsChanger,
+        slot: Annotated[str, Path(pattern="^captcha$")],
+        body: SecretBody,
+    ) -> dict[str, Any]:
+        """Set or replace a slot's secret: encrypted at once, never shown
+        again, in force when an owner approves (AC02, AC14, AC22)."""
+        try:
+            sealed = deps.vault.seal(
+                secret_owner(slot), EXTENSION_SECRETS[slot], body.value, os.urandom(12)
+            )
+        except SecretsUnavailable as exc:
+            raise HTTPException(
+                status_code=503, detail={"code": "no_secrets_key", "message": str(exc)}
+            ) from exc
+        return await propose_setting(deps, me, sealed, body.reason)
+
+    @app.get("/subscribe")
+    async def subscribe_wording(deps: D) -> dict[str, Any]:
+        """The wording shown beside the newsletter button and its version
+        (public): a subscription names the version the visitor saw."""
+        return await _subscribers(deps).wording()
+
+    @app.post("/subscribers", status_code=202)
+    async def subscribe(deps: D, request: Request, body: SubscribeBody) -> dict[str, Any]:
+        """Ask for the newsletter (public): a confirmation email follows.
+        The answer is the same whether or not the address is known."""
+        await _captcha(deps, request, body.captcha)
+        country = request.headers.get(deps.country_header) if deps.country_header else None
+        try:
+            await _subscribers(deps).subscribe(
+                body.email, body.source, body.version, country, deps.clock()
+            )
+        except SubscribeRefused as exc:
+            status = {"closed": 409, "no_mail": 503, "busy": 429}.get(exc.code, 400)
+            raise HTTPException(
+                status_code=status, detail={"code": exc.code, "message": str(exc)}
+            ) from exc
+        return {"status": "check_email"}
+
+    @app.post("/subscribers/confirm")
+    async def subscribe_confirm(deps: D, body: TokenBody) -> dict[str, Any]:
+        """Follow the emailed link: the address joins the list (public)."""
+        return {"confirmed": await _subscribers(deps).confirm(body.token, deps.clock())}
+
+    @app.post("/subscribers/unsubscribe")
+    async def subscribe_leave(deps: D, body: TokenBody) -> dict[str, Any]:
+        """Leave the list by the emailed link (public)."""
+        return {"unsubscribed": await _subscribers(deps).unsubscribe(body.token, deps.clock())}
+
+    @app.get("/staff/subscribers")
+    async def subscriber_list(
+        deps: D, me: SettingsReader, status: str | None = None
+    ) -> list[dict[str, Any]]:
+        """Each address with its consent record (time, source, wording
+        shown, country) and its state; `status` filters."""
+        if status not in (None, "pending", "confirmed", "unsubscribed"):
+            raise HTTPException(
+                status_code=400, detail="status: pending, confirmed or unsubscribed"
+            )
+        return [asdict(c) for c in await _subscribers(deps).consents(status)]
+
+    @app.get("/staff/subscribers.csv")
+    async def subscriber_export(deps: D, me: SettingsReader) -> Response:
+        """The confirmed list with consent records, for a mailing tool."""
+        out = io.StringIO()
+        w = csv.writer(out)
+        w.writerow(
+            ["email", "subscribed_at", "confirmed_at", "source", "wording_version", "country"]
+        )
+        for c in await _subscribers(deps).consents("confirmed"):
+            w.writerow(
+                [
+                    c.email,
+                    c.subscribed_at,
+                    c.confirmed_at,
+                    c.source,
+                    c.wording_version,
+                    c.country or "",
+                ]
+            )
+        return Response(
+            out.getvalue(),
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="subscribers.csv"'},
+        )
+
+    def _newsletter(deps: Deps) -> Newsletter:
+        if deps.newsletter is None:
+            raise HTTPException(status_code=503, detail="the newsletter is not configured")
+        return deps.newsletter
+
+    async def _erasures(deps: Deps, me: Principal) -> Erasures:
+        """Erasure is the owners' alone (rule AC27): one proposes, the other
+        decides. The owners' stand-in never acts here."""
+        if deps.erasures is None:
+            raise HTTPException(status_code=503, detail="erasure is not configured")
+        if (await _access(deps, me)).tier != Tier.OWNER:
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "owners_only", "message": "only the owners erase personal data"},
+            )
+        return deps.erasures
+
+    def _erasure_refused(exc: ErasureRefused) -> HTTPException:
+        status = {"unknown": 404, "not_maker": 403}.get(exc.code, 409)
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    @app.get("/admin/erasures")
+    async def erasure_list(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """Erasures proposed, their decision and what each overwrote (D-15.5)."""
+        return [asdict(e) for e in await (await _erasures(deps, me)).erasures()]
+
+    @app.post("/admin/erasures", status_code=201)
+    async def erasure_propose(deps: D, me: SettingsChanger, body: ErasureBody) -> dict[str, Any]:
+        """Propose erasing a customer's personal data; refused while it must
+        be kept (retention, open money, open case). The other owner decides."""
+        try:
+            eid = await (await _erasures(deps, me)).propose(
+                body.cif, me.subject, body.reason, deps.clock()
+            )
+        except ErasureRefused as exc:
+            raise _erasure_refused(exc) from exc
+        return {"id": eid, "state": "proposed"}
+
+    @app.post("/admin/erasures/{eid}/decision")
+    async def erasure_decide(
+        deps: D, me: SettingsChanger, eid: int, body: ErasureDecisionBody
+    ) -> dict[str, Any]:
+        """Approve (the other owner: the erasure runs at once), reject (the
+        other owner) or cancel (its proposer)."""
+        kind = {"approve": "approved", "reject": "rejected", "cancel": "cancelled"}[body.decision]
+        try:
+            erased = await (await _erasures(deps, me)).decide(
+                eid, kind, me.subject, body.reason, deps.clock()
+            )
+        except ErasureRefused as exc:
+            raise _erasure_refused(exc) from exc
+        return {"id": eid, "state": kind, "erased": erased}
+
+    @app.get("/staff/campaigns")
+    async def campaign_list(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """Newsletter campaigns, their decision and progress (D-15.2)."""
+        return [asdict(c) for c in await _newsletter(deps).campaigns()]
+
+    @app.post("/staff/campaigns", status_code=201)
+    async def campaign_propose(deps: D, me: SettingsChanger, body: CampaignBody) -> dict[str, Any]:
+        """Propose a campaign; a second person approves it before it is sent."""
+        try:
+            cid = await _newsletter(deps).propose(body.subject, body.body, me.subject, deps.clock())
+        except CampaignRefused as exc:
+            raise HTTPException(
+                status_code=422, detail={"code": exc.code, "message": str(exc)}
+            ) from exc
+        return {"id": cid, "state": "proposed"}
+
+    @app.get("/staff/campaigns/drafts/{kind}")
+    async def campaign_draft(
+        deps: D,
+        me: SettingsChanger,
+        kind: Annotated[str, Path(pattern=r"^(news|market)$")],
+        week: Annotated[str | None, Query(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")] = None,
+    ) -> dict[str, Any]:
+        """Text for the campaign form from the records (D-15.9): `news`, the
+        restricted releases of a week (default: next week); `market`, a
+        summary of a past week to finish (default: last week). Never sent
+        as it is: it is proposed and approved like any campaign."""
+        if deps.news is None:
+            raise HTTPException(status_code=503, detail="the news calendar is not configured")
+        today = datetime.fromtimestamp(deps.clock() / 1000, tz=UTC).date()
+        if week is not None:
+            try:
+                day = date.fromisoformat(week)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail="week: a real date") from exc
+        else:
+            day = today + timedelta(days=7 if kind == "news" else -7)
+        policy = await _policy(deps)
+        symbols = [i.symbol for i in policy.trading.instruments]
+        titles = await deps.news.titles()
+        make = drafts.news_week if kind == "news" else drafts.market_week
+        draft = make(deps.news.calendars, titles, symbols, drafts.week_start(day))
+        return {"subject": draft.subject, "body": draft.body}
+
+    @app.post("/staff/campaigns/{cid}/decision")
+    async def campaign_decide(
+        deps: D, me: SettingsChanger, cid: int, body: CampaignDecisionBody
+    ) -> dict[str, Any]:
+        """Approve (a second person: the confirmed list is fixed and sending
+        starts), reject (a second person) or cancel (its maker)."""
+        kind = {"approve": "approved", "reject": "rejected", "cancel": "cancelled"}[body.decision]
+        try:
+            audience = await _newsletter(deps).decide(
+                cid, kind, me.subject, body.reason, deps.clock()
+            )
+        except CampaignRefused as exc:
+            status = {"unknown": 404, "same_person": 409, "not_maker": 403}.get(exc.code, 409)
+            raise HTTPException(
+                status_code=status, detail={"code": exc.code, "message": str(exc)}
+            ) from exc
+        return {"id": cid, "state": kind, "audience": audience}
+
+    @app.get("/site/status")
+    async def site_status(deps: D) -> dict[str, Any]:
+        """Whether the site is under maintenance and registration is open
+        (rule AC17, public); the pages' text is in `/site`."""
+        mode = await _mode(deps)
+        delayed, since = False, None
+        if deps.reserve is not None:
+            delayed = limits(await deps.reserve.state()).payouts_delayed
+            since = await deps.reserve.since() if delayed else None
+        return {
+            **mode_json(mode),
+            "registering": mode.registering,
+            "selling": mode.selling,
+            # D-14.23: a delay is published, never silent
+            "payouts_delayed": delayed,
+            "payouts_delayed_since": since,
+        }
+
+    @app.put("/admin/site-mode")
+    async def propose_site_mode(deps: D, me: SettingsChanger, body: SiteModeBody) -> dict[str, Any]:
+        """Turn maintenance on or off, or open or close registration: a
+        proposal a second admin or owner approves (rules AC00, AC16, AC17)."""
+        setting = SiteMode(body.maintenance, body.registration_open)
+        return await propose_setting(deps, me, setting, body.reason)
+
+    @app.get("/admin/site")
+    async def admin_site(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """For the editor: each section's fields and items, the approved text
+        (with tokens, not filled), and each token's value now."""
+        sections = await _settings(deps).site()
+        return {
+            "shapes": {
+                name: {
+                    "fields": dict(shape.fields),
+                    "items": dict(shape.items),
+                    "max_items": shape.max_items,
+                    "optional": sorted(shape.optional),
+                    "images": sorted(shape.images),
+                    "figures": sorted(shape.figures),
+                    "private": sorted(shape.private),
+                    "item_optional": sorted(shape.item_optional),
+                }
+                for name, shape in SECTIONS.items()
+            },
+            "sections": {name: section_json(s) for name, s in sorted(sections.items())},
+            "tokens": await _site_values(deps),
+            "mode": mode_json(await _mode(deps)),
+        }
+
+    @app.put("/admin/site/{section}")
+    async def propose_site(
+        deps: D,
+        me: SettingsChanger,
+        section: Annotated[str, Path(pattern=r"^[a-z_]{1,20}$")],
+        body: SiteSectionBody,
+    ) -> dict[str, Any]:
+        """New text for one section: a proposal a second admin or owner
+        approves (rule AC00). Figures are tokens, never typed (AC08)."""
+        try:
+            setting = SiteSection(section, body.fields, tuple(body.items))
+        except PolicyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if section == "testimonials":
+            ids = [int(i["testimonial"]) for i in setting.items]
+            gone = ids if deps.claims is None else await deps.claims.missing(ids)
+            if gone:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"testimonials {gone} are unknown or their consent was withdrawn",
+                )
+        return await propose_setting(deps, me, setting, body.reason)
+
+    # --- testimonials (rule AC09, D-15.6) ----------------------------------------------
+
+    def _claims(deps: Deps) -> Claims:
+        if deps.claims is None:
+            raise HTTPException(status_code=503, detail="testimonials are not configured")
+        return deps.claims
+
+    def _testimonial_refused(exc: TestimonialRefused) -> HTTPException:
+        status = {"unknown": 404, "one": 409, "customer": 403}.get(exc.code, 422)
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    @app.get("/testimonials/consent")
+    async def testimonial_consent() -> dict[str, str]:
+        """The consent a trader ticks to have a testimonial shown (public)."""
+        return {"wording": CONSENT, "version": CONSENT_VERSION}
+
+    @app.get("/me/testimonials")
+    async def my_testimonials(deps: D, me: Trader) -> list[dict[str, Any]]:
+        cif = await _cif(deps, me)
+        return [t.view() for t in await _claims(deps).testimonials(cif.cif)]
+
+    @app.post("/me/testimonials", status_code=201)
+    async def write_testimonial(deps: D, me: Trader, body: TestimonialBody) -> dict[str, Any]:
+        """Write a testimonial with consent; the editors choose which are
+        shown, and the site shows them only while consent stands."""
+        cif = await _cif(deps, me)
+        try:
+            tid = await _claims(deps).write(cif.cif, body.quote, body.consent, deps.clock())
+        except TestimonialRefused as exc:
+            raise _testimonial_refused(exc) from exc
+        return {"id": tid}
+
+    @app.post("/me/testimonials/{tid}/withdraw")
+    async def withdraw_testimonial(deps: D, me: Trader, tid: int) -> dict[str, Any]:
+        """Withdraw consent: the testimonial leaves the site at once."""
+        cif = await _cif(deps, me)
+        try:
+            await _claims(deps).withdraw(cif.cif, tid, deps.clock())
+        except TestimonialRefused as exc:
+            raise _testimonial_refused(exc) from exc
+        return {"id": tid, "withdrawn": True}
+
+    @app.get("/admin/testimonials")
+    async def admin_testimonials(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """Every testimonial, with its writer's customer number, for the
+        editors to choose from (withdrawn ones marked)."""
+        return [t.view() | {"cif": t.cif} for t in await _claims(deps).testimonials()]
+
+    # --- support tickets, disputes and appeals (rule AC21, D-15.7) ---------------------
+
+    TktId = Annotated[str, Path(pattern=r"^TKT[0-9]{8}$")]
+    TicketStatus = Annotated[str | None, Query(pattern=r"^(pending|answered|closed)$")]
+    TicketCategory = Annotated[str | None, Query(pattern=r"^[a-z_]{1,20}$")]
+
+    def _support(deps: Deps) -> Support:
+        if deps.support is None:
+            raise HTTPException(status_code=503, detail="support is not configured")
+        return deps.support
+
+    def _ticket_refused(exc: TicketRefused) -> HTTPException:
+        if exc.code == "forbidden":
+            return _forbidden(str(exc))
+        status = {
+            "unknown": 404,
+            "closed": 409,
+            "open": 409,
+            "final": 409,
+            "decided": 409,
+            "disputed": 409,
+            "too_many": 409,
+            "not_appealable": 409,
+        }.get(exc.code, 422)
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    def _uploads(files: list[TicketFileBody]) -> list[Any]:
+        try:
+            return [check_file(f.name, f.data) for f in files]
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+
+    def _file_view(upload: Any) -> dict[str, Any]:
+        return {
+            "name": upload.name,
+            "mime": upload.mime,
+            "data": base64.b64encode(upload.content).decode(),
+        }
+
+    @app.get("/me/tickets")
+    async def my_tickets(deps: D, me: Trader) -> list[dict[str, Any]]:
+        cif = await _cif(deps, me)
+        return await _support(deps).tickets(cif.cif)
+
+    @app.get("/me/tickets/disputable")
+    async def my_disputable(deps: D, me: Trader) -> list[dict[str, Any]]:
+        """Breaches and denied payouts the trader may still dispute."""
+        cif = await _cif(deps, me)
+        return await _support(deps).disputable(cif.cif, deps.clock())
+
+    @app.post("/me/tickets", status_code=201)
+    async def open_ticket(deps: D, me: Trader, body: TicketBody) -> dict[str, Any]:
+        cif = await _cif(deps, me)
+        files = _uploads(body.files)
+        try:
+            tkt = await _support(deps).open(
+                cif.cif,
+                body.category,
+                body.subject,
+                body.body,
+                files,
+                deps.clock(),
+                acc=body.acc,
+                po=body.po,
+            )
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"tkt": tkt}
+
+    @app.get("/me/tickets/{tkt}")
+    async def my_ticket(deps: D, me: Trader, tkt: TktId) -> dict[str, Any]:
+        cif = await _cif(deps, me)
+        try:
+            return await _support(deps).ticket(tkt, cif.cif, deps.clock())
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+
+    @app.get("/me/tickets/{tkt}/files/{fid}")
+    async def my_ticket_file(deps: D, me: Trader, tkt: TktId, fid: int) -> dict[str, Any]:
+        """A file of the ticket (base64), for the portal to save."""
+        cif = await _cif(deps, me)
+        try:
+            return _file_view(await _support(deps).file(tkt, fid, cif.cif))
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+
+    @app.post("/me/tickets/{tkt}/messages", status_code=201)
+    async def reply_ticket(
+        deps: D, me: Trader, tkt: TktId, body: TicketReplyBody
+    ) -> dict[str, Any]:
+        cif = await _cif(deps, me)
+        files = _uploads(body.files)
+        try:
+            mid = await _support(deps).reply(tkt, body.body, files, deps.clock(), cif=cif.cif)
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"id": mid}
+
+    @app.post("/me/tickets/{tkt}/close")
+    async def close_my_ticket(deps: D, me: Trader, tkt: TktId) -> dict[str, Any]:
+        cif = await _cif(deps, me)
+        try:
+            await _support(deps).close(tkt, cif.cif, deps.clock(), cif=cif.cif)
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"tkt": tkt, "status": "closed"}
+
+    @app.post("/me/tickets/{tkt}/appeal")
+    async def appeal_ticket(deps: D, me: Trader, tkt: TktId, body: AppealBody) -> dict[str, Any]:
+        """Appeal a dispute's decision once; a team lead decides it."""
+        cif = await _cif(deps, me)
+        try:
+            await _support(deps).appeal(tkt, cif.cif, body.reason, deps.clock())
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"tkt": tkt, "dispute": "appealed"}
+
+    @app.get("/staff/tickets")
+    async def staff_tickets(
+        deps: D, me: Staff, status: TicketStatus = None, category: TicketCategory = None
+    ) -> list[dict[str, Any]]:
+        return await _support(deps).tickets(None, status, category)
+
+    @app.get("/staff/tickets/{tkt}")
+    async def staff_ticket(deps: D, me: Staff, tkt: TktId) -> dict[str, Any]:
+        try:
+            return await _support(deps).ticket(tkt, None, deps.clock())
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+
+    @app.get("/staff/tickets/{tkt}/files/{fid}")
+    async def staff_ticket_file(deps: D, me: Staff, tkt: TktId, fid: int) -> dict[str, Any]:
+        try:
+            return _file_view(await _support(deps).file(tkt, fid))
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+
+    @app.post("/staff/tickets/{tkt}/messages", status_code=201)
+    async def staff_reply(deps: D, me: Me, tkt: TktId, body: TicketReplyBody) -> dict[str, Any]:
+        await _need(deps, me, "ticket.work")
+        files = _uploads(body.files)
+        try:
+            mid = await _support(deps).reply(tkt, body.body, files, deps.clock(), staff=me.subject)
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"id": mid}
+
+    async def _ticket_step(deps: Deps, me: Principal, tkt: str, step: str) -> dict[str, Any]:
+        await _need(deps, me, "ticket.work")
+        support, now = _support(deps), deps.clock()
+        try:
+            if step == "take":
+                await support.take(tkt, me.subject, now)
+            elif step == "close":
+                await support.close(tkt, me.subject, now)
+            else:
+                await support.reopen(tkt, me.subject, now)
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"tkt": tkt, "done": step}
+
+    @app.post("/staff/tickets/{tkt}/take")
+    async def take_ticket(deps: D, me: Me, tkt: TktId) -> dict[str, Any]:
+        """Take the ticket: it is yours to answer."""
+        return await _ticket_step(deps, me, tkt, "take")
+
+    @app.post("/staff/tickets/{tkt}/close")
+    async def close_ticket(deps: D, me: Me, tkt: TktId) -> dict[str, Any]:
+        return await _ticket_step(deps, me, tkt, "close")
+
+    @app.post("/staff/tickets/{tkt}/reopen")
+    async def reopen_ticket(deps: D, me: Me, tkt: TktId) -> dict[str, Any]:
+        """Reopen a closed ticket (never a dispute whose appeal is decided)."""
+        return await _ticket_step(deps, me, tkt, "reopen")
+
+    @app.post("/staff/tickets/{tkt}/decision")
+    async def decide_dispute(
+        deps: D, me: Me, tkt: TktId, body: TicketDecisionBody
+    ) -> dict[str, Any]:
+        """Decide a dispute (a specialist of the desk that made the call) or
+        its appeal (a team lead of that desk, not the first decider)."""
+        access = await _staff_access(deps, me)
+        try:
+            stage = await _support(deps).decide(
+                tkt, me.subject, body.outcome, body.rationale, deps.clock(), access.has
+            )
+        except TicketRefused as exc:
+            raise _ticket_refused(exc) from exc
+        return {"tkt": tkt, "dispute": stage}
+
+    # --- policy pages (rule AC10) ------------------------------------------------------
+
+    # --- the public site for search engines and link previews (D10, AC11) ----------
+
+    def _base_url(deps: Deps, request: Request) -> str:
+        """The portal's address: configured, else as the web server forwarded it."""
+        if deps.public_url:
+            return deps.public_url.rstrip("/")
+        host = request.headers.get("x-forwarded-host") or "localhost:5173"
+        scheme = request.headers.get("x-forwarded-proto") or "http"
+        if not re.fullmatch(r"[A-Za-z0-9.-]+(:[0-9]{1,5})?", host) or scheme not in (
+            "http",
+            "https",
+        ):
+            return "http://localhost:5173"
+        return f"{scheme}://{host}"
+
+    async def _seo_inputs(deps: Deps) -> tuple[dict[str, Any], list[Any]]:
+        site = await _public_site(deps)
+        pages = await _settings(deps).latest_pages() if deps.settings is not None else []
+        return site, pages
+
+    SEO_PATH = Annotated[str, Query(max_length=2000)]  # any path: unknown ones are private
+
+    @app.get("/seo/head")
+    async def seo_head(deps: D, request: Request, path: SEO_PATH) -> Response:
+        """The page's title, description, robots, canonical link and social
+        card, for the web server to put in its <head> (public)."""
+        site, pages = await _seo_inputs(deps)
+        slugs = [p.slug for p in pages]
+        m = meta(path, site.get("seo"), slugs, {p.slug: p.title for p in pages})
+        return Response(head_html(path, m, _base_url(deps, request)), media_type="text/html")
+
+    @app.get("/seo/body")
+    async def seo_body(deps: D, path: SEO_PATH) -> Response:
+        """The page's text before any script runs (public pages only)."""
+        policy = await _policy(deps)
+        site, pages = await _seo_inputs(deps)
+        products = []
+        for p in policy.products:
+            if not policy.catalogue.on_sale(p):
+                continue
+            first = p.rule_sets[0]
+            target = (
+                "no profit target"
+                if first.profit_target is None
+                else f"{percent_text(first.profit_target)}% profit target"
+            )
+            kind = KIND_WORDS[first.max_loss_kind]
+            rules = (
+                f"{target}, {percent_text(first.daily_loss)}% daily loss, "
+                f"{percent_text(first.max_loss)}% {kind}maximum loss"
+            )
+            sizes = tuple((dollars(s), dollars(c)) for s, c in policy.catalogue.sizes(p))
+            products.append(ProductText(p.name, percent_text(p.profit_split) or "", sizes, rules))
+        split = max(
+            (p.profit_split for p in policy.products if policy.catalogue.on_sale(p)), default=None
+        )
+        page = None
+        if path.startswith("/legal/"):
+            found = next((p for p in pages if p.slug == path[len("/legal/") :]), None)
+            page = (found.title, found.body) if found else None
+        text = body_html(
+            path,
+            site,
+            products,
+            percent_text(split) or "" if split is not None else "",
+            page,
+            [p.slug for p in pages],
+        )
+        return Response(text, media_type="text/html")
+
+    @app.get("/sitemap.xml")
+    async def sitemap(deps: D, request: Request) -> Response:
+        """The public pages, for search engines (an editor's noindex left out)."""
+        site, pages = await _seo_inputs(deps)
+        seo = site.get("seo") or {}
+        hidden = [i.get("path", "") for i in seo.get("items", []) if i.get("robots") == "noindex"]
+        xml = sitemap_xml(_base_url(deps, request), [p.slug for p in pages], hidden)
+        return Response(xml, media_type="application/xml")
+
+    @app.get("/robots.txt")
+    async def robots(deps: D, request: Request) -> Response:
+        return Response(robots_txt(_base_url(deps, request)), media_type="text/plain")
+
+    @app.get("/policies")
+    async def policies(deps: D) -> list[dict[str, Any]]:
+        """The policy pages in force (public): their latest versions."""
+        return [page_view(p, body=False) for p in await _settings(deps).latest_pages()]
+
+    @app.get("/policies/{slug}")
+    async def policy_page(
+        deps: D,
+        slug: Annotated[str, Path(pattern=PAGE_SLUG.pattern)],
+        version: Annotated[int | None, Query(ge=1)] = None,
+    ) -> dict[str, Any]:
+        """One page: the version in force, or an earlier one (public)."""
+        versions = (await _settings(deps).pages()).get(slug, [])
+        if version is not None:
+            versions = [v for v in versions if v.version == version]
+        if not versions:
+            raise HTTPException(status_code=404, detail="unknown policy page")
+        return page_view(versions[-1], body=True)
+
+    @app.put("/admin/policies/{slug}")
+    async def propose_policy(
+        deps: D,
+        me: SettingsChanger,
+        slug: Annotated[str, Path(pattern=PAGE_SLUG.pattern)],
+        body: PolicyPageBody,
+    ) -> dict[str, Any]:
+        """A new version of a page: one owner proposes, the other approves;
+        traders then accept it again before their next purchase."""
+        try:
+            page = PolicyPage(slug, body.title, body.body)
+        except PolicyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return await propose_setting(deps, me, page, body.reason)
+
+    @app.get("/me/policies/pending")
+    async def pending_policies(deps: D, me: Trader) -> list[dict[str, Any]]:
+        """The pages in force this login has not accepted yet."""
+        return [page_view(p, body=False) for p in await _settings(deps).pending_pages(me.subject)]
+
+    @app.post("/me/policies/{slug}/accept")
+    async def accept_policy(
+        deps: D,
+        me: Trader,
+        slug: Annotated[str, Path(pattern=PAGE_SLUG.pattern)],
+        body: AcceptPolicyBody,
+    ) -> dict[str, Any]:
+        try:
+            page = await _settings(deps).accept_page(me.subject, slug, body.version, deps.clock())
+        except SettingsError as exc:
+            raise _settings_refused(exc) from exc
+        return {**page_view(page, body=False), "accepted": True}
+
+    @app.get("/admin/owners/stand-in")
+    async def get_stand_in(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """The stand-in in force now (null: none) and the longest appointment."""
+        found = await _settings(deps).stand_in(deps.clock())
+        return {
+            "stand_in": None if found is None else {"subject": found.subject, "until": found.until},
+            "max_days": (await _staff_policy(deps)).stand_in_max_days,
+        }
+
+    @app.put("/admin/owners/stand-in")
+    async def propose_stand_in(deps: D, me: SettingsChanger, body: StandInBody) -> dict[str, Any]:
+        """One owner proposes appointing (or, with a null subject, ending) the
+        stand-in; the other owner approves it. The stand-in must be an admin
+        (T4), for at most `stand_in_max_days`."""
+        now = deps.clock()
+        setting = StandIn(body.subject, body.until if body.subject is not None else 0)
+        target = None
+        if body.subject is not None:
+            target = (await _access(deps, Principal(body.subject, None, frozenset()))).tier
+        try:
+            check_appointment(setting, now, (await _staff_policy(deps)).stand_in_max_days, target)
+        except Refused as exc:
+            raise _settings_refused(SettingsError(exc.code, str(exc))) from exc
+        return await propose_setting(deps, me, setting, body.reason)
 
     # --- the risk desk: restricted news events (M13) ----------------------------------
 
@@ -2437,6 +5492,7 @@ def create_app(
         live = {e["event_id"] for e in await deps.live.news()}
         return {
             "calendars": [calendar_view(c, live) for c in desk.calendars],
+            "impacts": await desk.impacts(),  # marked ones; any other is high
             "actions": [action_view(a) for a in await desk.history(100)],
             # sources the collector cannot read: add their events by hand
             "source_alerts": [
@@ -2444,6 +5500,23 @@ def create_app(
                 for a in (await deps.source_alerts.open_alerts() if deps.source_alerts else [])
             ],
         }
+
+    @app.post("/staff/news/events/{event_id}/impact")
+    async def mark_impact(
+        deps: D,
+        me: NewsDesker,
+        event_id: Annotated[str, Path(pattern=r"^[A-Za-z0-9_.:-]{1,120}$")],
+        body: ImpactBody,
+    ) -> dict[str, Any]:
+        """The risk desk marks a release high, medium or low impact for the
+        calendar. One person, as adding a news window (decided 8 Nov 2026);
+        the restriction does not change."""
+        who = Author(me.subject, me.email, body.reason)
+        try:
+            await news_desk(deps).mark_impact(event_id, body.impact, who, deps.clock())
+        except NewsRefused as exc:
+            raise news_refused(exc) from exc
+        return {"event_id": event_id, "impact": body.impact}
 
     @app.post("/staff/news/calendars/{month}/publish")
     async def publish_news(
@@ -3107,6 +6180,18 @@ def create_app(
             raise HTTPException(status_code=403, detail="admins and owners read the report")
         policy = oversight_policy(await _staff_policy(deps))
         return await oversight(deps).anomalies(deps.clock() - days * DAY_MS, policy)
+
+    @app.get("/admin/system")
+    async def system_info(deps: D, me: Employee) -> dict[str, Any]:
+        """What is running (rule AC23): application version and build,
+        Python, PostgreSQL and Valkey, the API's start and the journal head
+        (admins and owners)."""
+        access = await _staff_access(deps, me)
+        if access.tier is None or access.tier < Tier.ADMIN:
+            raise HTTPException(status_code=403, detail="admins and owners read system information")
+        if deps.system is None:
+            raise HTTPException(status_code=503, detail="system information not available")
+        return await deps.system.info()
 
     @app.get("/staff/audit")
     async def audit_log(

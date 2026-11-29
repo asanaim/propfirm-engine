@@ -33,14 +33,17 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from propfirm.market.guards import GuardConfig
 from propfirm.market.spread import MarketSpreadConfig
 from propfirm.market.symbols import LAUNCH_SYMBOLS, AssetClass
+from propfirm.rules.addons import ADDON_IDS, addons_of, derive, trial_id
 from propfirm.rules.products import MaxLossKind, RuleSet, Stage
 from propfirm.staff.records import SECTIONS_APPROVALS, Limits
+from propfirm.trading.hours import ALWAYS, TradingHours, day_minute, new_york_ms, week_minute
 from propfirm.trading.instruments import (
     InstrumentSpec,
     Pricing,
     SpreadAndCommission,
     default_instrument,
 )
+from propfirm.trading.swaps import CURRENCIES, SwapSettings, swap_terms
 
 DEFAULT_POLICY = Path(__file__).resolve().parents[2] / "config" / "policy.toml"
 _PERCENT = re.compile(r"(0|[1-9][0-9]*)(\.[0-9]+)?")
@@ -86,9 +89,21 @@ class PayoutPolicy:
     # "pass_authorise": a T2 or above passes, then an admin authorises
     # [decided 31 Oct 2026]; "count": `approvals_required` employees (before)
     approval: str = "pass_authorise"
+    # Short holds (build plan step 1, line 8; section 1, 13 Nov 2026): when
+    # more than `short_hold_share_percent` of the period's profit comes from
+    # trades the trader closed within `short_hold_seconds` of opening, a
+    # payout request raises an integrity case and waits for review; staff
+    # decide, a void needs two people. 0 percent: off.
+    short_hold_seconds: int = 60
+    short_hold_share_percent: int = 0  # 50 in the shipped policy
+    # D-14.26: the payout networks traders may add a wallet on; the gate for
+    # each further network (customers.networks lists what is built)
+    networks: tuple[str, ...] = ("TRC20",)
 
 
 PAYOUT_APPROVALS = ("pass_authorise", "count")
+# the payout networks built, each with its address check in customers.networks
+PAYOUT_NETWORKS = ("TRC20", "ERC20", "BEP20", "POLYGON")
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,9 +116,12 @@ class StaffPolicy:
     limits: Limits = field(default_factory=Limits)
     login_needs_mfa: bool = True  # every staff and admin login: a second factor
     staff_may_trade: bool = False  # staff and apprentices never buy or trade
-    # maker-checker on admin settings: a second admin approves each change
+    # maker-checker on settings: a second person approves each change; the
+    # policy file cannot switch it off (rule AC00, 8 Nov 2026)
     settings_need_second_admin: bool = True
     proposal_expiry_hours: int = 72
+    # the owners' stand-in approver: the longest one appointment lasts
+    stand_in_max_days: int = 30
     # a leaver's login disabled at the identity provider: alert after, hard limit
     leaver_cutoff_alert_minutes: int = 60
     leaver_cutoff_max_hours: int = 24
@@ -128,7 +146,10 @@ class StaffPolicy:
 
 @dataclass(frozen=True, slots=True)
 class ScalingPolicy:
-    review_months: int
+    # section 1 (owner, 13 Nov 2026): one step when all hold: the review
+    # period since funding or the last step, the net profit and the paid
+    # payouts within it, and class A or B
+    review_days: int
     min_net_profit: Fraction
     min_paid_payouts: int
     step: Fraction
@@ -154,9 +175,293 @@ class ProductPolicy:
     repeat_discounts: tuple[Fraction, ...]
     fee_refund_with_payout: int  # 0: none
     rule_sets: tuple[RuleSet, ...]  # stage order
+    # the split ladder (section 1, 13 Nov 2026): from the payout after
+    # `split_after_payouts` paid payouts with no confirmed case, this split;
+    # 0 payouts: no rung. Scaling (`[scaling] split_after_step`) is the next.
+    split_after_payouts: int = 0
+    split_after_payouts_value: Fraction | None = None
+    # D-13.6 retake: this share off the list price of one new account of the
+    # same product and size after a breach (0: none); D-13.17: sizes on which
+    # no discount code is valid
+    retake_discount: Fraction = Fraction(0)
+    code_free_sizes: tuple[int, ...] = ()
 
     def rule_set(self, stage: Stage) -> RuleSet | None:
         return next((r for r in self.rule_sets if r.stage is stage), None)
+
+
+@dataclass(frozen=True, slots=True)
+class AddonOffer:
+    """One add-on as sold (D-13.18): its price as a share of the account's
+    list price, and the products it may be bought with."""
+
+    id: str
+    price: Fraction
+    products: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class AddonsPolicy:
+    """The add-ons (D-13.18) and the numbers their rule sets use. `off`:
+    switched off (not sold); accounts that have one keep it. The defaults
+    (no add-ons) are for policy files written before them."""
+
+    offers: tuple[AddonOffer, ...] = ()
+    split: Fraction = Fraction(9, 10)  # split90: the funded split
+    swing_leverage: Fraction = Fraction(30)  # swing: at most 1:30
+    swap_free_nights: int = 5  # swapfree: first nights of each position
+    off: frozenset[str] = frozenset()
+
+    def for_product(self, product_id: str) -> tuple[AddonOffer, ...]:
+        """The add-ons offered with `product_id`, in id order (on or off)."""
+        return tuple(o for o in self.offers if product_id in o.products)
+
+    def offer(self, addon_id: str) -> AddonOffer | None:
+        return next((o for o in self.offers if o.id == addon_id), None)
+
+
+@dataclass(frozen=True, slots=True)
+class ReferralsPolicy:
+    """Referrals (D-14.15): a trader's code, entered by a new customer at
+    registration, earns `commission` of what that customer pays for their
+    first paid account, available after `holdback_days`. Nobody resident
+    in `refused_countries` refers or is referred (C8). Off when the policy
+    file has no [referrals]."""
+
+    on: bool = False
+    commission: Fraction = Fraction(1, 10)
+    holdback_days: int = 30
+    refused_countries: frozenset[str] = frozenset({"BD", "IN"})
+
+
+@dataclass(frozen=True, slots=True)
+class ClassesPolicy:
+    """Daily trader classes (D-14.28; strategic review v3, D5). Off when
+    the policy file has no [classes]. A: proven (`a_*` all met); C: watch
+    (any `c_*` met, or a chargeback, or a trades link in an identity
+    cluster); D: restricted (a case actioned within `d_case_days`); B:
+    everyone else."""
+
+    on: bool = False
+    a_min_trading_days: int = 60
+    a_min_trades: int = 200
+    a_min_t_stat: Fraction = Fraction(2)
+    a_min_profit_factor: Fraction = Fraction(13, 10)
+    a_min_paid_payouts: int = 3
+    a_max_short_percent: int = 20
+    c_short_percent: int = 50
+    short_seconds: int = 60
+    d_case_days: int = 90
+    # lot caps the engine allows each class for new exposure (D-14.34);
+    # 0 = close only
+    c_lot_percent: int = 50
+    d_lot_percent: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class SubscribersPolicy:
+    """The newsletter (rule AC25, D-15.1). Off when the policy file has no
+    [subscribers]. `wording`: shown beside the button and kept with each
+    consent."""
+
+    on: bool = False
+    wording: str = ""
+    max_per_hour: int = 200
+    per_minute: int = 60  # newsletter emails sent each minute (D-15.2)
+    attempts: int = 3  # tries per address before giving up
+
+
+@dataclass(frozen=True, slots=True)
+class RetentionPolicy:
+    """How long records are kept (D35; rule AC27, D-15.5). `aml_years`:
+    personal data stays at least this long after the relationship ends;
+    never below five (FATF R.11), longer where local law asks."""
+
+    aml_years: int = 5
+
+
+@dataclass(frozen=True, slots=True)
+class SupportPolicy:
+    """Disputes and appeals (rule AC21; D-15.7). `dispute_days`: a breach or
+    a denied payout is disputed within this many days (a breach: from the
+    end of the account's last trading day; a payout: from its denial);
+    `appeal_days`: a dispute's decision is appealed within this many days;
+    `open_tickets`: tickets a trader may have open at once."""
+
+    dispute_days: int = 30
+    appeal_days: int = 14
+    open_tickets: int = 5
+
+    def __post_init__(self) -> None:
+        for name in ("dispute_days", "appeal_days", "open_tickets"):
+            if getattr(self, name) < 1:
+                raise PolicyError(f"support.{name}: at least 1")
+
+
+@dataclass(frozen=True, slots=True)
+class SharingPolicy:
+    """The account sharing detector (D-14.35). Off when the policy file
+    has no [sharing]."""
+
+    on: bool = False
+    window_days: int = 7
+    max_devices: int = 3  # more in the window: an alert
+    max_countries: int = 3
+    travel_km: int = 500  # two sign ins further apart than this ...
+    travel_minutes: int = 60  # ... within this: an alert
+
+
+@dataclass(frozen=True, slots=True)
+class CohortsPolicy:
+    """The cohort alarm (D-14.33). Off when the policy file has no
+    [cohorts]. `bounds`: the zero edge pass rate per product; a product
+    without one is not watched."""
+
+    on: bool = False
+    every_hours: int = 6
+    significance: Fraction = Fraction(1, 100)
+    min_resolved: int = 10
+    instant_products: tuple[str, ...] = ("instant",)
+    bounds: Mapping[str, Fraction] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class ExposurePolicy:
+    """The exposure desk (D-14.32; strategic review v3, D4). Off when the
+    policy file has no [exposure]. Moves in basis points; limits in
+    percent of the free reserve (the reserve less certain liability)."""
+
+    on: bool = False
+    every_minutes: int = 5
+    sigma_days: int = 60  # daily returns for the symbol's standard deviation
+    min_days: int = 20  # fewer: the asset class's stress move instead
+    stress_bp: Mapping[str, int] = field(
+        default_factory=lambda: {"forex": 150, "metal": 300, "oil": 600, "crypto": 1_000}
+    )
+    bloc_usd_bp: int = 150
+    bloc_gold_bp: int = 300
+    bloc_crypto_bp: int = 1_000
+    bloc_oil_bp: int = 600
+    symbol_limit_percent: int = 25
+    bloc_limit_percent: int = 50
+    alert_percent: int = 80
+    halve_percent: int = 100
+    quarter_percent: int = 150
+    restore_percent: int = 60
+    restore_hours: int = 24
+    halve_lot_percent: int = 50  # the lot caps a "halve" cut leaves (D-14.34)
+    quarter_lot_percent: int = 25  # and a "quarter" cut
+
+
+@dataclass(frozen=True, slots=True)
+class DetectorsPolicy:
+    """Behaviour detectors (D-14.29; strategic review v3, D6). Off when
+    the policy file has no [detectors]. Hedging across accounts: opposite
+    positions on one symbol on two accounts of one customer or one identity
+    cluster, opened within `hedging_window_seconds` of each other, open
+    together for at least `hedging_overlap_percent` of the shorter
+    position's holding time, `hedging_matches` times in `hedging_days`.
+    Gap trading (`gap_*`): a profitable position opened shortly before a
+    long break and held through it, or opened near a release at an
+    outsized volume. Consistency gaming (`reentry_*`): the same trade
+    closed before a trading day boundary and opened again just after it;
+    the payout's consistency check merges the two days whatever the
+    count. Request rate (`rate_*`): order requests on one account in one
+    trading day above the limit are refused; `rate_repeats` such days in
+    `rate_repeat_days` raise an alert."""
+
+    hedging: bool = False
+    hedging_window_seconds: int = 120
+    hedging_overlap_percent: int = 50
+    hedging_matches: int = 3
+    hedging_days: int = 30
+    gap: bool = False
+    gap_before_break_minutes: int = 120
+    gap_release_minutes: int = 5
+    gap_size_multiple: Fraction = Fraction(2)
+    gap_days: int = 30
+    reentry: bool = False
+    reentry_seconds: int = 60
+    reentry_matches: int = 3
+    reentry_days: int = 30
+    stale: bool = False  # stale price: fills against the reference source
+    stale_spreads: int = 1  # better than the reference by more than this many spreads
+    stale_quote_age_ms: int = 2_000  # the reference quote at most this much older
+    stale_fills: int = 5  # this many stale fills ...
+    stale_days: int = 30  # ... in this many days: alert and class C
+    rate: bool = False
+    rate_orders_per_day: int = 2_000
+    rate_repeats: int = 2
+    rate_repeat_days: int = 30
+
+
+@dataclass(frozen=True, slots=True)
+class ReservePolicy:
+    """Payout reserve (D-13.7; D-14.20): at each paid sale `sweep` of the
+    price, by product, moves from operating cash to the reserve, and
+    payouts are drawn from it. Coverage K = reserve / R*, where R* =
+    certain + `open_weight` x open profit + `expected_weight` x expected
+    on evaluations + the largest claim of one customer; the expected
+    payout of an evaluation is its price x sweep / `sweep_factor` (the
+    sweep is `sweep_factor` times the expected payout share). K at or
+    above `amber_below` is normal, then amber, red below `red_below`,
+    breach below `breach_below`. Off when the policy file has no
+    [reserve]."""
+
+    on: bool = False
+    sweep: Mapping[str, Fraction] = field(default_factory=dict)  # by product id
+    sweep_factor: Fraction = Fraction(5, 4)
+    open_weight: Fraction = Fraction(1, 2)
+    expected_weight: Fraction = Fraction(3, 2)
+    amber_below: Fraction = Fraction(13, 10)
+    red_below: Fraction = Fraction(11, 10)
+    breach_below: Fraction = Fraction(1)
+    release_above: Fraction = Fraction(13, 10)
+
+
+@dataclass(frozen=True, slots=True)
+class TrialPolicy:
+    """The free trial (D-13.17): the product's first stage rules on one
+    size, for `days` days, one per customer, never funded and never paid.
+    Off when the policy file has no [trial]."""
+
+    on: bool = False
+    product_id: str = "lite"
+    size_cents: int = 1_000_000
+    days: int = 14
+
+
+@dataclass(frozen=True, slots=True)
+class CataloguePolicy:
+    """What is on sale, and the limits on buying it (review D4, owner
+    decisions K2 of 12 Nov 2026). Products and sizes switched off are not
+    sold; accounts already bought keep their product and rules.
+
+    - products_off, sizes_off: switched off (owners or admins change them
+      under the two-person rule; the file holds the starting values);
+    - one_instant_funding_per_trader: a product sold straight to a funded
+      account (no evaluation stage) may be held once per trader at a time;
+    - unpaid_hold_hours: an order not yet paid counts against the
+      allocation cap for this long, so two invoices cannot both pass it.
+    The allocation cap itself is `scaling.max_allocation_cents`, the figure
+    the contract and the website state."""
+
+    products_off: frozenset[str] = frozenset()
+    sizes_off: frozenset[int] = frozenset()
+    one_instant_funding_per_trader: bool = False
+    unpaid_hold_hours: int = 24
+
+    def on_sale(self, product: ProductPolicy) -> bool:
+        return product.id not in self.products_off and bool(self.sizes(product))
+
+    def sizes(self, product: ProductPolicy) -> tuple[tuple[int, int], ...]:
+        """(size, price) of the product's sizes on sale."""
+        return tuple((s, p) for s, p in product.prices_cents if s not in self.sizes_off)
+
+
+def instant_funding(product: ProductPolicy) -> bool:
+    """A product sold straight to a funded account (no evaluation)."""
+    return product.rule_sets[0].stage is Stage.FUNDED
 
 
 PAYOUT_BASES = ("closed_balance", "equity")
@@ -201,9 +506,50 @@ class Policy:
     contract: ContractPolicy
     cases: CasePolicy
     staff: StaffPolicy = field(default_factory=StaffPolicy)
+    catalogue: CataloguePolicy = field(default_factory=CataloguePolicy)
+    addons: AddonsPolicy = field(default_factory=AddonsPolicy)
+    trial: TrialPolicy = field(default_factory=TrialPolicy)
+    referrals: ReferralsPolicy = field(default_factory=ReferralsPolicy)
+    reserve: ReservePolicy = field(default_factory=ReservePolicy)
+    classes: ClassesPolicy = field(default_factory=ClassesPolicy)
+    detectors: DetectorsPolicy = field(default_factory=DetectorsPolicy)
+    exposure: ExposurePolicy = field(default_factory=ExposurePolicy)
+    cohorts: CohortsPolicy = field(default_factory=CohortsPolicy)
+    sharing: SharingPolicy = field(default_factory=SharingPolicy)
+    subscribers: SubscribersPolicy = field(default_factory=SubscribersPolicy)
+    retention: RetentionPolicy = field(default_factory=RetentionPolicy)
+    support: SupportPolicy = field(default_factory=SupportPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
+        """Each product's stages, in order."""
         return tuple(r for p in self.products for r in p.rule_sets)
+
+    def published_rule_sets(self) -> tuple[RuleSet, ...]:
+        """Every rule set the engine knows: each stage's, then, for each,
+        one derived rule set per combination of the product's add-ons."""
+        out = []
+        for p in self.products:
+            offered = [o.id for o in self.addons.for_product(p.id)]
+            combos = [
+                tuple(a for i, a in enumerate(offered) if mask >> i & 1)
+                for mask in range(1, 1 << len(offered))
+            ]
+            for r in p.rule_sets:
+                out.append(r)
+                out.extend(self.with_addons(r, c) for c in combos)
+        if self.trial.on:
+            out.append(self.trial_rule_set())
+        return tuple(out)
+
+    def trial_rule_set(self) -> RuleSet:
+        """The free trial's rule set: the trial product's first stage."""
+        first = self.product(self.trial.product_id).rule_sets[0]
+        return replace(first, rsv_id=trial_id(first.rsv_id))
+
+    def with_addons(self, rules: RuleSet, addons: tuple[str, ...]) -> RuleSet:
+        """`rules` with `addons`, by this policy's add-on numbers."""
+        a = self.addons
+        return derive(rules, addons, a.swing_leverage, a.swap_free_nights)
 
     def product(self, product_id: str) -> ProductPolicy:
         for p in self.products:
@@ -256,7 +602,9 @@ def percent_text(share: Fraction | None) -> str | None:
     return f"{value.numerator}/{value.denominator}"
 
 
-_RSV_STAGE = re.compile(r"-(s1|s2|funded)-v[0-9]+(?:-a[0-9]+)?$")
+_RSV_STAGE = re.compile(
+    r"-(s1|s2|funded)-v[0-9]+(?:-a[0-9]+)?(?:-(?:split90|swing|swapfree))*(?:-trial)?$"
+)
 
 
 def stage_of(rsv_id: str) -> Stage:
@@ -284,6 +632,16 @@ def rule_set_view(r: RuleSet) -> dict[str, Any]:
         "flat_to_pass": r.flat_to_pass,  # no open position or pending order to pass
         "tie_rule": r.tie_rule.value,  # a breach and a pass on the same check
         "news_restricted": r.news_restricted,  # restricted news windows bind this stage
+        "addons": list(addons_of(r.rsv_id)),  # D-13.18
+        "leverage_cap": None if r.leverage_cap is None else str(r.leverage_cap),  # 30: 1:30
+        "swap_free_nights": r.swap_free_nights,
+        # trailing loss: a payout restarts the floor below the new balance
+        "floor_restarts_after_payout": r.floor_restarts_after_payout,
+        # trailing loss: the floor stops rising at the starting balance
+        "floor_locks_at_start": r.floor_locks_at_start,
+        # funded Standard: flat shortly before a market break of 2 hours or more
+        "flat_before_breaks": r.flat_before_breaks,
+        "news_breaches": r.news_breaches,  # a fill in a news window ends the account
     }
 
 
@@ -319,6 +677,10 @@ class _Table:
     def name(self, key: str) -> str:
         return f"{self._where}.{key}"
 
+    def has(self, key: str) -> bool:
+        """Whether an optional key (added after policy files existed) is set."""
+        return key in self._data
+
     def table(self, key: str) -> _Table:
         return _Table(self._get(key), self.name(key))
 
@@ -327,6 +689,11 @@ class _Table:
         if not isinstance(value, list) or not value:
             raise PolicyError(f"{self.name(key)} must be a non-empty list of tables")
         return [_Table(v, f"{self.name(key)}[{i}]") for i, v in enumerate(value)]
+
+    def optional_boolean(self, key: str, default: bool) -> bool:
+        """A switch that may be left out (`default` then); added after
+        policy files existed."""
+        return self.boolean(key) if key in self._data else default
 
     def boolean(self, key: str) -> bool:
         value = self._get(key)
@@ -410,20 +777,406 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
             contract=_contract(root.table("contract")),
             cases=_cases(root.table("cases")),
             staff=_staff(root.table("staff")),
+            catalogue=_catalogue(root.table("catalogue")),
+            addons=_addons(root.table("addons")) if root.has("addons") else AddonsPolicy(),
+            trial=_trial(root.table("trial")) if root.has("trial") else TrialPolicy(),
+            referrals=(
+                _referrals(root.table("referrals")) if root.has("referrals") else ReferralsPolicy()
+            ),
+            reserve=_reserve(root.table("reserve")) if root.has("reserve") else ReservePolicy(),
+            classes=_classes(root.table("classes")) if root.has("classes") else ClassesPolicy(),
+            detectors=(
+                _detectors(root.table("detectors")) if root.has("detectors") else DetectorsPolicy()
+            ),
+            exposure=(
+                _exposure(root.table("exposure")) if root.has("exposure") else ExposurePolicy()
+            ),
+            cohorts=_cohorts(root.table("cohorts")) if root.has("cohorts") else CohortsPolicy(),
+            sharing=_sharing(root.table("sharing")) if root.has("sharing") else SharingPolicy(),
+            subscribers=(
+                _subscribers(root.table("subscribers"))
+                if root.has("subscribers")
+                else SubscribersPolicy()
+            ),
+            retention=(
+                _retention(root.table("retention")) if root.has("retention") else RetentionPolicy()
+            ),
+            support=_support(root.table("support")) if root.has("support") else SupportPolicy(),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, PolicyError):
             raise
         raise PolicyError(str(exc)) from exc
     root.done()
+    _check_locked(policy)
     ids = [p.id for p in policy.products]
     if len(set(ids)) != len(ids):
         raise PolicyError("product ids must be unique")
+    check_catalogue(policy, policy.catalogue.products_off, policy.catalogue.sizes_off)
+    trial = policy.trial
+    if trial.on and (
+        trial.product_id not in ids
+        or trial.size_cents not in dict(policy.product(trial.product_id).prices_cents)
+    ):
+        raise PolicyError("trial: product and size_cents must be one of the product's sizes")
+    for offer in policy.addons.offers:
+        if unknown := sorted(offer.products - set(ids)):
+            raise PolicyError(f"addons.{offer.id}: unknown products {unknown}")
+    if policy.reserve.on:
+        on_sale = {p.id for p in policy.products if policy.catalogue.on_sale(p)}
+        if missing := sorted(on_sale - set(policy.reserve.sweep)):
+            raise PolicyError(f"reserve.sweep_percent: no share for products on sale {missing}")
+        if unknown := sorted(set(policy.reserve.sweep) - set(ids)):
+            raise PolicyError(f"reserve.sweep_percent: unknown products {unknown}")
     refunds = [c for p in policy.products if p.fee_refund_with_payout for _, c in p.prices_cents]
     if policy.payouts.maximum_cents and policy.payouts.maximum_cents < max(refunds, default=0):
         # the fee refund is paid with a payout and counts towards its maximum
         raise PolicyError("payouts.maximum_cents must be 0 or at least every refundable fee")
     return policy
+
+
+def _catalogue(t: _Table) -> CataloguePolicy:
+    off = t.texts("products_off")
+    sizes = t.integers("sizes_off", 1)
+    policy = CataloguePolicy(
+        products_off=frozenset(off),
+        sizes_off=frozenset(sizes),
+        one_instant_funding_per_trader=t.boolean("one_instant_funding_per_trader"),
+        unpaid_hold_hours=t.integer("unpaid_hold_hours", 1),
+    )
+    t.done()
+    if len(set(off)) != len(off) or len(set(sizes)) != len(sizes):
+        raise PolicyError("catalogue: a product or size is listed twice")
+    return policy
+
+
+def _referrals(t: _Table) -> ReferralsPolicy:
+    policy = ReferralsPolicy(
+        on=t.boolean("on"),
+        commission=t.required_percent("commission_percent"),
+        holdback_days=t.integer("holdback_days", 0),
+        refused_countries=parse_countries(
+            t.texts("refused_countries"), t.name("refused_countries")
+        ),
+    )
+    t.done()
+    if not 0 < policy.commission < 1:
+        raise PolicyError("referrals: commission_percent between 0 and 100")
+    return policy
+
+
+def _support(t: _Table) -> SupportPolicy:
+    policy = SupportPolicy(
+        dispute_days=t.integer("dispute_days", 1),
+        appeal_days=t.integer("appeal_days", 1),
+        open_tickets=t.integer("open_tickets", 1),
+    )
+    t.done()
+    return policy
+
+
+def _retention(t: _Table) -> RetentionPolicy:
+    policy = RetentionPolicy(aml_years=t.integer("aml_years", 5))
+    t.done()
+    return policy
+
+
+def _subscribers(t: _Table) -> SubscribersPolicy:
+    policy = SubscribersPolicy(
+        on=t.boolean("on"),
+        wording=t.text("wording"),
+        max_per_hour=t.integer("max_per_hour", 1),
+        per_minute=t.integer("per_minute", 1),
+        attempts=t.integer("attempts", 1),
+    )
+    t.done()
+    if policy.on and len(policy.wording) < 20:
+        raise PolicyError("subscribers: the wording shown must say what is sent")
+    return policy
+
+
+def _sharing(t: _Table) -> SharingPolicy:
+    policy = SharingPolicy(
+        on=t.boolean("on"),
+        window_days=t.integer("window_days", 1),
+        max_devices=t.integer("max_devices", 1),
+        max_countries=t.integer("max_countries", 1),
+        travel_km=t.integer("travel_km", 1),
+        travel_minutes=t.integer("travel_minutes", 1),
+    )
+    t.done()
+    return policy
+
+
+def _cohorts(t: _Table) -> CohortsPolicy:
+    raw = t.mapping("bounds")
+    table = _Table(raw, t.name("bounds"))
+    bounds = {name: table.ratio(name) for name in sorted(raw)}
+    table.done()
+    policy = CohortsPolicy(
+        on=t.boolean("on"),
+        every_hours=t.integer("every_hours", 1),
+        significance=t.ratio("significance"),
+        min_resolved=t.integer("min_resolved", 1),
+        instant_products=t.texts("instant_products"),
+        bounds=bounds,
+    )
+    t.done()
+    if not 0 < policy.significance < 1:
+        raise PolicyError("cohorts: significance between 0 and 1")
+    for name, bound in bounds.items():
+        if not 0 < bound < 1:
+            raise PolicyError(f"cohorts: bound of {name} between 0 and 1")
+    return policy
+
+
+def _exposure(t: _Table) -> ExposurePolicy:
+    stress = t.table("stress_bp")
+    classes = {c.value: stress.integer(c.value, 1) for c in AssetClass}
+    stress.done()
+    policy = ExposurePolicy(
+        on=t.boolean("on"),
+        every_minutes=t.integer("every_minutes", 1),
+        sigma_days=t.integer("sigma_days", 2),
+        min_days=t.integer("min_days", 2),
+        stress_bp=classes,
+        bloc_usd_bp=t.integer("bloc_usd_bp", 1),
+        bloc_gold_bp=t.integer("bloc_gold_bp", 1),
+        bloc_crypto_bp=t.integer("bloc_crypto_bp", 1),
+        bloc_oil_bp=t.integer("bloc_oil_bp", 1),
+        symbol_limit_percent=t.integer("symbol_limit_percent", 1),
+        bloc_limit_percent=t.integer("bloc_limit_percent", 1),
+        alert_percent=t.integer("alert_percent", 1),
+        halve_percent=t.integer("halve_percent", 1),
+        quarter_percent=t.integer("quarter_percent", 1),
+        restore_percent=t.integer("restore_percent", 1),
+        restore_hours=t.integer("restore_hours", 1),
+        halve_lot_percent=t.integer("halve_lot_percent", 1),
+        quarter_lot_percent=t.integer("quarter_lot_percent", 0),
+    )
+    t.done()
+    if policy.min_days > policy.sigma_days:
+        raise PolicyError("exposure: min_days <= sigma_days")
+    if not 0 <= policy.quarter_lot_percent < policy.halve_lot_percent < 100:
+        raise PolicyError("exposure: 0 <= quarter_lot_percent < halve_lot_percent < 100")
+    if not (
+        policy.restore_percent
+        < policy.alert_percent
+        <= policy.halve_percent
+        < policy.quarter_percent
+    ):
+        raise PolicyError(
+            "exposure: restore_percent < alert_percent <= halve_percent < quarter_percent"
+        )
+    return policy
+
+
+def _detectors(t: _Table) -> DetectorsPolicy:
+    policy = DetectorsPolicy(
+        hedging=t.boolean("hedging"),
+        hedging_window_seconds=t.integer("hedging_window_seconds", 1),
+        hedging_overlap_percent=t.integer("hedging_overlap_percent", 1),
+        hedging_matches=t.integer("hedging_matches", 1),
+        hedging_days=t.integer("hedging_days", 1),
+        gap=t.boolean("gap"),
+        gap_before_break_minutes=t.integer("gap_before_break_minutes", 1),
+        gap_release_minutes=t.integer("gap_release_minutes", 1),
+        gap_size_multiple=t.ratio("gap_size_multiple"),
+        gap_days=t.integer("gap_days", 1),
+        reentry=t.boolean("reentry"),
+        reentry_seconds=t.integer("reentry_seconds", 1),
+        reentry_matches=t.integer("reentry_matches", 1),
+        reentry_days=t.integer("reentry_days", 1),
+        stale=t.boolean("stale"),
+        stale_spreads=t.integer("stale_spreads", 1),
+        stale_quote_age_ms=t.integer("stale_quote_age_ms", 1),
+        stale_fills=t.integer("stale_fills", 1),
+        stale_days=t.integer("stale_days", 1),
+        rate=t.boolean("rate"),
+        rate_orders_per_day=t.integer("rate_orders_per_day", 1),
+        rate_repeats=t.integer("rate_repeats", 1),
+        rate_repeat_days=t.integer("rate_repeat_days", 1),
+    )
+    t.done()
+    if policy.hedging_overlap_percent > 100:
+        raise PolicyError("detectors: hedging_overlap_percent from 1 to 100")
+    if policy.gap_size_multiple < 1:
+        raise PolicyError("detectors: gap_size_multiple at least 1")
+    return policy
+
+
+def _classes(t: _Table) -> ClassesPolicy:
+    policy = ClassesPolicy(
+        on=t.boolean("on"),
+        a_min_trading_days=t.integer("a_min_trading_days", 1),
+        a_min_trades=t.integer("a_min_trades", 1),
+        a_min_t_stat=t.ratio("a_min_t_stat"),
+        a_min_profit_factor=t.ratio("a_min_profit_factor"),
+        a_min_paid_payouts=t.integer("a_min_paid_payouts"),
+        a_max_short_percent=t.integer("a_max_short_percent"),
+        c_short_percent=t.integer("c_short_percent", 1),
+        short_seconds=t.integer("short_seconds", 1),
+        d_case_days=t.integer("d_case_days", 1),
+        c_lot_percent=t.integer("c_lot_percent"),
+        d_lot_percent=t.integer("d_lot_percent"),
+    )
+    t.done()
+    if not 0 <= policy.d_lot_percent <= policy.c_lot_percent <= 100:
+        raise PolicyError("classes: 0 <= d_lot_percent <= c_lot_percent <= 100")
+    if not 0 <= policy.a_max_short_percent < policy.c_short_percent <= 100:
+        raise PolicyError("classes: 0 <= a_max_short_percent < c_short_percent <= 100")
+    if policy.a_min_profit_factor <= 1 or policy.a_min_t_stat <= 0:
+        raise PolicyError("classes: a_min_profit_factor above 1, a_min_t_stat above 0")
+    return policy
+
+
+def _reserve(t: _Table) -> ReservePolicy:
+    shares = t.mapping("sweep_percent")
+    where = t.name("sweep_percent")
+    sweep: dict[str, Fraction] = {}
+    for product_id, value in shares.items():
+        share = parse_percent(value, f"{where}.{product_id}")
+        assert share is not None
+        if not 0 < share <= 1:
+            raise PolicyError(f"{where}.{product_id}: between 0 (excluded) and 100")
+        sweep[str(product_id)] = share
+    policy = ReservePolicy(
+        on=t.boolean("on"),
+        sweep=sweep,
+        sweep_factor=t.ratio("sweep_factor"),
+        open_weight=t.ratio("open_weight"),
+        expected_weight=t.ratio("expected_weight"),
+        amber_below=t.ratio("amber_below"),
+        red_below=t.ratio("red_below"),
+        breach_below=t.ratio("breach_below"),
+        release_above=t.ratio("release_above"),
+    )
+    t.done()
+    if policy.sweep_factor < 1:
+        raise PolicyError("reserve.sweep_factor: at least 1")
+    if not policy.amber_below >= policy.red_below >= policy.breach_below > 0:
+        raise PolicyError("reserve: amber_below >= red_below >= breach_below > 0")
+    if policy.release_above < policy.amber_below:
+        raise PolicyError("reserve.release_above: at least amber_below")
+    return policy
+
+
+def _trial(t: _Table) -> TrialPolicy:
+    trial = TrialPolicy(
+        on=t.boolean("on"),
+        product_id=t.text("product"),
+        size_cents=t.integer("size_cents", 1),
+        days=t.integer("days", 1),
+    )
+    t.done()
+    return trial
+
+
+def _addons(t: _Table) -> AddonsPolicy:
+    offers = []
+    for addon_id in ADDON_IDS:
+        if not t.has(addon_id):
+            continue
+        o = t.table(addon_id)
+        offers.append(
+            AddonOffer(
+                id=addon_id,
+                price=o.required_percent("price_percent"),
+                products=frozenset(o.texts("products")),
+            )
+        )
+        o.done()
+    policy = AddonsPolicy(
+        offers=tuple(offers),
+        split=t.required_percent("split_percent"),
+        swing_leverage=Fraction(t.integer("swing_leverage", 1)),
+        swap_free_nights=t.integer("swap_free_nights", 1),
+        off=frozenset(t.texts("off")),
+    )
+    t.done()
+    if any(not 0 < o.price < 1 or not o.products for o in policy.offers):
+        raise PolicyError("addons: each price_percent between 0 and 100, with products")
+    if not 0 < policy.split <= 1 or not policy.off <= {o.id for o in policy.offers}:
+        raise PolicyError("addons: split_percent up to 100; off names offered add-ons")
+    return policy
+
+
+def all_sizes(policy: Policy) -> tuple[int, ...]:
+    """Every account size any product has a price for, ascending."""
+    return tuple(sorted({s for p in policy.products for s, _ in p.prices_cents}))
+
+
+def check_catalogue(
+    policy: Policy, products_off: frozenset[str], sizes_off: frozenset[int]
+) -> None:
+    """PolicyError unless every product and size switched off exists."""
+    ids = {p.id for p in policy.products}
+    if unknown := sorted(products_off - ids):
+        raise PolicyError(f"catalogue: unknown products {unknown}")
+    if unknown_sizes := sorted(sizes_off - set(all_sizes(policy))):
+        raise PolicyError(f"catalogue: no product has the sizes {unknown_sizes} (cents)")
+
+
+@dataclass(frozen=True, slots=True)
+class Switch:
+    """A security switch (rule AC16): its place in the policy file, the
+    value it is locked at, and what it does in plain words."""
+
+    name: str
+    locked_at: bool
+    explains: str
+
+
+# Rule AC16 [decided 8 Nov 2026]: in production these cannot be switched off
+# (or, for staff trading, on); the policy file refuses any other value. The
+# two-person rule on settings (AC00) is locked the same way, in `_staff`.
+LOCKED_SWITCHES: tuple[Switch, ...] = (
+    Switch(
+        "payouts.require_mfa",
+        True,
+        "A trader must have signed in with a second factor to set a payout wallet or ask "
+        "for a payout.",
+    ),
+    Switch(
+        "staff.login_needs_mfa",
+        True,
+        "Every staff and admin login needs a second factor (one-time code or passkey).",
+    ),
+    Switch(
+        "staff.approvals_need_mfa",
+        True,
+        "Every approval needs a second factor entered a few minutes before.",
+    ),
+    Switch(
+        "staff.screening_required",
+        True,
+        "No staff access without a current pre-employment screening approval.",
+    ),
+    Switch(
+        "staff.settings_need_second_admin",
+        True,
+        "Every settings change is a proposal until a second person approves it.",
+    ),
+    Switch(
+        "staff.staff_may_trade",
+        False,
+        "Staff and their households never buy challenges or trade.",
+    ),
+)
+
+
+def switch_value(policy: Policy, name: str) -> bool:
+    table, field_name = name.split(".")
+    value = getattr(getattr(policy, table), field_name)
+    assert isinstance(value, bool)
+    return value
+
+
+def _check_locked(policy: Policy) -> None:
+    for switch in LOCKED_SWITCHES:
+        if switch_value(policy, switch.name) is not switch.locked_at:
+            wanted = "true" if switch.locked_at else "false"
+            raise PolicyError(f"{switch.name} is locked at {wanted} (rule AC16)")
 
 
 def _cases(t: _Table) -> CasePolicy:
@@ -480,8 +1233,22 @@ def _payouts(t: _Table) -> PayoutPolicy:
         require_mfa=t.boolean("require_mfa"),
         step_up_minutes=t.integer("step_up_minutes"),
         approval=t.text("approval"),
+        short_hold_seconds=t.integer("short_hold_seconds", 1)
+        if t.has("short_hold_seconds")
+        else 60,
+        short_hold_share_percent=(
+            t.integer("short_hold_share_percent") if t.has("short_hold_share_percent") else 0
+        ),
+        networks=t.texts("networks") if t.has("networks") else ("TRC20",),
     )
     t.done()
+    built = PAYOUT_NETWORKS
+    if not policy.networks or len(set(policy.networks)) != len(policy.networks):
+        raise PolicyError(f"{t.name('networks')}: one or more networks, each once")
+    if unknown := [n for n in policy.networks if n not in built]:
+        raise PolicyError(f"{t.name('networks')}: not built {unknown}; built: {list(built)}")
+    if policy.short_hold_share_percent > 100:
+        raise PolicyError(f"{t.name('short_hold_share_percent')} must be 0 to 100")
     if policy.approval not in PAYOUT_APPROVALS:
         raise PolicyError(f"{t.name('approval')} must be one of {PAYOUT_APPROVALS}")
     if policy.approval == "pass_authorise" and policy.approvals_required != 2:
@@ -516,6 +1283,7 @@ def _staff(t: _Table) -> StaffPolicy:
         staff_may_trade=t.boolean("staff_may_trade"),
         settings_need_second_admin=t.boolean("settings_need_second_admin"),
         proposal_expiry_hours=t.integer("proposal_expiry_hours", 1),
+        stand_in_max_days=t.integer("stand_in_max_days", 1),
         leaver_cutoff_alert_minutes=t.integer("leaver_cutoff_alert_minutes", 1),
         leaver_cutoff_max_hours=t.integer("leaver_cutoff_max_hours", 1),
         training_gate=t.boolean("training_gate"),
@@ -534,6 +1302,9 @@ def _staff(t: _Table) -> StaffPolicy:
         pair_threshold=t.integer("pair_threshold", 2),
     )
     t.done()
+    if not policy.settings_need_second_admin:
+        # rule AC00 [decided 8 Nov 2026]: every decision needs two people
+        raise PolicyError(f"{t.name('settings_need_second_admin')} cannot be false (rule AC00)")
     if limits.apprentice_min_months > limits.apprentice_max_months:
         raise PolicyError(f"{t.name('apprentice_min_months')} must not exceed the maximum")
     try:
@@ -549,7 +1320,7 @@ def _staff(t: _Table) -> StaffPolicy:
 
 def _scaling(t: _Table) -> ScalingPolicy:
     policy = ScalingPolicy(
-        review_months=t.integer("review_months", 1),
+        review_days=t.integer("review_days", 1),
         min_net_profit=t.required_percent("min_net_profit_percent"),
         min_paid_payouts=t.integer("min_paid_payouts"),
         step=t.required_percent("step_percent"),
@@ -568,8 +1339,19 @@ def _trading(t: _Table) -> TradingPolicy:
     delay = t.integer("delay_threshold_ms")
     gap = t.integer("gap_threshold_ms", 1)
     by_symbol = t.mapping("gap_threshold_ms_by_symbol")
+    quote_age = t.integer("quote_age_ms")
+    age_by_symbol = t.mapping("quote_age_ms_by_symbol")
+    sanity_t = t.table("sanity")
+    sanity = (
+        sanity_t.integer("multiple"),
+        sanity_t.integer("min_basis_points"),
+        sanity_t.integer("min_changes", 1),
+    )
+    sanity_t.done()
     leverage_t, caps_t, spread_t = t.table("leverage"), t.table("lot_caps"), t.table("spread")
     commission_t = t.table("commission")
+    swaps = _swaps(t.table("swaps")) if t.has("swaps") else None
+    hours = _hours(t.table("hours")) if t.has("hours") else None
     t.done()
     commission = {c: commission_t.required_percent(c.value) for c in AssetClass}
     commission_t.done()
@@ -617,17 +1399,101 @@ def _trading(t: _Table) -> TradingPolicy:
                     commission[symbol.asset_class],
                     commission_t.name(symbol.asset_class.value),
                 ),
+                swap=None if swaps is None else swap_terms(symbol, swaps),
+                hours=None if hours is None else hours[symbol.asset_class],
             )
         )
     mins_t.done()
     names = {s.name for s in LAUNCH_SYMBOLS}
-    for name, ms in by_symbol.items():
-        if name not in names:
-            raise PolicyError(f"trading.gap_threshold_ms_by_symbol: unknown symbol {name!r}")
-        if isinstance(ms, bool) or not isinstance(ms, int) or ms < 1:
-            raise PolicyError(f"trading.gap_threshold_ms_by_symbol.{name} must be >= 1")
-    guard = GuardConfig(delay, gap, dict(sorted(by_symbol.items())) or None)
+    for key, table in (
+        ("gap_threshold_ms_by_symbol", by_symbol),
+        ("quote_age_ms_by_symbol", age_by_symbol),
+    ):
+        for name, ms in table.items():
+            if name not in names:
+                raise PolicyError(f"trading.{key}: unknown symbol {name!r}")
+            if isinstance(ms, bool) or not isinstance(ms, int) or ms < 1:
+                raise PolicyError(f"trading.{key}.{name} must be >= 1")
+    guard = GuardConfig(
+        delay,
+        gap,
+        dict(sorted(by_symbol.items())) or None,
+        default_quote_age_ms=quote_age,
+        quote_age_ms=dict(sorted(age_by_symbol.items())) or None,
+        sanity_multiple=sanity[0],
+        sanity_min_bp=sanity[1],
+        sanity_min_changes=sanity[2],
+    )
     return TradingPolicy(config_version, tuple(instruments), guard)
+
+
+def _hours(t: _Table) -> dict[AssetClass, TradingHours]:
+    """[trading.hours]: each asset class's schedule in New York time, with
+    the dated closures that apply to it (`propfirm.trading.hours`)."""
+    closures: dict[AssetClass, list[tuple[int, int]]] = {c: [] for c in AssetClass}
+    for closure in t.tables("closures") if t.has("closures") else []:
+        try:
+            span = (new_york_ms(closure.text("from")), new_york_ms(closure.text("to")))
+            classes = [AssetClass(c) for c in closure.texts("classes")]
+        except ValueError as exc:
+            raise PolicyError(f"{t.name('closures')}: {exc}") from exc
+        closure.done()
+        for c in classes:
+            closures[c].append(span)
+    flat_before = (
+        t.integer("flat_before_break_minutes") if t.has("flat_before_break_minutes") else 0
+    )
+    long_break = t.integer("long_break_minutes", 1) if t.has("long_break_minutes") else 120
+    out: dict[AssetClass, TradingHours] = {}
+    for c in AssetClass:
+        table = t.table(c.value)
+        try:
+            if table.boolean("always"):
+                out[c] = replace(
+                    ALWAYS,
+                    closures=tuple(sorted(closures[c])),
+                    flat_before_minutes=flat_before,
+                    long_break_minutes=long_break,
+                )
+            else:
+                daily = table.text("daily_break", allow_empty=True)
+                start, _, end = daily.partition("-")
+                out[c] = TradingHours(
+                    open_minute=week_minute(table.text("open")),
+                    close_minute=week_minute(table.text("close")),
+                    break_start=day_minute(start) if daily else None,
+                    break_end=day_minute(end) if daily else None,
+                    closures=tuple(sorted(closures[c])),
+                    flat_before_minutes=flat_before,
+                    long_break_minutes=long_break,
+                )
+        except ValueError as exc:
+            if isinstance(exc, PolicyError):
+                raise
+            raise PolicyError(f"{t.name(c.value)}: {exc}") from exc
+        table.done()
+    t.done()
+    return out
+
+
+def _swaps(t: _Table) -> SwapSettings:
+    """[trading.swaps]: the owner settings each symbol's swap is worked out
+    from (`propfirm.trading.swaps`)."""
+    rates_t = t.table("rates_percent")
+    rates = {code: rates_t.required_percent(code) for code in CURRENCIES}
+    rates_t.done()
+    try:
+        settings = SwapSettings(
+            rates=rates,
+            markup=t.required_percent("markup_percent"),
+            metal_markup=t.required_percent("metal_markup_percent"),
+            oil_long=t.required_percent("oil_long_percent"),
+            crypto=t.required_percent("crypto_percent"),
+        )
+    except ValueError as exc:
+        raise PolicyError(f"{t.name('rates_percent')}: {exc}") from exc
+    t.done()
+    return settings
 
 
 def _pricing(spread: MarketSpreadConfig, commission: Fraction, where: str) -> Pricing:
@@ -681,13 +1547,35 @@ def _product(t: _Table) -> ProductPolicy:
         for v in t.texts("repeat_discount_percent")
     )
     refund = t.integer("fee_refund_with_payout")
+    rung_after = t.integer("split_after_payouts", 1) if t.has("split_after_payouts") else 0
+    rung = (
+        t.required_percent("split_percent_after_payouts")
+        if t.has("split_percent_after_payouts")
+        else None
+    )
+    retake = (
+        t.required_percent("retake_discount_percent")
+        if t.has("retake_discount_percent")
+        else Fraction(0)
+    )
+    code_free = t.integers("code_free_sizes_cents", 1) if t.has("code_free_sizes_cents") else ()
     stages = [_stage(s, product_id, sizes) for s in t.tables("stages")]
     t.done()
+    if not 0 <= retake < 1 or not set(code_free) <= set(sizes):
+        raise PolicyError(
+            f"{product_id}: retake_discount_percent below 100, "
+            "code_free_sizes_cents among the sizes"
+        )
     if not 0 < split <= 1 or not 0 <= code_max < 1:
         raise PolicyError(f"{t.name('id')}: split must be in (0, 100], discounts below 100")
     order = [_STAGE_ORDER[r.stage] for r in stages]
     if order != sorted(set(order)) or stages[-1].stage is not Stage.FUNDED:
         raise PolicyError(f"{product_id}: stages must be distinct, in order, ending funded")
+    if (rung_after == 0) != (rung is None) or (rung is not None and not split < rung <= 1):
+        raise PolicyError(
+            f"{product_id}: split_after_payouts and split_percent_after_payouts go together, "
+            "the second above profit_split_percent"
+        )
     return ProductPolicy(
         id=product_id,
         name=name,
@@ -697,6 +1585,10 @@ def _product(t: _Table) -> ProductPolicy:
         repeat_discounts=tuple(r for r in repeats if r is not None),
         fee_refund_with_payout=refund,
         rule_sets=tuple(stages),
+        split_after_payouts=rung_after,
+        split_after_payouts_value=rung,
+        retake_discount=retake,
+        code_free_sizes=tuple(code_free),
     )
 
 
@@ -711,7 +1603,9 @@ def _stage(t: _Table, product_id: str, sizes: tuple[int, ...]) -> RuleSet:
     try:
         kind = MaxLossKind(kind_text)
     except ValueError:
-        raise PolicyError(f"{t.name('max_loss_kind')} must be static or trailing") from None
+        raise PolicyError(
+            f"{t.name('max_loss_kind')} must be static, trailing or trailing_eod"
+        ) from None
     try:
         rule_set = _rule_set(t, product_id, stage, version, kind, sizes)
     except (TypeError, ValueError) as exc:
@@ -743,4 +1637,8 @@ def _rule_set(
         consistency_at_pass=t.boolean("consistency_at_pass"),
         sizes_cents=sizes,
         news_restricted=t.boolean("news_restricted"),
+        floor_restarts_after_payout=t.optional_boolean("floor_restarts_after_payout", True),
+        floor_locks_at_start=t.optional_boolean("floor_locks_at_start", True),
+        flat_before_breaks=t.optional_boolean("flat_before_breaks", False),
+        news_breaches=t.optional_boolean("news_breaches", False),
     )

@@ -43,7 +43,7 @@ def fold(*steps: Step) -> OnboardingState:
     return onboarding_state(ONB, [OnboardingEvent(ONB, k, n, d) for n, (k, d) in enumerate(steps)])
 
 
-CREATED: Step = ("created", {"source": "progression", "rsv_id": "lite-funded-v1"})
+CREATED: Step = ("created", {"source": "progression", "rsv_id": "lite-funded-v4"})
 ASKED: Step = ("kyc_requested", {"kyc": "KYC00000001"})
 VERIFIED: Step = ("kyc_approved", {"kyc": "KYC00000001"})
 CLEARED: Step = ("cleared", {})
@@ -133,7 +133,10 @@ def test_histories_no_valid_onboarding_has_are_refused(steps: tuple[Step, ...]) 
 
 def test_the_migration_allows_exactly_the_kinds_and_statuses() -> None:
     sql = dict(_MIGRATIONS)[4]
-    kinds = re.search(r"kind IN \(([^)]*)\)", sql)
+    # the kinds as widened last (migration 9, rule AC00)
+    kinds = re.search(
+        r"onboarding_events_kind_check\s+CHECK \(kind IN \(([^)]*)\)", dict(_MIGRATIONS)[9]
+    )
     statuses = re.search(r"status IN \(([^)]*)\)", sql)
     assert kinds is not None and statuses is not None
     assert tuple(re.findall(r"'([a-z_]+)'", kinds.group(1))) == ONBOARDING_KINDS
@@ -149,10 +152,10 @@ def test_names_match_ignoring_case_and_spacing_only() -> None:
 # --- the contract ---------------------------------------------------------------------
 
 
-def contract(policy: Any = None) -> Any:
+def contract(policy: Any = None, rule_set: Any = None) -> Any:
     policy = policy or load_policy()
     product = policy.product("lite")
-    rule_set = funded_rule_set(product)
+    rule_set = rule_set or funded_rule_set(product)
     assert rule_set is not None
     return render_contract(
         policy,
@@ -170,7 +173,9 @@ def contract(policy: Any = None) -> Any:
 
 def test_the_contract_states_the_terms_in_force() -> None:
     text = contract()
-    assert text.template == "funded-agreement-v2" and text.draft
+    assert text.template == "funded-agreement-v4" and text.draft
+    assert "Template funded-agreement-v4." in text.body
+    assert "Add-ons" not in text.body  # none bought
     assert text.sha256 == hashlib.sha256(text.body.encode()).hexdigest()
     body = text.body
     assert "DRAFT" in body and "[NOT SET" in body  # firm name and law not decided
@@ -178,9 +183,12 @@ def test_the_contract_states_the_terms_in_force() -> None:
         "Agreement CTR00000001, issued 2026-10-26",
         "Ada Trader, customer CIF00000001, identity verified under case KYC00000001",
         "Account ACC00000009, product Lite, allocation 10,000.00 (USD)",
-        "Rule set lite-funded-v1: maximum loss 6 % (static)",
+        "Rule set lite-funded-v4: maximum loss 6 % (static)",
         "daily loss limit 3 %",
         "receives 80 % of the profit",
+        # the ladder (section 1, 13 Nov 2026)
+        "terms; 85 % from the payout after 3 paid payouts while no case against the "
+        "Trader has been confirmed, and 90 % from the first scaling step.",
         "from the trading day 14 days after that of the first trade on the account",
         "each later one 14 days after the previous payout",
         "once approved, it is taken from the account and sent to the Trader's own wallet",
@@ -191,6 +199,23 @@ def test_the_contract_states_the_terms_in_force() -> None:
     ):
         assert fragment in " ".join(body.split()), fragment
     assert "$" not in body.replace("$50", "")  # every placeholder filled
+
+
+def test_the_contract_states_the_add_ons_bought() -> None:
+    """D-13.18: the split add-on replaces the ladder; each add-on is named."""
+    policy = load_policy()
+    funded = funded_rule_set(policy.product("lite"))
+    assert funded is not None
+    rules = policy.with_addons(funded, ("split90", "swing", "swapfree"))
+    body = " ".join(contract(policy, rules).body.split())
+    assert "receives 90 % of the profit made on the account and payable under these terms." in body
+    assert "scaling step." not in body.split("4. Profit split")[1].split("5. Scaling")[0]
+    assert (
+        "Add-ons bought with the account: the profit split is 90 % from the first payout; "
+        "positions may be held over news releases and market breaks, and leverage is at "
+        "most 1:30; no swap is charged on the first 5 nights of each position." in body
+    )
+    assert f"Rule set {funded.rsv_id}-split90-swing-swapfree:" in body
 
 
 def test_a_complete_contract_is_not_a_draft() -> None:

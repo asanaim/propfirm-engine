@@ -13,13 +13,15 @@ A stage-limits change, in order:
 4. no answer in time leaves it waiting: `publish_pending` retries, and
    until then the previous limits stay in force.
 
-Maker-checker [staff spec 5a-2; outline M07, M25]: with
-`staff.settings_need_second_admin`, a change is first a proposal
-(`propose`); it takes effect only when a second admin approves it
-(`approve`: never its maker, within `proposal_expiry_hours`), and is then
-recorded in the maker's name with the approver's. Another admin may reject
-it; the maker may withdraw it. The limits are checked when proposed and
-again when approved.
+Maker-checker [staff spec 5a-2; outline M07, M25; rule AC00]: a change
+is first a proposal (`propose`); it takes effect only when a second
+person approves it (`approve`: never its maker, within
+`proposal_expiry_hours`), and is then recorded in the maker's name with
+the approver's. Who may propose and approve each kind is
+`propfirm.settings.authority`: stage limits and the stand-in are owner
+level (AC01), country gating admin level. Another approver may reject it;
+the maker may withdraw it. The limits are checked when proposed and again
+when approved.
 """
 
 import logging
@@ -30,15 +32,33 @@ from propfirm.journal.inputs import AddRuleSet, Input
 from propfirm.policy import Policy
 from propfirm.rules.products import RuleSet
 from propfirm.service.gateway import Outcome
+from propfirm.settings.authority import Refused, check_approver, check_proposer
+from propfirm.settings.extensions import Extension, extensions_in_force
+from propfirm.settings.methods import (
+    MethodSecret,
+    PaymentMethod,
+    methods_in_force,
+    secrets_in_force,
+)
+from propfirm.settings.notices import Notices
 from propfirm.settings.overlay import (
     CountryGating,
+    PageVersion,
     Setting,
     SettingChange,
     StageLimits,
+    StandIn,
     apply_changes,
     limits_rule_set,
+    notices,
+    policy_pages,
+    site_mode,
+    site_sections,
+    stand_in_in_force,
 )
+from propfirm.settings.site import SiteMode, SiteSection
 from propfirm.settings.store import ChangeStatus, Proposal, ProposalDecided
+from propfirm.staff.model import Tier
 
 log = logging.getLogger(__name__)
 
@@ -82,6 +102,14 @@ class Proposals(Protocol):
     ) -> SettingChange: ...
 
 
+class Acceptances(Protocol):
+    """Who accepted which version of which policy page (rule AC10)."""
+
+    async def accept(self, subject: str, slug: str, version: int, ts: int) -> None: ...
+
+    async def accepted(self, subject: str) -> set[tuple[str, int]]: ...
+
+
 class Submitter(Protocol):
     async def submit(self, item: Input, wait_s: float = 5.0) -> Outcome: ...
 
@@ -103,8 +131,10 @@ class Settings:
         gateway: Submitter,
         wait_s: float = 5.0,
         proposals: Proposals | None = None,
+        acceptances: Acceptances | None = None,
     ) -> None:
         self._base = base
+        self._acceptances = acceptances
         self._records = records
         self._proposals = proposals
         self._gateway = gateway
@@ -123,8 +153,80 @@ class Settings:
             self._cached = (version, policy)
         return self._cached[1]
 
+    async def version(self) -> int:
+        """The settings version now in force: the number of the last
+        recorded change (0: the policy file as shipped)."""
+        return await self._records.version()
+
     async def history(self, limit: int = 100) -> Sequence[ChangeStatus]:
         return await self._records.history(limit)
+
+    # --- policy pages (rule AC10) ---------------------------------------------------
+
+    async def pages(self) -> dict[str, list[PageVersion]]:
+        """Every published version of every policy page, by slug."""
+        return policy_pages(await self._records.applied_changes())
+
+    async def latest_pages(self) -> list[PageVersion]:
+        return [versions[-1] for _, versions in sorted((await self.pages()).items())]
+
+    def _accepts(self) -> Acceptances:
+        if self._acceptances is None:
+            raise SettingsError("unknown", "policy acceptances are not available")
+        return self._acceptances
+
+    async def pending_pages(self, subject: str) -> list[PageVersion]:
+        """The latest version of each page that `subject` has not accepted:
+        a new version asks again."""
+        latest = await self.latest_pages()
+        if not latest:
+            return []
+        done = await self._accepts().accepted(subject)
+        return [p for p in latest if (p.slug, p.version) not in done]
+
+    async def accept_page(self, subject: str, slug: str, version: int, ts: int) -> PageVersion:
+        """Record acceptance of the page's latest version (only the latest)."""
+        versions = (await self.pages()).get(slug)
+        if not versions:
+            raise SettingsError("unknown", f"no policy page {slug!r}")
+        if versions[-1].version != version:
+            raise SettingsError("stale", f"version {versions[-1].version} is the one in force")
+        await self._accepts().accept(subject, slug, version, ts)
+        return versions[-1]
+
+    async def site(self) -> dict[str, SiteSection]:
+        """The website text approved for each section (rule AC07)."""
+        return site_sections(await self._records.applied_changes())
+
+    async def notices(self) -> Notices:
+        """Notification templates in force (rule AC12)."""
+        return notices(await self._records.applied_changes())
+
+    async def mode(self) -> SiteMode:
+        """Maintenance and registration in force (rule AC17)."""
+        return site_mode(await self._records.applied_changes())
+
+    async def methods(self) -> dict[str, PaymentMethod]:
+        """Payment and withdrawal methods in force (rule AC13)."""
+        return methods_in_force(
+            c.setting for c in sorted(await self._records.applied_changes(), key=lambda c: c.id)
+        )
+
+    async def extensions(self) -> dict[str, Extension]:
+        """Live chat, captcha and analytics in force (rule AC22)."""
+        return extensions_in_force(
+            c.setting for c in sorted(await self._records.applied_changes(), key=lambda c: c.id)
+        )
+
+    async def secrets(self) -> dict[tuple[str, str], MethodSecret]:
+        """Each method's secrets in force, encrypted (rule AC14)."""
+        return secrets_in_force(
+            c.setting for c in sorted(await self._records.applied_changes(), key=lambda c: c.id)
+        )
+
+    async def stand_in(self, now: int) -> StandIn | None:
+        """The owners' stand-in approver in force at `now`, if any."""
+        return stand_in_in_force(await self._records.applied_changes(), now)
 
     async def set_country_gating(
         self, author: str, email: str | None, setting: CountryGating, reason: str, ts: int
@@ -173,8 +275,20 @@ class Settings:
                 raise SettingsError("invalid", str(exc)) from exc
 
     async def propose(
-        self, author: str, email: str | None, setting: Setting, reason: str, ts: int
+        self,
+        author: str,
+        email: str | None,
+        setting: Setting,
+        reason: str,
+        ts: int,
+        *,
+        tier: Tier | None,
     ) -> Proposal:
+        """`tier`: the maker's firm-wide tier (owner-level changes need T5)."""
+        try:
+            check_proposer(setting, tier)
+        except Refused as exc:
+            raise SettingsError(exc.code, str(exc)) from exc
         self._check(setting)
         return await self._store().propose(setting, author, email, reason, ts)
 
@@ -190,22 +304,27 @@ class Settings:
         return found
 
     async def approve(
-        self, pid: int, approver: str, reason: str, ts: int, expiry_ms: int
+        self, pid: int, approver: str, reason: str, ts: int, expiry_ms: int, *, tier: Tier | None
     ) -> tuple[ChangeStatus, RuleSet | None]:
-        """The second admin's approval: the change takes effect (gating at
-        once; limits when the engine has the new rule set)."""
+        """The second person's approval: the change takes effect (gating and
+        the stand-in at once; limits when the engine has the new rule set).
+        `tier`: the approver's firm-wide tier."""
         proposal = await self._open(pid)
-        if approver == proposal.author:
-            raise SettingsError("four_eyes", "the maker of a change does not approve it")
+        try:
+            check_approver(
+                proposal.setting, proposal.author, approver, tier, await self.stand_in(ts)
+            )
+        except Refused as exc:
+            raise SettingsError(exc.code, str(exc)) from exc
         if expiry_ms and ts - proposal.ts > expiry_ms:
             raise SettingsError("expired", f"proposal {pid} has expired; propose it again")
         self._check(proposal.setting)
-        gating = isinstance(proposal.setting, CountryGating)
+        at_once = not isinstance(proposal.setting, StageLimits)  # limits wait for the engine
         try:
-            change = await self._store().approve(proposal, approver, reason, ts, applied=gating)
+            change = await self._store().approve(proposal, approver, reason, ts, applied=at_once)
         except ProposalDecided as exc:
             raise SettingsError("decided", str(exc)) from exc
-        if gating:
+        if at_once:
             return ChangeStatus(change, ts, None), None
         setting = proposal.setting
         assert isinstance(setting, StageLimits)
@@ -215,10 +334,17 @@ class Settings:
         seq = await self._publish(change.id, rule_set, ts)
         return ChangeStatus(change, None if seq is None else ts, seq), rule_set
 
-    async def reject(self, pid: int, by: str, reason: str, ts: int) -> Proposal:
+    async def reject(
+        self, pid: int, by: str, reason: str, ts: int, *, tier: Tier | None
+    ) -> Proposal:
+        """Another person who could approve it rejects it."""
         proposal = await self._open(pid)
         if by == proposal.author:
             raise SettingsError("four_eyes", "the maker withdraws, another admin rejects")
+        try:
+            check_approver(proposal.setting, proposal.author, by, tier, await self.stand_in(ts))
+        except Refused as exc:
+            raise SettingsError(exc.code, str(exc)) from exc
         return await self._decide(proposal, "rejected", by, reason, ts)
 
     async def withdraw(self, pid: int, by: str, reason: str, ts: int) -> Proposal:

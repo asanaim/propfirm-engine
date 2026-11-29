@@ -8,6 +8,7 @@ import tomllib
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from fractions import Fraction
 from typing import Any
 
@@ -28,7 +29,7 @@ from propfirm.service.feeder import now_ms
 from propfirm.service.gateway import Gateway
 from propfirm.service.live import LiveReader
 from propfirm.service.projector import HistoryReader, Projector
-from propfirm.service.setup import development_setup, setup_from_policy
+from propfirm.service.setup import setup_from_policy
 from tests.auth_rig import FakeCustomers, bearer, verifier
 
 pytestmark = pytest.mark.integration
@@ -37,7 +38,13 @@ pytestmark = pytest.mark.integration
 @asynccontextmanager
 async def engine(config: ServiceConfig) -> AsyncIterator[asyncio.Task[Runner]]:
     stop = asyncio.Event()
-    task = asyncio.create_task(run(config, development_setup(), stop))
+    # the shipped setup without trading hours: these tests run on the real
+    # clock, and a weekend run would find forex closed
+    shipped = load_policy(DEFAULT_POLICY)
+    always = tuple(replace(i, hours=None) for i in shipped.trading.instruments)
+    trading = replace(shipped.trading, instruments=always)
+    setup = setup_from_policy(replace(shipped, trading=trading))
+    task = asyncio.create_task(run(config, setup, stop))
     try:
         yield task
     finally:
@@ -90,7 +97,7 @@ def test_trade_through_the_api_and_restart(
         try:
             t0 = now_ms()
             async with engine(config):
-                await writer.publish(OpenAccount("A", "lite-s1-v2", 10_000_000, t0))
+                await writer.publish(OpenAccount("A", "lite-s1-v3", 10_000_000, t0))
                 await writer.publish(PriceUpdate("EUR/USD", 1, t0, t0, 110_000))
                 await eventually(lambda: live.account("A"))
                 order = {"symbol": "EUR/USD", "side": "buy", "type": "market", "volume": 100}
@@ -188,7 +195,7 @@ def test_trailing_orders_work_through_the_api_and_survive_a_restart(
         try:
             t0 = now_ms()
             async with engine(config):
-                await writer.publish(OpenAccount("A", "lite-s1-v2", 10_000_000, t0))
+                await writer.publish(OpenAccount("A", "lite-s1-v3", 10_000_000, t0))
                 await writer.publish(PriceUpdate("EUR/USD", 1, t0, t0, 110_000))
                 await eventually(lambda: live.account("A"))
                 order = {"symbol": "EUR/USD", "side": "buy", "type": "market", "volume": 100}
@@ -235,6 +242,9 @@ def test_trailing_orders_work_through_the_api_and_survive_a_restart(
                 after = await eventually(lambda: live.account("A"))
                 assert after["trailing_orders"] == before["trailing_orders"]  # replayed
                 await writer.publish(PriceUpdate("EUR/USD", 3, now_ms(), now_ms(), 109_000))
+                # a 1.4 % drop with little history: the sanity filter (review
+                # D9) holds it until the next update confirms the move
+                await writer.publish(PriceUpdate("EUR/USD", 4, now_ms(), now_ms(), 108_995))
 
                 async def flat() -> dict[str, Any] | None:
                     data = await live.account("A")
@@ -306,12 +316,12 @@ def test_policy_edits_reach_the_engine_on_restart(
     )
     shipped = load_policy()
     raw = tomllib.loads(DEFAULT_POLICY.read_text("utf-8"))
-    raw["products"][0]["stages"][0].update(version=3, daily_loss_percent="4")
-    raw["trading"]["config_version"] = "trading-v4"
+    raw["products"][0]["stages"][0].update(version=4, daily_loss_percent="4")
+    raw["trading"]["config_version"] = "trading-v9"
     raw["trading"]["leverage"]["metal"] = "25"
     edited = parse_policy(raw)
     same_version = copy.deepcopy(raw)
-    same_version["products"][0]["stages"][0].update(version=2)
+    same_version["products"][0]["stages"][0].update(version=3)
 
     async def life(policy: Policy) -> Runner:
         stop = asyncio.Event()
@@ -324,13 +334,13 @@ def test_policy_edits_reach_the_engine_on_restart(
         client = avalkey.Valkey.from_url(valkey_url)
         try:
             first = await life(shipped)
-            assert first.machine.supervisor.engine.config_version == "trading-v3"
+            assert first.machine.supervisor.engine.config_version == "trading-v8"
             second = await life(edited)  # the journal keeps its setup; edits arrive as inputs
             engine = second.machine.supervisor.engine
             assert "lite-s1-v3" in second.machine.rule_sets
-            assert engine.config_version == "trading-v4"
+            assert engine.config_version == "trading-v9"
             assert engine.instruments["XAU/USD"].leverage == 25
-            assert second.machine.rule_sets["lite-s1-v2"].daily_loss == Fraction(3, 100)
+            assert second.machine.rule_sets["lite-s1-v3"].daily_loss == Fraction(3, 100)
             with pytest.raises(PolicyError, match="raise the stage's version"):
                 await life(parse_policy(same_version))
         finally:
@@ -379,7 +389,7 @@ def test_prices_become_bars(database_url: str, valkey_url: str, pg_schema: str) 
                     await writer.publish(PriceUpdate("EUR/USD", seq, ts, ts, price))
                 await writer.publish(PriceUpdate("XAU/USD", 1, m0 + 2_000, m0 + 2_000, 400_000))
                 gateway = Gateway(writer, pool, config.schema)
-                last = await writer.publish(OpenAccount("A", "lite-s1-v2", 1_000_000, now))
+                last = await writer.publish(OpenAccount("A", "lite-s1-v3", 1_000_000, now))
                 assert (await gateway.outcome(last, 5)).seq is not None
             projector = await Projector.connect(database_url, config.schema, config.read_schema)
             try:

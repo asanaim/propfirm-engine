@@ -1,8 +1,11 @@
-import { LogIn, LogOut, Moon, Sun } from "lucide-react";
+import { LogIn, LogOut, Moon, Sun, UserPlus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { config } from "../config";
+import { PolicyGate, PolicyLinks } from "../pages/PolicyPages";
 import { Link, usePath } from "../router";
+import { NewsletterForm } from "./Newsletter";
+import { FooterContact, MaintenanceBanner, useSiteStatus } from "./SiteStatus";
 
 type Theme = "light" | "dark";
 const THEME_KEY = "portal-theme";
@@ -34,20 +37,37 @@ function useTheme(): [Theme, () => void] {
   return [theme, toggle];
 }
 
+/** Before sign in: the public site's own sections, as FTMO and FundedNext
+show (the trader dashboard's pages appear only after sign in). */
+const PUBLIC_NAV = [
+  { href: "/shop", label: "Challenges" },
+  { href: "/#how", label: "How it works" },
+  { href: "/tools", label: "Tools" },
+  { href: "/leaderboard", label: "Leaderboard" },
+  { href: "/#faq", label: "FAQ" },
+];
+
 const NAV = [
   { href: "/", label: "Overview" },
   { href: "/accounts", label: "Accounts" },
   { href: "/shop", label: "Challenges" },
   { href: "/funded", label: "Funded" },
   { href: "/payouts", label: "Payouts" },
+  { href: "/certificates", label: "Certificates" },
+  { href: "/leaderboard", label: "Leaderboard" },
   { href: "/news", label: "News" },
-  { href: "/security", label: "Security" },
+  { href: "/analysis", label: "Analysis" },
+  { href: "/tools", label: "Tools" },
+  { href: "/billing", label: "Billing" },
+  { href: "/support", label: "Support" },
+  { href: "/profile", label: "Profile" },
 ];
 
 export function Layout({ children }: { children: ReactNode }) {
   const auth = useAuth();
   const path = usePath();
   const [theme, toggle] = useTheme();
+  const site = useSiteStatus();
   return (
     <>
       <a className="skip" href="#main">
@@ -60,13 +80,27 @@ export function Layout({ children }: { children: ReactNode }) {
         </Link>
         <nav aria-label="Main">
           <ul>
-            {NAV.map((item) => (
-              <li key={item.href}>
-                <Link href={item.href} aria-current={path === item.href ? "page" : undefined}>
-                  {item.label}
-                </Link>
-              </li>
-            ))}
+            {auth.status === "signed_in"
+              ? NAV.map((item) => (
+                  <li key={item.href}>
+                    <Link href={item.href} aria-current={path === item.href ? "page" : undefined}>
+                      {item.label}
+                    </Link>
+                  </li>
+                ))
+              : PUBLIC_NAV.map((item) =>
+                  item.href.startsWith("/#") ? (
+                    <li key={item.href}>
+                      <a href={item.href}>{item.label}</a>
+                    </li>
+                  ) : (
+                    <li key={item.href}>
+                      <Link href={item.href} aria-current={path === item.href ? "page" : undefined}>
+                        {item.label}
+                      </Link>
+                    </li>
+                  ),
+                )}
           </ul>
         </nav>
         <div className="topbar-actions">
@@ -83,18 +117,30 @@ export function Layout({ children }: { children: ReactNode }) {
               <LogOut aria-hidden="true" /> Sign out
             </button>
           ) : (
-            <button type="button" className="button button-quiet" onClick={() => void auth.signIn()}>
-              <LogIn aria-hidden="true" /> Sign in
-            </button>
+            <>
+              <button type="button" className="button button-quiet" onClick={() => void auth.signIn()}>
+                <LogIn aria-hidden="true" /> Sign in
+              </button>
+              {site.status.registering ? (
+                <button type="button" className="button button-primary button-small" onClick={() => void auth.signUp("/")}>
+                  <UserPlus aria-hidden="true" /> Get started
+                </button>
+              ) : null}
+            </>
           )}
         </div>
       </header>
+      <MaintenanceBanner status={site.status} />
       <main id="main" tabIndex={-1}>
+        <PolicyGate />
         {children}
       </main>
       <footer className="footer">
         <p>Trading on this platform is simulated. Nothing here is investment advice.</p>
+        <FooterContact contact={site.contact} />
+        <NewsletterForm />
         <p>
+          <PolicyLinks />
           <Link href="/notices">Open-source notices</Link>
         </p>
       </footer>

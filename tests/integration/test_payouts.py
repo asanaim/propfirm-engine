@@ -8,7 +8,7 @@ from typing import Any
 import asyncpg
 import pytest
 
-from propfirm.customers.providers import PayoutStatus
+from propfirm.customers.providers import PayoutOrder, PayoutStatus
 from propfirm.journal.inputs import VoidAccount
 from propfirm.policy import Policy, load_policy
 from propfirm.rules.products import Stage
@@ -70,15 +70,20 @@ def test_a_funded_accounts_payable_profit_and_checks(
             )
             assert pnl > 25_000
 
+            # Instant version 2: the floor locked at the starting balance stays
+            # there after a payout, so the account must stay one cent above it
+            payable = pnl - 1
+
             async def settled() -> Any:
                 view = (await payout()).json()
-                return view if view["payable_cents"] == pnl else None
+                return view if view["payable_cents"] == payable else None
 
             now = await eventually(settled)
-            assert (now["split_percent"], now["trader_share_cents"]) == ("80", pnl * 4 // 5)
-            assert now["firm_share_cents"] == pnl - pnl * 4 // 5
+            assert (now["split_percent"], now["trader_share_cents"]) == ("80", payable * 4 // 5)
+            assert now["firm_share_cents"] == payable - payable * 4 // 5
             checks = {c["name"]: c["status"] for c in now["checks"]}
             assert checks == {
+                "floor": "pass",
                 "funded": "pass",
                 "waiting_period": "fail",  # funded today
                 "trading_days": "pass",
@@ -88,6 +93,7 @@ def test_a_funded_accounts_payable_profit_and_checks(
                 "identity": "pass",
                 "residence": "pass",
                 "cases": "pass",
+                "cohort": "pass",
                 "no_pending_payout": "pass",
                 "wallet": "fail",  # none yet
             }
@@ -111,11 +117,17 @@ OTHER = "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"
 
 def instant_without_consistency() -> Policy:
     """The Instant funded stage without its consistency rule, so one trading
-    day can be paid out."""
+    day can be paid out, and with the retired version 1 floor (it restarts
+    after a payout), so the whole profit can be paid; the floor that stays
+    (version 2) has its own tests (tests/test_instant_floor.py and the
+    payable profit test above)."""
     policy = load_policy()
     instant = policy.product("instant")
     rule_sets = tuple(
-        replace(r, consistency=None) if r.stage is Stage.FUNDED else r for r in instant.rule_sets
+        replace(r, rsv_id="instant-funded-v1", consistency=None, floor_restarts_after_payout=True)
+        if r.stage is Stage.FUNDED
+        else r
+        for r in instant.rule_sets
     )
     products = tuple(
         replace(p, rule_sets=rule_sets) if p.id == "instant" else p for p in policy.products
@@ -180,6 +192,11 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             bad = await p.call("POST", "/me/wallet", body={"address": USDT[:-1] + "u"})
             assert (bad.status_code, bad.json()["detail"]["code"]) == (422, "invalid")
             assert p.notifications is not None
+            # the purchase was emailed (D-14.1); sent now, so the wallet's stands alone
+            assert [n.kind for n in await p.notifications.store.pending()] == ["purchase_paid"]
+            await p.notifications.advance(clock())
+            assert p.mailer is not None
+            p.mailer.sent.clear()
             assert await p.notifications.store.pending() == []  # nothing changed: no email
             added = await p.call("POST", "/me/wallet", body=body)
             assert added.status_code == 201, added.text
@@ -188,9 +205,9 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
 
             # the security email: to the registered address, sent by the next round
             assert p.notifications is not None and p.mailer is not None
-            (queued,) = await p.notifications.store.for_customer("CIF00000001")
+            _, queued = await p.notifications.store.for_customer("CIF00000001")
             assert (queued["ntf"], queued["recipient"], queued["events"]) == (
-                "NTF00000001",
+                "NTF00000002",
                 "u1@example.com",
                 [],
             )
@@ -198,7 +215,7 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             ((to, subject, text),) = p.mailer.sent
             assert (to, subject) == ("u1@example.com", "Your payout wallet was added")
             assert USDT in text and "If you did not make this change" in text
-            (sent,) = await p.notifications.store.for_customer("CIF00000001")
+            _, sent = await p.notifications.store.for_customer("CIF00000001")
             assert [e["kind"] for e in sent["events"]] == ["sent"]
             await p.notifications.advance(clock())  # sent once
             assert len(p.mailer.sent) == 1
@@ -225,7 +242,9 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             assert (await p.call("POST", url, "u2")).status_code == 404  # not registered/owner
 
             # cancelled by the trader before approval
-            first = (await p.call("POST", url, login_age_s=299)).json()  # within 5 minutes
+            # within 5 minutes, with room: the token's sign-in time is in whole
+            # seconds, so 299 s could read as just over 300 on a slow runner
+            first = (await p.call("POST", url, login_age_s=290)).json()
             assert (first["po"], first["status"], first["debit_cents"]) == (
                 "PO00000001",
                 "requested",
@@ -349,6 +368,40 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             gate_open = await p.call("POST", f"/accounts/{acc}/orders", body=trade)
             assert gate_open.status_code == 200  # paused only until the debit
 
+            # the transaction and email logs (rule AC20)
+            log = "/staff/reports/transactions"
+            outs = (await staff(p, "GET", f"{log}?type=payout", "staff-1")).json()
+            assert [(r["ref"], r["status"]) for r in outs["rows"]] == [
+                (po, "paid"),
+                ("PO00000002", "denied"),
+                ("PO00000001", "cancelled"),
+            ]
+            assert outs["totals"] == {
+                "count": 3,
+                "in_cents": 0,
+                "out_cents": done.trader_amount_cents,
+            }
+            every = (await staff(p, "GET", log, "staff-1")).json()
+            bought = [r for r in every["rows"] if r["type"] == "purchase"]
+            assert [(r["direction"], r["status"]) for r in bought] == [("in", "provisioned")]
+            assert every["totals"]["in_cents"] == bought[0]["amount_cents"] > 0
+            assert (await staff(p, "GET", f"{log}?remark=nothing-like-it", "staff-1")).json()[
+                "totals"
+            ]["count"] == 0
+            csv_text = (
+                await staff(p, "GET", f"{log}/export?type=payout&status=paid", "staff-1")
+            ).text
+            header, row = csv_text.strip().split("\r\n")
+            assert header == "ref,type,cif,acc,amount,direction,status,remark,at,settled_at"
+            cents = done.trader_amount_cents
+            assert row.startswith(f"{po},payout,CIF00000001,{acc},{cents // 100}.{cents % 100:02d}")
+            assert (await p.call("GET", f"{log}/export")).status_code == 403  # traders never
+            emails = (
+                await staff(p, "GET", "/staff/reports/emails?delivery=sent", "staff-1")
+            ).json()
+            assert [(e["ntf"], e["delivery"]) for e in emails][-1] == ("NTF00000001", "sent")
+            assert "body" not in emails[0]
+
     asyncio.run(scenario())
 
 
@@ -461,11 +514,10 @@ def test_the_pay_day_check_fails_a_payout_that_changed(
                 ):
                     with pytest.raises(asyncpg.RaiseError):
                         await pool.execute(sql)
-                # emails are personal data: erasable, with their send records
-                erased = await pool.execute(
-                    f"DELETE FROM {s}.notifications WHERE cif = 'CIF00000001'"
-                )
-                assert erased == "DELETE 2"
+                # emails are personal data, but never deleted directly: erasure
+                # runs through the two owner workflow (rule AC27; D-15.4)
+                with pytest.raises(asyncpg.RaiseError):
+                    await pool.execute(f"DELETE FROM {s}.notifications WHERE cif = 'CIF00000001'")
                 await pool.execute(f"UPDATE {s}.payouts SET status = 'paid' WHERE po = $1", po)
             finally:
                 await pool.close()
@@ -508,12 +560,13 @@ class SlowProvider:
         self.down, self.paid = True, False
         self.sent: list[tuple[str, str, str, int]] = []
 
-    async def send(self, payout: str, network: str, address: str, amount_cents: int) -> str:
+    async def send(self, order: PayoutOrder) -> str:
         if self.down:
             self.down = False
             raise ConnectionError("provider down")
-        self.sent.append((payout, network, address, amount_cents))
-        return f"slow-{payout}"
+        d = order.destination
+        self.sent.append((order.payout, d["network"], d["address"], order.amount_cents))
+        return f"slow-{order.payout}"
 
     async def status(self, ref: str) -> PayoutStatus:
         return PayoutStatus("paid", {"tx": "t1"}) if self.paid else PayoutStatus("pending", {})

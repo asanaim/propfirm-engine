@@ -36,7 +36,15 @@ from propfirm.customers.history import (
     order_state,
     placeholder_ref,
 )
-from propfirm.pgschema import Conn, check_schema
+from propfirm.customers.notifications import (
+    NoticeSource,
+    block_notice,
+    customer_contact,
+    insert_notice,
+    purchase_notice,
+    wording,
+)
+from propfirm.pgschema import GUARD_DELETES, Conn, check_schema
 from propfirm.pgschema import migrate as _migrate
 from propfirm.policy import stage_of
 
@@ -526,7 +534,929 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         INSERT INTO {s}.news_cursor (id, seq) VALUES (1, 0);
         """,
     ),
+    (
+        9,
+        """
+        -- rule AC00 (8 Nov 2026): a review decision needs two people; the first
+        -- is a proposal, a second person carries it out or rejects it
+        ALTER TABLE {s}.progression_events DROP CONSTRAINT progression_events_kind_check;
+        ALTER TABLE {s}.progression_events ADD CONSTRAINT progression_events_kind_check
+            CHECK (kind IN ('created', 'account_assigned', 'provision_attempted',
+                'provisioned', 'failed', 'approved', 'denied', 'proposed',
+                'proposal_rejected'));
+        ALTER TABLE {s}.onboarding_events DROP CONSTRAINT onboarding_events_kind_check;
+        ALTER TABLE {s}.onboarding_events ADD CONSTRAINT onboarding_events_kind_check
+            CHECK (kind IN ('created', 'kyc_requested', 'kyc_declined', 'kyc_approved',
+                'screened', 'review_required', 'approved', 'denied', 'proposed',
+                'proposal_rejected', 'rejected', 'cleared', 'account_assigned',
+                'contract_issued', 'signed', 'provision_attempted', 'provisioned', 'failed'));
+        """,
+    ),
+    (
+        10,
+        """
+        -- market break rule (D-13.23, 13 Nov 2026): the trader is emailed when
+        -- trades are closed before a market break
+        ALTER TABLE {s}.notifications DROP CONSTRAINT notifications_kind_check;
+        ALTER TABLE {s}.notifications ADD CONSTRAINT notifications_kind_check
+            CHECK (kind IN ('wallet_changed', 'market_break_close'));
+        -- how far the market-break sweep has read the engine journal
+        CREATE TABLE {s}.break_cursor (
+            id int PRIMARY KEY CHECK (id = 1),
+            seq bigint NOT NULL
+        );
+        INSERT INTO {s}.break_cursor (id, seq) VALUES (1, 0);
+        """,
+    ),
+    (
+        11,
+        """
+        -- owner decision, 14 Nov 2026 (D-14.1): automatic emails only for
+        -- serious matters; a market-break closure is not one, so its sweep is
+        -- removed. The notice kind stays allowed for any row already written.
+        DROP TABLE {s}.break_cursor;
+        """,
+    ),
+    (
+        12,
+        """
+        -- D-14.1 as amended 14 Nov 2026: an evaluation pass is emailed
+        ALTER TABLE {s}.notifications DROP CONSTRAINT notifications_kind_check;
+        ALTER TABLE {s}.notifications ADD CONSTRAINT notifications_kind_check
+            CHECK (kind IN ('wallet_changed', 'market_break_close', 'stage_passed'));
+        """,
+    ),
+    (
+        13,
+        """
+        -- the public leaderboard (14 Nov 2026): a trader who opts out is
+        -- left off it; one row per customer, removed when they opt back in
+        CREATE TABLE {s}.leaderboard_hidden (
+            cif text PRIMARY KEY REFERENCES {s}.cif (cif),
+            hidden_at bigint NOT NULL
+        );
+        """,
+    ),
+    (
+        14,
+        """
+        -- bad-price corrections (D-14.4): one person proposes, another
+        -- approves; the engine inputs then reverse each account's effect
+        CREATE SEQUENCE {s}.cor_seq;
+        CREATE TABLE {s}.corrections (
+            cor text PRIMARY KEY,
+            symbol text NOT NULL,
+            price_seq bigint NOT NULL,
+            bad_price bigint NOT NULL,
+            good_price bigint NOT NULL,
+            price_ts bigint NOT NULL,
+            reason text NOT NULL,
+            items jsonb NOT NULL,
+            status text NOT NULL CHECK (status IN ('proposed', 'applied', 'rejected')),
+            proposed_by text NOT NULL,
+            proposed_at bigint NOT NULL,
+            decided_by text,
+            decided_at bigint,
+            outcome jsonb
+        );
+        CREATE UNIQUE INDEX corrections_one_open ON {s}.corrections (symbol, price_seq)
+            WHERE status <> 'rejected';
+        """,
+    ),
+    (
+        15,
+        """
+        -- trader classes, first use (D-14.5): an account flagged for short
+        -- holds is class C; staff set it back; every change kept
+        CREATE TABLE {s}.account_class_changes (
+            acc text NOT NULL REFERENCES {s}.accounts (acc),
+            at bigint NOT NULL,
+            class text NOT NULL CHECK (class IN ('A', 'B', 'C', 'D')),
+            reason text NOT NULL,
+            set_by text NOT NULL,
+            PRIMARY KEY (acc, at)
+        );
+        """,
+    ),
+    (
+        16,
+        """
+        -- scaling steps (D-14.8): the daily job proposes, staff approve, the
+        -- engine adds the allocation; one open or applied step per number
+        CREATE SEQUENCE {s}.scl_seq;
+        CREATE TABLE {s}.scaling_steps (
+            scl text PRIMARY KEY,
+            acc text NOT NULL REFERENCES {s}.accounts (acc),
+            ord text NOT NULL REFERENCES {s}.orders (ord),
+            step integer NOT NULL CHECK (step >= 1),
+            add_cents bigint NOT NULL CHECK (add_cents > 0),
+            measures jsonb NOT NULL,
+            status text NOT NULL CHECK (status IN ('proposed', 'applied', 'rejected')),
+            proposed_at bigint NOT NULL,
+            decided_by text,
+            decided_at bigint,
+            balance_after_cents bigint,
+            outcome jsonb
+        );
+        CREATE UNIQUE INDEX scaling_one_per_step ON {s}.scaling_steps (acc, step)
+            WHERE status <> 'rejected';
+        """,
+    ),
+    (
+        17,
+        """
+        -- retakes (D-13.6): the order bought at the retake price and the
+        -- breached order it uses; a failed or lapsed order frees the breach
+        CREATE TABLE {s}.retakes (
+            ord text PRIMARY KEY REFERENCES {s}.orders (ord),
+            of_ord text NOT NULL REFERENCES {s}.orders (ord),
+            created_at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.retakes (of_ord);
+        """,
+    ),
+    (
+        18,
+        """
+        -- free trial (D-13.17): one per customer; a failed one does not count
+        CREATE UNIQUE INDEX orders_one_trial ON {s}.orders (cif)
+            WHERE rsv_id LIKE '%-trial' AND status <> 'failed';
+        """,
+    ),
+    (
+        19,
+        """
+        -- coupons screen (D-14.14): an end and a use limit per code, and
+        -- every change kept (who, when, why)
+        ALTER TABLE {s}.discount_codes
+            ADD COLUMN expires_at bigint,
+            ADD COLUMN max_uses integer CHECK (max_uses > 0),
+            ADD COLUMN created_by text;
+        CREATE TABLE {s}.discount_code_changes (
+            id bigserial PRIMARY KEY,
+            code text NOT NULL REFERENCES {s}.discount_codes (code),
+            change text NOT NULL CHECK (change IN ('created', 'on', 'off')),
+            by_login text NOT NULL,
+            reason text NOT NULL,
+            ts bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.orders (discount_code) WHERE discount_code IS NOT NULL;
+        """,
+    ),
+    (
+        20,
+        """
+        -- referral ledger (D-14.15): each trader's code, who referred whom
+        -- (once, at registration), and an append-only ledger of commission
+        -- (one accrual per referred customer; a clawback is a new entry)
+        CREATE TABLE {s}.referral_codes (
+            cif text PRIMARY KEY REFERENCES {s}.cif (cif),
+            code text NOT NULL UNIQUE CHECK (code ~ '^[A-Z0-9]{{8}}$'),
+            created_at bigint NOT NULL
+        );
+        CREATE TABLE {s}.referrals (
+            cif text PRIMARY KEY REFERENCES {s}.cif (cif),
+            referrer_cif text NOT NULL REFERENCES {s}.cif (cif) CHECK (referrer_cif <> cif),
+            code text NOT NULL,
+            created_at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.referrals (referrer_cif);
+        CREATE TABLE {s}.referral_entries (
+            id bigserial PRIMARY KEY,
+            referrer_cif text NOT NULL REFERENCES {s}.cif (cif),
+            referred_cif text NOT NULL REFERENCES {s}.cif (cif),
+            ord text NOT NULL REFERENCES {s}.orders (ord),
+            kind text NOT NULL CHECK (kind IN ('accrued', 'clawback')),
+            amount_cents bigint NOT NULL,
+            available_at bigint NOT NULL,
+            by_login text,
+            reason text,
+            ts bigint NOT NULL,
+            CHECK ((kind = 'accrued') = (amount_cents > 0))
+        );
+        CREATE UNIQUE INDEX referral_one_entry ON {s}.referral_entries (ord, kind);
+        CREATE INDEX ON {s}.referral_entries (referrer_cif);
+        """,
+    ),
+    (
+        21,
+        """
+        -- operator ledger (build plan step 3, D-14.16): the firm's own books,
+        -- double entry in US cents, append-only; entries are made from the
+        -- source records (idempotent by entry id) or by approved proposal
+        CREATE TABLE {s}.ops_entries (
+            entry_id text PRIMARY KEY,
+            occurred_at bigint NOT NULL,
+            kind text NOT NULL,
+            reference text NOT NULL,
+            memo text NOT NULL DEFAULT '',
+            created_by text NOT NULL,
+            created_at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.ops_entries (occurred_at);
+        CREATE TABLE {s}.ops_postings (
+            entry_id text NOT NULL REFERENCES {s}.ops_entries (entry_id),
+            line integer NOT NULL,
+            account text NOT NULL,
+            amount_cents bigint NOT NULL CHECK (amount_cents <> 0),
+            PRIMARY KEY (entry_id, line)
+        );
+        CREATE INDEX ON {s}.ops_postings (account);
+        CREATE TRIGGER ops_entries_append_only BEFORE UPDATE OR DELETE ON {s}.ops_entries
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER ops_postings_append_only BEFORE UPDATE OR DELETE ON {s}.ops_postings
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE SEQUENCE {s}.exp_seq;
+        CREATE TABLE {s}.ops_expenses (
+            exp text PRIMARY KEY,
+            category text NOT NULL,
+            amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+            memo text NOT NULL,
+            paid boolean NOT NULL,
+            incurred_at bigint NOT NULL,
+            proposed_by text NOT NULL,
+            proposed_at bigint NOT NULL,
+            status text NOT NULL CHECK (status IN ('proposed', 'approved', 'rejected')),
+            decided_by text,
+            decided_at bigint,
+            reason text,
+            CHECK (decided_by IS NULL OR decided_by <> proposed_by)
+        );
+        """,
+    ),
+    (
+        22,
+        """
+        -- reconciliation (build plan step 3, line 6; D-14.21): a processor
+        -- statement as uploaded, one row per line, matched to an order (money
+        -- in) or a payout (money out) when it is read; append-only, a new
+        -- upload is a new run
+        CREATE SEQUENCE {s}.rec_seq;
+        CREATE TABLE {s}.recon_runs (
+            run text PRIMARY KEY,
+            provider text NOT NULL,
+            covers text NOT NULL CHECK (covers IN ('in', 'out', 'both')),
+            period_from bigint NOT NULL,
+            period_to bigint NOT NULL CHECK (period_to > period_from),
+            filename text NOT NULL,
+            sha256 text NOT NULL,
+            uploaded_by text NOT NULL,
+            uploaded_at bigint NOT NULL,
+            UNIQUE (provider, sha256)
+        );
+        CREATE TABLE {s}.recon_lines (
+            run text NOT NULL REFERENCES {s}.recon_runs (run),
+            line integer NOT NULL,
+            occurred_at bigint NOT NULL,
+            reference text NOT NULL,
+            direction text NOT NULL CHECK (direction IN ('in', 'out')),
+            amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+            fee_cents bigint NOT NULL CHECK (fee_cents >= 0),
+            currency text NOT NULL,
+            status text NOT NULL CHECK (status IN ('matched', 'amount_differs',
+                'not_settled', 'unmatched', 'repeated')),
+            record text,
+            expected_cents bigint,
+            PRIMARY KEY (run, line)
+        );
+        CREATE INDEX ON {s}.recon_lines (reference);
+        CREATE TRIGGER recon_runs_append_only BEFORE UPDATE OR DELETE ON {s}.recon_runs
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER recon_lines_append_only BEFORE UPDATE OR DELETE ON {s}.recon_lines
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """,
+    ),
+    (
+        23,
+        """
+        -- refunds and chargebacks (build plan step 3, line 7; D-14.22). A
+        -- refund is proposed by one member of staff and decided by another;
+        -- a chargeback is recorded by one and its outcome decided by another.
+        CREATE SEQUENCE {s}.rfd_seq;
+        CREATE TABLE {s}.refunds (
+            rfd text PRIMARY KEY,
+            ord text NOT NULL REFERENCES {s}.orders (ord),
+            amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+            reason text NOT NULL,
+            proposed_by text NOT NULL,
+            proposed_at bigint NOT NULL,
+            status text NOT NULL CHECK (status IN ('proposed', 'approved', 'rejected')),
+            decided_by text,
+            decided_at bigint,
+            decision_reason text,
+            ended_acc text,
+            CHECK (decided_by IS NULL OR decided_by <> proposed_by)
+        );
+        CREATE INDEX ON {s}.refunds (ord);
+        CREATE SEQUENCE {s}.cbk_seq;
+        CREATE TABLE {s}.chargebacks (
+            cbk text PRIMARY KEY,
+            ord text NOT NULL REFERENCES {s}.orders (ord),
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+            fee_cents bigint NOT NULL CHECK (fee_cents >= 0),
+            provider_case text NOT NULL,
+            reason text NOT NULL,
+            received_at bigint NOT NULL,
+            recorded_by text NOT NULL,
+            recorded_at bigint NOT NULL,
+            status text NOT NULL CHECK (status IN ('open', 'won', 'lost')),
+            decided_by text,
+            decided_at bigint,
+            decision_reason text,
+            cas text,
+            ended_acc text,
+            CHECK (decided_by IS NULL OR decided_by <> recorded_by)
+        );
+        CREATE INDEX ON {s}.chargebacks (ord);
+        CREATE INDEX ON {s}.chargebacks (cif);
+        """,
+    ),
+    (
+        24,
+        """
+        -- reserve states and moves (D-14.23): each change of the coverage
+        -- state as it was seen (append-only), and owners' top-ups and
+        -- releases, proposed by one member of staff and decided by another
+        CREATE TABLE {s}.reserve_states (
+            seq bigserial PRIMARY KEY,
+            at bigint NOT NULL,
+            state text NOT NULL CHECK (state IN ('normal', 'amber', 'red', 'breach')),
+            k text,
+            reserve_cents bigint NOT NULL,
+            required_cents bigint NOT NULL
+        );
+        CREATE TRIGGER reserve_states_append_only BEFORE UPDATE OR DELETE ON {s}.reserve_states
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE SEQUENCE {s}.rsm_seq;
+        CREATE TABLE {s}.reserve_moves (
+            rsm text PRIMARY KEY,
+            kind text NOT NULL CHECK (kind IN ('topup', 'release')),
+            amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+            reason text NOT NULL,
+            proposed_by text NOT NULL,
+            proposed_at bigint NOT NULL,
+            status text NOT NULL CHECK (status IN ('proposed', 'approved', 'rejected')),
+            decided_by text,
+            decided_at bigint,
+            decision_reason text,
+            CHECK (decided_by IS NULL OR decided_by <> proposed_by)
+        );
+        """,
+    ),
+    (
+        25,
+        """
+        -- receipts of manual payments (D-14.24): a bank transfer or other
+        -- payment checked by hand; one member of staff records it, another
+        -- confirms it, and only then is the order paid
+        CREATE SEQUENCE {s}.rcp_seq;
+        CREATE TABLE {s}.receipts (
+            rcp text PRIMARY KEY,
+            ord text NOT NULL REFERENCES {s}.orders (ord),
+            amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+            reference text NOT NULL,
+            received_at bigint NOT NULL,
+            recorded_by text NOT NULL,
+            recorded_at bigint NOT NULL,
+            status text NOT NULL CHECK (status IN ('recorded', 'confirmed', 'rejected')),
+            decided_by text,
+            decided_at bigint,
+            decision_reason text,
+            CHECK (decided_by IS NULL OR decided_by <> recorded_by)
+        );
+        CREATE UNIQUE INDEX receipts_one_open ON {s}.receipts (ord)
+            WHERE status IN ('recorded', 'confirmed');
+        """,
+    ),
+    (
+        26,
+        """
+        -- payout rails and withdrawal methods (D-14.25): the method a payout
+        -- was asked for, its charge taken at request time, the currency
+        -- sent; and transfers sent by hand, recorded with their transaction
+        ALTER TABLE {s}.payouts ADD COLUMN method_id text;
+        ALTER TABLE {s}.payouts ADD COLUMN charge_cents bigint NOT NULL DEFAULT 0
+            CHECK (charge_cents >= 0);
+        ALTER TABLE {s}.payouts ADD COLUMN currency text NOT NULL DEFAULT 'USDT';
+        ALTER TABLE {s}.payouts ADD CONSTRAINT payouts_charge_below_amount
+            CHECK (charge_cents < trader_amount_cents);
+        CREATE TABLE {s}.payout_transfers (
+            po text PRIMARY KEY REFERENCES {s}.payouts (po),
+            tx_ref text NOT NULL,
+            recorded_by text NOT NULL,
+            recorded_at bigint NOT NULL
+        );
+        CREATE TRIGGER payout_transfers_append_only BEFORE UPDATE OR DELETE
+            ON {s}.payout_transfers FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """,
+    ),
+    (
+        27,
+        """
+        -- payout networks (D-14.26): a wallet may be on any network built;
+        -- the policy decides which are open for new wallets
+        ALTER TABLE {s}.wallets DROP CONSTRAINT wallets_network_check;
+        ALTER TABLE {s}.wallets DROP CONSTRAINT wallets_address_check;
+        ALTER TABLE {s}.wallets ADD CONSTRAINT wallets_network_address CHECK (
+            (network = 'TRC20' AND address ~ '^T[1-9A-HJ-NP-Za-km-z]{{33}}$')
+            OR (network IN ('ERC20', 'BEP20', 'POLYGON') AND address ~ '^0x[0-9a-fA-F]{{40}}$')
+        );
+        """,
+    ),
+    (
+        28,
+        """
+        -- identity clusters (build plan step 5, line 1; D-14.27): a link
+        -- between two customers and why; derived from the records and
+        -- rebuildable, so a link's evidence and last sighting are updated
+        CREATE TABLE {s}.cluster_links (
+            a_cif text NOT NULL REFERENCES {s}.cif (cif),
+            b_cif text NOT NULL REFERENCES {s}.cif (cif),
+            reason text NOT NULL CHECK (reason IN ('identity', 'wallet', 'trades')),
+            evidence jsonb NOT NULL,
+            first_seen bigint NOT NULL,
+            last_seen bigint NOT NULL,
+            PRIMARY KEY (a_cif, b_cif, reason),
+            CHECK (a_cif < b_cif)
+        );
+        CREATE INDEX ON {s}.cluster_links (b_cif);
+        """,
+    ),
+    (
+        29,
+        """
+        -- request rate (D-14.31): a trading day on which an account went over
+        -- the order request limit and was throttled; a repeat opens a case
+        CREATE TABLE {s}.rate_days (
+            acc text NOT NULL REFERENCES {s}.accounts (acc),
+            day bigint NOT NULL,
+            at bigint NOT NULL,
+            requests integer NOT NULL,
+            PRIMARY KEY (acc, day)
+        );
+        """,
+    ),
+    (
+        30,
+        """
+        -- exposure desk (D-14.32): lot cap cut levels per symbol and side,
+        -- as decided (append-only); the levels in force are a replay
+        CREATE TABLE {s}.exposure_moves (
+            seq bigserial PRIMARY KEY,
+            at bigint NOT NULL,
+            symbol text NOT NULL,
+            side text NOT NULL CHECK (side IN ('buy', 'sell')),
+            event text NOT NULL CHECK (event IN ('raise', 'under', 'over', 'restore')),
+            level text NOT NULL CHECK (level IN ('halve', 'quarter')),
+            ratio text NOT NULL,
+            scenario text,
+            policy_version bigint NOT NULL
+        );
+        CREATE TRIGGER exposure_moves_append_only BEFORE UPDATE OR DELETE
+            ON {s}.exposure_moves FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """,
+    ),
+    (
+        31,
+        """
+        -- cohort alarm (D-14.33): a cohort above its zero edge bound, and the
+        -- staff decision that clears it (both append-only)
+        CREATE TABLE {s}.cohort_alarms (
+            id bigserial PRIMARY KEY,
+            kind text NOT NULL CHECK (kind IN ('product', 'affiliate')),
+            key text NOT NULL,
+            product_id text NOT NULL,
+            resolved integer NOT NULL CHECK (resolved > 0),
+            passed integer NOT NULL CHECK (passed >= 0 AND passed <= resolved),
+            bound text NOT NULL,
+            raised_at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.cohort_alarms (kind, key);
+        CREATE TABLE {s}.cohort_clears (
+            alarm bigint PRIMARY KEY REFERENCES {s}.cohort_alarms (id),
+            cleared_at bigint NOT NULL,
+            cleared_by text NOT NULL,
+            reason text NOT NULL CHECK (reason <> '')
+        );
+        CREATE TRIGGER cohort_alarms_append_only BEFORE UPDATE OR DELETE
+            ON {s}.cohort_alarms FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER cohort_clears_append_only BEFORE UPDATE OR DELETE
+            ON {s}.cohort_clears FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """,
+    ),
+    (
+        32,
+        """
+        -- cohort alarm, four eyes (D-14.33): the first person's request to
+        -- clear an alarm; a second person confirms it in cohort_clears
+        CREATE TABLE {s}.cohort_clear_requests (
+            alarm bigint PRIMARY KEY REFERENCES {s}.cohort_alarms (id),
+            requested_at bigint NOT NULL,
+            requested_by text NOT NULL,
+            reason text NOT NULL CHECK (reason <> '')
+        );
+        CREATE TRIGGER cohort_clear_requests_append_only BEFORE UPDATE OR DELETE
+            ON {s}.cohort_clear_requests FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """,
+    ),
+    (
+        33,
+        """
+        -- account sharing (D-14.35): each sign in once (no IP address; the
+        -- device as a hash; the place in tenths of a degree), and each time a
+        -- customer is asked to step up (both append-only)
+        CREATE TABLE {s}.sign_ins (
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            at bigint NOT NULL,
+            device text NOT NULL,
+            country text,
+            lat integer CHECK (lat BETWEEN -900 AND 900),
+            lon integer CHECK (lon BETWEEN -1800 AND 1800),
+            PRIMARY KEY (cif, at, device)
+        );
+        CREATE TABLE {s}.step_ups (
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            at bigint NOT NULL,
+            reason text NOT NULL,
+            PRIMARY KEY (cif, at)
+        );
+        CREATE TRIGGER sign_ins_append_only BEFORE UPDATE OR DELETE
+            ON {s}.sign_ins FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER step_ups_append_only BEFORE UPDATE OR DELETE
+            ON {s}.step_ups FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """,
+    ),
+    (
+        34,
+        """
+        -- stale price (D-14.36): each client fill better than the reference
+        -- source by more than its spread, with the reference quote it was
+        -- measured against (evidence). Never updated; deleted only by the
+        -- licensed-data purge (the reference quote is the vendor's)
+        CREATE TABLE {s}.stale_fills (
+            acc text NOT NULL REFERENCES {s}.accounts (acc),
+            position_id text NOT NULL,
+            kind text NOT NULL CHECK (kind IN ('open', 'close')),
+            ts bigint NOT NULL,
+            symbol text NOT NULL,
+            price bigint NOT NULL,
+            ref_ts bigint NOT NULL,
+            ref_bid bigint NOT NULL,
+            ref_ask bigint NOT NULL,
+            advantage bigint NOT NULL,
+            PRIMARY KEY (acc, position_id, kind, ts)
+        );
+        CREATE INDEX ON {s}.stale_fills (acc, ts);
+        CREATE FUNCTION {s}.no_update() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            RAISE EXCEPTION '% is never updated', TG_TABLE_NAME;
+        END;
+        $$;
+        CREATE TRIGGER stale_fills_no_update BEFORE UPDATE
+            ON {s}.stale_fills FOR EACH ROW EXECUTE FUNCTION {s}.no_update();
+        """,
+    ),
+    (
+        35,
+        """
+        -- subscribers (rule AC25, D-15.1): each subscribe, confirm and
+        -- unsubscribe with its consent record (append-only)
+        CREATE TABLE {s}.subscriber_events (
+            seq bigserial PRIMARY KEY,
+            email text NOT NULL,
+            kind text NOT NULL CHECK (kind IN ('subscribed', 'confirmed', 'unsubscribed')),
+            at bigint NOT NULL,
+            detail jsonb NOT NULL
+        );
+        CREATE INDEX ON {s}.subscriber_events (email, seq);
+        CREATE TRIGGER subscriber_events_append_only BEFORE UPDATE OR DELETE
+            ON {s}.subscriber_events FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """,
+    ),
+    (
+        36,
+        """
+        -- newsletter (D-15.2): campaigns, their two person decisions, the
+        -- audience fixed at approval and each send attempt (all append-only)
+        CREATE TABLE {s}.campaigns (
+            id bigserial PRIMARY KEY,
+            subject text NOT NULL CHECK (length(subject) BETWEEN 3 AND 200),
+            body text NOT NULL CHECK (length(body) BETWEEN 10 AND 50000),
+            created_by text NOT NULL,
+            created_at bigint NOT NULL
+        );
+        CREATE TABLE {s}.campaign_events (
+            seq bigserial PRIMARY KEY,
+            campaign bigint NOT NULL REFERENCES {s}.campaigns (id),
+            kind text NOT NULL CHECK (kind IN ('proposed', 'approved', 'rejected', 'cancelled')),
+            by_whom text NOT NULL,
+            at bigint NOT NULL,
+            reason text
+        );
+        CREATE TABLE {s}.campaign_audience (
+            campaign bigint NOT NULL REFERENCES {s}.campaigns (id),
+            email text NOT NULL,
+            PRIMARY KEY (campaign, email)
+        );
+        CREATE TABLE {s}.campaign_results (
+            seq bigserial PRIMARY KEY,
+            campaign bigint NOT NULL,
+            email text NOT NULL,
+            at bigint NOT NULL,
+            outcome text NOT NULL CHECK (outcome IN ('sent', 'failed', 'skipped')),
+            message_id text,
+            unsubscribe_sha text,
+            error text,
+            FOREIGN KEY (campaign, email) REFERENCES {s}.campaign_audience (campaign, email)
+        );
+        CREATE INDEX ON {s}.campaign_results (campaign, email);
+        CREATE INDEX ON {s}.campaign_results (unsubscribe_sha);
+        CREATE TRIGGER campaigns_append_only BEFORE UPDATE OR DELETE
+            ON {s}.campaigns FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER campaign_events_append_only BEFORE UPDATE OR DELETE
+            ON {s}.campaign_events FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER campaign_audience_append_only BEFORE UPDATE OR DELETE
+            ON {s}.campaign_audience FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER campaign_results_append_only BEFORE UPDATE OR DELETE
+            ON {s}.campaign_results FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """,
+    ),
+    (
+        37,
+        """
+        -- deletion (rule AC27; D-15.4): the leaderboard opt-out becomes a
+        -- record of each choice, latest wins, instead of a row deleted on
+        -- opting back in; then every table is guarded against DELETE and
+        -- TRUNCATE
+        CREATE TABLE {s}.leaderboard_choices (
+            id bigserial PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            visible boolean NOT NULL,
+            ts bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.leaderboard_choices (cif, id);
+        CREATE TRIGGER leaderboard_choices_append_only BEFORE UPDATE OR DELETE
+            ON {s}.leaderboard_choices FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        INSERT INTO {s}.leaderboard_choices (cif, visible, ts)
+            SELECT cif, false, hidden_at FROM {s}.leaderboard_hidden ORDER BY hidden_at, cif;
+        DROP TABLE {s}.leaderboard_hidden;
+        COMMENT ON TABLE {s}.stale_fills IS
+            'licensed: OANDA reference prices, purgeable (D-14.36)';
+        CREATE FUNCTION {s}.leaderboard_shown(who text) RETURNS boolean
+            LANGUAGE sql STABLE AS $fn$
+            SELECT coalesce((SELECT visible FROM {s}.leaderboard_choices
+                WHERE cif = who ORDER BY id DESC LIMIT 1), true)
+        $fn$;
+        """
+        + GUARD_DELETES,
+    ),
+    (
+        38,
+        """
+        -- erasure of personal data (rule AC27; D-15.5): one owner proposes,
+        -- the other decides; an approval runs the erasure at once
+        CREATE TABLE {s}.erasures (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            reason text NOT NULL CHECK (length(reason) > 0),
+            proposed_by text NOT NULL,
+            proposed_at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.erasures (cif);
+        CREATE TABLE {s}.erasure_decisions (
+            erasure bigint PRIMARY KEY REFERENCES {s}.erasures (id),
+            kind text NOT NULL CHECK (kind IN ('approved', 'rejected', 'cancelled')),
+            decided_by text NOT NULL,
+            decided_at bigint NOT NULL,
+            reason text NOT NULL
+        );
+        CREATE TABLE {s}.erasure_runs (
+            erasure bigint PRIMARY KEY REFERENCES {s}.erasure_decisions (erasure),
+            ran_at bigint NOT NULL,
+            erased jsonb NOT NULL
+        );
+        CREATE TRIGGER erasures_append_only BEFORE UPDATE OR DELETE ON {s}.erasures
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER erasure_decisions_append_only BEFORE UPDATE OR DELETE
+            ON {s}.erasure_decisions FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER erasure_runs_append_only BEFORE UPDATE OR DELETE ON {s}.erasure_runs
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        -- an append-only row holding personal data may be overwritten only
+        -- inside an approved erasure's own transaction, before its run is
+        -- recorded; never deleted
+        CREATE OR REPLACE FUNCTION {s}.append_only() RETURNS trigger LANGUAGE plpgsql AS $fn$
+        DECLARE
+            e text := current_setting('propfirm.erasure', true);
+        BEGIN
+            IF TG_OP = 'UPDATE'
+                AND TG_TABLE_NAME IN ('sign_ins', 'wallets', 'contracts', 'subscriber_events',
+                    'campaign_audience', 'campaign_results')
+                AND e ~ '^[0-9]{{1,18}}$'
+                AND EXISTS (SELECT 1 FROM {s}.erasure_decisions
+                    WHERE erasure = e::bigint AND kind = 'approved')
+                AND NOT EXISTS (SELECT 1 FROM {s}.erasure_runs WHERE erasure = e::bigint)
+            THEN
+                RETURN NEW;
+            END IF;
+            RAISE EXCEPTION '% is append-only', TG_TABLE_NAME;
+        END $fn$;
+        ALTER TABLE {s}.wallets DROP CONSTRAINT wallets_network_address;
+        ALTER TABLE {s}.wallets ADD CONSTRAINT wallets_network_address CHECK (
+            (network = 'TRC20' AND address ~ '^T[1-9A-HJ-NP-Za-km-z]{{33}}$')
+            OR (network IN ('ERC20', 'BEP20', 'POLYGON') AND address ~ '^0x[0-9a-fA-F]{{40}}$')
+            OR address = 'erased'
+        );
+        """
+        + GUARD_DELETES,
+    ),
+    (
+        39,
+        """
+        -- testimonials (rule AC09; D-15.6): a trader's words with the exact
+        -- consent they ticked; withdrawing takes them off the site
+        CREATE TABLE {s}.testimonials (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            quote text NOT NULL,
+            name text NOT NULL,
+            country text NOT NULL,
+            consent text NOT NULL,
+            consent_version text NOT NULL CHECK (consent_version ~ '^[0-9a-f]{{12}}$'),
+            created_at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.testimonials (cif);
+        CREATE TABLE {s}.testimonial_withdrawals (
+            testimonial bigint PRIMARY KEY REFERENCES {s}.testimonials (id),
+            at bigint NOT NULL
+        );
+        CREATE TRIGGER testimonials_append_only BEFORE UPDATE OR DELETE ON {s}.testimonials
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER testimonial_withdrawals_append_only BEFORE UPDATE OR DELETE
+            ON {s}.testimonial_withdrawals FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        -- an erasure (D-15.5) also overwrites a testimonial's words and name
+        CREATE OR REPLACE FUNCTION {s}.append_only() RETURNS trigger LANGUAGE plpgsql AS $fn$
+        DECLARE
+            e text := current_setting('propfirm.erasure', true);
+        BEGIN
+            IF TG_OP = 'UPDATE'
+                AND TG_TABLE_NAME IN ('sign_ins', 'wallets', 'contracts', 'subscriber_events',
+                    'campaign_audience', 'campaign_results', 'testimonials')
+                AND e ~ '^[0-9]{{1,18}}$'
+                AND EXISTS (SELECT 1 FROM {s}.erasure_decisions
+                    WHERE erasure = e::bigint AND kind = 'approved')
+                AND NOT EXISTS (SELECT 1 FROM {s}.erasure_runs WHERE erasure = e::bigint)
+            THEN
+                RETURN NEW;
+            END IF;
+            RAISE EXCEPTION '% is append-only', TG_TABLE_NAME;
+        END $fn$;
+        """
+        + GUARD_DELETES,
+    ),
+    (
+        40,
+        """
+        -- support tickets, disputes and appeals (rule AC21; D-15.7): every
+        -- message, file and step is a record; status is derived from them
+        CREATE SEQUENCE {s}.tkt_seq;
+        CREATE TABLE {s}.tickets (
+            tkt text PRIMARY KEY CHECK (tkt ~ '^TKT[0-9]{{8}}$'),
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            category text NOT NULL CHECK (category IN ('general', 'billing', 'technical',
+                'rules', 'kyc', 'payout', 'access', 'complaint', 'breach_dispute',
+                'payout_dispute')),
+            subject text NOT NULL,
+            acc text REFERENCES {s}.accounts (acc),
+            po text REFERENCES {s}.payouts (po),
+            created_at bigint NOT NULL,
+            CHECK (category <> 'breach_dispute' OR acc IS NOT NULL),
+            CHECK (category <> 'payout_dispute' OR po IS NOT NULL)
+        );
+        CREATE INDEX ON {s}.tickets (cif);
+        -- one dispute per breach and per denied payout
+        CREATE UNIQUE INDEX ON {s}.tickets (acc) WHERE category = 'breach_dispute';
+        CREATE UNIQUE INDEX ON {s}.tickets (po) WHERE category = 'payout_dispute';
+        CREATE TABLE {s}.ticket_messages (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            tkt text NOT NULL REFERENCES {s}.tickets (tkt),
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            staff text,  -- the employee's login; NULL: the trader wrote it
+            body text NOT NULL,
+            at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.ticket_messages (tkt, id);
+        CREATE TABLE {s}.ticket_files (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            message bigint NOT NULL REFERENCES {s}.ticket_messages (id),
+            name text NOT NULL,
+            mime text NOT NULL CHECK (mime IN ('image/png', 'image/jpeg', 'application/pdf')),
+            size integer NOT NULL CHECK (size > 0),
+            sha256 text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{{64}}$'),
+            content bytea NOT NULL
+        );
+        CREATE INDEX ON {s}.ticket_files (message);
+        CREATE TABLE {s}.ticket_events (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            tkt text NOT NULL REFERENCES {s}.tickets (tkt),
+            kind text NOT NULL CHECK (kind IN ('closed', 'reopened', 'taken', 'decided',
+                'appealed', 'appeal_decided')),
+            actor text NOT NULL,
+            at bigint NOT NULL,
+            detail jsonb NOT NULL
+        );
+        CREATE INDEX ON {s}.ticket_events (tkt, id);
+        CREATE TRIGGER tickets_append_only BEFORE UPDATE OR DELETE ON {s}.tickets
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER ticket_messages_append_only BEFORE UPDATE OR DELETE
+            ON {s}.ticket_messages FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER ticket_files_append_only BEFORE UPDATE OR DELETE ON {s}.ticket_files
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER ticket_events_append_only BEFORE UPDATE OR DELETE ON {s}.ticket_events
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        ALTER TABLE {s}.notifications DROP CONSTRAINT notifications_kind_check;
+        ALTER TABLE {s}.notifications ADD CONSTRAINT notifications_kind_check
+            CHECK (kind IN ('wallet_changed', 'market_break_close', 'stage_passed',
+                'ticket_answered'));
+        -- an erasure (D-15.5) also overwrites ticket subjects, messages and files
+        CREATE OR REPLACE FUNCTION {s}.append_only() RETURNS trigger LANGUAGE plpgsql AS $fn$
+        DECLARE
+            e text := current_setting('propfirm.erasure', true);
+        BEGIN
+            IF TG_OP = 'UPDATE'
+                AND TG_TABLE_NAME IN ('sign_ins', 'wallets', 'contracts', 'subscriber_events',
+                    'campaign_audience', 'campaign_results', 'testimonials', 'tickets',
+                    'ticket_messages', 'ticket_files')
+                AND e ~ '^[0-9]{{1,18}}$'
+                AND EXISTS (SELECT 1 FROM {s}.erasure_decisions
+                    WHERE erasure = e::bigint AND kind = 'approved')
+                AND NOT EXISTS (SELECT 1 FROM {s}.erasure_runs WHERE erasure = e::bigint)
+            THEN
+                RETURN NEW;
+            END IF;
+            RAISE EXCEPTION '% is append-only', TG_TABLE_NAME;
+        END $fn$;
+        """
+        + GUARD_DELETES,
+    ),
+    (
+        41,
+        """
+        -- D-14.1 built (D-15.8): the serious events are emailed
+        ALTER TABLE {s}.notifications DROP CONSTRAINT notifications_kind_check;
+        ALTER TABLE {s}.notifications ADD CONSTRAINT notifications_kind_check
+            CHECK (kind IN ('wallet_changed', 'market_break_close', 'stage_passed',
+                'ticket_answered', 'purchase_paid', 'account_breached', 'account_voided',
+                'customer_blocked', 'refund_approved', 'chargeback_recorded',
+                'payout_update'));
+        """
+        + GUARD_DELETES,
+    ),
+    (
+        42,
+        """
+        -- the weekly account statement (D-15.10): one per trader and week;
+        -- a trader's choice to receive it, append-only (on until turned off)
+        CREATE TABLE {s}.statements (
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            period_end bigint NOT NULL,
+            accounts integer NOT NULL CHECK (accounts >= 0),
+            at bigint NOT NULL,
+            PRIMARY KEY (cif, period_end)
+        );
+        CREATE TABLE {s}.statement_choices (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            wanted boolean NOT NULL,
+            at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.statement_choices (cif, id);
+        CREATE TRIGGER statements_append_only BEFORE UPDATE OR DELETE ON {s}.statements
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER statement_choices_append_only BEFORE UPDATE OR DELETE
+            ON {s}.statement_choices FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        ALTER TABLE {s}.notifications DROP CONSTRAINT notifications_kind_check;
+        ALTER TABLE {s}.notifications ADD CONSTRAINT notifications_kind_check
+            CHECK (kind IN ('wallet_changed', 'market_break_close', 'stage_passed',
+                'ticket_answered', 'purchase_paid', 'account_breached', 'account_voided',
+                'customer_blocked', 'refund_approved', 'chargeback_recorded',
+                'payout_update', 'account_statement'));
+        """
+        + GUARD_DELETES,
+    ),
 )
+
+
+class CodeTakenError(Exception):
+    """A discount code with this name exists already."""
+
+
+class TrialTakenError(Exception):
+    """The customer already has a free trial (D-13.17)."""
+
+
+class RetakeTakenError(Exception):
+    """The breach's one retake is already used by another order."""
 
 
 class AlreadyRegisteredError(Exception):
@@ -590,6 +1520,11 @@ async def migrate(conn: Conn, schema: str) -> list[int]:
     return await _migrate(conn, schema, _MIGRATIONS, _LOCK_CLASS)
 
 
+def share_of(text: str) -> Fraction:
+    """A stored share (\"1/10\") as a Fraction."""
+    return _share(text)
+
+
 def _share(text: str) -> Fraction:
     return Fraction(text)
 
@@ -633,6 +1568,7 @@ def _cif(row: asyncpg.Record) -> CifRecord:
 class CustomerStore:
     def __init__(self, pool: asyncpg.Pool, schema: str) -> None:
         self._pool = pool
+        self._notices: NoticeSource | None = None
         self._s = _check(schema)
 
     @classmethod
@@ -728,11 +1664,23 @@ class CustomerStore:
         row = await self._pool.fetchrow(f"SELECT * FROM {self._s}.cif WHERE subject = $1", subject)
         return None if row is None else _cif(row)
 
+    def use_notices(self, source: NoticeSource) -> None:
+        """The templates for the emails this store writes (rule AC12); the
+        built-in wording until one is given."""
+        self._notices = source
+
     async def block(self, cif: str, subject: str, ts: int, detail: dict[str, Any]) -> None:
+        """Block the customer. A block decided on a case is emailed (D-14.1);
+        a screening hit is not: compliance writes to the customer by hand,
+        so nothing is disclosed that a sanctions review must keep back."""
         async with self._pool.acquire() as conn, conn.transaction():
             await conn.execute(f"SELECT 1 FROM {self._s}.cif WHERE cif = $1 FOR UPDATE", cif)
             await self._event(conn, cif, subject, ts, "blocked", detail)
-            await self._cache_cif(conn, cif)
+            changed = await self._cache_cif(conn, cif)
+            contact = await customer_contact(conn, self._s, cif)
+            if changed and detail.get("reason") == "case" and contact is not None:
+                notice = block_notice(*contact, ts, await wording(self._notices))
+                await insert_notice(conn, self._s, cif, notice, ts, {"case": detail.get("case")})
 
     async def _cache_cif(self, conn: Conn, cif: str) -> bool:
         """Write `cif.status` from the customer's events; True if it changed."""
@@ -812,22 +1760,144 @@ class CustomerStore:
             ts,
         )
 
-    async def code_discount(self, code: str) -> Fraction | None:
+    async def code_discount(self, code: str, now: int | None = None) -> Fraction | None:
+        """The share `code` takes off, or None: unknown, switched off, past
+        its end (at `now`), or used up. A use is an order with the code that
+        has not failed."""
+        s = self._s
         text = await self._pool.fetchval(
-            f"SELECT discount FROM {self._s}.discount_codes WHERE code = $1 AND active", code
+            f"SELECT c.discount FROM {s}.discount_codes c WHERE c.code = $1 AND c.active "
+            f"AND ($2::bigint IS NULL OR c.expires_at IS NULL OR c.expires_at > $2) "
+            f"AND (c.max_uses IS NULL OR c.max_uses > (SELECT count(*) FROM {s}.orders o "
+            f"WHERE o.discount_code = c.code AND o.status <> 'failed'))",
+            code,
+            now,
         )
         return None if text is None else _share(text)
+
+    async def create_code(
+        self,
+        code: str,
+        discount: Fraction,
+        expires_at: int | None,
+        max_uses: int | None,
+        by: str,
+        reason: str,
+        ts: int,
+    ) -> None:
+        """A new code, on; CodeTakenError if the code exists."""
+        s = self._s
+        async with self._pool.acquire() as conn, conn.transaction():
+            try:
+                await conn.execute(
+                    f"INSERT INTO {s}.discount_codes (code, discount, active, created_at, "
+                    f"expires_at, max_uses, created_by) VALUES ($1, $2, true, $3, $4, $5, $6)",
+                    code,
+                    str(discount),
+                    ts,
+                    expires_at,
+                    max_uses,
+                    by,
+                )
+            except asyncpg.UniqueViolationError:
+                raise CodeTakenError(code) from None
+            await conn.execute(
+                f"INSERT INTO {s}.discount_code_changes (code, change, by_login, reason, ts) "
+                f"VALUES ($1, 'created', $2, $3, $4)",
+                code,
+                by,
+                reason,
+                ts,
+            )
+
+    async def switch_code(self, code: str, on: bool, by: str, reason: str, ts: int) -> bool:
+        """Switch `code` on or off; False if there is no such code."""
+        s = self._s
+        async with self._pool.acquire() as conn, conn.transaction():
+            found = await conn.fetchval(
+                f"UPDATE {s}.discount_codes SET active = $2 WHERE code = $1 RETURNING code",
+                code,
+                on,
+            )
+            if found is None:
+                return False
+            await conn.execute(
+                f"INSERT INTO {s}.discount_code_changes (code, change, by_login, reason, ts) "
+                f"VALUES ($1, $2, $3, $4, $5)",
+                code,
+                "on" if on else "off",
+                by,
+                reason,
+                ts,
+            )
+            return True
+
+    async def codes(self) -> list[dict[str, Any]]:
+        """Every code, newest first, with its uses (orders not failed), paid
+        uses, and the discount given on paid orders in cents (each order's
+        list price times the share, rounded down, as checkout priced it)."""
+        s = self._s
+        rows = await self._pool.fetch(
+            f"SELECT c.code, c.discount, c.active, c.created_at, c.expires_at, c.max_uses, "
+            f"c.created_by, count(o.ord) FILTER (WHERE o.status <> 'failed') AS uses, "
+            f"count(o.ord) FILTER (WHERE o.status IN ('paid', 'provisioned')) AS paid "
+            f"FROM {s}.discount_codes c LEFT JOIN {s}.orders o ON o.discount_code = c.code "
+            f"GROUP BY c.code ORDER BY c.created_at DESC, c.code"
+        )
+        paid = await self._pool.fetch(
+            f"SELECT discount_code, list_price_cents, discount FROM {s}.orders "
+            f"WHERE discount_code IS NOT NULL AND status IN ('paid', 'provisioned')"
+        )
+        given: dict[str, int] = {}
+        for r in paid:
+            share = _share(r["discount"])
+            off = r["list_price_cents"] * share.numerator // share.denominator
+            given[r["discount_code"]] = given.get(r["discount_code"], 0) + off
+        return [{**dict(r), "given_cents": given.get(r["code"], 0)} for r in rows]
+
+    async def code_changes(self, code: str) -> list[dict[str, object]]:
+        rows = await self._pool.fetch(
+            f"SELECT change, by_login, reason, ts FROM {self._s}.discount_code_changes "
+            f"WHERE code = $1 ORDER BY id",
+            code,
+        )
+        return [dict(r) for r in rows]
 
     # --- orders and accounts --------------------------------------------------------
 
     async def prior_accounts(self, cif: str, product_id: str) -> int:
+        """Earlier paid accounts of this product; a free trial is not one."""
         count: int = await self._pool.fetchval(
             f"SELECT count(*) FROM {self._s}.orders WHERE cif = $1 AND product_id = $2 "
-            f"AND status IN ('paid', 'provisioned')",
+            f"AND status IN ('paid', 'provisioned') AND rsv_id NOT LIKE '%-trial'",
             cif,
             product_id,
         )
         return count
+
+    async def trials_opened(self, since: int, before: int) -> list[str]:
+        """Free trial accounts opened in [since, before) (ACC ids, oldest
+        first)."""
+        rows = await self._pool.fetch(
+            f"SELECT acc FROM {self._s}.accounts WHERE rsv_id LIKE '%-trial' "
+            f"AND created_at >= $1 AND created_at < $2 ORDER BY created_at, acc",
+            since,
+            before,
+        )
+        return [r["acc"] for r in rows]
+
+    async def retakes(self, cif: str, hold_since: int) -> dict[str, str]:
+        """The customer's live retake orders: ord -> the breached ord it uses
+        (paid, or pending since `hold_since`)."""
+        rows = await self._pool.fetch(
+            f"SELECT r.ord, r.of_ord FROM {self._s}.retakes r "
+            f"JOIN {self._s}.orders o ON o.ord = r.ord WHERE o.cif = $1 AND "
+            f"(o.status IN ('paid', 'provisioned') "
+            f"OR (o.status = 'pending' AND o.created_at >= $2))",
+            cif,
+            hold_since,
+        )
+        return {r["ord"]: r["of_ord"] for r in rows}
 
     async def create_order(
         self,
@@ -842,12 +1912,30 @@ class CustomerStore:
         rsv_id: str,
         provider: str,
         ts: int,
+        retake_of: str | None = None,
+        hold_since: int = 0,
+        addon_cents: int = 0,
     ) -> OrderRecord:
+        """With `retake_of`, the order uses that breached order's retake;
+        refused (RetakeTakenError) if another order placed since `hold_since`
+        or paid already uses it. The breached order's row is locked, so two
+        orders cannot take one retake."""
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
+            if retake_of is not None:
+                await conn.execute(f"SELECT 1 FROM {s}.orders WHERE ord = $1 FOR UPDATE", retake_of)
+                taken = await conn.fetchval(
+                    f"SELECT r.ord FROM {s}.retakes r JOIN {s}.orders o ON o.ord = r.ord "
+                    f"WHERE r.of_ord = $1 AND (o.status IN ('paid', 'provisioned') "
+                    f"OR (o.status = 'pending' AND o.created_at >= $2))",
+                    retake_of,
+                    hold_since,
+                )
+                if taken is not None:
+                    raise RetakeTakenError(retake_of)
             number = await conn.fetchval(f"SELECT nextval('{s}.ord_seq')")
             ord_id = f"ORD{number:08d}"
-            await conn.execute(
+            insert = conn.execute(
                 f"INSERT INTO {s}.orders (ord, cif, product_id, size_cents, list_price_cents, "
                 f"discount_kind, discount, discount_code, price_cents, rsv_id, status, provider, "
                 f"provider_ref, created_at) "
@@ -866,6 +1954,12 @@ class CustomerStore:
                 placeholder_ref(ord_id),
                 ts,
             )
+            try:
+                await insert
+            except asyncpg.UniqueViolationError as exc:
+                if exc.constraint_name == "orders_one_trial":
+                    raise TrialTakenError(cif) from None
+                raise
             facts = {
                 "product_id": product_id,
                 "size_cents": size_cents,
@@ -877,6 +1971,16 @@ class CustomerStore:
                 "rsv_id": rsv_id,
                 "provider": provider,
             }
+            if addon_cents:
+                facts["addon_cents"] = addon_cents  # the add-ons are in rsv_id
+            if retake_of is not None:
+                facts["retake_of"] = retake_of
+                await conn.execute(
+                    f"INSERT INTO {s}.retakes (ord, of_ord, created_at) VALUES ($1, $2, $3)",
+                    ord_id,
+                    retake_of,
+                    ts,
+                )
             return await self._append(conn, ord_id, "created", ts, facts)
 
     async def set_provider_ref(self, ord_id: str, provider_ref: str, ts: int) -> OrderRecord:
@@ -916,6 +2020,19 @@ class CustomerStore:
             first = order.status == "pending"
             kind = "paid" if first else "payment_repeated"
             await self._append(conn, ord_id, kind, ts, {"provider_ref": order.provider_ref})
+            # D-14.1: a purchase paid is emailed once; a free trial is no purchase
+            contact = await customer_contact(conn, self._s, order.cif)
+            if first and order.price_cents > 0 and contact is not None:
+                notice = purchase_notice(
+                    *contact,
+                    order.ord,
+                    order.product_id,
+                    order.size_cents,
+                    order.price_cents,
+                    ts,
+                    await wording(self._notices),
+                )
+                await insert_notice(conn, self._s, order.cif, notice, ts, {"ord": order.ord})
             return first
 
     async def assign_account(self, ord_id: str, ts: int) -> str:
@@ -1050,6 +2167,72 @@ class CustomerStore:
             f"SELECT * FROM {self._s}.orders WHERE status = 'paid' ORDER BY ord"
         )
         return [_order(r) for r in rows]
+
+    async def ended_orders(self, cif: str) -> set[str]:
+        """The trader's orders whose passed account will not go on: its
+        progression was denied or blocked (the account holds no
+        capital any more)."""
+        rows = await self._pool.fetch(
+            f"SELECT DISTINCT ord FROM {self._s}.progressions "
+            "WHERE cif = $1 AND status IN ('denied', 'blocked')",
+            cif,
+        )
+        return {r["ord"] for r in rows}
+
+    async def account_class(self, acc: str) -> tuple[str, str, int] | None:
+        """The account's class now (class, reason, since), or None: unclassed."""
+        row = await self._pool.fetchrow(
+            f"SELECT class, reason, at FROM {self._s}.account_class_changes WHERE acc = $1 "
+            f"ORDER BY at DESC LIMIT 1",
+            acc,
+        )
+        return None if row is None else (row["class"], row["reason"], row["at"])
+
+    async def set_account_class(self, acc: str, cls: str, reason: str, by: str, ts: int) -> None:
+        """Record a class change (kept: the latest is in force)."""
+        if cls not in ("A", "B", "C", "D"):
+            raise ValueError(f"no class {cls!r}")
+        await self._pool.execute(
+            f"INSERT INTO {self._s}.account_class_changes (acc, at, class, reason, set_by) "
+            f"VALUES ($1, $2, $3, $4, $5) ON CONFLICT (acc, at) DO NOTHING",
+            acc,
+            ts,
+            cls,
+            reason,
+            by,
+        )
+
+    async def leaderboard_entrants(self) -> list[tuple[AccountRecord, str, str]]:
+        """Funded accounts of customers who have not opted out of the
+        leaderboard, each with the owner's full name and country."""
+        s = self._s
+        rows = await self._pool.fetch(
+            f"SELECT a.*, c.full_name AS owner_name, c.residence_country AS owner_country "
+            f"FROM {s}.accounts a JOIN {s}.cif c USING (cif) WHERE a.stage = 'funded' "
+            f"AND {s}.leaderboard_shown(a.cif) "
+            f"ORDER BY a.acc"
+        )
+        out = []
+        for r in rows:
+            fields = dict(r)
+            name, country = fields.pop("owner_name"), fields.pop("owner_country")
+            out.append((AccountRecord(**fields), name, country))
+        return out
+
+    async def leaderboard_visible(self, cif: str) -> bool:
+        shown: bool = await self._pool.fetchval(f"SELECT {self._s}.leaderboard_shown($1)", cif)
+        return shown
+
+    async def set_leaderboard_visible(self, cif: str, visible: bool, ts: int) -> None:
+        """Record the trader's choice (rule AC27: a record, not a deletion);
+        a choice equal to the current one adds nothing."""
+        await self._pool.execute(
+            f"INSERT INTO {self._s}.leaderboard_choices (cif, visible, ts) "
+            f"SELECT $1, $2, $3 WHERE {self._s}.leaderboard_shown($1) <> $2",
+            cif,
+            visible,
+            ts,
+        )
 
     async def accounts_for(self, cif: str) -> list[AccountRecord]:
         rows = await self._pool.fetch(

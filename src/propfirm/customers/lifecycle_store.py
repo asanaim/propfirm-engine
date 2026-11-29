@@ -8,6 +8,8 @@ Passes come from the engine journal: `record_passes` reads the records
 after its cursor and creates one progression per StagePassed of a known
 account, cursor included in the same transaction, so a pass is never
 missed or doubled. Concurrent callers skip while another holds the cursor.
+The same read writes the trader's email for a breach and for a void
+(D-14.1), once each, in that transaction.
 """
 
 import json
@@ -18,6 +20,14 @@ from typing import Any
 
 import asyncpg
 
+from propfirm.customers.four_eyes import SameProposer, next_event, open_proposal
+from propfirm.customers.notifications import (
+    breach_notice,
+    customer_contact,
+    insert_notice,
+    pass_notice,
+    void_notice,
+)
 from propfirm.customers.progression import (
     PROGRESSION_KINDS,
     ProgressionEvent,
@@ -26,8 +36,9 @@ from propfirm.customers.progression import (
 from propfirm.customers.store import AccountRecord
 from propfirm.journal.machine import CODEC
 from propfirm.pgschema import Conn, check_schema
-from propfirm.rules.events import StagePassed
+from propfirm.rules.events import AccountBreached, AccountVoided, StagePassed
 from propfirm.rules.products import Stage
+from propfirm.settings.notices import Notices
 
 log = logging.getLogger(__name__)
 
@@ -85,10 +96,15 @@ class ProgressionStore:
     # --- passes from the journal ----------------------------------------------------
 
     async def record_passes(
-        self, plan: Callable[[AccountRecord], Plan], ts: int, limit: int = 500
+        self,
+        plan: Callable[[AccountRecord], Plan],
+        ts: int,
+        limit: int = 500,
+        notices: Notices | None = None,
     ) -> list[str]:
-        """Create a progression for each StagePassed after the cursor; return
-        the new PRG ids (none while another caller holds the cursor)."""
+        """Create a progression for each StagePassed after the cursor, and the
+        trader's email about it (D-14.1) in the same transaction; return the
+        new PRG ids (none while another caller holds the cursor)."""
         s, j = self._s, self._j
         created: list[str] = []
         async with self._pool.acquire() as conn, conn.transaction():
@@ -109,14 +125,37 @@ class ProgressionStore:
                 assert isinstance(events, tuple)
                 for event in events:
                     if isinstance(event, StagePassed):
-                        prg = await self._from_pass(conn, event, row["seq"], plan, ts)
+                        prg = await self._from_pass(conn, event, row["seq"], plan, ts, notices)
                         if prg is not None:
                             created.append(prg)
+                    elif isinstance(event, AccountBreached | AccountVoided):
+                        await self._ended(conn, event, row["seq"], ts, notices)
             if rows:
                 await conn.execute(
                     f"UPDATE {s}.lifecycle_cursor SET seq = $1 WHERE id = 1", rows[-1]["seq"]
                 )
         return created
+
+    async def _ended(
+        self,
+        conn: Conn,
+        event: AccountBreached | AccountVoided,
+        seq: int,
+        ts: int,
+        notices: Notices | None,
+    ) -> None:
+        """The trader's email for a breach or a void of a known account."""
+        s = self._s
+        cif = await conn.fetchval(f"SELECT cif FROM {s}.accounts WHERE acc = $1", event.account_id)
+        contact = None if cif is None else await customer_contact(conn, s, cif)
+        if contact is None:
+            return
+        if isinstance(event, AccountBreached):
+            reasons = tuple(str(r) for r in event.reasons)
+            notice = breach_notice(*contact, event.account_id, reasons, event.ts, notices)
+        else:
+            notice = void_notice(*contact, event.account_id, event.ts, notices)
+        await insert_notice(conn, s, cif, notice, ts, {"acc": event.account_id, "seq": seq})
 
     async def _from_pass(
         self,
@@ -125,6 +164,7 @@ class ProgressionStore:
         seq: int,
         plan: Callable[[AccountRecord], Plan],
         ts: int,
+        notices: Notices | None = None,
     ) -> str | None:
         s = self._s
         row = await conn.fetchrow(f"SELECT * FROM {s}.accounts WHERE acc = $1", event.account_id)
@@ -171,6 +211,20 @@ class ProgressionStore:
         if decided.reason is not None:
             detail["reason"] = decided.reason
         await self._append(conn, prg, "created", ts, detail)
+        customer = await conn.fetchrow(
+            f"SELECT email, full_name FROM {s}.cif WHERE cif = $1", account.cif
+        )
+        if customer is not None:
+            notice = pass_notice(
+                customer["email"],
+                customer["full_name"],
+                account.acc,
+                account.stage,
+                to_stage,
+                event.ts,
+                notices,
+            )
+            await insert_notice(conn, s, account.cif, notice, ts, {"prg": prg, "acc": account.acc})
         return prg
 
     async def cursor(self) -> int:
@@ -289,8 +343,12 @@ class ProgressionStore:
             own = await conn.fetchval(f"SELECT cif FROM {s}.cif WHERE subject = $1", subject)
             if own == record.cif:
                 raise DecisionError("own_progression", "nobody decides their own review")
-            kind = "approved" if approve else "denied"
-            detail = {"by": subject, "by_email": email, "reason": reason}
+            # rule AC00: the first decision is a proposal; a second person decides
+            proposal = open_proposal(await self._events(conn, prg))
+            try:
+                kind, detail = next_event(proposal, approve, subject, email, reason)
+            except SameProposer as exc:
+                raise DecisionError("four_eyes", str(exc)) from exc
             return await self._append(conn, prg, kind, ts, detail)
 
     # --- cache --------------------------------------------------------------------

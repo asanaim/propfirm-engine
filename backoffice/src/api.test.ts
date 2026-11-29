@@ -16,6 +16,16 @@ describe("createApi", () => {
     expect(init?.body).toBe('{"reason":"r"}');
   });
 
+  it("reads a CSV export as text, and keeps the refusal's message", async () => {
+    const csv = vi.fn<typeof fetch>(() => Promise.resolve(new Response("ref,type\r\n", { status: 200 })));
+    const api = createApi("/api", () => Promise.resolve("tok"), csv);
+    expect(await api.text?.("/staff/reports/transactions/export")).toBe("ref,type\r\n");
+    const headers = csv.mock.calls[0]?.[1]?.headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer tok");
+    const refused = createApi("/api", () => Promise.resolve("t"), reply(422, { detail: "over 10000 rows: narrow the filters" }));
+    await expect(refused.text?.("/x")).rejects.toMatchObject({ status: 422, message: "over 10000 rows: narrow the filters" });
+  });
+
   it("keeps the API's code, message and permission", async () => {
     const body = { detail: { code: "forbidden", message: "needs payout.pass", permission: "payout.pass" } };
     const api = createApi("/api", () => Promise.resolve(null), reply(403, body));
@@ -36,5 +46,33 @@ describe("createApi", () => {
     expect(err).toBeInstanceOf(ApiError);
     expect(err).not.toBeInstanceOf(StepUpRequired);
     expect(isStepUp(null)).toBe(false);
+  });
+});
+
+describe("the shared /staff/me of the auth checks", () => {
+  it("serves concurrent and repeated asks from one request for a short time", async () => {
+    const { sharedMe, ME_TTL_MS } = await import("./auth");
+    let t = 0;
+    const get = vi.fn(() => Promise.resolve({ access: { permissions: ["staff.view"] } }));
+    const me = sharedMe({ get, post: vi.fn(), put: vi.fn() } as never, () => t);
+    await Promise.all([me.get(), me.get()]);
+    t = ME_TTL_MS - 1;
+    await me.get();
+    expect(get).toHaveBeenCalledTimes(1);
+    t = ME_TTL_MS;
+    await me.get();
+    expect(get).toHaveBeenCalledTimes(2);
+    me.drop();
+    await me.get();
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not keep a failed answer", async () => {
+    const { sharedMe } = await import("./auth");
+    const get = vi.fn().mockRejectedValueOnce(new Error("down")).mockResolvedValue({ access: { permissions: [] } });
+    const me = sharedMe({ get, post: vi.fn(), put: vi.fn() } as never, () => 0);
+    await expect(me.get()).rejects.toThrow("down");
+    await me.get();
+    expect(get).toHaveBeenCalledTimes(2);
   });
 });

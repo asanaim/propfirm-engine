@@ -10,8 +10,9 @@ import pytest
 from propfirm.market.types import PriceUpdate
 from propfirm.policy import load_policy
 from propfirm.service.feeder import now_ms
-from propfirm.settings.overlay import CountryGating, apply_changes, stage_limits
+from propfirm.settings.overlay import CountryGating, PolicyPage, apply_changes, stage_limits
 from propfirm.settings.store import ProposalDecided, SettingsStore, migrate, policy_in_force
+from propfirm.staff.directory import Owner
 from tests.integration.test_customers import ADULT, Platform, eventually, platform
 
 pytestmark = pytest.mark.integration
@@ -36,6 +37,19 @@ async def two_admins(p: Platform, url: str, body: object) -> httpx.Response:
     pid = proposed.json()["proposal"]["id"]
     return await p.call(
         "POST", f"/admin/settings/proposals/{pid}/approve", "admin-2", {"reason": "ok"}, ADMIN
+    )
+
+
+OWNERS = (Owner("owner-a", "Owner A"), Owner("owner-b", "Owner B"))
+
+
+async def two_owners(p: Platform, url: str, body: object) -> httpx.Response:
+    """Rule AC01: owner A proposes a product change, owner B approves it."""
+    proposed = await p.call("PUT", url, "owner-a", body, ())
+    assert proposed.json()["status"] == "proposed", proposed.text
+    pid = proposed.json()["proposal"]["id"]
+    return await p.call(
+        "POST", f"/admin/settings/proposals/{pid}/approve", "owner-b", {"reason": "ok"}, ()
     )
 
 
@@ -65,7 +79,7 @@ def test_store_is_append_only_and_gives_the_policy_in_force(
             assert (earlier.change, earlier.applied_at) == (first, 10)
             in_force = await policy_in_force(database_url, schema, BASE)
             rule_set = in_force.product("one-step").rule_sets[0]
-            assert rule_set.rsv_id == "one-step-s1-v2-a2"
+            assert rule_set.rsv_id == "one-step-s1-v4-a2"
             # maker-checker: one decision per proposal; the change names both admins
             prop = await store.propose(gating, "a-1", None, "counsel", 40)
             change = await store.approve(prop, "a-2", "checked", 41, applied=True)
@@ -77,6 +91,14 @@ def test_store_is_append_only_and_gives_the_policy_in_force(
             found = await store.proposal(prop.id)
             assert found is not None and (found.decision, found.change_id) == ("approved", 3)
             assert await store.proposals(open_only=True) == []
+            # rule AC10: policy pages are settings changes; acceptances kept once
+            page = PolicyPage("terms", "Terms", "Simulated accounts only.")
+            published = await store.record(page, "o-1", None, "launch", 50, applied=True)
+            assert published.setting == page
+            await store.accept("u1", "terms", 1, 60)
+            await store.accept("u1", "terms", 1, 61)  # a repeat keeps the first
+            assert await store.accepted("u1") == {("terms", 1)}
+            assert await store.accepted("u2") == set()
             for sql in (
                 f"UPDATE {schema}.changes SET reason = 'edited'",
                 f"DELETE FROM {schema}.changes",
@@ -84,6 +106,7 @@ def test_store_is_append_only_and_gives_the_policy_in_force(
                 f"DELETE FROM {schema}.applied",
                 f"DELETE FROM {schema}.proposals",
                 f"UPDATE {schema}.proposal_decisions SET decision = 'approved'",
+                f"DELETE FROM {schema}.policy_acceptances",
             ):
                 with pytest.raises(asyncpg.RaiseError, match="append-only"):
                     await pool.execute(sql)
@@ -100,7 +123,7 @@ def test_new_limits_apply_to_accounts_bought_after_the_change(
     database_url: str, valkey_url: str, pg_schema: str
 ) -> None:
     async def scenario() -> None:
-        async with platform(database_url, valkey_url, pg_schema) as p:
+        async with platform(database_url, valkey_url, pg_schema, owners=OWNERS) as p:
             await p.call("POST", "/me", body=ADULT)
 
             async def buy() -> str:
@@ -113,26 +136,28 @@ def test_new_limits_apply_to_accounts_bought_after_the_change(
             before = await buy()
             refused = await p.call("PUT", LIMITS_URL, "u1", NEW_LIMITS)  # a trader
             assert refused.status_code == 403
-            changed = await two_admins(p, LIMITS_URL, NEW_LIMITS)
+            by_admin = await p.call("PUT", LIMITS_URL, "admin-1", NEW_LIMITS, ADMIN)
+            assert by_admin.json()["detail"]["code"] == "owners_only"
+            changed = await two_owners(p, LIMITS_URL, NEW_LIMITS)
             assert changed.status_code == 200, changed.text
-            assert changed.json()["rsv_id"] == "one-step-s1-v2-a1"
+            assert changed.json()["rsv_id"] == "one-step-s1-v4-a1"
             after = await buy()
 
             t = now_ms()
             await p.writer.publish(PriceUpdate("EUR/USD", 1, t, t, 110_000))
             old = await eventually(lambda: p.live.account(before))
             new = await eventually(lambda: p.live.account(after))
-            # 25,000 USD: the file's 10 % target, 3 % daily and 6 % drawdown,
-            # then 8 %, 4 % and 5 %
+            # 25,000 USD: the file's 10 % target, 3 % daily and 10 % drawdown
+            # (product line v1), then 8 %, 4 % and 5 %
             floors = ("rsv_id", "target_balance_cents", "daily_floor_cents", "max_floor_cents")
             assert tuple(old[k] for k in floors) == (
-                "one-step-s1-v2",
+                "one-step-s1-v4",
                 2_750_000,
                 2_425_000,
-                2_350_000,
+                2_250_000,
             )
             assert tuple(new[k] for k in floors) == (
-                "one-step-s1-v2-a1",
+                "one-step-s1-v4-a1",
                 2_700_000,
                 2_400_000,
                 2_375_000,
@@ -141,7 +166,7 @@ def test_new_limits_apply_to_accounts_bought_after_the_change(
             # catalogue has moved on
             assert (old["rules"]["profit_target_percent"], old["rules"]["max_loss_percent"]) == (
                 "10",
-                "6",
+                "10",
             )
             assert (new["rules"]["profit_target_percent"], new["rules"]["max_loss_percent"]) == (
                 "8",
@@ -159,7 +184,7 @@ def test_new_limits_apply_to_accounts_bought_after_the_change(
             assert [
                 (c["id"], c["status"], c["author"], c["approved_by"], c["proposal_id"])
                 for c in history
-            ] == [(1, "applied", "admin-1", "admin-2", 1)]
+            ] == [(1, "applied", "owner-a", "owner-b", 1)]
 
     asyncio.run(scenario())
 
@@ -169,13 +194,13 @@ def test_limits_changed_while_the_engine_is_down_apply_once_it_has_them(
 ) -> None:
     async def scenario() -> None:
         async with platform(
-            database_url, valkey_url, pg_schema, wait_s=0.3, start_engine=False
+            database_url, valkey_url, pg_schema, wait_s=0.3, start_engine=False, owners=OWNERS
         ) as p:
-            pending = await two_admins(p, LIMITS_URL, NEW_LIMITS)
+            pending = await two_owners(p, LIMITS_URL, NEW_LIMITS)
             assert pending.status_code == 202 and pending.json()["status"] == "pending"
             await p.call("POST", "/me", body=ADULT)
             order = (await p.call("POST", "/orders", body=ONE_STEP_25K)).json()
-            assert order["rsv_id"] == "one-step-s1-v2"  # the previous limits stay in force
+            assert order["rsv_id"] == "one-step-s1-v4"  # the previous limits stay in force
             await p.engine()  # journals the waiting AddRuleSet from the stream
 
             async def published() -> bool:
@@ -184,9 +209,9 @@ def test_limits_changed_while_the_engine_is_down_apply_once_it_has_them(
             await eventually(published)  # a retry finds it journaled: duplicate = done
             catalogue = (await p.call("GET", "/catalogue")).json()
             one_step = next(x for x in catalogue if x["id"] == "one-step")
-            assert one_step["stages"][0]["rsv_id"] == "one-step-s1-v2-a1"
+            assert one_step["stages"][0]["rsv_id"] == "one-step-s1-v4-a1"
             second = (await p.call("POST", "/orders", body=ONE_STEP_25K)).json()
-            assert second["rsv_id"] == "one-step-s1-v2-a1"
+            assert second["rsv_id"] == "one-step-s1-v4-a1"
 
     asyncio.run(scenario())
 
@@ -255,9 +280,17 @@ def test_the_news_action_log_is_append_only_and_names_manual_events(
             assert first.id == 1 and first.title == "BoJ"
             assert await store.titles() == {"boj": "BoJ"}  # accepted manual or published only
             assert [a.event_id for a in await store.history(2)] == ["cpi", "snb"]
+            # impact marks: the latest of each event wins
+            await store.set_impact("cpi", "low", "s-1", None, "quiet", 6)
+            await store.set_impact("cpi", "medium", "s-2", None, "revised", 7)
+            await store.set_impact("boj", "high", "s-1", None, "rate move", 8)
+            assert await store.impacts() == {"cpi": "medium", "boj": "high"}
+            with pytest.raises(asyncpg.CheckViolationError):
+                await store.set_impact("cpi", "extreme", "s-1", None, "x", 9)
             for sql in (
                 f"UPDATE {schema}.news_actions SET reason = 'edited'",
                 f"DELETE FROM {schema}.news_actions",
+                f"DELETE FROM {schema}.news_impacts",
             ):
                 with pytest.raises(asyncpg.RaiseError, match="append-only"):
                     await pool.execute(sql)

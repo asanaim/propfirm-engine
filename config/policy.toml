@@ -61,6 +61,10 @@ min_trading_days = 0           # none, as FTMO and FundedNext
 maximum_cents = 0              # no maximum, as FTMO and FundedNext
 # Payout processing (M19), starting values [DEFAULT]:
 trading_during_payout = "paused"  # D23: no new orders from request to approval (the debit)
+# D-14.26: the networks a trader may add a payout wallet on. Built and
+# tested: TRC20, ERC20, BEP20, POLYGON (all USDT). Adding one is an owner's
+# switch; the finance desk must be able to send on it first.
+networks = ["TRC20"]
 require_mfa = true             # M04: the login must have used MFA to change the wallet or ask
 # Step-up (M06): that second factor entered no more than this many minutes
 # before the wallet change or payout request, as Binance asks for a 2FA
@@ -71,21 +75,62 @@ step_up_minutes = 5            # 0: any login that used MFA
 # and The5ers (checked 30 Oct 2026: the wallet is given with the request;
 # FundedNext confirms the request by OTP). A wait of N hours can be set here.
 wallet_cooling_off_hours = 0
+# Short holds (section 1, 13 Nov 2026; not an automatic ban): more than this
+# share of the period's profit from trades the trader closed within this many
+# seconds of opening holds the payout request for review (an integrity case).
+# A stop loss or take profit does not count. 0 percent: off.
+short_hold_seconds = 60
+short_hold_share_percent = 50
 
 [scaling]                      # Lite, Classic and 1-Step funded accounts
-review_months = 4
+# One step when all hold (section 1, 13 Nov 2026): review_days since funding
+# or the last step, min_net_profit_percent net profit and min_paid_payouts
+# paid payouts in that period, and class A or B. A daily job proposes it; a
+# second person approves; the step adds step_percent of the starting balance,
+# within max_allocation_cents per trader.
+review_days = 60              # section 1, approved 13 Nov 2026 (was 4 months)
 min_net_profit_percent = "10"
 min_paid_payouts = 3
 step_percent = "20"            # added to initial capital per step
-split_after_step = 2           # from this step the split below applies
+split_after_step = 1           # from this step the split below applies (section 1: the first)
 split_percent_after = "90"
 max_allocation_cents = 40000000  # $400,000 per trader
 
+[catalogue]
+# What is on sale (review D4; owner decisions K2 and K4, 12 Nov 2026).
+# Owners and admins switch products and sizes on and off in the back office
+# (a second admin or owner approves); these are the starting values.
+# Accounts already bought keep their product and rules.
+products_off = ["classic"]     # K2: Lite, 1-Step and Instant are sold; Classic is off
+sizes_off = []                 # sizes in cents, e.g. [500000] for 5K
+# An Instant account (straight to funded) is held once per trader at a time.
+one_instant_funding_per_trader = true
+# The allocation cap is scaling.max_allocation_cents ($400,000): the funded
+# capital of a trader's accounts that are open, passed and waiting, paid
+# and not yet opened, or ordered and unpaid for up to this many hours.
+unpaid_hold_hours = 24
+
 [trading]
-config_version = "trading-v3"
+config_version = "trading-v8"  # v8: market break rule; v7: holidays, no cancel when closed
 delay_threshold_ms = 2000      # older updates freeze the symbol
 gap_threshold_ms = 60000       # no update for longer freezes the symbol
 gap_threshold_ms_by_symbol = {}  # e.g. { "XAU/USD" = 90000 }
+# Review D2: a market order or a close is refused while the symbol's last
+# price is older than this; the trader tries again on a newer price. 0: off.
+# [DEFAULT] to calibrate per symbol from the feed trial (the 99th
+# percentile gap between updates).
+quote_age_ms = 3000
+quote_age_ms_by_symbol = {}    # e.g. { "XRP/USD" = 10000 }
+
+[trading.sanity]
+# Review D9: an update that moves more than BOTH `multiple` times the median
+# of the recent price changes (once there are `min_changes` of them) AND
+# `min_basis_points` of the last price is held: it fills, triggers and
+# breaches nothing until the next update shows whether the move was real.
+# multiple = 0: off.
+multiple = 8
+min_basis_points = 50          # 0.5 %
+min_changes = 5
 
 [trading.leverage]             # "100" means 1:100
 forex = "100"
@@ -169,12 +214,160 @@ metal = "0"
 oil = "0"
 crypto = "0.0525"
 
+[trading.swaps]
+# Overnight swaps (K6, D-13.19; product line version 1, section 8), charged
+# at each 17:00 New York reset on open positions, never credited:
+#   charge = position value x annual rate x nights / 360
+# Forex: the costly side pays the rate differential plus markup_percent
+# (the other side pays nothing); gold and silver long: USD rate plus
+# metal_markup_percent; oil long: oil_long_percent; crypto: crypto_percent
+# both sides every night. Forex, metals and oil: Wednesday's reset carries
+# 3 nights, Saturday and Sunday none.
+# markup, oil and crypto are starting values [A], to be checked against one
+# broker's published table (build plan step 8).
+markup_percent = "1"
+metal_markup_percent = "1"
+oil_long_percent = "4"
+crypto_percent = "15"
+
+[trading.swaps.rates_percent]
+# Central bank policy rates, owner settings: change them with
+# trading.config_version when a bank moves. As of 13 Nov 2026:
+USD = "4"      # Fed: top of the 3.75 to 4 % target range (28 Oct 2026)
+EUR = "2.5"    # ECB deposit facility (29 Oct 2026)
+GBP = "4"      # Bank of England Bank Rate (5 Nov 2026)
+JPY = "1.25"   # Bank of Japan (30 Oct 2026)
+CHF = "0"      # SNB (24 Sep 2026)
+AUD = "4.85"   # RBA cash rate (3 Nov 2026)
+CAD = "2.5"    # Bank of Canada (28 Oct 2026)
+NZD = "2.75"   # RBNZ official cash rate (28 Oct 2026)
+
+[trading.hours]
+# Trading hours in New York time (build plan step 1, D6). Outside them the
+# engine refuses orders, closes and stop changes ("market_closed"), holds
+# pending orders and stops, and ignores any price that arrives. Weekday and
+# time as "Sun 17:00"; daily_break as "17:00-18:00" ("" = none).
+# [DEFAULT] the major CFD brokers' sessions; check against the chosen
+# price source's hours in the feed trial (step 8).
+
+# Market break rule (funded Standard accounts, as FTMO): positions are closed
+# and pending orders cancelled this many minutes before a closed period of
+# long_break_minutes or more (the weekend, a holiday halt); in those minutes
+# no new order opens. [DEFAULT] 5 minutes ("shortly before", FTMO).
+flat_before_break_minutes = 5
+long_break_minutes = 120
+
+[trading.hours.forex]
+always = false
+open = "Sun 17:00"
+close = "Fri 17:00"
+daily_break = ""
+
+[trading.hours.metal]          # CME Globex session: a daily hour's break
+always = false
+open = "Sun 18:00"
+close = "Fri 17:00"
+daily_break = "17:00-18:00"
+
+[trading.hours.oil]
+always = false
+open = "Sun 18:00"
+close = "Fri 17:00"
+daily_break = "17:00-18:00"
+
+[trading.hours.crypto]         # every minute
+always = true
+
+# Holiday closures, New York wall time [from, to); classes they close.
+# Metals and oil follow the CME Globex holiday schedule (Central time + 1 h):
+# on a Monday or Thursday holiday they halt at 14:30 and reopen at 18:00;
+# full closures and early closes as listed. Forex closes for Christmas and
+# New Year's Day only: spot currencies trade through US holidays (thin).
+# Crypto never closes. CME finalises each holiday's hours about two weeks
+# before it: check them then and correct an entry if CME changed it.
+# Times marked [A] are this year's pattern assumed from 2027's schedule.
+
+[[trading.hours.closures]]       # Thanksgiving: halt
+from = "2026-11-26 14:30"
+to = "2026-11-26 18:00"
+classes = ["metal", "oil"]
+
+[[trading.hours.closures]]       # day after Thanksgiving: early close [A]
+from = "2026-11-27 14:45"
+to = "2026-11-27 17:00"
+classes = ["metal", "oil"]
+
+[[trading.hours.closures]]       # Christmas Eve: early close [A]
+from = "2026-12-24 13:45"
+to = "2026-12-24 17:00"
+classes = ["metal", "oil"]
+
+[[trading.hours.closures]]       # Christmas Day
+from = "2026-12-24 17:00"
+to = "2026-12-25 17:00"
+classes = ["forex", "metal", "oil"]
+
+[[trading.hours.closures]]       # New Year's Day
+from = "2026-12-31 17:00"
+to = "2027-01-01 17:00"
+classes = ["forex", "metal", "oil"]
+
+[[trading.hours.closures]]       # Martin Luther King Jr. Day: halt
+from = "2027-01-18 14:30"
+to = "2027-01-18 18:00"
+classes = ["metal", "oil"]
+
+[[trading.hours.closures]]       # Presidents Day: halt
+from = "2027-02-15 14:30"
+to = "2027-02-15 18:00"
+classes = ["metal", "oil"]
+
+[[trading.hours.closures]]       # Good Friday: closed
+from = "2027-03-25 17:00"
+to = "2027-03-26 17:00"
+classes = ["metal", "oil"]
+
+[[trading.hours.closures]]       # Memorial Day: halt
+from = "2027-05-31 14:30"
+to = "2027-05-31 18:00"
+classes = ["metal", "oil"]
+
+[[trading.hours.closures]]       # Juneteenth (observed): early close
+from = "2027-06-18 13:00"
+to = "2027-06-18 17:00"
+classes = ["metal", "oil"]
+
+[[trading.hours.closures]]       # Independence Day (observed): halt
+from = "2027-07-05 14:30"
+to = "2027-07-05 18:00"
+classes = ["metal", "oil"]
+
+[[trading.hours.closures]]       # Labor Day: halt
+from = "2027-09-06 14:30"
+to = "2027-09-06 18:00"
+classes = ["metal", "oil"]
+
+[[trading.hours.closures]]       # Thanksgiving: halt
+from = "2027-11-25 14:30"
+to = "2027-11-25 18:00"
+classes = ["metal", "oil"]
+
+[[trading.hours.closures]]       # day after Thanksgiving: early close
+from = "2027-11-26 14:45"
+to = "2027-11-26 17:00"
+classes = ["metal", "oil"]
+
+[[trading.hours.closures]]       # Christmas (observed): closed
+from = "2027-12-23 17:00"
+to = "2027-12-24 17:00"
+classes = ["forex", "metal", "oil"]
+
 [contract]
 # The funded-trader agreement, issued after Tier 2 verification (outline
 # M18). Text in config/contracts/<template>.txt. Until firm_name (C14) and
 # governing_law (counsel) are set, a contract is issued only in the sandbox,
 # marked DRAFT.
-template = "funded-agreement-v2"
+template = "funded-agreement-v4"  # v3: the split ladder; v4: add-ons (D-13.18)
 firm_name = ""
 governing_law = ""
 account_disclosure = "simulated"  # D1: "simulated" or "live"
@@ -193,11 +386,21 @@ login_needs_mfa = true
 # accounts [decided 6 Nov 2026]: a login with staff access gets no trader
 # view. Households are declared (conflict-of-interest register, 5d).
 staff_may_trade = false
-# Maker-checker on admin settings (stage limits, country gating) [staff spec,
-# outline M07, M25]: a change is a proposal until a second admin, never its
-# maker, approves it. Not approved within the expiry: proposed again.
+# Maker-checker on settings [staff spec, outline M07, M25; rule AC00,
+# decided 8 Nov 2026: every decision needs two people, one proposes and the
+# other approves]: a change is a proposal until a second person, never its
+# maker, approves it. It cannot be switched off here (false is refused).
+# Product changes (stage limits) are owner level (rule AC01): one owner
+# proposes, the other owner approves. Country gating: admins or owners.
+# Not approved within the expiry: proposed again.
 settings_need_second_admin = true
 proposal_expiry_hours = 72
+# The owners' stand-in approver [decided 8 Nov 2026]: an admin (T4) whom
+# both owners appoint (one proposes, the other approves) for at most this
+# many days; while appointed, they may approve a product change in place
+# of an unavailable owner, never one of their own and never a stand-in
+# change. Ended early by the same two-owner decision.
+stand_in_max_days = 30
 # A leaver loses every login [decided 6 Nov 2026]: access in the platform
 # ends at once; the identity provider disables the login and its sessions
 # within the minute. Not done after the alert time: leads and admins are
@@ -257,23 +460,34 @@ high = 24
 
 # --- products -------------------------------------------------------------------
 # Each stage becomes the rule-set version "<product>-<stage>-v<version>".
-# max_loss_kind: "static" (initial balance - max loss) or "trailing"
-# (equity high-water mark - max loss, never above the initial balance).
+# max_loss_kind: "static" (initial balance - max loss), "trailing" (intraday:
+# equity high-water mark - max loss) or "trailing_eod" (end of day: highest
+# balance at a 17:00 New York reset - max loss). Trailing kinds only:
+# floor_locks_at_start (default true: the floor never rises above the initial
+# balance) and floor_restarts_after_payout (default true: a payout lowers the
+# high-water mark by the amount paid).
 # consistency: best day's profit as a share of total profit ("" = no rule).
 
 [[products]]
 id = "lite"
 name = "Lite"
-sizes_cents = [500000, 1000000, 2500000, 5000000, 10000000, 20000000]
-prices_cents = [2400, 4400, 9900, 17900, 31900, 63900]
+# product line version 1 (13 Nov 2026, D-13.17): 5K removed, new prices
+sizes_cents = [1000000, 2500000, 5000000, 10000000, 20000000]
+prices_cents = [5500, 10900, 21500, 38900, 77900]
 profit_split_percent = "80"
+# the ladder (section 1, 13 Nov 2026): 85 % from the payout after 3 paid
+# payouts with no confirmed case; 90 % from the first scaling step
+split_after_payouts = 3
+split_percent_after_payouts = "85"
 code_discount_max_percent = "10"
-repeat_discount_percent = ["10", "15"]  # 2nd and 3rd account
+retake_discount_percent = "10"  # D-13.6 (13 Nov 2026): one retake after a breach, same size
+code_free_sizes_cents = [1000000]  # D-13.17: no discount code on Lite 10K
+repeat_discount_percent = []  # K4 (12 Nov 2026): no repeat discount
 fee_refund_with_payout = 0     # 0: no fee refund
 
   [[products.stages]]
   stage = "s1"
-  version = 2              # 2: news windows no longer bind evaluations
+  version = 3              # 3: sizes of product line v1; 2: news windows no longer bind evaluations
   profit_target_percent = "6"
   max_loss_percent = "6"
   max_loss_kind = "static"
@@ -285,7 +499,7 @@ fee_refund_with_payout = 0     # 0: no fee refund
 
   [[products.stages]]
   stage = "s2"
-  version = 2              # 2: news windows no longer bind evaluations
+  version = 3              # 3: sizes of product line v1; 2: news windows no longer bind evaluations
   profit_target_percent = "6"
   max_loss_percent = "6"
   max_loss_kind = "static"
@@ -297,7 +511,9 @@ fee_refund_with_payout = 0     # 0: no fee refund
 
   [[products.stages]]
   stage = "funded"
-  version = 1
+  version = 4              # 4: news rule as FTMO; 3: market breaks; 2: line v1
+  flat_before_breaks = true
+  news_breaches = true
   profit_target_percent = ""
   max_loss_percent = "6"
   max_loss_kind = "static"
@@ -313,8 +529,13 @@ name = "Classic"
 sizes_cents = [1000000, 2500000, 5000000, 10000000, 20000000]
 prices_cents = [5400, 11900, 20900, 40900, 79900]
 profit_split_percent = "80"
+# the ladder (section 1, 13 Nov 2026): 85 % from the payout after 3 paid
+# payouts with no confirmed case; 90 % from the first scaling step
+split_after_payouts = 3
+split_percent_after_payouts = "85"
 code_discount_max_percent = "10"
-repeat_discount_percent = ["10", "15"]
+retake_discount_percent = "10"  # D-13.6 (13 Nov 2026): one retake after a breach, same size
+repeat_discount_percent = []  # K4 (12 Nov 2026): no repeat discount
 fee_refund_with_payout = 0
 
   [[products.stages]]
@@ -343,7 +564,9 @@ fee_refund_with_payout = 0
 
   [[products.stages]]
   stage = "funded"
-  version = 1
+  version = 3              # 3: news rule as FTMO; 2: market breaks
+  flat_before_breaks = true
+  news_breaches = true
   profit_target_percent = ""
   max_loss_percent = "8"
   max_loss_kind = "static"
@@ -356,19 +579,28 @@ fee_refund_with_payout = 0
 [[products]]
 id = "one-step"
 name = "1-Step"
-sizes_cents = [500000, 1000000, 2500000, 5000000, 10000000, 20000000]
-prices_cents = [3700, 7900, 19900, 29900, 49900, 99900]
+# product line version 1 (13 Nov 2026, D-13.17): 5K removed, new prices
+sizes_cents = [1000000, 2500000, 5000000, 10000000, 20000000]
+prices_cents = [9500, 19900, 29900, 49900, 99900]
 profit_split_percent = "80"
+# the ladder (section 1, 13 Nov 2026): 85 % from the payout after 3 paid
+# payouts with no confirmed case; 90 % from the first scaling step
+split_after_payouts = 3
+split_percent_after_payouts = "85"
 code_discount_max_percent = "10"
-repeat_discount_percent = ["10", "15"]
+retake_discount_percent = "10"  # D-13.6 (13 Nov 2026): one retake after a breach, same size
+repeat_discount_percent = []  # K4 (12 Nov 2026): no repeat discount
 fee_refund_with_payout = 3     # refunded with the 3rd payout
 
   [[products.stages]]
   stage = "s1"
-  version = 2              # 2: news windows no longer bind evaluations
+  version = 4              # 4: floor stops at the start (D-14.10); 3: product line v1
   profit_target_percent = "10"
-  max_loss_percent = "6"
-  max_loss_kind = "static"
+  # D-13.17 and D-14.10: 10 % of the starting balance below the highest
+  # balance at a 17:00 New York close; it stops at the starting balance
+  max_loss_percent = "10"
+  max_loss_kind = "trailing_eod"
+  floor_locks_at_start = true
   daily_loss_percent = "3"
   min_trading_days = 4
   consistency_percent = "50"
@@ -377,10 +609,14 @@ fee_refund_with_payout = 3     # refunded with the 3rd payout
 
   [[products.stages]]
   stage = "funded"
-  version = 1
+  version = 5              # 5: floor stops at the start, no restart (D-14.10); 4: news rule
+  flat_before_breaks = true
+  news_breaches = true
   profit_target_percent = ""
-  max_loss_percent = "6"
-  max_loss_kind = "static"
+  max_loss_percent = "10"
+  max_loss_kind = "trailing_eod"
+  floor_locks_at_start = true
+  floor_restarts_after_payout = false  # a payout does not lower the floor
   daily_loss_percent = "3"
   min_trading_days = 0
   consistency_percent = "50"
@@ -394,17 +630,217 @@ sizes_cents = [500000, 1000000, 2500000]
 prices_cents = [10900, 19900, 47900]
 profit_split_percent = "80"
 code_discount_max_percent = "0"  # no codes on Instant
-repeat_discount_percent = ["10", "10"]
+retake_discount_percent = "0"  # D-13.6: none on Instant (the fee must cover a no-skill withdrawal)
+repeat_discount_percent = []  # K4 (12 Nov 2026): no repeat discount
 fee_refund_with_payout = 0
 
   [[products.stages]]
   stage = "funded"
-  version = 1
+  version = 4              # 4: news rule as FTMO; 3: market breaks; 2: floor kept
+  flat_before_breaks = true
+  news_breaches = true
   profit_target_percent = ""
   max_loss_percent = "5"
   max_loss_kind = "trailing"
+  # Owner decision K7, 12 Nov 2026 (review D1): once the trailing floor
+  # reaches the starting balance it stays there; a payout does not move it
+  # down again. A payout may not take the account to or below the floor, so
+  # leave a buffer above it to keep trading. Version 1 accounts keep the
+  # restart they were sold with.
+  floor_restarts_after_payout = false
   daily_loss_percent = "3"
   min_trading_days = 0
   consistency_percent = "50"
   consistency_at_pass = false
   news_restricted = true
+
+[addons]
+# Add-ons (owner decision D-13.18, 13 Nov 2026), bought with an account and
+# kept through every stage. Each is priced as a share of the account's list
+# price; a discount is taken off the list price only. An account with an
+# add-on runs on a derived rule set: the stage's id followed by the add-on
+# ids (lite-funded-v3-swing). A weekly payout add-on was rejected.
+split_percent = "90"      # split90: the funded split from the first payout
+swing_leverage = 30       # swing: leverage at most 1:30 (lower instrument leverage stays)
+swap_free_nights = 5      # swapfree: no swap on each position's first 5 nights
+off = []                  # add-ons switched off (not sold); accounts keep theirs
+
+[addons.split90]
+price_percent = "20"
+products = ["lite", "one-step"]
+
+[addons.swing]            # weekend and news holding: no news or market break rule
+price_percent = "15"
+products = ["lite", "one-step"]
+
+[addons.swapfree]
+price_percent = "10"
+products = ["lite", "classic", "one-step", "instant"]
+
+[trial]
+# Free trial (D-13.17, 13 Nov 2026): the product's first stage rules on one
+# size, for `days` days, one per customer, never funded, no payout, no
+# prize. It runs on its own rule set (lite-s1-v4-trial) so it never
+# progresses. Size: the smallest Lite (D-14.13).
+on = true
+product = "lite"
+size_cents = 1000000
+days = 14
+
+[referrals]
+# Referral ledger (D-14.15, 19 Nov 2026; the commission model was open,
+# D41, and is taken under the owner's standing rule D-14.7). A trader's
+# code, entered by a new customer at registration, earns this share of
+# what that customer pays for their first paid account (none on repeat
+# accounts, CONFIRMED; none on a free trial). It becomes available after
+# the holdback; paying it out comes with the affiliate programme.
+on = true
+commission_percent = "10"
+holdback_days = 30
+refused_countries = ["BD", "IN"]  # C8: no referrals by or of residents
+
+[reserve]
+# Payout reserve (D-13.7, 13 Nov 2026; built under D-14.20). At each paid
+# sale this share of the price moves from operating cash to the reserve,
+# and payouts are drawn from it. The shares are the base model's (strategic
+# review v3, D3): 1.25 times each product's expected payout share. Classic
+# is off sale; it needs a share before it opens.
+on = true
+sweep_factor = "1.25"          # sweep = factor x expected payout share
+open_weight = "0.5"            # R*: weight of profit in open positions
+expected_weight = "1.5"        # R*: weight of evaluations' expected payouts
+amber_below = "1.3"            # coverage K: normal at or above
+red_below = "1.1"
+breach_below = "1.0"
+release_above = "1.3"          # cash above this times R* may return monthly
+sweep_percent = { lite = "72", one-step = "66", instant = "27" }
+
+[classes]
+# Daily trader classes (D-14.28; strategic review v3, D5): starting values
+# to tune on free-trial data. A: proven; B: standard; C: watch (no scaling,
+# no Instant purchase, every payout reviewed in a case); D: restricted (a
+# case actioned in the last d_case_days).
+on = true
+a_min_trading_days = 60
+a_min_trades = 200
+a_min_t_stat = "2.0"           # mean daily result over its standard error
+a_min_profit_factor = "1.3"    # gross profit over gross loss
+a_min_paid_payouts = 3
+a_max_short_percent = 20       # A: under this share of profit from short holds
+c_short_percent = 50           # C: over this share of profit from short holds
+short_seconds = 60             # a short hold: closed by the trader within this
+d_case_days = 90
+c_lot_percent = 50             # class C: lot caps halved for new exposure (D-14.34)
+d_lot_percent = 0              # class D: close only
+
+[detectors]
+# Behaviour detectors (D-14.29; strategic review v3, D6): starting values
+# to tune on free-trial data. Each raises a high fraud alert, which opens a
+# case and so holds the customer's payouts; two people decide a void.
+hedging = true                 # opposite positions across accounts of one person
+hedging_window_seconds = 120   # opened within this of each other
+hedging_overlap_percent = 50   # open together this share of the shorter hold
+hedging_matches = 3            # this many hedged pairs ...
+hedging_days = 30              # ... in this many days
+gap = true                     # gap trading: profitable positions only
+gap_before_break_minutes = 120 # opened this soon before a long break, held through it
+gap_release_minutes = 5        # or opened this near a release (either side) ...
+gap_size_multiple = "2"        # ... above this times the account's median volume
+gap_days = 30                  # positions opened in this many days
+reentry = true                 # consistency gaming: one trade split by the day boundary
+reentry_seconds = 60           # reopened (symbol, side) this soon after a close, across 17:00 NY
+reentry_matches = 3            # this many re-entries ...
+reentry_days = 30              # ... in this many days raise an alert
+stale = true                   # stale price: client fills against the reference source
+stale_spreads = 1              # a fill better than the reference by more than this many spreads
+stale_quote_age_ms = 2000      # the reference quote at most this much older than the fill
+stale_fills = 5                # this many stale fills ...
+stale_days = 30                # ... in this many days: high alert (payouts held) and class C
+rate = true                    # request rate: throttle at the API
+rate_orders_per_day = 2000     # order requests per account per trading day, then 429
+rate_repeats = 2               # this many throttled days ...
+rate_repeat_days = 30          # ... in this many days raise an alert (a case)
+
+[exposure]
+# The exposure desk (D-14.32; strategic review v3, D4): scenario liability
+# of funded accounts by exact revaluation, against the free reserve. Cut
+# levels are recorded, shown to staff and applied by the engine to new
+# orders within a minute (D-14.34).
+on = true
+every_minutes = 5
+sigma_days = 60           # daily returns for each symbol's standard deviation
+min_days = 20             # fewer days of history: the class stress move instead
+bloc_usd_bp = 150         # every USD pair 1.5 % ...
+bloc_gold_bp = 300        # ... with gold 3 % the same way as CUR/USD
+bloc_crypto_bp = 1000     # all crypto 10 %
+bloc_oil_bp = 600         # all oil 6 %
+symbol_limit_percent = 25 # one symbol's worst case, of the free reserve
+bloc_limit_percent = 50   # a bloc's worst case, of the free reserve
+alert_percent = 80        # of a limit: alert the risk desk
+halve_percent = 100       # lot caps halved for classes B and C, that symbol and side
+quarter_percent = 150     # lot caps quartered for all classes
+restore_percent = 60      # back to baseline after restore_hours under this
+restore_hours = 24
+halve_lot_percent = 50    # the lot caps a halving cut leaves (D-14.34)
+quarter_lot_percent = 25  # and a quartering cut
+
+[exposure.stress_bp]      # one stress move per asset class, both ways
+forex = 150
+metal = 300
+oil = 600
+crypto = 1000
+
+[cohorts]
+# The cohort alarm (D-14.33; strategic review v3, D3 and D6). A cohort whose
+# pass rate is above its product's zero edge bound at this significance, on
+# an exact one sided binomial test, holds its payouts until staff clear it;
+# an affiliate's cohort also pauses the affiliate's commission.
+on = true
+every_hours = 6
+significance = "0.01"
+min_resolved = 10                  # results before a cohort can alarm, and again after a clear
+instant_products = ["instant"]     # success: the trailing floor locked at the start
+
+[cohorts.bounds]                   # the pass rate of a trader with zero edge
+lite = "0.25"                      # pricing study: 6 % target against 6 % loss, twice
+classic = "0.2735"                 # 8/18 times 8/13: exact (no time limit, so the daily limit lowers no bound)
+one-step = "0.375"                 # pricing study
+instant = "0.368"                  # pricing study: the floor locks before it is hit
+
+[sharing]
+# Account sharing (D-14.35; strategic review v3, D6). A trader's sign ins:
+# the device (a hash), the country and the rough place from the proxy's
+# GeoIP headers, never the IP address. Either rule raises an alert (a case
+# holds payouts) and asks for a step up before the next payout or wallet
+# change.
+on = true
+window_days = 7
+max_devices = 3       # more devices in the window
+max_countries = 3     # more countries in the window
+travel_km = 500       # two sign ins further apart than this ...
+travel_minutes = 60   # ... within this time
+
+[subscribers]
+# The newsletter (rule AC25, D-15.1): double opt-in, and each consent keeps
+# the time, the place on the site and this exact wording (a new wording is
+# a new version; earlier consents keep theirs).
+on = true
+wording = "Send me Pipridge news, new products and offers by email. One click unsubscribes."
+max_per_hour = 200    # confirmation emails a public form may send each hour
+per_minute = 60       # newsletter emails sent each minute, within the mail provider's limits
+attempts = 3          # tries per address before a send is given up
+
+[retention]
+# Erasure of personal data (rule AC27, D-15.5): refused until this many
+# years after the relationship ends (D35; FATF R.11 minimum: five). Raise it
+# where a local law asks for longer.
+aml_years = 5
+
+[support]
+# Support tickets, disputes and appeals (rule AC21, D-15.7). A breach or a
+# denied payout is disputed within `dispute_days` (a breach: from the end of
+# the account's last trading day; a payout: from its denial); the decision
+# is appealed once, to a team lead, within `appeal_days`.
+dispute_days = 30
+appeal_days = 14
+open_tickets = 5      # tickets a trader may have open at once
