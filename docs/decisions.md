@@ -218,7 +218,7 @@ Routine events send no email: a market-break closing, a trade, a stop, a
 pass of an evaluation stage, a trading-day count. Each serious email is
 built with the feature that raises it, from a notification template
 (rule AC12). Supersedes the email of D-13.23; amends the step 6 line
-"notification events" to this list.
+"notification events" to this list. Status: built (29 Nov 2026, D-15.8).
 
 D-14.2, news rule as FTMO (build plan step 1, line 6; section 1 news row,
 decided 13 Nov 2026). On funded accounts (`news_breaches`, new versions
@@ -1299,3 +1299,28 @@ rule (lowest cost, FTMO and FundedNext practice); each is configuration.
 - Not built: replies by email (a trader answers in the portal), the
   replay evidence pack (outline M14) attached to a dispute, staff macros
   and satisfaction surveys.
+
+D-15.8, the serious events emailed (owner, 29 Nov 2026: "do next";
+D-14.1; build plan step 6, line 3). Each is a template (rule AC12) written
+to the outbox once, in the transaction of the record it reports, except
+where noted:
+- `purchase_paid`: the first payment of an order; a free trial is not a
+  purchase and sends nothing.
+- `account_breached` (the rule broken, in words, and how to dispute it)
+  and `account_voided`: read from the engine journal with the passes,
+  cursor in the same transaction.
+- `customer_blocked`: a block decided on a case, without its reasons. A
+  block from a screening hit is not emailed: compliance writes to that
+  customer by hand, so nothing a sanctions review must keep back is
+  disclosed.
+- `refund_approved` (naming the account when a full refund ended it) and
+  `chargeback_recorded`: written right after the account is ended, so
+  the email can say so; a crash between the two leaves the email unsent
+  (the refund and the chargeback stay recorded).
+- `payout_update`: a payout reaching approved (every approval in),
+  sent, denied (the reason is on the Payouts page; dispute in Support)
+  or failed before any money moved. Paid sends nothing more (sent told
+  the trader); a cancel is the trader's own step.
+- Not emailed: the held state of D-14.1 (a payout waiting on an open
+  case has no record of its own yet); an erased customer.
+- Customers migration 41 widens the outbox's kinds.

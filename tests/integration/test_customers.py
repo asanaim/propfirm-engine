@@ -226,6 +226,7 @@ async def platform(
     store = await CustomerStore.open(pool, config.customer_schema)
     records = await SettingsStore.open(pool, config.settings_schema)
     settings = Settings(policy, records, gateway, wait_s, proposals=records)
+    store.use_notices(settings)
     onboardings = OnboardingStore(pool, config.customer_schema)
     cases = Casework(
         CaseStore(pool, config.customer_schema, config.schema), store, settings, gateway, wait_s
@@ -276,8 +277,10 @@ async def platform(
     scaling = Scaling(pool, config.customer_schema, settings, live, gateway, wait_s)
     referrals = Referrals(pool, config.customer_schema, settings)
     books = Books(pool, config.customer_schema, settings)
+    payout_store = PayoutStore(pool, config.customer_schema)
+    payout_store.use_notices(settings)
     payouts = Payouts(
-        PayoutStore(pool, config.customer_schema),
+        payout_store,
         store,
         live,
         settings,
@@ -390,7 +393,14 @@ async def platform(
         vault=vault,
         reconciliations=Reconciliations(pool, config.customer_schema),
         disputes=Disputes(
-            pool, config.customer_schema, gateway, live, cases, referrals, wait_s=wait_s
+            pool,
+            config.customer_schema,
+            gateway,
+            live,
+            cases,
+            referrals,
+            wait_s=wait_s,
+            notices=settings,
         ),
         classes=store,
         scaling=scaling,
@@ -668,7 +678,7 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == list(range(1, 41))
+            assert await migrate(conn, schema) == list(range(1, 42))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

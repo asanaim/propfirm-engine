@@ -144,6 +144,184 @@ EVENTS: Mapping[str, Event] = {
             "news": "A new reply",
         },
     ),
+    # D-14.1 (14 Nov 2026), built 29 Nov 2026 (D-15.8): the serious events
+    "purchase_paid": Event(
+        label="Purchase paid",
+        variables={
+            "full_name": "the customer's registered name",
+            "ord": "the order number",
+            "item": "what was bought, such as Lite 10K",
+            "amount": "the price paid, such as $55.00",
+            "time": "when the payment arrived, in UTC",
+        },
+        required=frozenset({"ord", "item", "amount"}),
+        subject="Payment received for order {ord}",
+        body="\n".join(
+            [
+                "Hello {full_name},",
+                "",
+                "We received {amount} for order {ord} ({item}) on {time}.",
+                "",
+                "Your account appears in your dashboard as soon as it opens. The",
+                "invoice is under Billing.",
+            ]
+        ),
+        sample={
+            "full_name": "Ada Trader",
+            "ord": "ORD00000001",
+            "item": "Lite 10K",
+            "amount": "$55.00",
+            "time": "2026-11-29 10:05 UTC",
+        },
+    ),
+    "account_breached": Event(
+        label="Account breached (a loss limit or the news rule)",
+        variables={
+            "full_name": "the customer's registered name",
+            "acc": "the account",
+            "reason": "the rule broken, in words",
+            "time": "when it happened, in UTC",
+        },
+        required=frozenset({"acc", "reason"}),
+        subject="Account {acc} has ended",
+        body="\n".join(
+            [
+                "Hello {full_name},",
+                "",
+                "Account {acc} reached {reason} on {time}. Its positions were closed",
+                "and it can no longer trade.",
+                "",
+                "Every trade and the limit are in the account's history. If you think",
+                "the rule was applied wrongly, open Support and dispute the breach.",
+            ]
+        ),
+        sample={
+            "full_name": "Ada Trader",
+            "acc": "ACC00000001",
+            "reason": "the daily loss limit",
+            "time": "2026-11-29 14:05 UTC",
+        },
+    ),
+    "account_voided": Event(
+        label="Account closed by an integrity decision",
+        variables={
+            "full_name": "the customer's registered name",
+            "acc": "the account",
+            "time": "when it was closed, in UTC",
+        },
+        required=frozenset({"acc"}),
+        subject="Account {acc} was closed",
+        body="\n".join(
+            [
+                "Hello {full_name},",
+                "",
+                "Account {acc} was closed on {time} after a review of its trading",
+                "against the trading terms. Its positions were closed.",
+                "",
+                "Open Support if you have questions about this decision.",
+            ]
+        ),
+        sample={"full_name": "Ada Trader", "acc": "ACC00000001", "time": "2026-11-29 14:05 UTC"},
+    ),
+    "customer_blocked": Event(
+        label="Client account restricted after a review",
+        variables={
+            "full_name": "the customer's registered name",
+            "time": "when it was restricted, in UTC",
+        },
+        required=frozenset({"time"}),
+        subject="Your pipridge account is restricted",
+        body="\n".join(
+            [
+                "Hello {full_name},",
+                "",
+                "After a review, your pipridge account was restricted on {time}: new",
+                "purchases and payouts are not possible.",
+                "",
+                "Open Support if you have questions.",
+            ]
+        ),
+        sample={"full_name": "Ada Trader", "time": "2026-11-29 14:05 UTC"},
+    ),
+    "refund_approved": Event(
+        label="Refund approved",
+        variables={
+            "full_name": "the customer's registered name",
+            "ord": "the order refunded",
+            "amount": "the amount refunded, such as $55.00",
+            "account_line": (
+                "a line saying the order's account ended, starting on a new line; "
+                "empty for a part refund"
+            ),
+        },
+        required=frozenset({"ord", "amount"}),
+        subject="Refund of {amount} for order {ord}",
+        body="\n".join(
+            [
+                "Hello {full_name},",
+                "",
+                "We refunded {amount} for order {ord}. It reaches you the way you paid,",
+                "in the time your payment provider takes.{account_line}",
+            ]
+        ),
+        sample={
+            "full_name": "Ada Trader",
+            "ord": "ORD00000001",
+            "amount": "$55.00",
+            "account_line": "\n\nThe order's account ACC00000001 has ended.",
+        },
+    ),
+    "chargeback_recorded": Event(
+        label="Chargeback received from the bank",
+        variables={
+            "full_name": "the customer's registered name",
+            "ord": "the order",
+            "amount": "the amount taken back, such as $55.00",
+        },
+        required=frozenset({"ord", "amount"}),
+        subject="A chargeback on order {ord}",
+        body="\n".join(
+            [
+                "Hello {full_name},",
+                "",
+                "Your bank took back {amount} paid for order {ord}. While the chargeback",
+                "is open, the order's account is closed and new purchases are paused.",
+                "",
+                "If you did not ask your bank for this, open Support and tell us.",
+            ]
+        ),
+        sample={"full_name": "Ada Trader", "ord": "ORD00000001", "amount": "$55.00"},
+    ),
+    "payout_update": Event(
+        label="Payout approved, sent, denied or not sent",
+        variables={
+            "full_name": "the customer's registered name",
+            "po": "the payout",
+            "acc": "the account it is from",
+            "amount": "the amount to the trader, such as $1,200.00",
+            "stage": "approved, sent, denied or could not be sent",
+            "next_step": "what happens next, in one or two sentences",
+        },
+        required=frozenset({"po", "stage", "next_step"}),
+        subject="Payout {po}: {stage}",
+        body="\n".join(
+            [
+                "Hello {full_name},",
+                "",
+                "Your payout {po} of {amount} from account {acc}: {stage}.",
+                "",
+                "{next_step}",
+            ]
+        ),
+        sample={
+            "full_name": "Ada Trader",
+            "po": "PO00000001",
+            "acc": "ACC00000002",
+            "amount": "$1,200.00",
+            "stage": "approved",
+            "next_step": "It is sent to your wallet next.",
+        },
+    ),
 }
 DEFAULT_WRAPPER = "{body}"
 

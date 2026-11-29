@@ -21,9 +21,12 @@ DELHI = {"X-Country": "IN", "X-Latitude": "28.6139", "X-Longitude": "77.2090"}
 
 def test_account_sharing(database_url: str, valkey_url: str, pg_schema: str) -> None:
     offset = [0]
+    # a fixed start: a sign-in seen twice must give the same second both
+    # times, which a running clock breaks when it crosses a second between
+    base = now_ms()
 
     def clock() -> int:
-        return now_ms() + offset[0]
+        return base + offset[0]
 
     async def scenario() -> None:
         async with platform(database_url, valkey_url, pg_schema, clock=clock) as p:

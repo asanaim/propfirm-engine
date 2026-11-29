@@ -12,7 +12,15 @@ from typing import Any
 
 import asyncpg
 
-from propfirm.customers.notifications import Notice, insert_notice
+from propfirm.customers.notifications import (
+    PAYOUT_STAGES,
+    Notice,
+    NoticeSource,
+    customer_contact,
+    insert_notice,
+    payout_notice,
+    wording,
+)
 from propfirm.customers.payout_flow import (
     IN_PROGRESS,
     PAYOUT_KINDS,
@@ -78,6 +86,11 @@ class PayoutStore:
         """The customers schema must be migrated (CustomerStore.open)."""
         self._pool = pool
         self._s = check_schema(schema)
+        self._notices: NoticeSource | None = None
+
+    def use_notices(self, source: NoticeSource) -> None:
+        """The templates for the payout emails (rule AC12)."""
+        self._notices = source
 
     # --- wallets ----------------------------------------------------------------------
 
@@ -297,6 +310,7 @@ class PayoutStore:
         self, conn: Conn, po: str, kind: str, ts: int, detail: dict[str, Any]
     ) -> PayoutRecord:
         assert kind in PAYOUT_KINDS
+        before = await conn.fetchval(f"SELECT status FROM {self._s}.payouts WHERE po = $1", po)
         await conn.execute(
             f"INSERT INTO {self._s}.payout_events (po, kind, ts, detail) "
             f"VALUES ($1, $2, $3, $4::jsonb)",
@@ -305,7 +319,22 @@ class PayoutStore:
             ts,
             json.dumps(detail, sort_keys=True),
         )
-        return await self._write_cache(conn, po)
+        record = await self._write_cache(conn, po)
+        # D-14.1: each payout stage the trader must know of is emailed once,
+        # in the transaction that reaches it
+        if record.status != before and record.status in PAYOUT_STAGES:
+            contact = await customer_contact(conn, self._s, record.cif)
+            if contact is not None:
+                notice = payout_notice(
+                    *contact,
+                    record.po,
+                    record.acc,
+                    record.trader_amount_cents,
+                    record.status,
+                    await wording(self._notices),
+                )
+                await insert_notice(conn, self._s, record.cif, notice, ts, {"po": record.po})
+        return record
 
     async def _write_cache(self, conn: Conn, po: str) -> PayoutRecord:
         state = payout_state(po, await self._events(conn, po))
