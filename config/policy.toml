@@ -835,3 +835,12 @@ attempts = 3          # tries per address before a send is given up
 # years after the relationship ends (D35; FATF R.11 minimum: five). Raise it
 # where a local law asks for longer.
 aml_years = 5
+
+[support]
+# Support tickets, disputes and appeals (rule AC21, D-15.7). A breach or a
+# denied payout is disputed within `dispute_days` (a breach: from the end of
+# the account's last trading day; a payout: from its denial); the decision
+# is appealed once, to a team lead, within `appeal_days`.
+dispute_days = 30
+appeal_days = 14
+open_tickets = 5      # tickets a trader may have open at once

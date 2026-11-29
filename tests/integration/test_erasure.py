@@ -3,6 +3,7 @@ only, two of them; refused while the data must be kept; the records stay,
 their personal data is overwritten, and nothing is deleted."""
 
 import asyncio
+import hashlib
 import json
 
 import asyncpg
@@ -16,6 +17,7 @@ pytestmark = pytest.mark.integration
 
 T0 = 1_793_491_200_000  # 2026-11-01 00:00 UTC
 WALLET = "TJRabPrwbZy45sbavfcjinPJC18kjpRTv8"
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
 
 
 def test_erasure(database_url: str, valkey_url: str, pg_schema: str) -> None:
@@ -60,6 +62,29 @@ def test_erasure(database_url: str, valkey_url: str, pg_schema: str) -> None:
                 version = (await p.api.get("/subscribe")).json()["version"]
                 sub = {"email": email, "source": "footer", "version": version}
                 assert (await p.api.post("/subscribers", json=sub)).status_code == 202
+                # an open support ticket with a file (rule AC21), written as the
+                # API writes it; through the API the trader's sign-in would count
+                await conn.execute(
+                    f"INSERT INTO {s}.tickets (tkt, cif, category, subject, created_at) "
+                    f"VALUES ('TKT00000001', $1, 'general', 'About my email', $2)",
+                    cif,
+                    T0,
+                )
+                mid = await conn.fetchval(
+                    f"INSERT INTO {s}.ticket_messages (tkt, cif, body, at) VALUES "
+                    f"('TKT00000001', $1, $2, $3) RETURNING id",
+                    cif,
+                    f"Please write to {email}",
+                    T0,
+                )
+                await conn.execute(
+                    f"INSERT INTO {s}.ticket_files (message, name, mime, size, sha256, content) "
+                    f"VALUES ($1, 'shot.png', 'image/png', $2, $3, $4)",
+                    mid,
+                    len(PNG),
+                    hashlib.sha256(PNG).hexdigest(),
+                    PNG,
+                )
 
                 ask = {"cif": cif, "reason": "erasure request by email"}
                 admin = await p.call("POST", "/admin/erasures", "admin-1", ask, ADMIN)
@@ -69,6 +94,11 @@ def test_erasure(database_url: str, valkey_url: str, pg_schema: str) -> None:
                 assert "kept until" in early.json()["detail"]["message"]
 
                 now[0] = retained_until(T0, 5)  # five full years after the last activity
+                held = await p.call("POST", "/admin/erasures", "owner-a", ask, ())
+                assert held.json()["detail"]["message"] == "a support ticket is open"
+                # closed by staff: a sign-in of the trader would be new activity
+                close = "/staff/tickets/TKT00000001/close"
+                assert (await p.call("POST", close, "staff-1", None, ("staff",))).status_code == 200
                 made = await p.call("POST", "/admin/erasures", "owner-a", ask, ())
                 assert made.status_code == 201, made.text
                 eid = made.json()["id"]
@@ -99,6 +129,19 @@ def test_erasure(database_url: str, valkey_url: str, pg_schema: str) -> None:
                     f"JOIN {s}.testimonial_withdrawals w ON w.testimonial = t.id"
                 )
                 assert words is not None and tuple(words) == ("", "Erased", now[0])
+                assert (erased["tickets"], erased["ticket_messages"], erased["ticket_files"]) == (
+                    1,
+                    1,
+                    1,
+                )
+                kept = await conn.fetchrow(
+                    f"SELECT t.subject, m.body, f.name, length(f.content) AS size, f.sha256 "
+                    f"FROM {s}.tickets t JOIN {s}.ticket_messages m ON m.tkt = t.tkt "
+                    f"JOIN {s}.ticket_files f ON f.message = m.id"
+                )
+                assert kept is not None
+                assert tuple(kept)[:4] == ("", "", "erased", 0)
+                assert kept["sha256"] == hashlib.sha256(PNG).hexdigest()  # the proof stays
                 subs = await conn.fetch(f"SELECT email FROM {s}.subscriber_events")
                 assert {r["email"] for r in subs} == {f"erased:{cif}"}
 

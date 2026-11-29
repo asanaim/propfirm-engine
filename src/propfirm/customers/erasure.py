@@ -12,14 +12,16 @@ It is refused while the data must still be kept:
   the latest activity on record (every dated customer record, and each
   account's last trading day);
 - an account still holds capital (active, or passed and waiting);
-- a payout is not settled, or a case is open (a case is the legal hold).
+- a payout is not settled, or a case is open (a case is the legal hold);
+- a support ticket is open (rule AC21): its matter is not finished.
 Both checks run at proposal and again at approval.
 
 What is overwritten: name, email, date of birth and login subject; KYC
 session ids, links, names and vendor detail; screening detail; sign-in
 devices and places; payout wallet addresses; email copies sent; contract
 texts (their hashes stay as proof); newsletter records of the address;
-testimonials (words and name; any still shown is withdrawn).
+testimonials (words and name; any still shown is withdrawn); support
+tickets (subjects, messages and file contents; file hashes and sizes stay).
 Country of residence and of documents stay: alone they name nobody, and
 they keep the firm's statistics and tax records true.
 
@@ -69,6 +71,8 @@ DATED: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("step_ups", ("at",)),
     ("wallets", ("added_at",)),
     ("referrals", ("created_at",)),
+    ("tickets", ("created_at",)),
+    ("ticket_messages", ("at",)),
 )
 
 
@@ -160,6 +164,13 @@ class Erasures:
             f"SELECT 1 FROM {s}.cases WHERE cif = $1 AND status <> 'closed'", cif
         ):
             found.append("a case is open (legal hold)")
+        if await conn.fetchval(
+            f"SELECT 1 FROM {s}.tickets t WHERE t.cif = $1 AND (SELECT e.kind FROM "
+            f"{s}.ticket_events e WHERE e.tkt = t.tkt AND e.kind IN ('closed', 'reopened') "
+            f"ORDER BY e.id DESC LIMIT 1) IS DISTINCT FROM 'closed'",
+            cif,
+        ):
+            found.append("a support ticket is open")
         years = (await self._settings.current()).retention.aml_years
         until = retained_until(last, years)
         if now < until:
@@ -293,6 +304,22 @@ class Erasures:
                 "testimonials",
                 f"UPDATE {s}.testimonials SET quote = '', name = $2 WHERE cif = $1",
                 (ERASED_NAME,),
+            ),
+            (
+                "tickets",
+                f"UPDATE {s}.tickets SET subject = '' WHERE cif = $1",
+                (),
+            ),
+            (
+                "ticket_messages",
+                f"UPDATE {s}.ticket_messages SET body = '' WHERE cif = $1",
+                (),
+            ),
+            (
+                "ticket_files",
+                f"UPDATE {s}.ticket_files f SET name = 'erased', content = ''::bytea "
+                f"FROM {s}.ticket_messages m WHERE m.id = f.message AND m.cif = $1",
+                (),
             ),
             (
                 "contracts",

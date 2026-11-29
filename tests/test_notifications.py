@@ -55,8 +55,9 @@ def test_an_unknown_notice_kind_is_refused() -> None:
 
 def test_the_migration_allows_exactly_the_notice_kinds() -> None:
     sql = dict(_MIGRATIONS)[7]
-    latest = re.search(r"kind IN \(('wallet_changed'[^)]*)\)", dict(_MIGRATIONS)[12])
-    assert latest is not None  # migration 12 widened the check (pass emails)
+    widened = [m for n, m in _MIGRATIONS if "notifications_kind_check" in m]
+    latest = re.search(r"kind IN \(('wallet_changed'[^)]*)\)", widened[-1])
+    assert latest is not None  # migrations 12 and 40 widened the check (passes, tickets)
     allowed = tuple(re.findall(r"'([a-z_]+)'", latest.group(1)))
     assert set(NOTICE_KINDS) <= set(allowed)  # rows written before D-14.1 stay valid
     assert "BEFORE UPDATE ON {s}.notification_events" in sql  # events: append-only

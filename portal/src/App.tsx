@@ -108,6 +108,8 @@ const InvoicePage = later<typeof import("./pages/TraderPages"), { ord: string }>
 const CertificatesPage = later(() => import("./pages/TraderPages"), "CertificatesPage");
 const CertificatePage = later<typeof import("./pages/TraderPages"), { id: string }>(() => import("./pages/TraderPages"), "CertificatePage");
 const LeaderboardPage = later(() => import("./pages/TraderPages"), "LeaderboardPage");
+const SupportPage = later(() => import("./pages/SupportPage"), "SupportPage");
+const TicketPage = later<typeof import("./pages/SupportPage"), { tkt: string }>(() => import("./pages/SupportPage"), "TicketPage");
 
 const PAGES: Record<string, ComponentType> = {
   "/": OverviewPage,
@@ -127,6 +129,7 @@ const PAGES: Record<string, ComponentType> = {
   "/billing": BillingPage,
   "/certificates": CertificatesPage,
   "/leaderboard": LeaderboardPage,
+  "/support": SupportPage,
 };
 
 const ACCOUNT = /^\/accounts\/(ACC[0-9]{8})(\/history|\/rules)?$/;
@@ -134,6 +137,7 @@ const ONBOARDING = /^\/funded\/(ONB[0-9]{8})$/;
 const LEGAL = /^\/legal\/([a-z0-9][a-z0-9-]{0,39})$/;
 const INVOICE = /^\/billing\/(ORD[0-9]{8})$/;
 const CERTIFICATE = /^\/certificates\/((?:PRG|PO)[0-9]{8})$/;
+const TICKET = /^\/support\/(TKT[0-9]{8})$/;
 
 for (const [path, page] of Object.entries(PAGES)) {
   const load = preloadOf(page);
@@ -179,6 +183,7 @@ export function App() {
   const legal = LEGAL.exec(path)?.[1];
   const invoice = INVOICE.exec(path)?.[1];
   const certificate = CERTIFICATE.exec(path)?.[1];
+  const ticket = TICKET.exec(path)?.[1];
   if (path === "/subscribe/confirm" || path === "/unsubscribe") {
     // the newsletter's emailed links are public (rule AC25)
     return (
@@ -214,6 +219,7 @@ export function App() {
   else if (onb !== undefined) content = <OnboardingPage key={onb} onb={onb} />;
   else if (invoice !== undefined) content = <InvoicePage key={invoice} ord={invoice} />;
   else if (certificate !== undefined) content = <CertificatePage key={certificate} id={certificate} />;
+  else if (ticket !== undefined) content = <TicketPage key={ticket} tkt={ticket} />;
   else if (Page === undefined) content = <Notice tone="error">This page does not exist.</Notice>;
   else content = <Page />;
   return (

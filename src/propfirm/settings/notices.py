@@ -116,6 +116,34 @@ EVENTS: Mapping[str, Event] = {
             ),
         },
     ),
+    # rule AC21: a reply or a decision on a support ticket; the words stay
+    # in the portal, so the email carries no account data
+    "ticket_answered": Event(
+        label="Support ticket answered or decided",
+        variables={
+            "full_name": "the customer's registered name",
+            "tkt": "the ticket number",
+            "topic": "the ticket's subject",
+            "news": "what happened: a reply, a decision, an appeal decided",
+        },
+        required=frozenset({"tkt", "news"}),
+        subject="{news} on your ticket {tkt}",
+        body="\n".join(
+            [
+                "Hello {full_name},",
+                "",
+                "{news} on your ticket {tkt}: {topic}.",
+                "",
+                "Sign in and open Support to read it and to answer.",
+            ]
+        ),
+        sample={
+            "full_name": "Ada Trader",
+            "tkt": "TKT00000001",
+            "topic": "Payout not received",
+            "news": "A new reply",
+        },
+    ),
 }
 DEFAULT_WRAPPER = "{body}"
 

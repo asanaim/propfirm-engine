@@ -126,11 +126,11 @@ extensions and maintenance say which rule builds them. The Security page
 lists the locked switches from `GET /admin/security`, read only. Ctrl+K
 (Cmd+K on a Mac), or the Search button in the top bar, opens a search from
 any screen over pages and settings the login may open, and opens a record
-from its full reference (PO, CAS, ONB, PRG and 8 digits; CIF opens that
-customer's cases). Menu, hub and search read one catalogue
+from its full reference (PO, CAS, ONB, PRG, TKT and 8 digits; CIF opens
+that customer's cases). Menu, hub and search read one catalogue
 (`backoffice/src/places.ts`). Not yet: searching users, tickets and
-transactions by name or amount; it needs the trader lists (AC19), tickets
-(AC21) and a transaction log (AC20), none of which exist yet.
+transactions by name or amount, now that the trader lists (AC19), tickets
+(AC21) and the transaction log (AC20) exist.
 
 AC17 maintenance mode and registration closed page (8 Nov 2026). In place:
 the site mode (`maintenance`, `registration_open`), changed by a proposal a
@@ -175,8 +175,8 @@ state, not bodies) and registration events (`GET /staff/traders`, `GET
 /staff/traders/{cif}`). Read only; segments are computed from the records,
 never stored. Not covered, because nothing records them here: email and
 mobile unverified (Keycloak verifies email at sign up; no phone number is
-collected), login history (kept by Keycloak), support tickets (AC21) and
-the transaction log (AC20).
+collected), login history (kept by Keycloak); support tickets (AC21) are
+on their own screen, Support tickets, searchable by TKT.
 
 AC20 reports (12 Nov 2026). In place: a Transactions and emails screen.
 The transaction log lists every purchase (money in) and payout (money
@@ -253,7 +253,7 @@ only add restrictions; cancelling a news window still needs an admin.
 ## Not started
 
 AC18 language
-manager, AC21 tickets, AC24 price feed
+manager, AC24 price feed
 failover, AC26 social login,
 AC29 list pattern, AC30 brand tokens.
 
@@ -280,3 +280,12 @@ statistics counted from the records (typed ones need evidence);
 testimonials written by traders with recorded consent, chosen by the
 editors, withdrawn at will; partner logos only with written permission on
 file. Website screen, tab "Testimonials and partners".
+
+AC21, support tickets (29 Nov 2026, D-15.7). In place: the Support
+tickets screen (Traders group): the queue by status (pending, answered,
+closed), one thread per ticket with its files, reply, take, close and
+reopen; a TKT reference opens a ticket from Ctrl+K. Disputes of a breach
+or a denied payout are decided there by a specialist of the desk that
+made the call, appeals by its team lead; a reversal or a remedy is then
+carried out through the approval flows. Traders: Support in the portal
+menu, a new ticket with up to three files, the thread, close and appeal.

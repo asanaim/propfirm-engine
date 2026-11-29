@@ -120,7 +120,7 @@ A venue interface is built in step 9; no adapter until a buyer commits.
 
 D-13.13, support. Tickets are built into the back office (rule AC21); live
 chat goes through the extensions slot (AC22), the operator's choice.
-Status: not built (step 6).
+Status: built (step 6, 29 Nov 2026; D-15.7).
 
 D-13.14, tests. A nightly full run in CI with real services, a coverage
 figure and a browser test that opens every back office screen; pytest,
@@ -1258,3 +1258,44 @@ the US FTC rule of 2024 on fake reviews and testimonials).
   date, both required and never public; the logo is an image on the site.
 - Records: testimonials and withdrawals are append-only (customers
   migration 39).
+
+D-15.7, support tickets, disputes and appeals (owner, 29 Nov 2026: "do
+next"; rule AC21, D-13.13; outline M24). Defaults chosen by the universal
+rule (lowest cost, FTMO and FundedNext practice); each is configuration.
+- Tickets (TKT): a category (general, billing, technical, rules, identity
+  check, payout, access, complaint, breach dispute, payout dispute), a
+  subject, a thread, optionally one of the trader's accounts or payouts.
+  Status is derived from the records: closed, answered (the firm wrote
+  last) or pending (the trader did). At most `[support] open_tickets`
+  (5) open at once. A closed ticket takes no reply; staff may reopen it.
+- Files: PNG, JPEG or PDF, judged by their first bytes, at most three a
+  message, 4 MiB each, 20 a ticket; stored in PostgreSQL with their
+  SHA-256 (no file store to run or pay for); served only as downloads,
+  never shown inside the page.
+- Email: one notice, `ticket_answered`, on a staff reply and on each
+  decision; it names the ticket, never its words (template, rule AC12).
+- Disputes: a breach or a denied payout, once each, within `[support]
+  dispute_days` (30, the outline's confirmed window): for a breach from
+  the end of the account's last trading day (the records keep no breach
+  time apart from the engine journal), for a payout from its denial. A
+  specialist of the desk that made the call decides (risk: breach;
+  payouts: payout): upheld, reversed or goodwill remedy, with a rationale
+  the trader reads.
+- Appeal: once, within `[support] appeal_days` (14), to a team lead of
+  that desk who did not make the first decision; that decision is final
+  and closes the ticket.
+- A decision is a record, not an action: a reversal (reinstating an
+  account, paying a payout) or a remedy (a free retake, a discount) is
+  carried out through the approval flows that change balances and states
+  (outline M25). Support roles never write balances or states.
+- Permissions: `ticket.work` (support, T1), `dispute.breach` (risk, T2),
+  `dispute.payout` (payouts, T2), `appeal.breach` (risk, T3),
+  `appeal.payout` (payouts, T3). Apprentices do not see tickets: their
+  words are not masked.
+- Records: tickets, messages, files and steps are append-only (customers
+  migration 40). An open ticket blocks an erasure; an erasure (D-15.5)
+  overwrites subjects, messages and file contents, keeping hashes and
+  sizes.
+- Not built: replies by email (a trader answers in the portal), the
+  replay evidence pack (outline M14) attached to a dispute, staff macros
+  and satisfaction surveys.

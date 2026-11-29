@@ -2742,3 +2742,29 @@ a soft fade and a slight scale, on the system's spring-like curve */
 .nowrap {
   white-space: nowrap;
 }
+
+/* support tickets (rule AC21): one thread, the firm's messages on a tint */
+.thread {
+  list-style: none;
+  margin: var(--space-5) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.thread li {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+}
+
+.thread .thread-firm {
+  background: var(--info-bg);
+}
+
+.thread-body {
+  margin: var(--space-2) 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

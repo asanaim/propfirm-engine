@@ -1306,6 +1306,91 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        40,
+        """
+        -- support tickets, disputes and appeals (rule AC21; D-15.7): every
+        -- message, file and step is a record; status is derived from them
+        CREATE SEQUENCE {s}.tkt_seq;
+        CREATE TABLE {s}.tickets (
+            tkt text PRIMARY KEY CHECK (tkt ~ '^TKT[0-9]{{8}}$'),
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            category text NOT NULL CHECK (category IN ('general', 'billing', 'technical',
+                'rules', 'kyc', 'payout', 'access', 'complaint', 'breach_dispute',
+                'payout_dispute')),
+            subject text NOT NULL,
+            acc text REFERENCES {s}.accounts (acc),
+            po text REFERENCES {s}.payouts (po),
+            created_at bigint NOT NULL,
+            CHECK (category <> 'breach_dispute' OR acc IS NOT NULL),
+            CHECK (category <> 'payout_dispute' OR po IS NOT NULL)
+        );
+        CREATE INDEX ON {s}.tickets (cif);
+        -- one dispute per breach and per denied payout
+        CREATE UNIQUE INDEX ON {s}.tickets (acc) WHERE category = 'breach_dispute';
+        CREATE UNIQUE INDEX ON {s}.tickets (po) WHERE category = 'payout_dispute';
+        CREATE TABLE {s}.ticket_messages (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            tkt text NOT NULL REFERENCES {s}.tickets (tkt),
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            staff text,  -- the employee's login; NULL: the trader wrote it
+            body text NOT NULL,
+            at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.ticket_messages (tkt, id);
+        CREATE TABLE {s}.ticket_files (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            message bigint NOT NULL REFERENCES {s}.ticket_messages (id),
+            name text NOT NULL,
+            mime text NOT NULL CHECK (mime IN ('image/png', 'image/jpeg', 'application/pdf')),
+            size integer NOT NULL CHECK (size > 0),
+            sha256 text NOT NULL CHECK (sha256 ~ '^[0-9a-f]{{64}}$'),
+            content bytea NOT NULL
+        );
+        CREATE INDEX ON {s}.ticket_files (message);
+        CREATE TABLE {s}.ticket_events (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            tkt text NOT NULL REFERENCES {s}.tickets (tkt),
+            kind text NOT NULL CHECK (kind IN ('closed', 'reopened', 'taken', 'decided',
+                'appealed', 'appeal_decided')),
+            actor text NOT NULL,
+            at bigint NOT NULL,
+            detail jsonb NOT NULL
+        );
+        CREATE INDEX ON {s}.ticket_events (tkt, id);
+        CREATE TRIGGER tickets_append_only BEFORE UPDATE OR DELETE ON {s}.tickets
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER ticket_messages_append_only BEFORE UPDATE OR DELETE
+            ON {s}.ticket_messages FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER ticket_files_append_only BEFORE UPDATE OR DELETE ON {s}.ticket_files
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER ticket_events_append_only BEFORE UPDATE OR DELETE ON {s}.ticket_events
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        ALTER TABLE {s}.notifications DROP CONSTRAINT notifications_kind_check;
+        ALTER TABLE {s}.notifications ADD CONSTRAINT notifications_kind_check
+            CHECK (kind IN ('wallet_changed', 'market_break_close', 'stage_passed',
+                'ticket_answered'));
+        -- an erasure (D-15.5) also overwrites ticket subjects, messages and files
+        CREATE OR REPLACE FUNCTION {s}.append_only() RETURNS trigger LANGUAGE plpgsql AS $fn$
+        DECLARE
+            e text := current_setting('propfirm.erasure', true);
+        BEGIN
+            IF TG_OP = 'UPDATE'
+                AND TG_TABLE_NAME IN ('sign_ins', 'wallets', 'contracts', 'subscriber_events',
+                    'campaign_audience', 'campaign_results', 'testimonials', 'tickets',
+                    'ticket_messages', 'ticket_files')
+                AND e ~ '^[0-9]{{1,18}}$'
+                AND EXISTS (SELECT 1 FROM {s}.erasure_decisions
+                    WHERE erasure = e::bigint AND kind = 'approved')
+                AND NOT EXISTS (SELECT 1 FROM {s}.erasure_runs WHERE erasure = e::bigint)
+            THEN
+                RETURN NEW;
+            END IF;
+            RAISE EXCEPTION '% is append-only', TG_TABLE_NAME;
+        END $fn$;
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

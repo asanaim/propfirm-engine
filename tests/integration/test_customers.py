@@ -61,6 +61,7 @@ from propfirm.customers.sign_ins import SignIns
 from propfirm.customers.stale_price import StalePrice
 from propfirm.customers.store import CustomerStore, migrate
 from propfirm.customers.subscribers import Subscribers
+from propfirm.customers.support import Support
 from propfirm.customers.transfers import Transfers, WithdrawalRails
 from propfirm.journal.stream import InputStreamWriter
 from propfirm.market.types import PriceUpdate
@@ -310,6 +311,7 @@ async def platform(
         SiteContact(settings),
     )
     claims = Claims(pool, config.customer_schema)
+    support = Support(pool, config.customer_schema, settings, live)
     erasures = Erasures(pool, config.customer_schema, settings, live)
     stale = StalePrice(
         pool,
@@ -378,6 +380,7 @@ async def platform(
         captcha=fake_captcha,
         erasures=erasures,
         claims=claims,
+        support=support,
         subscribers=Subscribers(
             pool, config.customer_schema, settings, mailer, "https://pipridge.test"
         ),
@@ -665,7 +668,7 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == list(range(1, 40))
+            assert await migrate(conn, schema) == list(range(1, 41))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

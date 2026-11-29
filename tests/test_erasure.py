@@ -22,10 +22,17 @@ def test_retention_counts_calendar_years_and_rounds_up() -> None:
 class FakeConn:
     """Answers the queries `blocks` asks, by a word in each."""
 
-    def __init__(self, last: int, payout_open: bool = False, case_open: bool = False) -> None:
+    def __init__(
+        self,
+        last: int,
+        payout_open: bool = False,
+        case_open: bool = False,
+        ticket_open: bool = False,
+    ) -> None:
         self.last = last
         self.payout_open = payout_open
         self.case_open = case_open
+        self.ticket_open = ticket_open
 
     async def fetchval(self, sql: str, *args: Any) -> Any:
         if "erasure_runs" in sql:
@@ -34,6 +41,8 @@ class FakeConn:
             return 1 if self.payout_open else None
         if ".cases" in sql:
             return 1 if self.case_open else None
+        if ".tickets" in sql:
+            return 1 if self.ticket_open else None
         return 1  # the customer exists
 
     async def fetchrow(self, sql: str, *args: Any) -> dict[str, Any]:
@@ -81,3 +90,4 @@ def test_open_money_or_a_case_keeps_the_data() -> None:
     t0, later = ms(2020, 1, 1), ms(2030, 1, 1)
     assert blocks(FakeConn(t0, payout_open=True), None, later) == ["a payout is not settled"]
     assert blocks(FakeConn(t0, case_open=True), None, later) == ["a case is open (legal hold)"]
+    assert blocks(FakeConn(t0, ticket_open=True), None, later) == ["a support ticket is open"]
