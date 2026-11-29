@@ -671,6 +671,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             claims=claims,
             support=support,
             statements=statements,
+            accounts=customers,
             audit=AuditStore(pool, config.audit_schema),
             client_ip_header=config.client_ip_header,
             price_source=config.price_source,

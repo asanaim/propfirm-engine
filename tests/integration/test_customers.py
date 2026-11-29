@@ -388,6 +388,7 @@ async def platform(
         claims=claims,
         support=support,
         statements=statements,
+        accounts=store,
         subscribers=Subscribers(
             pool, config.customer_schema, settings, mailer, "https://pipridge.test"
         ),

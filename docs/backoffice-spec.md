@@ -180,6 +180,12 @@ never stored. Not covered, because nothing records them here: email and
 mobile unverified (Keycloak verifies email at sign up; no phone number is
 collected), login history (kept by Keycloak); support tickets (AC21) are
 on their own screen, Support tickets, searchable by TKT.
+A Trading accounts screen (29 Nov 2026) lists every account with its
+owner (CIF, linked to the trader's file), product, stage, live status,
+balance, equity and trading days, filtered by stage, status and an ACC,
+CIF or ORD reference (`GET /staff/accounts`); no names, so apprentices
+see the same list. It reads the newest 2,000 accounts per request and
+says so when more exist.
 
 AC20 reports (12 Nov 2026). In place: a Transactions and emails screen.
 The transaction log lists every purchase (money in) and payout (money

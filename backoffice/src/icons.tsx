@@ -5,6 +5,7 @@
  */
 import {
   Activity,
+  ChartCandlestick,
   LifeBuoy,
   Eraser,
   Banknote,
@@ -131,6 +132,7 @@ export const ICONS = {
   newsletter: Megaphone,
   erasures: Eraser,
   tickets: LifeBuoy,
+  accounts: ChartCandlestick,
   reconciliation: ListChecks,
   disputes: ReceiptText,
   receipts: Landmark,
