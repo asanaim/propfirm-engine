@@ -2240,6 +2240,22 @@ class CustomerStore:
         )
         return [AccountRecord(**dict(r)) for r in rows]
 
+    async def all_accounts(
+        self, stage: str | None = None, ref: str | None = None, limit: int = 2_000
+    ) -> list[AccountRecord]:
+        """Every account, newest first: of one stage (s1, s2, funded) or all;
+        `ref` an ACC, CIF or ORD reference, or the start of one."""
+        prefix = None if not ref else ref.upper() + "%"
+        rows = await self._pool.fetch(
+            f"SELECT * FROM {self._s}.accounts WHERE ($1::text IS NULL OR stage = $1) "
+            f"AND ($2::text IS NULL OR acc LIKE $2 OR cif LIKE $2 OR ord LIKE $2) "
+            f"ORDER BY created_at DESC, acc DESC LIMIT $3",
+            stage,
+            prefix,
+            limit,
+        )
+        return [AccountRecord(**dict(r)) for r in rows]
+
     async def account(self, acc: str) -> AccountRecord | None:
         row = await self._pool.fetchrow(f"SELECT * FROM {self._s}.accounts WHERE acc = $1", acc)
         return None if row is None else AccountRecord(**dict(row))

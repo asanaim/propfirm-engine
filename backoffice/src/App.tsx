@@ -42,6 +42,7 @@ const NewsletterPage = lazyPage(() => import("./Newsletter"), "NewsletterPage");
 const ExtensionsPage = lazyPage(() => import("./Extensions"), "ExtensionsPage");
 const ErasuresPage = lazyPage(() => import("./Erasures"), "ErasuresPage");
 const TicketsPage = lazyPage(() => import("./Tickets"), "TicketsPage");
+const AccountsPage = lazyPage(() => import("./Accounts"), "AccountsPage");
 const ScalingPage = lazyPage(() => import("./Scaling"), "ScalingPage");
 const CouponsPage = lazyPage(() => import("./Coupons"), "CouponsPage");
 const ReferralsPage = lazyPage(() => import("./Referrals"), "ReferralsPage");
@@ -107,6 +108,7 @@ export function App({ api, manager }: { api: Api; manager: UserManager }) {
               <CustomRoutes>
                 {screens.has("traders") ? <Route path="/traders" element={<TradersPage />} /> : null}
                 {screens.has("tickets") ? <Route path="/tickets" element={<TicketsPage />} /> : null}
+                {screens.has("traders") ? <Route path="/accounts" element={<AccountsPage />} /> : null}
                 {screens.has("offering") ? <Route path="/offering" element={<OfferingPage />} /> : null}
                 {screens.has("transactions") ? <Route path="/transactions" element={<ReportsPage />} /> : null}
                 {screens.has("system") ? <Route path="/system" element={<SystemPage />} /> : null}

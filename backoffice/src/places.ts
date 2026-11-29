@@ -39,6 +39,7 @@ export const PLACES: readonly Place[] = [
   { group: null, screen: null, label: "Notifications", path: "/notifications", icon: "notifications", keywords: "alerts messages inbox bell", bar: true },
   { group: null, screen: null, label: "Profile", path: "/profile", icon: "traders", keywords: "me account password authenticator my grants roles", bar: true },
   { group: "traders", screen: "traders", label: "Traders", path: "/traders", icon: "traders", keywords: "customers clients users cif accounts kyc segments" },
+  { group: "traders", screen: "traders", label: "Trading accounts", path: "/accounts", icon: "accounts", keywords: "accounts acc stage funded evaluation balance equity breached active live status" },
   { group: "traders", screen: "tickets", label: "Support tickets", path: "/tickets", icon: "tickets", keywords: "support ticket help desk dispute appeal complaint question reply attachment" },
   { group: "traders", screen: "onboardings", label: "Identity reviews", path: "/onboardings", icon: "onboardings", keywords: "kyc onboarding identity documents" },
   { group: "traders", screen: "progressions", label: "Funded reviews", path: "/progressions", icon: "progressions", keywords: "funded stage review passed" },

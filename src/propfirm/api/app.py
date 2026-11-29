@@ -370,6 +370,14 @@ class SystemSource(Protocol):
     async def info(self) -> dict[str, Any]: ...
 
 
+class AccountList(Protocol):
+    """Every trading account, for the back office list."""
+
+    async def all_accounts(
+        self, stage: str | None = None, ref: str | None = None, limit: int = 2_000
+    ) -> list[AccountRecord]: ...
+
+
 class Customers(Protocol):
     async def cif_by_subject(self, subject: str) -> CifRecord | None: ...
 
@@ -466,6 +474,7 @@ class Deps:
     claims: Claims | None = None  # live figures and testimonials (AC09, D-15.6)
     support: Support | None = None  # tickets, disputes and appeals (AC21, D-15.7)
     statements: Statements | None = None  # the weekly account statement (D-15.10)
+    accounts: AccountList | None = None  # the trading accounts list
     vault: Vault = field(default_factory=Vault.from_env)  # method secrets (AC14)
     clock: Callable[[], int] = now_ms
     today: Callable[[], date] = _today
@@ -3969,6 +3978,49 @@ def create_app(
         by_cif = bool(getattr(request.state, "mask_pii", False))
         found = await d.traders(segment, q, limit, offset, cif_only=by_cif)
         return {"counts": await d.counts(), "traders": found}
+
+    ACCOUNT_SCAN = 2_000  # accounts read per request: live status is in the engine's view
+
+    @app.get("/staff/accounts")
+    async def list_accounts(
+        deps: D,
+        me: Viewer,
+        stage: Annotated[str | None, Query(pattern=r"^(s1|s2|funded)$")] = None,
+        status: Annotated[
+            str | None, Query(pattern=r"^(active|passed|breached|voided|expired|pending)$")
+        ] = None,
+        q: Annotated[str | None, Query(pattern=r"^[A-Za-z]{2,3}[0-9]{0,8}$")] = None,
+        limit: Annotated[int, Query(ge=1, le=500)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> dict[str, Any]:
+        """Every trading account with its owner and live state, newest first;
+        by stage, by live status (`pending`: not open in the engine yet) and
+        by an ACC, CIF or ORD reference. No names: an apprentice sees the
+        same list (rule AC19 lists traders; this lists accounts)."""
+        if deps.accounts is None:
+            raise HTTPException(status_code=503, detail="the account list is not configured")
+        found = await deps.accounts.all_accounts(stage, q, ACCOUNT_SCAN)
+        rows = []
+        for a in found:
+            view = await deps.live.account(a.acc)
+            state = "pending" if view is None else str(view["status"])
+            if status is not None and state != status:
+                continue
+            rows.append(
+                account_record_view(a)
+                | {
+                    "cif": a.cif,
+                    "status": state,
+                    "balance_cents": None if view is None else view["balance_cents"],
+                    "equity_cents": None if view is None else view["equity_cents"],
+                    "trading_days": None if view is None else view["trading_days"],
+                }
+            )
+        return {
+            "total": len(rows),
+            "capped": len(found) == ACCOUNT_SCAN,
+            "accounts": rows[offset : offset + limit],
+        }
 
     def _reports(deps: Deps) -> ReportSource:
         if deps.reports is None:
