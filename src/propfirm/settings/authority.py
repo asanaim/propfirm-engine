@@ -23,6 +23,7 @@ from propfirm.settings.notices import NoticeTemplate, NoticeWrapper
 from propfirm.settings.offering import Offering
 from propfirm.settings.overlay import CountryGating, PolicyPage, Setting, StageLimits, StandIn
 from propfirm.settings.site import SiteMode, SiteSection
+from propfirm.settings.trading_notice import TradingNotice
 from propfirm.staff.model import Tier
 
 # AC10: a new version of a policy page is owner level too (no stand-in)
@@ -59,7 +60,8 @@ def check_proposer(setting: Setting, tier: Tier | None) -> None:
         | PaymentMethod
         | MethodSecret
         | Offering
-        | Extension,
+        | Extension
+        | TradingNotice,
     )
     if tier is None or tier < Tier.ADMIN:
         raise Refused("forbidden", "an admin or owner proposes this change")

@@ -11,7 +11,14 @@ from propfirm.market.types import PriceUpdate
 from propfirm.policy import load_policy
 from propfirm.service.feeder import now_ms
 from propfirm.settings.overlay import CountryGating, PolicyPage, apply_changes, stage_limits
-from propfirm.settings.store import ProposalDecided, SettingsStore, migrate, policy_in_force
+from propfirm.settings.store import (
+    ProposalDecided,
+    SettingsStore,
+    announced_trading,
+    migrate,
+    policy_in_force,
+)
+from propfirm.settings.trading_notice import TradingNotice
 from propfirm.staff.directory import Owner
 from tests.integration.test_customers import ADULT, Platform, eventually, platform
 
@@ -333,3 +340,21 @@ def test_news_source_alerts_are_kept_append_only(database_url: str, pg_schema: s
             await pool.close()
 
     asyncio.run(scenario())
+
+
+def test_a_trading_notice_is_stored_and_read_back(database_url: str, pg_schema: str) -> None:
+    """Rule AC03: the engine reads the published notices."""
+
+    async def go() -> None:
+        pool = await asyncpg.create_pool(database_url)
+        try:
+            store = await SettingsStore.open(pool, pg_schema)
+            notice = TradingNotice("trading-next", 5_000_000_000_000, "Leverage changes.")
+            await store.record(notice, "a", None, "announce", 1, applied=True)
+        finally:
+            await pool.close()
+        assert await announced_trading(database_url, pg_schema) == {
+            "trading-next": 5_000_000_000_000
+        }
+
+    asyncio.run(go())

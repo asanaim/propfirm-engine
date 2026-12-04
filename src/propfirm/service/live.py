@@ -137,6 +137,21 @@ def quote_views(machine: Machine) -> dict[str, dict[str, Any]]:
     return out
 
 
+def conditions_view(machine: Machine) -> dict[str, Any]:
+    """The trading conditions the engine applies now: public values only."""
+    engine = machine.supervisor.engine
+    return {
+        "config_version": engine.config_version,
+        "symbols": {
+            name: {
+                "leverage": f"{i.leverage.numerator}/{i.leverage.denominator}",
+                "commission": f"{i.commission.numerator}/{i.commission.denominator}",
+            }
+            for name, i in sorted(engine.instruments.items())
+        },
+    }
+
+
 class LivePublisher:
     def __init__(self, client: avalkey.Valkey, prefix: str) -> None:
         self._client = client
@@ -149,6 +164,7 @@ class LivePublisher:
             "seq": machine.seq,
             "hash": machine.head,
             "engine_ts": machine.supervisor.engine.now,
+            "conditions": conditions_view(machine),  # rule AC03
         }
         pipe.set(f"{p}:head", _dumps(head))
         for account_id in machine.supervisor.accounts():

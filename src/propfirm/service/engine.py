@@ -13,13 +13,16 @@ nothing is half done; a crash is safe anyway (acceptance test 4).
 """
 
 import asyncio
+import logging
 import os
 import signal
 import time
 
+import asyncpg
 import valkey.asyncio as avalkey
 
 from propfirm.journal.anchor import FileAnchorStore
+from propfirm.journal.inputs import UpdateTrading
 from propfirm.journal.postgres import PostgresJournal
 from propfirm.journal.runner import Runner
 from propfirm.journal.setup import EngineSetup
@@ -28,8 +31,11 @@ from propfirm.policy import Policy, load_policy
 from propfirm.service.config import ServiceConfig
 from propfirm.service.feeder import now_ms
 from propfirm.service.live import LivePublisher
-from propfirm.service.setup import policy_changes, setup_from_policy
-from propfirm.settings.store import policy_in_force
+from propfirm.service.setup import held_for_notice, policy_changes, setup_from_policy
+from propfirm.settings.store import announced_trading, policy_in_force
+
+NOTICE_CHECK_S = 60.0
+log = logging.getLogger(__name__)
 
 
 async def run(
@@ -51,15 +57,38 @@ async def run(
         runner = await Runner.start(
             store, reader, setup, anchors=anchors, keep_stored_setup=policy is not None
         )
+        writer = InputStreamWriter(client, config.stream)
+        held = False
         if policy is not None:
-            writer = InputStreamWriter(client, config.stream)
-            for item in policy_changes(policy, runner.machine, now_ms()):
+            announced = await announced_trading(config.database_url, config.settings_schema)
+            now = now_ms()
+            held = held_for_notice(policy, runner.machine, now, announced)
+            for item in policy_changes(policy, runner.machine, now, announced):
                 await writer.publish(item)
+            if held:
+                log.warning(
+                    "trading settings %s wait for their notice (rule AC03); %s stays in force",
+                    policy.trading.config_version,
+                    runner.machine.supervisor.engine.config_version,
+                )
+        checked = time.monotonic()
         publisher = LivePublisher(client, config.live_prefix)
         await publisher.publish(runner.machine)
         published = time.monotonic()
         dirty = False
         while not stop.is_set():
+            if held and policy is not None and time.monotonic() - checked >= NOTICE_CHECK_S:
+                checked = time.monotonic()
+                try:
+                    announced = await announced_trading(config.database_url, config.settings_schema)
+                    now = now_ms()
+                    if not held_for_notice(policy, runner.machine, now, announced):
+                        for item in policy_changes(policy, runner.machine, now, announced):
+                            if isinstance(item, UpdateTrading):
+                                await writer.publish(item)
+                        held = False
+                except OSError, asyncpg.PostgresError:  # looked at again next time
+                    log.exception("trading notices not read")
             dirty |= await runner.poll(config.batch, config.block_ms) > 0
             if dirty and (time.monotonic() - published) * 1000 >= config.publish_ms:
                 await publisher.publish(runner.machine)

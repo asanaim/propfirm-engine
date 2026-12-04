@@ -14,6 +14,7 @@ from typing import Any
 import httpx
 import pytest
 
+from propfirm.api import app as app_module
 from propfirm.api.app import Deps, create_app
 from propfirm.journal.inputs import AddRuleSet, Input
 from propfirm.journal.machine import CODEC, Machine
@@ -953,7 +954,8 @@ def test_the_site_is_open_until_a_second_person_approves_a_change_of_mode() -> N
     status = api("GET", "/site/status", signed_in=False, **kw).json()
     assert status == {"maintenance": False, "registration_open": True,
                       "registering": True, "selling": True,
-                      "payouts_delayed": False, "payouts_delayed_since": None}  # fmt: skip
+                      "payouts_delayed": False, "payouts_delayed_since": None,
+                      "trading_notices": []}  # fmt: skip
     body = {"maintenance": True, "registration_open": True, "reason": "database upgrade"}
     assert api("PUT", "/admin/site-mode", body, user="admin-1", **kw).status_code == 200
     assert api("GET", "/site/status", signed_in=False, **kw).json()["maintenance"] is False
@@ -1190,3 +1192,31 @@ def test_the_contact_section_takes_an_address_with_digits_and_a_valid_email() ->
     for bad in ({"support_email": "not an address"}, {"company_name": "{max_split}"}):
         with pytest.raises(PolicyError):
             SiteSection("contact", {"company_name": "", "support_email": "", "address": "", **bad})
+
+
+def test_a_trading_notice_is_proposed_approved_and_published() -> None:
+    """Rule AC03: two people publish a notice; a date too near is refused."""
+    kw = _staffed()
+    soon = T0 + BASE.trading.notice_days * 86_400_000
+    body = {"config_version": "trading-next", "effective_at": soon - 1,
+            "summary": "Metal leverage becomes 1:25.", "reason": "risk"}  # fmt: skip
+    refused = api("PUT", "/admin/trading-notice", body, user="admin-1", **kw)
+    assert refused.status_code >= 400 and "at least" in refused.text, refused.text
+    put = api("PUT", "/admin/trading-notice", body | {"effective_at": soon}, user="admin-1", **kw)
+    assert put.status_code == 200, put.text
+    assert api("GET", "/trading/notices", signed_in=False, **kw).json() == []
+    _approve(kw, put.json()["proposal"]["id"])
+    (shown,) = api("GET", "/trading/notices", signed_in=False, **kw).json()
+    assert (shown["config_version"], shown["effective_at"]) == ("trading-next", soon)
+    assert api("GET", "/site/status", signed_in=False, **kw).json()["trading_notices"] == [shown]
+
+
+def test_public_calculators_show_the_conditions_in_force(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rule AC03: a held change is not shown as if it applied."""
+
+    async def held(deps: Deps) -> dict[str, Any]:
+        return {"symbols": {"EUR/USD": {"leverage": "7/1", "commission": "0/1"}}}
+
+    monkeypatch.setattr(app_module, "_engine_conditions", held)
+    got = {i["symbol"]: i for i in api("GET", "/tools/instruments", signed_in=False).json()}
+    assert (got["EUR/USD"]["leverage"], got["EUR/USD"]["commission_percent"]) == ("7/1", "0")

@@ -163,6 +163,10 @@ class TradingPolicy:
     config_version: str
     instruments: tuple[InstrumentSpec, ...]  # launch-symbol order
     guard: GuardConfig
+    # rule AC03: a change of leverage, lot caps, spreads, commissions or
+    # weekly sessions takes effect this many days after its published
+    # notice at the earliest; 0: no notice needed
+    notice_days: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -1336,6 +1340,7 @@ def _scaling(t: _Table) -> ScalingPolicy:
 
 def _trading(t: _Table) -> TradingPolicy:
     config_version = t.text("config_version")
+    notice_days = t.integer("notice_days") if t.has("notice_days") else 0
     delay = t.integer("delay_threshold_ms")
     gap = t.integer("gap_threshold_ms", 1)
     by_symbol = t.mapping("gap_threshold_ms_by_symbol")
@@ -1424,7 +1429,7 @@ def _trading(t: _Table) -> TradingPolicy:
         sanity_min_bp=sanity[1],
         sanity_min_changes=sanity[2],
     )
-    return TradingPolicy(config_version, tuple(instruments), guard)
+    return TradingPolicy(config_version, tuple(instruments), guard, notice_days)
 
 
 def _hours(t: _Table) -> dict[AssetClass, TradingHours]:

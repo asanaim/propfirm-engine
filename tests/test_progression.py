@@ -55,7 +55,8 @@ def test_add_ons_go_with_the_account_to_the_next_stage() -> None:
     assert plan_for(POLICY, swing) == Plan(Stage.S2, "lite-s2-v3-swing-swapfree")
 
 
-def test_the_next_stage_uses_the_rules_in_force_at_the_pass() -> None:
+def test_without_a_copy_of_terms_the_next_stage_uses_the_rules_in_force() -> None:
+    """An order with its copy keeps the bought rules (rule AC03, test_terms)."""
     change = SettingChange(
         4, stage_limits("lite", "s2", "4", "3", "5", "static"), "admin-1", None, "offer", 1
     )

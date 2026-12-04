@@ -156,6 +156,45 @@ function WrapperEditor({ data, onDone }: { data: NoticesView; onDone: () => void
   );
 }
 
+/** The proposal body for a notice, or null until every field is usable.
+The time is typed and sent in UTC. */
+export function noticeBody(version: string, when: string, summary: string, reason: string) {
+  const at = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(when.trim()) ? Date.parse(`${when.trim().replace(" ", "T")}:00Z`) : Number.NaN;
+  if (Number.isNaN(at) || version.trim() === "" || summary.trim() === "" || reason.trim() === "") return null;
+  return { config_version: version.trim(), effective_at: at, summary: summary.trim(), reason: reason.trim() };
+}
+
+/** Rule AC03: announce a change of trading conditions. A second admin or
+owner approves it, which publishes it; the engine applies the version no
+earlier than its date. */
+export function TradingNoticeForm() {
+  const [version, setVersion] = useState("");
+  const [when, setWhen] = useState("");
+  const [summary, setSummary] = useState("");
+  const [reason, setReason] = useState("");
+  const { busy, message, send } = useProposal(() => undefined);
+  const body = noticeBody(version, when, summary, reason);
+  return (
+    <Card>
+      <CardHeader slotProps={{ title: { component: "h2" } }} title="Notice of a trading condition change" subheader="Leverage, commissions, spreads, symbols or trading hours. Published on the portal once approved; the new version waits for its date." />
+      <CardContent sx={{ pt: 0 }}>
+        <Stack spacing={2}>
+          <TextField label="Trading config version" value={version} onChange={(e) => { setVersion(e.target.value); }} helperText="As written in the policy file, [trading] config_version" />
+          <TextField label="Takes effect (UTC)" value={when} onChange={(e) => { setWhen(e.target.value); }} placeholder="2026-12-14 22:00" helperText="YYYY-MM-DD HH:MM" />
+          <TextField label="What changes, in the trader's words" value={summary} onChange={(e) => { setSummary(e.target.value); }} multiline minRows={3} slotProps={{ htmlInput: { maxLength: 4000 } }} />
+          <TextField label="Notice reason (kept with the record)" value={reason} onChange={(e) => { setReason(e.target.value); }} slotProps={{ htmlInput: { maxLength: 500 } }} />
+          {message === null ? null : <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert>}
+          <div>
+            <Button variant="contained" disabled={busy || body === null} onClick={() => { if (body !== null) void send("/admin/trading-notice", body); }}>
+              Propose notice
+            </Button>
+          </div>
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+
 /** Notification templates (rule AC12): each email's wording and the wrapper, by proposal. */
 export function NoticesPage() {
   const { result, reload } = useGet<NoticesView>("/admin/notices");
@@ -165,6 +204,7 @@ export function NoticesPage() {
       <Typography color="text.secondary">
         Emails the firm sends traders. Until wording is approved here, the built-in wording is sent. Every change is proposed and approved by a second admin or owner. Email is the only channel today.
       </Typography>
+      <TradingNoticeForm />
       {result.state === "loading" ? <p>Loading…</p> : null}
       {result.state === "error" ? <p role="alert">{result.message}</p> : null}
       {result.state === "ready" ? (

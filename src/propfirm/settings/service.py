@@ -55,9 +55,11 @@ from propfirm.settings.overlay import (
     site_mode,
     site_sections,
     stand_in_in_force,
+    trading_notices,
 )
 from propfirm.settings.site import SiteMode, SiteSection
 from propfirm.settings.store import ChangeStatus, Proposal, ProposalDecided
+from propfirm.settings.trading_notice import TradingNotice, short_notice
 from propfirm.staff.model import Tier
 
 log = logging.getLogger(__name__)
@@ -224,6 +226,10 @@ class Settings:
             c.setting for c in sorted(await self._records.applied_changes(), key=lambda c: c.id)
         )
 
+    async def trading_notices(self) -> dict[str, TradingNotice]:
+        """Published notices of trading condition changes (rule AC03)."""
+        return trading_notices(await self._records.applied_changes())
+
     async def stand_in(self, now: int) -> StandIn | None:
         """The owners' stand-in approver in force at `now`, if any."""
         return stand_in_in_force(await self._records.applied_changes(), now)
@@ -261,8 +267,14 @@ class Settings:
             raise SettingsError("unknown", "proposals are not available")
         return self._proposals
 
-    def _check(self, setting: Setting) -> None:
-        """A proposal must be a change that could take effect."""
+    def _check(self, setting: Setting, ts: int) -> None:
+        """A proposal must be a change that could take effect at `ts`."""
+        if isinstance(setting, TradingNotice):
+            days = self._base.trading.notice_days
+            if short_notice(setting, ts, days):
+                raise SettingsError(
+                    "invalid", f"the change takes effect at least {days} days after publication"
+                )
         if isinstance(setting, StageLimits):
             base = self._base_rule_set(setting)
             if base is None:
@@ -289,7 +301,7 @@ class Settings:
             check_proposer(setting, tier)
         except Refused as exc:
             raise SettingsError(exc.code, str(exc)) from exc
-        self._check(setting)
+        self._check(setting, ts)
         return await self._store().propose(setting, author, email, reason, ts)
 
     async def proposals(self, open_only: bool = True, limit: int = 100) -> Sequence[Proposal]:
@@ -318,7 +330,7 @@ class Settings:
             raise SettingsError(exc.code, str(exc)) from exc
         if expiry_ms and ts - proposal.ts > expiry_ms:
             raise SettingsError("expired", f"proposal {pid} has expired; propose it again")
-        self._check(proposal.setting)
+        self._check(proposal.setting, ts)  # a notice is published now
         at_once = not isinstance(proposal.setting, StageLimits)  # limits wait for the engine
         try:
             change = await self._store().approve(proposal, approver, reason, ts, applied=at_once)
