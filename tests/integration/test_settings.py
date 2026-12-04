@@ -349,12 +349,14 @@ def test_a_trading_notice_is_stored_and_read_back(database_url: str, pg_schema: 
         pool = await asyncpg.create_pool(database_url)
         try:
             store = await SettingsStore.open(pool, pg_schema)
-            notice = TradingNotice("trading-next", 5_000_000_000_000, "Leverage changes.")
+            notice = TradingNotice(
+                "trading-next", 5_000_000_000_000, "Leverage changes.", "d1", ("Line",)
+            )
             await store.record(notice, "a", None, "announce", 1, applied=True)
         finally:
             await pool.close()
         assert await announced_trading(database_url, pg_schema) == {
-            "trading-next": 5_000_000_000_000
+            "trading-next": (5_000_000_000_000, "d1")
         }
 
     asyncio.run(go())

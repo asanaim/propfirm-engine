@@ -1362,3 +1362,20 @@ with an effective date.
   automatically.
 - Not bound by the copy: scaling step and review terms other than the
   profit split.
+
+D-15.12, rule versioning completed (AC03; 4 Dec 2026). Supersedes the last
+bullet of D-15.11.
+- Removing a symbol means close only: `[trading] close_only`. No new
+  position opens on it, working entry orders are cancelled, stops and
+  closes work as before. It needs a notice like any condition change. The
+  30 launch symbols are fixed in code, so none is deleted outright.
+- Reset: no separate reset product. The retake (D-14.9) is the reset: it is
+  a new order and takes the terms in force. Cheapest reading: no new
+  product, price or account state. D27's 80 % reset price is not offered.
+- The scaling plan (period, profit, payouts, step, allocation cap) is part
+  of an order's copy. Copies written before this hold none and follow the
+  plan in force.
+- A notice is bound to a digest of the notified conditions in the policy
+  file and carries the changes computed against those in force. A file
+  edited afterwards waits for a new notice. The summary stays the
+  proposer's words; the second approver checks them against the list.

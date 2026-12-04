@@ -737,13 +737,34 @@ class TradingEngine:
         if guard is not None and not isinstance(guard, GuardConfig):
             raise TypeError("guard must be a GuardConfig or None")
         events = self._advance(ts)
+        removing = [
+            s.name for s in specs if s.close_only and not self._instruments[s.name].close_only
+        ]
         merged = {**self._instruments, **{s.name: s for s in specs}}
         self._apply_config(config_version, tuple(merged.values()), guard or self._guards.config)
+        events.extend(self._cancel_entries(removing))
         events.append(
             TradingConfigChanged(
                 self._now, config_version, tuple(sorted(s.name for s in specs)), guard is not None
             )
         )
+        return events
+
+    def _cancel_entries(self, symbols: Iterable[str]) -> list[EngineEvent]:
+        """Cancel the working orders that would open a position on `symbols`
+        (limit, stop and trailing entries); stops of open positions stay."""
+        events: list[EngineEvent] = []
+        for symbol in symbols:
+            for order_id, pending in list(self._orders.on_symbol(symbol)):
+                request = pending.request
+                if isinstance(request, TrailingOrder) and request.kind is not TrailingKind.ENTRY:
+                    continue
+                del self._orders[order_id]
+                events.append(
+                    OrderCancelled(
+                        self._now, order_id, request.account_id, RejectReason.SYMBOL_CLOSE_ONLY
+                    )
+                )
         return events
 
     def _apply_config(
@@ -1287,6 +1308,8 @@ class TradingEngine:
         spec = self._instruments.get(request.symbol)
         if spec is None:
             return RejectReason.UNKNOWN_SYMBOL
+        if spec.close_only:
+            return RejectReason.SYMBOL_CLOSE_ONLY
         if self._closed(request.symbol):
             return RejectReason.MARKET_CLOSED
         if self._in_break_window(request.account_id, request.symbol):
@@ -1329,6 +1352,8 @@ class TradingEngine:
             return RejectReason.DUPLICATE_ID
         if symbol not in self._instruments:
             return RejectReason.UNKNOWN_SYMBOL
+        if self._instruments[symbol].close_only:
+            return RejectReason.SYMBOL_CLOSE_ONLY
         if self._closed(symbol):
             return RejectReason.MARKET_CLOSED
         if self._in_break_window(account_id, symbol):

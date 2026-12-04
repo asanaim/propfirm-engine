@@ -16,6 +16,7 @@ import pytest
 
 from propfirm.api import app as app_module
 from propfirm.api.app import Deps, create_app
+from propfirm.journal.conditions import conditions_digest
 from propfirm.journal.inputs import AddRuleSet, Input
 from propfirm.journal.machine import CODEC, Machine
 from propfirm.policy import DEFAULT_POLICY, PolicyError, load_policy, parse_policy
@@ -1115,7 +1116,7 @@ def test_the_calculators_get_each_symbols_specs_without_prices() -> None:
     assert by["EUR/USD"] | {} == {
         "symbol": "EUR/USD", "asset_class": "forex", "digits": 5, "contract_size": 100_000,
         "leverage": "100/1", "quote_currency": "USD", "pip": "0.0001", "pip_name": "pip",
-        "commission_percent": "0",
+        "commission_percent": "0", "close_only": False,
     }  # fmt: skip
     crypto = [i for i in got.json() if i["asset_class"] == "crypto"]
     assert crypto and all(i["commission_percent"] != "0" for i in crypto)
@@ -1198,16 +1199,22 @@ def test_a_trading_notice_is_proposed_approved_and_published() -> None:
     """Rule AC03: two people publish a notice; a date too near is refused."""
     kw = _staffed()
     soon = T0 + BASE.trading.notice_days * 86_400_000
-    body = {"config_version": "trading-next", "effective_at": soon - 1,
+    body = {"config_version": BASE.trading.config_version, "effective_at": soon - 1,
             "summary": "Metal leverage becomes 1:25.", "reason": "risk"}  # fmt: skip
     refused = api("PUT", "/admin/trading-notice", body, user="admin-1", **kw)
     assert refused.status_code >= 400 and "at least" in refused.text, refused.text
+    other = body | {"effective_at": soon, "config_version": "trading-next"}
+    wrong = api("PUT", "/admin/trading-notice", other, user="admin-1", **kw)
+    assert wrong.status_code >= 400 and "announce that version" in wrong.text, wrong.text
+    due = api("GET", "/admin/trading-notice", user="admin-1", **kw).json()
+    assert due["config_version"] == BASE.trading.config_version
     put = api("PUT", "/admin/trading-notice", body | {"effective_at": soon}, user="admin-1", **kw)
     assert put.status_code == 200, put.text
     assert api("GET", "/trading/notices", signed_in=False, **kw).json() == []
     _approve(kw, put.json()["proposal"]["id"])
     (shown,) = api("GET", "/trading/notices", signed_in=False, **kw).json()
-    assert (shown["config_version"], shown["effective_at"]) == ("trading-next", soon)
+    assert (shown["config_version"], shown["effective_at"]) == (BASE.trading.config_version, soon)
+    assert shown["conditions"] == conditions_digest(BASE.trading.instruments)
     assert api("GET", "/site/status", signed_in=False, **kw).json()["trading_notices"] == [shown]
 
 

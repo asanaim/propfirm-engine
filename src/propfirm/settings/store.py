@@ -578,13 +578,13 @@ async def policy_in_force(database_url: str, schema: str, base: Policy) -> Polic
         await pool.close()
 
 
-async def announced_trading(database_url: str, schema: str) -> dict[str, int]:
-    """When each announced trading config version may take effect (rule
-    AC03), for the engine service."""
+async def announced_trading(database_url: str, schema: str) -> dict[str, tuple[int, str]]:
+    """Per announced trading config version, when it may take effect and the
+    conditions announced (rule AC03), for the engine service."""
     pool = await asyncpg.create_pool(database_url, min_size=1, max_size=1)
     try:
         store = await SettingsStore.open(pool, schema)
         found = trading_notices(await store.applied_changes())
-        return {version: n.effective_at for version, n in found.items()}
+        return {version: (n.effective_at, n.conditions) for version, n in found.items()}
     finally:
         await pool.close()

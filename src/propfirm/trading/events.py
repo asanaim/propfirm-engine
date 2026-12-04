@@ -35,6 +35,7 @@ class RejectReason(StrEnum):
     MARKET_CLOSED = "market_closed"  # outside the symbol's trading hours
     MARKET_BREAK = "market_break"  # flat-before-break account, minutes before a long break
     CLOSE_ONLY = "close_only"  # an automatic risk limit allows closes only (D-14.34)
+    SYMBOL_CLOSE_ONLY = "symbol_close_only"  # the symbol is being removed (rule AC03)
     RISK_LIMIT = "risk_limit"  # within the lot caps, above an automatic cut of them
 
 

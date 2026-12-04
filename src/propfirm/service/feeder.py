@@ -29,6 +29,7 @@ from collections.abc import Awaitable, Callable, Iterator, Mapping
 
 import valkey.asyncio as avalkey
 
+from propfirm.journal.machine import CODEC
 from propfirm.journal.stream import InputStreamWriter
 from propfirm.market.symbols import SYMBOLS
 from propfirm.market.synthetic import DEFAULT_START_POINTS, SyntheticConfig, generate
@@ -89,6 +90,29 @@ def in_hours(
         yield dataclasses.replace(update, seq=seq)
 
 
+def hours_in_force(published: bytes | str | None) -> dict[str, TradingHours]:
+    """The engine's published trading hours (empty: none published yet)."""
+    if published is None:
+        return {}
+    value = CODEC.decode(published.decode() if isinstance(published, bytes) else published)
+    assert isinstance(value, dict)
+    return value
+
+
+async def follow_hours(
+    client: avalkey.Valkey,
+    prefix: str,
+    hours: dict[str, TradingHours | None],
+    stop: asyncio.Event,
+    every_s: float = 60.0,
+) -> None:
+    """Keep `hours` as the engine applies them: a policy change still waiting
+    for its notice does not move the feed early (rule AC03)."""
+    while not stop.is_set():
+        hours.update(hours_in_force(await client.get(f"{prefix}:hours")))
+        await wait_or_stop(stop, every_s)
+
+
 async def feed(
     writer: InputStreamWriter,
     updates: Iterator[PriceUpdate],
@@ -146,9 +170,14 @@ async def _main() -> None:
 
         writer = InputStreamWriter(client, config.stream)
         hours = {i.name: i.hours for i in load_policy(config.policy_path).trading.instruments}
+        hours.update(hours_in_force(await client.get(f"{config.live_prefix}:hours")))
+        follower = asyncio.create_task(follow_hours(client, config.live_prefix, hours, stop))
         generated = in_hours(generate(synthetic, start, start + WEEK_MS), hours)
         updates = continued(generated, seqs)
-        await feed(writer, updates, stop, record=record)
+        try:
+            await feed(writer, updates, stop, record=record)
+        finally:
+            follower.cancel()
     finally:
         await client.aclose()
 

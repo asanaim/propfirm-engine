@@ -6,6 +6,8 @@ from typing import Any
 
 import pytest
 
+from propfirm.customers.terms import terms_of
+from propfirm.policy import load_policy
 from tests.integration.test_customers import ADULT, LITE_10K, eventually, platform
 from tests.integration.test_progression import Market
 
@@ -55,6 +57,9 @@ def test_a_breach_gives_one_retake_at_ten_percent_off(
             assert retake["price_cents"] == 4_950
             history = await p.store.order_history(retake["ord"])
             assert history[0].detail["retake_of"] == first["ord"]
+            # rule AC03: a retake is the reset: it takes the terms in force now
+            policy = load_policy()
+            assert await p.store.terms(retake["ord"]) == terms_of(policy, policy.product("lite"))
 
             # one retake at a time, and the breach's one retake is taken
             assert (await p.call("GET", "/me/retakes")).json() == []

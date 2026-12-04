@@ -18,6 +18,7 @@ import pytest
 import valkey.asyncio as avalkey
 
 from propfirm.api.app import Deps, create_app
+from propfirm.journal.conditions import conditions_digest
 from propfirm.journal.inputs import OpenAccount
 from propfirm.journal.runner import Runner
 from propfirm.journal.stream import InputStreamWriter
@@ -336,6 +337,7 @@ def test_policy_edits_reach_the_engine_on_restart(
         return await asyncio.wait_for(task, timeout=10)
 
     async def publish_notice(version: str) -> None:
+        announced = conditions_digest(edited.trading.instruments)
         pool = await asyncpg.create_pool(database_url, min_size=1, max_size=1)
         try:
             store = await SettingsStore.open(pool, config.settings_schema)
@@ -343,6 +345,7 @@ def test_policy_edits_reach_the_engine_on_restart(
                 version,
                 now_ms() + 2_000,  # due while the engine runs
                 "Metal leverage becomes 1:25.",
+                announced,
             )
             await store.record(notice, "a", None, "announce", 1, applied=True)
         finally:

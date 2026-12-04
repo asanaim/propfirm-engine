@@ -79,7 +79,7 @@ export function SymbolsPage() {
               <tbody>
                 {shown.map((i) => (
                   <tr key={i.symbol}>
-                    <th scope="row">{i.symbol}</th>
+                    <th scope="row">{i.symbol}{i.close_only === true ? <span className="muted"> (close only)</span> : null}</th>
                     <td>{i.contract_size.toLocaleString("en-US")} {i.asset_class === "forex" ? "units" : i.asset_class === "crypto" ? "coin" : "units"}</td>
                     <td>{i.pip}</td>
                     <td>1:{(Number(i.leverage.split("/")[0]) / Number(i.leverage.split("/")[1] ?? 1)).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>

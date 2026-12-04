@@ -98,6 +98,8 @@ class InstrumentSpec:
     # trading hours (step 1, D6); None: always open, as every setup before
     # 13 Nov 2026 (an added field: their encodings are unchanged)
     hours: TradingHours | None = added_field(None)  # noqa: RUF009 (a dataclasses.field)
+    # rule AC03: a symbol being removed takes no new position; open ones close
+    close_only: bool = added_field(False)
 
     def __post_init__(self) -> None:
         if self.swap is not None and not isinstance(self.swap, SwapTerms):
@@ -108,6 +110,8 @@ class InstrumentSpec:
             raise TypeError(
                 "spread must be a SpreadConfig, MarketSpreadConfig or SpreadAndCommission"
             )
+        if not isinstance(self.close_only, bool):
+            raise TypeError("close_only must be a bool")
         require_int("contract_size", self.contract_size, minimum=1)
         require_text("quote_currency", self.quote_currency)
         require_int("max_order_volume_per_100k", self.max_order_volume_per_100k, minimum=1)

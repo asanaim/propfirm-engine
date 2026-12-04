@@ -150,6 +150,7 @@ from propfirm.customers.store import (
 from propfirm.customers.subscribers import SubscribeRefused, Subscribers
 from propfirm.customers.support import Category, DisputeOutcome, Support, TicketRefused, check_file
 from propfirm.customers.transfers import TransferRefused, Transfers
+from propfirm.journal.conditions import changes_in_words, conditions_digest
 from propfirm.journal.inputs import (
     CancelOrder,
     ClosePosition,
@@ -170,6 +171,7 @@ from propfirm.policy import (
     PolicySource,
     ProductPolicy,
     StaffPolicy,
+    TradingPolicy,
     all_sizes,
     check_catalogue,
     instant_funding,
@@ -1989,6 +1991,18 @@ async def _engine_conditions(deps: Deps) -> dict[str, Any]:
     return found
 
 
+def _trading_file(deps: Deps) -> TradingPolicy:
+    if deps.settings is None:
+        raise HTTPException(status_code=503, detail="settings not available")
+    return deps.settings.trading_file()
+
+
+async def _trading_changes(deps: Deps, file: TradingPolicy) -> tuple[str, ...]:
+    """The file's notified conditions against those the engine applies."""
+    in_force = (await _engine_conditions(deps)).get("symbols", {})
+    return changes_in_words(in_force, file.instruments)
+
+
 async def _trading_notices(deps: Deps) -> list[dict[str, Any]]:
     if deps.settings is None:
         return []
@@ -2103,9 +2117,11 @@ def create_app(
             forex = i.symbol.asset_class == AssetClass.FOREX
             places = i.digits - 1 if forex else i.digits
             leverage, commission = i.leverage, i.commission
+            close_only = i.close_only
             if i.name in held:  # rule AC03: a change not yet in force is not shown
                 leverage = Fraction(held[i.name]["leverage"])
                 commission = Fraction(held[i.name]["commission"])
+                close_only = held[i.name].get("close_only") == "yes"
             pct = Decimal(commission.numerator * 100) / Decimal(commission.denominator)
             out.append(
                 {
@@ -2119,6 +2135,7 @@ def create_app(
                     "pip_name": "pip" if forex else "point",
                     # charged once when a position opens, as a share of the notional
                     "commission_percent": f"{pct.normalize():f}",
+                    "close_only": close_only,  # being removed (rule AC03)
                 }
             )
         return out
@@ -5094,13 +5111,31 @@ def create_app(
     ) -> dict[str, Any]:
         """Announce a change of trading conditions: a proposal a second admin
         or owner approves, which publishes it (rules AC00, AC03)."""
+        file = _trading_file(deps)
         try:
-            setting = TradingNotice(body.config_version, body.effective_at, body.summary)
+            setting = TradingNotice(
+                body.config_version,
+                body.effective_at,
+                body.summary,
+                conditions_digest(file.instruments),
+                await _trading_changes(deps, file),
+            )
         except PolicyError as exc:
             raise HTTPException(
                 status_code=422, detail={"code": "invalid", "message": str(exc)}
             ) from exc
         return await propose_setting(deps, me, setting, body.reason)
+
+    @app.get("/admin/trading-notice")
+    async def trading_notice_due(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """What a notice would announce now: the policy file's version, the
+        version in force and the changes between them (rule AC03)."""
+        file = _trading_file(deps)
+        return {
+            "config_version": file.config_version,
+            "in_force": (await _engine_conditions(deps)).get("config_version"),
+            "changes": list(await _trading_changes(deps, file)),
+        }
 
     @app.get("/trading/notices")
     async def public_trading_notices(deps: D) -> list[dict[str, Any]]:

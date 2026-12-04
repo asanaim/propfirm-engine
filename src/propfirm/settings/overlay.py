@@ -449,7 +449,13 @@ def from_json(kind: str, value: Mapping[str, Any]) -> Setting:
     if kind == EXTENSION:
         return extension_from_json(value)
     if kind == TRADING_NOTICE:
-        return TradingNotice(value["config_version"], value["effective_at"], value["summary"])
+        return TradingNotice(
+            value["config_version"],
+            value["effective_at"],
+            value["summary"],
+            value.get("conditions", ""),
+            tuple(value.get("changes", ())),
+        )
     if kind == POLICY_PAGE:
         slug, title, body = value["slug"], value["title"], value["body"]
         if not all(isinstance(v, str) for v in (slug, title, body)):
