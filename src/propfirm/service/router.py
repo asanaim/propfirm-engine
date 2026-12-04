@@ -11,7 +11,9 @@ update, as the connectors do). It reads the providers chosen and its limits
 from the policy in force every 30 seconds, so an approved change of
 provider takes effect without a restart.
 
-What it does is published to `<stream>:feeds` (the state per symbol, for
+Several routers may run (D-15.16): they share a lease in Valkey, the holder
+alone writes, and a standby takes over within `[feeds] router_lease_ms` of
+the leader stopping. What it does is published to `<stream>:feeds` (the state per symbol, for
 the back office) and kept in `feed_events` (settings schema, no prices);
 each failover, restore and halt notifies the risk desk (news.desk holders
 and admins). Writing those never holds up a price.
@@ -26,6 +28,7 @@ import json
 import logging
 import os
 import signal
+import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import Any, Protocol
 
@@ -156,7 +159,33 @@ class FeedReader:
         return await self._events.latest(limit)
 
 
+def lease_key(stream: str) -> str:
+    return f"{stream}:router:lease"
+
+
+# D-15.16: a write to the engine's input only while this router holds the
+# lease, checked in Valkey in the same step as the write. A leader paused
+# past its lease (a stalled host, a long garbage collection) can therefore
+# never write after a standby has taken over.
+_FORWARD = """
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+redis.call('HSET', KEYS[2], ARGV[2], ARGV[3])
+redis.call('XADD', KEYS[3], '*', 'input', ARGV[4])
+return 1
+"""
+_RENEW = """
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+return redis.call('PEXPIRE', KEYS[1], ARGV[2])
+"""
+
+
 class RouterService:
+    """One router of a leader and hot standbys (D-15.16). Every router reads
+    the candidates and keeps its state current; only the holder of the lease
+    writes prices, reports events and publishes its state. A standby that
+    takes the lease continues every symbol's sequence where the engine's
+    input left it."""
+
     def __init__(
         self,
         client: avalkey.Valkey,
@@ -165,7 +194,13 @@ class RouterService:
         sink: EventSink,
         clock: Callable[[], int] = now_ms,
         symbols: Sequence[str] = tuple(SYMBOLS),
+        name: str | None = None,
     ) -> None:
+        self.name = name or uuid.uuid4().hex
+        self.leader = False
+        self._held_at: int | None = None
+        self._forward_script = client.register_script(_FORWARD)
+        self._renew_script = client.register_script(_RENEW)
         self._client = client
         self._stream = stream
         self._sink = sink
@@ -179,14 +214,19 @@ class RouterService:
         self._queue: asyncio.Queue[FeedEvent] = asyncio.Queue()
         self.forwarded = 0
 
-    async def load_seq(self) -> None:
-        """Continue every symbol's sequence where the engine's input left it:
-        the router's own, or the connector's from before the router ran."""
+    async def _stored_seq(self) -> dict[str, int]:
+        """Each symbol's last sequence on the engine's input: the routers' or
+        the connector's from before a router ran."""
         found: dict[str, int] = {}
         for key in (f"{self._stream}:seq:twelve_data", router_seq_key(self._stream)):
             raw: Mapping[bytes, bytes] = await self._client.hgetall(key)  # type: ignore[misc]
             for k, v in raw.items():
                 found[k.decode()] = max(found.get(k.decode(), 0), int(v))
+        return found
+
+    async def load_seq(self) -> None:
+        """Continue every symbol's sequence where the engine's input left it."""
+        found = await self._stored_seq()
         self.router = Router(
             self._feeds.main, self._feeds.backup, self._feeds.router, found, self._clock()
         )
@@ -203,19 +243,47 @@ class RouterService:
             self._report(event)
 
     def _report(self, event: FeedEvent) -> None:
+        if not self.leader:
+            return  # the leader reports it
         log.warning("feed %s %s: %s (%s)", event.symbol, event.kind, event.active, event.detail)
         self._queue.put_nowait(event)
 
+    async def hold(self) -> None:
+        """Renew the lease (leader), or take it once it has lapsed (standby).
+        At most every third of the lease, so a lapse needs three missed
+        renewals."""
+        now, lease = self._clock(), self._feeds.lease_ms
+        if self._held_at is not None and now - self._held_at < lease // 3:
+            return
+        self._held_at = now
+        key = lease_key(self._stream)
+        if self.leader:
+            renewed = await self._renew_script(keys=[key], args=[self.name, lease])
+            if not renewed:
+                self.leader = False
+                log.warning("router %s lost the lease: standby", self.name)
+            return
+        if await self._client.set(key, self.name, nx=True, px=lease):
+            self.router.resume(await self._stored_seq())
+            self.leader = True
+            log.warning("router %s holds the lease: leader", self.name)
+
     async def _forward(self, update: PriceUpdate) -> None:
-        pipe = self._client.pipeline(transaction=True)
-        pipe.hset(router_seq_key(self._stream), update.symbol, str(update.seq))
-        pipe.xadd(self._stream, encode_input(update))
-        await pipe.execute()
-        self.forwarded += 1
+        written = await self._forward_script(
+            keys=[lease_key(self._stream), router_seq_key(self._stream), self._stream],
+            args=[self.name, update.symbol, str(update.seq), encode_input(update)["input"]],
+        )
+        if written:
+            self.forwarded += 1
+            return
+        self.leader = False  # the lease lapsed: a standby writes from here
+        log.warning("router %s lost the lease while writing: standby", self.name)
 
     async def step(self) -> None:
-        """Read candidates (waiting up to READ_BLOCK_MS), forward, then check
-        for failovers and publish the state now and then."""
+        """Hold the lease, read candidates (waiting up to READ_BLOCK_MS),
+        forward when leader, then check for failovers and publish the state
+        now and then."""
+        await self.hold()
         found = await self._client.xread(
             {candidates_key(self._stream): self._last_id}, count=500, block=READ_BLOCK_MS
         )
@@ -231,7 +299,7 @@ class RouterService:
         now = self._clock()
         for event in self.router.tick(now, self._symbols):
             self._report(event)
-        if now - self._published >= PUBLISH_EVERY_MS:
+        if self.leader and now - self._published >= PUBLISH_EVERY_MS:
             self._published = now
             await self.publish(now)
 
@@ -239,13 +307,14 @@ class RouterService:
         update, events = self.router.offer(candidate)
         for event in events:
             self._report(event)
-        if update is not None:
+        if update is not None and self.leader:
             await self._forward(update)
 
     async def publish(self, now: int) -> None:
         view = {
             "main": self.router.main,
             "backup": self.router.backup,
+            "leader": self.name,
             "at": now,
             "symbols": self.router.view(),
         }

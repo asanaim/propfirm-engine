@@ -446,7 +446,9 @@ steady, and halts a symbol whose providers disagree (`[feeds]` in the
 policy file). The backup is chosen in the back office (Risk, Price feeds;
 a second admin or owner approves). For OANDA as the backup, start the
 `reference` profile with `PROPFIRM_REFERENCE_BACKUP=1` (and see D-15.15 on
-its licence).
+its licence). Two routers run, a leader and a standby sharing a
+lease; and the connector fills a symbol its websocket is silent on from
+Twelve Data's REST prices while the market is open (D-15.16).
 
 **Trial (C10).** The connector counts per UTC day and symbol: prices,
 refusals, the most decimal places streamed, delay buckets (receive minus

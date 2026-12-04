@@ -11,7 +11,7 @@ from typing import Any
 import pytest
 
 from propfirm.journal.stream import decode_input
-from propfirm.market.symbols import SYMBOLS
+from propfirm.market.symbols import SYMBOLS, AssetClass
 from propfirm.market.twelvedata import (
     Heartbeat,
     Other,
@@ -22,18 +22,23 @@ from propfirm.market.twelvedata import (
     heartbeat,
     load_symbol_map,
     parse,
+    parse_rest_prices,
     places,
+    rest_price_path,
     subscribe,
     to_points,
 )
 from propfirm.market.types import PriceUpdate
+from propfirm.policy import RestFillPolicy, load_policy
 from propfirm.service import trial
 from propfirm.service.twelvedata import (
     Connector,
+    RestFill,
     TrialStats,
     _safe,
     connector_url,
     day_of,
+    open_now,
     stats_key,
 )
 
@@ -355,3 +360,90 @@ def test_trial_stats_and_the_report() -> None:
     )
     assert "- connected: 1" in text
     assert "| XAU/USD | 0 | - | 0 | - | 2 | no data |" in text
+
+
+# --- REST fill (rule AC24, D-15.16) ------------------------------------------------------
+
+
+def test_rest_prices_are_read_as_decimals_one_or_many() -> None:
+    assert parse_rest_prices('{"price": "1.08215"}', ("EUR/USD",)) == {
+        "EUR/USD": Decimal("1.08215")
+    }
+    many = '{"BTC/USD": {"price": "97000.12"}, "ETH/USD": {"code": 400, "status": "error"}}'
+    assert parse_rest_prices(many, ("BTC/USD", "ETH/USD", "SOL/USD")) == {
+        "BTC/USD": Decimal("97000.12")
+    }
+    assert parse_rest_prices('{"price": "0"}', ("EUR/USD",)) == {}
+    for bad in ('{"status": "error", "code": 429, "message": "credits"}', "[1]", "nope"):
+        with pytest.raises(TwelveDataError):
+            parse_rest_prices(bad, ("EUR/USD",))
+    assert rest_price_path(("BTC/USD", "ETH/USD"), 2) == "/price?symbol=BTC/USD,ETH/USD&dp=2"
+    for sources, dp in (((), 2), (("A,B",), 2), (("A",), 12)):
+        with pytest.raises(TwelveDataError):
+            rest_price_path(sources, dp)
+
+
+def no_socket() -> contextlib.AbstractAsyncContextManager[Any]:
+    raise AssertionError("not used")
+
+
+def _fill(answers: list[str], open_: bool = True) -> tuple[RestFill, list[str]]:
+    asked: list[str] = []
+
+    async def fetch(path: str) -> str:
+        asked.append(path)
+        return answers.pop(0)
+
+    policy = RestFillPolicy(("EUR/USD",), after_ms=5_000, every_ms=5_000, same_limit=3)
+    return RestFill(policy, fetch, lambda name, ts: open_), asked
+
+
+def test_a_silent_symbol_is_filled_from_rest_and_stops_when_its_price_stalls() -> None:
+    async def scenario() -> None:
+        store = FakeValkey()
+        clock = [T * 1000]
+        fill, asked = _fill(
+            ['{"price": "1.08215"}', '{"price": "1.08215"}', '{"price": "1.08215"}']
+        )
+        m = SymbolMap({"EUR/USD": "EUR/USD", "Brent": "XBR/USD"})
+        c = Connector(store, "s", m, no_socket, clock=lambda: clock[0], fill=fill)  # type: ignore[arg-type]
+        await c.handle(price("EUR/USD", "1.08200"))  # the websocket priced it
+        clock[0] += 4_999
+        assert await c.fill_once() == 0 and asked == []  # not silent long enough
+        clock[0] += 1
+        assert await c.fill_once() == 1
+        assert asked == ["/price?symbol=EUR/USD&dp=5"]  # the symbol's digits
+        last = store.updates()[-1]
+        assert (last.seq, last.price, last.receive_ts) == (2, 108_215, clock[0])
+        assert await c.fill_once() == 1
+        assert await c.fill_once() == 0  # third time the same: a stalled source
+        assert await c.fill_once() == 0 and len(asked) == 3  # no longer asked
+        await c.handle(price("EUR/USD", "1.08300"))  # back on the websocket
+        assert fill.same == {}
+
+    asyncio.run(scenario())
+
+
+def test_rest_fill_waits_for_an_open_market_and_survives_errors() -> None:
+    async def scenario() -> None:
+        store = FakeValkey()
+        m = SymbolMap({"EUR/USD": "EUR/USD"})
+        closed, asked = _fill([], open_=False)
+        c = Connector(store, "s", m, no_socket, clock=lambda: T * 1000 + 60_000, fill=closed)  # type: ignore[arg-type]
+        assert await c.fill_once() == 0 and asked == []
+        broken, _ = _fill(['{"status": "error", "code": 429, "message": "x"}'])
+        c = Connector(store, "s", m, no_socket, clock=lambda: T * 1000 + 60_000, fill=broken)  # type: ignore[arg-type]
+        assert await c.fill_once() == 0 and store.updates() == []
+
+    asyncio.run(scenario())
+
+
+def test_rest_fill_is_only_for_open_markets_and_crypto_before_hours_are_known() -> None:
+    assert open_now({}, "BTC/USD", T * 1000)
+    assert not open_now({}, "EUR/USD", T * 1000)  # unknown hours: never filled
+    assert open_now({"EUR/USD": None}, "EUR/USD", T * 1000)
+    assert not open_now({"XAU/USD": None}, "EUR/USD", T * 1000)
+    shipped = load_policy().feeds.rest_fill
+    crypto = {n for n, s in SYMBOLS.items() if s.asset_class is AssetClass.CRYPTO}
+    assert set(shipped.symbols) == crypto
+    assert shipped.subset(("BTC/USD", "EUR/USD")).symbols == ("BTC/USD",)

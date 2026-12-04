@@ -276,7 +276,9 @@ the backup when the main falls silent, back when it is steady; a halt when
 the two disagree; each failover and halt notifies the risk desk and is kept
 (no prices). The pair of providers is a proposal a second admin or owner
 approves (Risk, Price feeds). Main Twelve Data; backup OANDA once the owner
-has its account and licence (none until then); crypto has no backup.
+has its account and licence (none until then). Crypto: Twelve Data's REST
+prices fill a silent websocket (D-15.16); a whole Twelve Data outage
+freezes it. Two routers run, a leader and a standby (D-15.16).
 
 
 AC25, subscribers with a consent record (28 Nov 2026, D-15.1). In place:
