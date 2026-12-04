@@ -68,6 +68,12 @@ from propfirm.settings.notices import (
     wrapper_json,
 )
 from propfirm.settings.offering import OFFERING, Offering, offering_from_json, offering_json
+from propfirm.settings.price_feeds import (
+    PRICE_FEEDS,
+    PriceFeeds,
+    price_feeds_from_json,
+    price_feeds_json,
+)
 from propfirm.settings.site import (
     SITE_MODE,
     SITE_SECTION,
@@ -167,6 +173,7 @@ type Setting = (
     | Offering
     | Extension
     | TradingNotice
+    | PriceFeeds
 )
 
 
@@ -216,6 +223,7 @@ def apply_changes(base: Policy, changes: Iterable[SettingChange]) -> Policy:
     """The policy in force: the file with the latest change of each setting."""
     gating: CountryGating | None = None
     offering: Offering | None = None
+    feeds: PriceFeeds | None = None
     limits: dict[tuple[str, Stage], SettingChange] = {}
     for change in sorted(changes, key=lambda c: c.id):
         match change.setting:
@@ -223,6 +231,8 @@ def apply_changes(base: Policy, changes: Iterable[SettingChange]) -> Policy:
                 gating = value
             case Offering() as value:
                 offering = value
+            case PriceFeeds() as value:
+                feeds = value
             case StageLimits() as value:
                 limits[(value.product_id, value.stage)] = change
             case (
@@ -269,8 +279,16 @@ def apply_changes(base: Policy, changes: Iterable[SettingChange]) -> Policy:
         addons = replace(base.addons, off=offering.addons_off & offered)
     else:
         addons = base.addons
+    chosen = base.feeds
+    if feeds is not None:
+        chosen = replace(chosen, main=feeds.main, backup=feeds.backup)
     return replace(
-        base, access=access, products=tuple(products), catalogue=catalogue, addons=addons
+        base,
+        access=access,
+        products=tuple(products),
+        catalogue=catalogue,
+        addons=addons,
+        feeds=chosen,
     )
 
 
@@ -402,6 +420,8 @@ def to_json(setting: Setting) -> tuple[str, dict[str, Any]]:
             return EXTENSION, extension_json(setting)
         case TradingNotice():
             return TRADING_NOTICE, trading_notice_json(setting)
+        case PriceFeeds():
+            return PRICE_FEEDS, price_feeds_json(setting)
         case PolicyPage():
             return POLICY_PAGE, {"slug": setting.slug, "title": setting.title, "body": setting.body}
 
@@ -456,6 +476,8 @@ def from_json(kind: str, value: Mapping[str, Any]) -> Setting:
             value.get("conditions", ""),
             tuple(value.get("changes", ())),
         )
+    if kind == PRICE_FEEDS:
+        return price_feeds_from_json(dict(value))
     if kind == POLICY_PAGE:
         slug, title, body = value["slug"], value["title"], value["body"]
         if not all(isinstance(v, str) for v in (slug, title, body)):

@@ -160,6 +160,7 @@ from propfirm.journal.inputs import (
     PlaceTrailingEntry,
     SetTrailingStop,
 )
+from propfirm.market.router import PROVIDERS
 from propfirm.market.symbols import AssetClass
 from propfirm.newsfeed.alerts import SourceAlerts, alert_view
 from propfirm.policy import (
@@ -236,6 +237,7 @@ from propfirm.settings.overlay import (
     stage_limits,
     to_json,
 )
+from propfirm.settings.price_feeds import PriceFeeds
 from propfirm.settings.service import Settings, SettingsError
 from propfirm.settings.site import (
     SECTIONS,
@@ -277,6 +279,14 @@ TRADER_ROLES = frozenset({"trader"})
 # Employees: what each may do is a permission (`propfirm.staff.model`), from
 # the staff directory; without one, Keycloak's staff and admin roles map as
 # before (staff T2, admin T4).
+
+
+class FeedSource(Protocol):
+    """The price router's state and recent events (rule AC24)."""
+
+    async def state(self) -> dict[str, Any] | None: ...
+
+    async def events(self, limit: int = 50) -> list[dict[str, Any]]: ...
 
 
 class LiveSource(Protocol):
@@ -457,6 +467,7 @@ class Deps:
     longitude_header: str | None = None
     sign_ins: SignIns | None = None  # account sharing (D-14.35)
     stale: StalePrice | None = None  # stale price detector (D-14.36)
+    feeds: FeedSource | None = None  # main and backup price providers (AC24)
     subscribers: Subscribers | None = None  # newsletter consents (AC25)
     newsletter: Newsletter | None = None  # newsletter campaigns (D-15.2)
     captcha: Verifier = turnstile  # captcha verification (AC22)
@@ -1023,6 +1034,12 @@ class OfferingBody(_Body):
 class SiteModeBody(_Body):
     maintenance: StrictBool
     registration_open: StrictBool
+    reason: Reason
+
+
+class PriceFeedsBody(_Body):
+    main: str
+    backup: str
     reason: Reason
 
 
@@ -5174,6 +5191,45 @@ def create_app(
         """Every published notice of a trading condition change, the latest
         effective first (rule AC03, public)."""
         return await _trading_notices(deps)
+
+    @app.get("/admin/price-feeds")
+    async def price_feeds(deps: D, me: Viewer) -> dict[str, Any]:
+        """The price providers in force and the router's state per symbol,
+        with its latest failovers and halts (rule AC24)."""
+        feeds = (await _policy(deps)).feeds
+        limits = feeds.router
+        state = None if deps.feeds is None else await deps.feeds.state()
+        events = [] if deps.feeds is None else await deps.feeds.events()
+        return {
+            "providers": list(PROVIDERS),
+            "main": feeds.main,
+            "backup": feeds.backup,
+            "limits": {
+                "failover_ms": limits.failover_ms,
+                "recover_ms": limits.recover_ms,
+                "divergence_bp": limits.divergence_bp,
+                "divergence_bp_by_symbol": dict(limits.divergence_bp_by_symbol),
+                "divergence_updates": limits.divergence_updates,
+                "divergence_age_ms": limits.divergence_age_ms,
+            },
+            # None: the router is not running (prices go straight to the engine)
+            "router": state,
+            "events": events,
+        }
+
+    @app.put("/admin/price-feeds")
+    async def propose_price_feeds(
+        deps: D, me: SettingsChanger, body: PriceFeedsBody
+    ) -> dict[str, Any]:
+        """Choose the main and backup providers: a proposal a second admin or
+        owner approves (rules AC00, AC24)."""
+        try:
+            setting = PriceFeeds(body.main, body.backup)
+        except PolicyError as exc:
+            raise HTTPException(
+                status_code=422, detail={"code": "invalid", "message": str(exc)}
+            ) from exc
+        return await propose_setting(deps, me, setting, body.reason)
 
     @app.put("/admin/site-mode")
     async def propose_site_mode(deps: D, me: SettingsChanger, body: SiteModeBody) -> dict[str, Any]:

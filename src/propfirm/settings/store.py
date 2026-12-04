@@ -308,6 +308,35 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
             'notice_wrapper', 'offering', 'extension', 'trading_notice'));
         """,
     ),
+    (
+        17,
+        """
+        -- rule AC24 (D-15.15): the price providers, and what the router did
+        ALTER TABLE {s}.changes DROP CONSTRAINT changes_kind_check;
+        ALTER TABLE {s}.changes ADD CONSTRAINT changes_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section',
+            'payment_method', 'method_secret', 'site_mode', 'notice_template',
+            'notice_wrapper', 'offering', 'extension', 'trading_notice', 'price_feeds'));
+        ALTER TABLE {s}.proposals DROP CONSTRAINT proposals_kind_check;
+        ALTER TABLE {s}.proposals ADD CONSTRAINT proposals_kind_check CHECK (kind IN (
+            'country_gating', 'stage_limits', 'stand_in', 'policy_page', 'site_section',
+            'payment_method', 'method_secret', 'site_mode', 'notice_template',
+            'notice_wrapper', 'offering', 'extension', 'trading_notice', 'price_feeds'));
+        -- no prices here: those are licensed (CLAUDE.md), so the events hold
+        -- providers, times and limits only
+        CREATE TABLE {s}.feed_events (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            symbol text NOT NULL,
+            kind text NOT NULL CHECK (kind IN (
+                'failover', 'restored', 'halted', 'resumed', 'switched')),
+            active text NOT NULL,
+            detail text NOT NULL,
+            ts bigint NOT NULL
+        );
+        CREATE INDEX feed_events_symbol ON {s}.feed_events (symbol, id);
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

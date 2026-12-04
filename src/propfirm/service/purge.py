@@ -2,13 +2,15 @@
 
     python -m propfirm.service.purge --licensed --confirm "purge licensed prices"
 
-Run with the engine, the projector and the price connector stopped (the
+Run with the engine, the projector, the price router and the price
+connectors stopped (the
 journal and the projector refuse a second writer, and their locks are taken
 first, so a running one stops the purge before anything is deleted). Then,
 in order:
 
 1. the input stream: only when the engine has read and acknowledged every
    input (otherwise refused: an order would be lost), then trimmed to empty;
+   the providers' prices waiting for the router go with it (rule AC24);
 2. the journal's licensed tables (prices, price keys, snapshots); the hash
    chain still verifies, replay is no longer possible;
 3. the projections: bars and account histories, the cursor moved to the
@@ -32,6 +34,7 @@ from propfirm.journal.postgres import PostgresJournal
 from propfirm.service.config import ServiceConfig
 from propfirm.service.live import LivePublisher
 from propfirm.service.projector import Projector
+from propfirm.service.router import candidates_key, feeds_key
 
 CONFIRM = "purge licensed prices"
 
@@ -73,6 +76,11 @@ async def purge(config: ServiceConfig) -> dict[str, Any]:
                     )
                 out: dict[str, Any] = {}
                 out["stream"] = int(await client.xtrim(config.stream, maxlen=0, approximate=False))
+                # rule AC24: the providers' prices waiting for the router, and
+                # its state (the router stopped with the connectors)
+                out["candidates"] = int(
+                    await client.delete(candidates_key(config.stream), feeds_key(config.stream))
+                )
                 out["journal"] = await journal.purge_licensed()
                 out["projections"] = await projector.purge_licensed()
                 out["live"] = await LivePublisher(client, config.live_prefix).flush()

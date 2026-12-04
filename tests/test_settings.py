@@ -37,6 +37,7 @@ from propfirm.settings.overlay import (
     stand_in_in_force,
     to_json,
 )
+from propfirm.settings.price_feeds import PriceFeeds
 from propfirm.settings.service import Settings, SettingsError
 from propfirm.settings.site import SiteMode, SiteSection, rendered
 from propfirm.settings.store import ChangeStatus, Proposal, ProposalDecided
@@ -1267,3 +1268,46 @@ def test_public_calculators_show_the_conditions_in_force(monkeypatch: pytest.Mon
     monkeypatch.setattr(app_module, "_engine_conditions", held)
     got = {i["symbol"]: i for i in api("GET", "/tools/instruments", signed_in=False).json()}
     assert (got["EUR/USD"]["leverage"], got["EUR/USD"]["commission_percent"]) == ("7/1", "0")
+
+
+def test_price_feeds_keep_their_form_and_replace_the_files_pair() -> None:
+    """Rule AC24: the providers chosen by proposal replace the file's pair."""
+    chosen = PriceFeeds("twelve_data", "oanda")
+    assert from_json(*to_json(chosen)) == chosen
+    change = SettingChange(9, chosen, "admin-1", None, "backup ready", T0)
+    feeds = apply_changes(BASE, [change]).feeds
+    assert (feeds.main, feeds.backup, feeds.router) == ("twelve_data", "oanda", BASE.feeds.router)
+    assert (BASE.feeds.main, BASE.feeds.backup) == ("twelve_data", "none")
+    for main, backup in (("oanda", "oanda"), ("bloomberg", "none"), ("oanda", "x")):
+        with pytest.raises(PolicyError):
+            PriceFeeds(main, backup)
+
+
+def test_the_policy_files_feeds_are_checked() -> None:
+    raw = tomllib.loads(DEFAULT_POLICY.read_text())
+    bads = [{"main": "oanda", "backup": "oanda"}, {"divergence_bp": 0},
+            {"divergence_bp_by_symbol": {"DOGE/USD": 90}}, {"backup": "bloomberg"}]  # fmt: skip
+    for bad in bads:
+        changed = copy.deepcopy(raw)
+        changed["feeds"] |= bad
+        with pytest.raises(PolicyError):
+            parse_policy(changed)
+    del raw["feeds"]
+    assert parse_policy(raw).feeds.backup == "none"  # an older file: no backup
+
+
+def test_the_price_providers_change_by_two_people_and_are_shown() -> None:
+    kw = _staffed()
+    shown = api("GET", "/admin/price-feeds", **kw).json()
+    assert (shown["main"], shown["backup"], shown["router"]) == ("twelve_data", "none", None)
+    assert shown["providers"] == ["twelve_data", "oanda"] and shown["limits"]["divergence_bp"] == 50
+    bad = api(
+        "PUT", "/admin/price-feeds", {"main": "oanda", "backup": "oanda", "reason": "x"}, **kw
+    )
+    assert bad.status_code == 422, bad.text
+    body = {"main": "twelve_data", "backup": "oanda", "reason": "OANDA account ready"}
+    put = api("PUT", "/admin/price-feeds", body, **kw)
+    assert put.status_code == 200, put.text
+    assert api("GET", "/admin/price-feeds", **kw).json()["backup"] == "none"  # not yet
+    _approve(kw, put.json()["proposal"]["id"])
+    assert api("GET", "/admin/price-feeds", **kw).json()["backup"] == "oanda"
