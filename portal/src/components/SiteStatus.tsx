@@ -11,6 +11,14 @@ export interface SiteStatus {
   /** D-14.23: published when the payout reserve is short, never silent. */
   payouts_delayed?: boolean;
   payouts_delayed_since?: number | null;
+  /** Rule AC03: published changes of trading conditions. */
+  trading_notices?: TradingNotice[];
+}
+
+export interface TradingNotice {
+  config_version: string;
+  effective_at: number;
+  summary: string;
 }
 
 export type ClosedKind = "maintenance" | "registration_closed";
@@ -103,6 +111,22 @@ export function MaintenanceBanner({ status }: { status: SiteStatus }) {
   return (
     <div className="maintenance-banner" role="status">
       Maintenance: new registrations and challenge purchases are paused. Sign in, trading and payouts work as usual.
+    </div>
+  );
+}
+
+/** Rule AC03: each published change of trading conditions, with its date,
+across the top of every page until a week after it takes effect. */
+export function TradingNoticeBanner({ status }: { status: SiteStatus }) {
+  const notices = status.trading_notices ?? [];
+  if (notices.length === 0) return null;
+  return (
+    <div className="maintenance-banner" role="note" aria-label="Trading condition changes">
+      {notices.map((n) => (
+        <p key={n.config_version} style={{ margin: 0, whiteSpace: "pre-wrap" }}>
+          Trading conditions change from {new Date(n.effective_at).toISOString().slice(0, 16).replace("T", " ")} UTC: {n.summary}
+        </p>
+      ))}
     </div>
   );
 }

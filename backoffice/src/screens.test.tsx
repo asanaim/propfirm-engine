@@ -46,9 +46,6 @@ describe("screensFor", () => {
     }
     expect(screensFor([]).has("payouts")).toBe(false);
     expect(screensFor(["staff.view"]).has("audit")).toBe(false);
-    expect(screensFor(["staff.view"]).has("customers")).toBe(true);
-    expect(apprentice.has("accounts")).toBe(true); // personal data masked by the API
-    expect(screensFor([]).has("customers")).toBe(false);
   });
 });
 

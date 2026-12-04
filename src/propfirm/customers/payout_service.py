@@ -10,6 +10,7 @@ on the PO); sent payouts are polled until the provider confirms them.
 
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import Any, Protocol
 
 from propfirm.analysis import ShortHold, short_hold, trades_from
@@ -29,6 +30,7 @@ from propfirm.customers.payouts import (
 )
 from propfirm.customers.providers import PayoutOrder, PayoutProvider
 from propfirm.customers.store import CifRecord, CustomerStore
+from propfirm.customers.terms import under_terms
 from propfirm.customers.transfers import WithdrawalRails, WithdrawalUnavailable
 from propfirm.journal.inputs import DebitPayout
 from propfirm.policy import PolicySource, parse_percent
@@ -170,7 +172,8 @@ class Payouts:
                 None if rules.get("floor_restarts_after_payout", True) else live["max_floor_cents"]
             ),
         )
-        return eligibility(policy, account, now)
+        policy, bought = under_terms(policy, product, await self._customers.terms(record.ord))
+        return eligibility(policy, replace(account, product=bought), now)
 
     # --- the trader -----------------------------------------------------------------
 

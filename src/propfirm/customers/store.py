@@ -44,9 +44,10 @@ from propfirm.customers.notifications import (
     purchase_notice,
     wording,
 )
+from propfirm.customers.terms import Terms, terms_from_json, terms_json, terms_of
 from propfirm.pgschema import GUARD_DELETES, Conn, check_schema
 from propfirm.pgschema import migrate as _migrate
-from propfirm.policy import stage_of
+from propfirm.policy import Policy, stage_of
 
 _LOCK_CLASS = 0x63757374  # "cust"
 
@@ -1444,6 +1445,24 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        43,
+        """
+        -- rule AC03: the money terms each order was bought on
+        CREATE TABLE {s}.order_terms (
+            ord text PRIMARY KEY REFERENCES {s}.orders (ord),
+            terms jsonb NOT NULL,
+            recorded_at bigint NOT NULL
+        );
+        CREATE FUNCTION {s}.terms_fixed() RETURNS trigger LANGUAGE plpgsql AS $fn$
+        BEGIN
+            RAISE EXCEPTION 'the terms an order was bought on never change (rule AC03)';
+        END $fn$;
+        CREATE TRIGGER order_terms_fixed BEFORE UPDATE ON {s}.order_terms
+            FOR EACH ROW EXECUTE FUNCTION {s}.terms_fixed();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 
@@ -1622,43 +1641,6 @@ class CustomerStore:
     async def cif(self, cif: str) -> CifRecord | None:
         row = await self._pool.fetchrow(f"SELECT * FROM {self._s}.cif WHERE cif = $1", cif)
         return None if row is None else _cif(row)
-
-    async def customers(
-        self, search: str | None = None, status: str | None = None, limit: int = 200
-    ) -> list[CifRecord]:
-        """Newest first; `search` matches the CIF, the email or the name
-        (case-insensitive, as a substring)."""
-        pattern = (
-            None
-            if not search
-            else "%" + search.replace("\\", "").replace("%", "\\%").replace("_", "\\_") + "%"
-        )
-        rows = await self._pool.fetch(
-            f"SELECT * FROM {self._s}.cif WHERE ($1::text IS NULL OR status = $1)"
-            f" AND ($2::text IS NULL OR cif ILIKE $2 OR email ILIKE $2 OR full_name ILIKE $2)"
-            f" ORDER BY created_at DESC, cif DESC LIMIT $3",
-            status,
-            pattern,
-            limit,
-        )
-        return [_cif(r) for r in rows]
-
-    async def account_counts(self) -> dict[str, int]:
-        """Accounts per CIF."""
-        rows = await self._pool.fetch(
-            f"SELECT cif, count(*) AS n FROM {self._s}.accounts GROUP BY cif"
-        )
-        return {r["cif"]: int(r["n"]) for r in rows}
-
-    async def all_accounts(self, stage: str | None = None, limit: int = 500) -> list[AccountRecord]:
-        """Every account, newest first, of one stage (s1, s2, funded) or all."""
-        rows = await self._pool.fetch(
-            f"SELECT * FROM {self._s}.accounts WHERE ($1::text IS NULL OR stage = $1)"
-            f" ORDER BY created_at DESC, acc DESC LIMIT $2",
-            stage,
-            limit,
-        )
-        return [AccountRecord(**dict(r)) for r in rows]
 
     async def cif_by_subject(self, subject: str) -> CifRecord | None:
         row = await self._pool.fetchrow(f"SELECT * FROM {self._s}.cif WHERE subject = $1", subject)
@@ -1915,6 +1897,7 @@ class CustomerStore:
         retake_of: str | None = None,
         hold_since: int = 0,
         addon_cents: int = 0,
+        terms: Terms | None = None,
     ) -> OrderRecord:
         """With `retake_of`, the order uses that breached order's retake;
         refused (RetakeTakenError) if another order placed since `hold_since`
@@ -1960,6 +1943,8 @@ class CustomerStore:
                 if exc.constraint_name == "orders_one_trial":
                     raise TrialTakenError(cif) from None
                 raise
+            if terms is not None:
+                await self._keep_terms(conn, ord_id, terms, ts)
             facts = {
                 "product_id": product_id,
                 "size_cents": size_cents,
@@ -1982,6 +1967,39 @@ class CustomerStore:
                     ts,
                 )
             return await self._append(conn, ord_id, "created", ts, facts)
+
+    async def _keep_terms(self, conn: Conn, ord_id: str, terms: Terms, ts: int) -> None:
+        await conn.execute(
+            f"INSERT INTO {self._s}.order_terms (ord, terms, recorded_at) "
+            f"VALUES ($1, $2::jsonb, $3) ON CONFLICT (ord) DO NOTHING",
+            ord_id,
+            json.dumps(terms_json(terms)),
+            ts,
+        )
+
+    async def terms(self, ord_id: str) -> Terms | None:
+        """The money terms the order was bought on (rule AC03)."""
+        found = await self._pool.fetchval(
+            f"SELECT terms FROM {self._s}.order_terms WHERE ord = $1", ord_id
+        )
+        return None if found is None else terms_from_json(json.loads(found))
+
+    async def backfill_terms(self, policy: Policy, ts: int) -> int:
+        """Orders from before the copies were kept take the terms in force
+        once, at the first start with them, and keep those."""
+        rows = await self._pool.fetch(
+            f"SELECT o.ord, o.product_id FROM {self._s}.orders o "
+            f"LEFT JOIN {self._s}.order_terms t ON t.ord = o.ord WHERE t.ord IS NULL"
+        )
+        known = {p.id: p for p in policy.products}
+        done = 0
+        async with self._pool.acquire() as conn, conn.transaction():
+            for row in rows:
+                product = known.get(row["product_id"])
+                if product is not None:
+                    await self._keep_terms(conn, row["ord"], terms_of(policy, product), ts)
+                    done += 1
+        return done
 
     async def set_provider_ref(self, ord_id: str, provider_ref: str, ts: int) -> OrderRecord:
         """The invoice exists: record the provider's reference."""

@@ -54,6 +54,7 @@ from propfirm.customers.store import (
     RetakeTakenError,
     TrialTakenError,
 )
+from propfirm.customers.terms import terms_of
 from propfirm.journal.inputs import Input, OpenAccount
 from propfirm.policy import (
     AddonOffer,
@@ -247,6 +248,7 @@ class Checkout:
                 retake_of=basis,
                 hold_since=hold_since,
                 addon_cents=quote.addon_cents,
+                terms=terms_of(policy, product),
             )
         except RetakeTakenError:
             raise CheckoutError("retake_taken", "this breach's retake is already in use") from None
@@ -285,6 +287,7 @@ class Checkout:
                 rsv_id=rules.rsv_id,
                 provider="trial",
                 ts=ts,
+                terms=terms_of(policy, product),
             )
         except TrialTakenError:
             raise CheckoutError("trial_used", "the free trial was already used") from None

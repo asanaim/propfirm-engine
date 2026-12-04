@@ -1345,3 +1345,20 @@ an email to each trader about their own accounts (D-15.10).
 - Not automatic: no draft is proposed or sent on a schedule. One click a
   week is the lowest cost, and a person checks every claim before it goes
   out.
+
+D-15.11, rule versioning (AC03; 4 Dec 2026). Taken as the cheapest
+sustainable reading, checked against FTMO and FundedNext, which keep
+existing accounts on their bought rules and announce condition changes
+with an effective date.
+- An order's terms are copied when it is made. Orders made before this
+  change get the terms in force at the first start after it.
+- A new order, including a retake, takes the current terms.
+- Security and process switches are not terms: the current ones apply.
+- Notice of a trading condition change: 3 days (`[trading] notice_days`;
+  0 switches the gate off). Swap rates and holiday closures need none.
+- A new trading config version that mixes exempt and notified changes
+  waits whole.
+- A change in the trader's favour is not applied to existing accounts
+  automatically.
+- Not bound by the copy: scaling step and review terms other than the
+  profit split.

@@ -5,7 +5,7 @@ import { AdminContext, testDataProvider } from "react-admin";
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { BackOfficeContext } from "./context";
-import { fill, type NoticesView, NoticesPage, problems } from "./Notices";
+import { fill, noticeBody, type NoticesView, NoticesPage, problems } from "./Notices";
 
 const VIEW: NoticesView = {
   channels: ["email"],
@@ -29,6 +29,17 @@ describe("notification templates (rule AC12)", () => {
     expect(fill("Hi {full_name} {x}", { full_name: "Ada" })).toBe("Hi Ada {x}");
     expect(problems("{new_wallet} {time}", ["new_wallet", "time", "action"], ["new_wallet", "action"])).toEqual(["must include {action}"]);
     expect(problems("{pw} {", ["a"], [])).toEqual(["unknown variable {pw}", "braces are only for variables"]);
+  });
+
+  it("builds a trading condition notice only from complete fields (rule AC03)", () => {
+    expect(noticeBody("trading-v9", "2026-12-14 22:00", "Metal 1:25.", "risk")).toEqual({
+      config_version: "trading-v9",
+      effective_at: Date.UTC(2026, 11, 14, 22, 0),
+      summary: "Metal 1:25.",
+      reason: "risk",
+    });
+    expect(noticeBody("trading-v9", "14/12/2026", "Metal 1:25.", "risk")).toBeNull();
+    expect(noticeBody("trading-v9", "2026-12-14 22:00", " ", "risk")).toBeNull();
   });
 
   it("previews with sample values and proposes new wording with a reason", async () => {

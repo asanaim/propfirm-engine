@@ -24,8 +24,10 @@ from propfirm.customers.onboarding import (
     onboarding_state,
 )
 from propfirm.customers.store import OrderRecord
+from propfirm.customers.terms import terms_from_json
 from propfirm.pgschema import Conn, check_schema
 from propfirm.rules.addons import addons_of, with_addons
+from propfirm.rules.products import Stage
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,20 +101,26 @@ class OnboardingStore:
     # --- creating ---------------------------------------------------------------------
 
     async def from_progressions(self, rsv_for: dict[str, str], ts: int) -> list[str]:
-        """An onboarding for every approved funded review without one;
-        `rsv_for` maps product id to its funded rule set in force (products
-        missing from it wait). Return the new ONB ids."""
+        """An onboarding for every approved funded review without one, on
+        the funded rule set the order was bought on (rule AC03); an order
+        with no copy takes `rsv_for`, product id to the funded rule set in
+        force (products missing from it wait). Return the new ONB ids."""
         s = self._s
         rows = await self._pool.fetch(
-            f"SELECT p.*, a.rsv_id AS from_rsv_id FROM {s}.progressions p "
+            f"SELECT p.*, a.rsv_id AS from_rsv_id, t.terms AS bought FROM {s}.progressions p "
             f"JOIN {s}.accounts a ON a.acc = p.from_acc "
+            f"LEFT JOIN {s}.order_terms t ON t.ord = p.ord "
             f"LEFT JOIN {s}.onboardings o ON o.prg = p.prg "
             f"WHERE p.status = 'approved' AND p.to_stage = 'funded' AND o.onb IS NULL "
             f"ORDER BY p.prg"
         )
         created = []
         for row in rows:
-            rsv_id = rsv_for.get(row["product_id"])
+            if row["bought"] is None:
+                rsv_id = rsv_for.get(row["product_id"])
+            else:
+                stages = terms_from_json(json.loads(row["bought"])).stages
+                rsv_id = next((r.rsv_id for r in stages if r.stage is Stage.FUNDED), None)
             if rsv_id is None:
                 continue
             # the passed account's add-ons (D-13.18) go with it to funded

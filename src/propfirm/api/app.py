@@ -245,6 +245,7 @@ from propfirm.settings.site import (
     token_values,
 )
 from propfirm.settings.store import ChangeStatus, Proposal
+from propfirm.settings.trading_notice import TradingNotice, trading_notice_json
 from propfirm.staff.cutoff import Cutoffs, IdentityError, cutoff_view
 from propfirm.staff.desk import (
     ApprenticeDesk,
@@ -392,20 +393,6 @@ class Customers(Protocol):
     async def account(self, acc: str) -> AccountRecord | None: ...
 
     async def cif(self, cif: str) -> CifRecord | None: ...
-
-
-class CustomerList(Protocol):
-    """The customer and account lists of the back office."""
-
-    async def customers(
-        self, search: str | None = None, status: str | None = None, limit: int = 200
-    ) -> list[CifRecord]: ...
-
-    async def account_counts(self) -> dict[str, int]: ...
-
-    async def all_accounts(
-        self, stage: str | None = None, limit: int = 500
-    ) -> list[AccountRecord]: ...
 
 
 def _today() -> date:
@@ -1036,6 +1023,13 @@ class SiteModeBody(_Body):
     reason: Reason
 
 
+class TradingNoticeBody(_Body):
+    config_version: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    effective_at: StrictInt
+    summary: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    reason: Reason
+
+
 class PolicyPageBody(_Body):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     body: Annotated[str, StringConstraints(min_length=1, max_length=100_000)]
@@ -1324,12 +1318,6 @@ def account_record_view(a: AccountRecord) -> dict[str, Any]:
         "onboarding": a.onboarding,
         "created_at": a.created_at,
     }
-
-
-def _live_summary(live: dict[str, Any] | None) -> dict[str, Any]:
-    """The live state's headline figures (None before the engine has it)."""
-    keys = ("status", "balance_cents", "equity_cents", "trading_days", "target_balance_cents")
-    return {k: (live or {}).get(k) for k in keys}
 
 
 def progression_view(p: ProgressionRecord) -> dict[str, Any]:
@@ -1992,6 +1980,22 @@ def _refused(exc: CheckoutError) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
 
 
+async def _engine_conditions(deps: Deps) -> dict[str, Any]:
+    """The trading conditions the engine applies now (rule AC03); empty when
+    it has published none, and the policy's own values are then shown."""
+    if deps.live is None:
+        return {}
+    found: dict[str, Any] = ((await deps.live.head()) or {}).get("conditions") or {}
+    return found
+
+
+async def _trading_notices(deps: Deps) -> list[dict[str, Any]]:
+    if deps.settings is None:
+        return []
+    found = (await deps.settings.trading_notices()).values()
+    return [trading_notice_json(n) for n in sorted(found, key=lambda n: -n.effective_at)]
+
+
 async def _mode(deps: Deps) -> SiteMode:
     """The site mode in force (rule AC17); open when settings are not attached."""
     return SiteMode() if deps.settings is None else await deps.settings.mode()
@@ -2094,17 +2098,22 @@ def create_app(
         decimal, or the second for JPY pairs; others: one point). No prices:
         those are licensed to signed-in users only."""
         out = []
+        held = (await _engine_conditions(deps)).get("symbols", {})
         for i in (await _policy(deps)).trading.instruments:
             forex = i.symbol.asset_class == AssetClass.FOREX
             places = i.digits - 1 if forex else i.digits
-            pct = Decimal(i.commission.numerator * 100) / Decimal(i.commission.denominator)
+            leverage, commission = i.leverage, i.commission
+            if i.name in held:  # rule AC03: a change not yet in force is not shown
+                leverage = Fraction(held[i.name]["leverage"])
+                commission = Fraction(held[i.name]["commission"])
+            pct = Decimal(commission.numerator * 100) / Decimal(commission.denominator)
             out.append(
                 {
                     "symbol": i.name,
                     "asset_class": str(i.symbol.asset_class),
                     "digits": i.digits,
                     "contract_size": i.contract_size,
-                    "leverage": f"{i.leverage.numerator}/{i.leverage.denominator}",
+                    "leverage": f"{leverage.numerator}/{leverage.denominator}",
                     "quote_currency": i.quote_currency,
                     "pip": f"{Decimal(1).scaleb(-places):f}",
                     "pip_name": "pip" if forex else "point",
@@ -4321,7 +4330,9 @@ def create_app(
             },
             {
                 "name": "Trading configuration version",
-                "value": policy.trading.config_version,
+                "value": (await _engine_conditions(deps)).get(
+                    "config_version", policy.trading.config_version
+                ),
                 "explains": "The version of the instrument and trading settings in force.",
                 "why_fixed": "Set by the policy file; product changes go through Setting "
                 "proposals.",
@@ -5064,12 +5075,38 @@ def create_app(
             since = await deps.reserve.since() if delayed else None
         return {
             **mode_json(mode),
+            # rule AC03: shown on every page until a week after the change
+            "trading_notices": [
+                n
+                for n in await _trading_notices(deps)
+                if n["effective_at"] > deps.clock() - 7 * 86_400_000
+            ],
             "registering": mode.registering,
             "selling": mode.selling,
             # D-14.23: a delay is published, never silent
             "payouts_delayed": delayed,
             "payouts_delayed_since": since,
         }
+
+    @app.put("/admin/trading-notice")
+    async def propose_trading_notice(
+        deps: D, me: SettingsChanger, body: TradingNoticeBody
+    ) -> dict[str, Any]:
+        """Announce a change of trading conditions: a proposal a second admin
+        or owner approves, which publishes it (rules AC00, AC03)."""
+        try:
+            setting = TradingNotice(body.config_version, body.effective_at, body.summary)
+        except PolicyError as exc:
+            raise HTTPException(
+                status_code=422, detail={"code": "invalid", "message": str(exc)}
+            ) from exc
+        return await propose_setting(deps, me, setting, body.reason)
+
+    @app.get("/trading/notices")
+    async def public_trading_notices(deps: D) -> list[dict[str, Any]]:
+        """Every published notice of a trading condition change, the latest
+        effective first (rule AC03, public)."""
+        return await _trading_notices(deps)
 
     @app.put("/admin/site-mode")
     async def propose_site_mode(deps: D, me: SettingsChanger, body: SiteModeBody) -> dict[str, Any]:

@@ -78,6 +78,11 @@ from propfirm.settings.site import (
     section_from_json,
     section_json,
 )
+from propfirm.settings.trading_notice import (
+    TRADING_NOTICE,
+    TradingNotice,
+    trading_notice_json,
+)
 
 COUNTRY_GATING = "country_gating"
 STAGE_LIMITS = "stage_limits"
@@ -161,6 +166,7 @@ type Setting = (
     | MethodSecret
     | Offering
     | Extension
+    | TradingNotice
 )
 
 
@@ -227,6 +233,7 @@ def apply_changes(base: Policy, changes: Iterable[SettingChange]) -> Policy:
                 | PaymentMethod()
                 | MethodSecret()
                 | Extension()
+                | TradingNotice()
             ):
                 pass  # not part of the policy: `stand_in_in_force`, `policy_pages`
     access = base.access
@@ -328,6 +335,15 @@ def public_json(setting: Setting) -> tuple[str, dict[str, Any]]:
     return to_json(setting)
 
 
+def trading_notices(changes: Iterable[SettingChange]) -> dict[str, TradingNotice]:
+    """The published notice of each trading config version (the latest wins)."""
+    return {
+        c.setting.config_version: c.setting
+        for c in sorted(changes, key=lambda c: c.id)
+        if isinstance(c.setting, TradingNotice)
+    }
+
+
 def stand_in_in_force(changes: Iterable[SettingChange], now: int) -> StandIn | None:
     """The owners' stand-in approver at `now`: the latest stand-in change,
     if it names someone and has not run out."""
@@ -384,6 +400,8 @@ def to_json(setting: Setting) -> tuple[str, dict[str, Any]]:
             return OFFERING, offering_json(setting)
         case Extension():
             return EXTENSION, extension_json(setting)
+        case TradingNotice():
+            return TRADING_NOTICE, trading_notice_json(setting)
         case PolicyPage():
             return POLICY_PAGE, {"slug": setting.slug, "title": setting.title, "body": setting.body}
 
@@ -430,6 +448,8 @@ def from_json(kind: str, value: Mapping[str, Any]) -> Setting:
         return offering_from_json(value)
     if kind == EXTENSION:
         return extension_from_json(value)
+    if kind == TRADING_NOTICE:
+        return TradingNotice(value["config_version"], value["effective_at"], value["summary"])
     if kind == POLICY_PAGE:
         slug, title, body = value["slug"], value["title"], value["body"]
         if not all(isinstance(v, str) for v in (slug, title, body)):

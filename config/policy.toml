@@ -112,6 +112,11 @@ unpaid_hold_hours = 24
 
 [trading]
 config_version = "trading-v8"  # v8: market break rule; v7: holidays, no cancel when closed
+# Rule AC03: days between a published notice and a change of leverage, lot
+# caps, spreads, commissions or weekly sessions (Setting proposals; a
+# second person approves). Swap rates, holiday closures and the feed guard
+# need none. 0: off.
+notice_days = 3
 delay_threshold_ms = 2000      # older updates freeze the symbol
 gap_threshold_ms = 60000       # no update for longer freezes the symbol
 gap_threshold_ms_by_symbol = {}  # e.g. { "XAU/USD" = 90000 }

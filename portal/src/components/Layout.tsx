@@ -5,7 +5,7 @@ import { config } from "../config";
 import { PolicyGate, PolicyLinks } from "../pages/PolicyPages";
 import { Link, usePath } from "../router";
 import { NewsletterForm } from "./Newsletter";
-import { FooterContact, MaintenanceBanner, useSiteStatus } from "./SiteStatus";
+import { FooterContact, MaintenanceBanner, TradingNoticeBanner, useSiteStatus } from "./SiteStatus";
 
 type Theme = "light" | "dark";
 const THEME_KEY = "portal-theme";
@@ -131,6 +131,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       </header>
       <MaintenanceBanner status={site.status} />
+      <TradingNoticeBanner status={site.status} />
       <main id="main" tabIndex={-1}>
         <PolicyGate />
         {children}

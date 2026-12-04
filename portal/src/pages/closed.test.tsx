@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { ClosedPage, MaintenanceBanner, OPEN } from "../components/SiteStatus";
+import { ClosedPage, MaintenanceBanner, OPEN, TradingNoticeBanner } from "../components/SiteStatus";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { OverviewPage } from "./OverviewPage";
 
@@ -27,6 +27,16 @@ describe("maintenance and registration closed (rule AC17)", () => {
     expect(screen.queryByRole("status")).toBeNull();
     rerender(<MaintenanceBanner status={{ ...OPEN, maintenance: true, registering: false, selling: false }} />);
     expect(screen.getByRole("status")).toHaveTextContent("trading and payouts work as usual");
+  });
+});
+
+describe("trading condition notices (rule AC03)", () => {
+  it("shows each published change with its date, and nothing without one", () => {
+    const { rerender } = render(<TradingNoticeBanner status={OPEN} />);
+    expect(screen.queryByRole("note")).toBeNull();
+    const notice = { config_version: "trading-v9", effective_at: Date.UTC(2026, 11, 14, 22, 0), summary: "Metal leverage becomes 1:25." };
+    rerender(<TradingNoticeBanner status={{ ...OPEN, trading_notices: [notice] }} />);
+    expect(screen.getByRole("note")).toHaveTextContent("from 2026-12-14 22:00 UTC: Metal leverage becomes 1:25.");
   });
 });
 

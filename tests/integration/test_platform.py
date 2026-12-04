@@ -23,6 +23,7 @@ from propfirm.journal.runner import Runner
 from propfirm.journal.stream import InputStreamWriter
 from propfirm.market.types import PriceUpdate
 from propfirm.policy import DEFAULT_POLICY, Policy, PolicyError, load_policy, parse_policy
+from propfirm.service import engine as engine_service
 from propfirm.service.config import ServiceConfig
 from propfirm.service.engine import run
 from propfirm.service.feeder import now_ms
@@ -30,6 +31,8 @@ from propfirm.service.gateway import Gateway
 from propfirm.service.live import LiveReader
 from propfirm.service.projector import HistoryReader, Projector
 from propfirm.service.setup import setup_from_policy
+from propfirm.settings.store import SettingsStore
+from propfirm.settings.trading_notice import TradingNotice
 from tests.auth_rig import FakeCustomers, bearer, verifier
 
 pytestmark = pytest.mark.integration
@@ -303,13 +306,15 @@ def test_projector_waits_for_the_journal_and_takes_one_lock(
 
 
 def test_policy_edits_reach_the_engine_on_restart(
-    database_url: str, valkey_url: str, pg_schema: str
+    database_url: str, valkey_url: str, pg_schema: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr(engine_service, "NOTICE_CHECK_S", 0.1)
     config = ServiceConfig(
         database_url=database_url,
         valkey_url=valkey_url,
         schema=pg_schema,
         read_schema=f"{pg_schema}_r",
+        settings_schema=f"{pg_schema}_set",
         stream=f"test:inputs:{uuid.uuid4().hex}",
         block_ms=50,
         publish_ms=1,
@@ -323,12 +328,25 @@ def test_policy_edits_reach_the_engine_on_restart(
     same_version = copy.deepcopy(raw)
     same_version["products"][0]["stages"][0].update(version=3)
 
-    async def life(policy: Policy) -> Runner:
+    async def life(policy: Policy, seconds: float = 0.5) -> Runner:
         stop = asyncio.Event()
         task = asyncio.create_task(run(config, setup_from_policy(shipped), stop, policy))
-        await asyncio.sleep(0.5)
+        await asyncio.sleep(seconds)
         stop.set()
         return await asyncio.wait_for(task, timeout=10)
+
+    async def publish_notice(version: str) -> None:
+        pool = await asyncpg.create_pool(database_url, min_size=1, max_size=1)
+        try:
+            store = await SettingsStore.open(pool, config.settings_schema)
+            notice = TradingNotice(
+                version,
+                now_ms() + 2_000,  # due while the engine runs
+                "Metal leverage becomes 1:25.",
+            )
+            await store.record(notice, "a", None, "announce", 1, applied=True)
+        finally:
+            await pool.close()
 
     async def scenario() -> None:
         client = avalkey.Valkey.from_url(valkey_url)
@@ -337,10 +355,17 @@ def test_policy_edits_reach_the_engine_on_restart(
             assert first.machine.supervisor.engine.config_version == "trading-v8"
             second = await life(edited)  # the journal keeps its setup; edits arrive as inputs
             engine = second.machine.supervisor.engine
-            assert "lite-s1-v3" in second.machine.rule_sets
+            assert "lite-s1-v3" in second.machine.rule_sets  # product rules go at once
+            assert second.machine.rule_sets["lite-s1-v3"].daily_loss == Fraction(3, 100)
+            assert engine.config_version == "trading-v8"  # rule AC03: held, no notice yet
+            head = await LiveReader(client, config.live_prefix).head()
+            assert head is not None and head["conditions"]["config_version"] == "trading-v8"
+            assert head["conditions"]["symbols"]["XAU/USD"]["leverage"] != "25/1"
+            await publish_notice("trading-v9")
+            third = await life(edited, 5.0)  # held at start, applied when due
+            engine = third.machine.supervisor.engine
             assert engine.config_version == "trading-v9"
             assert engine.instruments["XAU/USD"].leverage == 25
-            assert second.machine.rule_sets["lite-s1-v3"].daily_loss == Fraction(3, 100)
             with pytest.raises(PolicyError, match="raise the stage's version"):
                 await life(parse_policy(same_version))
         finally:
@@ -349,6 +374,9 @@ def test_policy_edits_reach_the_engine_on_restart(
             ]:
                 await client.delete(key)
             await client.aclose()
+            conn = await asyncpg.connect(database_url)
+            await conn.execute(f"DROP SCHEMA IF EXISTS {config.settings_schema} CASCADE")
+            await conn.close()
 
     asyncio.run(scenario())
 

@@ -34,10 +34,17 @@ which need Docker).
 
 ## Already in the engine before this change
 
-AC03, rule versioning: in place for product rule sets (an account keeps
-the version it was bought on; a stage-limits change makes a new version).
-Trading conditions carry `trading.config_version`. Advance notice to
-traders before a trading-condition change: not started.
+AC03, rule versioning (completed 4 Dec 2026, D-15.11). An order keeps a
+copy of the program and money terms it was bought on (customers migration
+43): every stage's rules, and the profit split and payout terms. Later
+stages, the funded contract and payouts use that copy. A change of trading
+conditions in the policy file waits until its notice is proposed, approved
+by a second person and due (`PUT /admin/trading-notice`, back office:
+Notification templates); the portal shows it on every page and
+`GET /trading/notices` lists it. Not in place: symbol removal as close
+only (there is no removal mechanism), account reset (there is none), and
+automatic application of a change in the trader's favour to existing
+accounts.
 
 AC04, audit trail: in place (hash-chained, anchored, shipped to a SIEM).
 
