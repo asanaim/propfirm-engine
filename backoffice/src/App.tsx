@@ -1,3 +1,4 @@
+import { PriceFeedsPage } from "./PriceFeeds";
 import { Route } from "react-router-dom";
 import { Admin, CustomRoutes, Resource } from "react-admin";
 import type { UserManager } from "oidc-client-ts";
@@ -112,6 +113,7 @@ export function App({ api, manager }: { api: Api; manager: UserManager }) {
                 {screens.has("anomalies") ? <Route path="/anomalies" element={<AnomalyReport />} /> : null}
                 {screens.has("audit") ? <Route path="/audit" element={<AuditTrail />} /> : null}
                 {screens.has("news") ? <Route path="/news" element={<NewsDesk />} /> : null}
+                {screens.has("news") ? <Route path="/price-feeds" element={<PriceFeedsPage />} /> : null}
                 {screens.has("cases") ? <Route path="/corrections" element={<CorrectionsPage />} /> : null}
                 {screens.has("cases") ? <Route path="/clusters" element={<ClustersPage />} /> : null}
                 {screens.has("cases") ? <Route path="/classes" element={<ClassesPage />} /> : null}
