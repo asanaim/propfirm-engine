@@ -59,6 +59,10 @@ services:
     profiles: ["platform"]
     build: {context: ., target: runtime}
     restart: unless-stopped
+    # D-15.16: a leader and a hot standby; the standby writes within
+    # [feeds] router_lease_ms of the leader stopping
+    deploy:
+      replicas: 2
     depends_on:
       postgres:
         condition: service_healthy

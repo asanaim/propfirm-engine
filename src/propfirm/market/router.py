@@ -159,6 +159,12 @@ class Router:
         if backup == main:
             raise ValueError("the backup is another provider than the main")
 
+    def resume(self, seq: Mapping[str, int]) -> None:
+        """Continue numbering from `seq`, the engine's input as stored. Exactly
+        from it: a standby numbered the prices it did not write, so its own
+        count runs ahead, and a number skipped is a gap the engine refuses."""
+        self._seq = dict(seq)
+
     def _state(self, symbol: str) -> _Symbol:
         state = self._symbols.get(symbol)
         if state is None:

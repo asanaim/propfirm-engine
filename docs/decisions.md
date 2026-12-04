@@ -1461,3 +1461,33 @@ orders) and D-14.36 are its sources.
     when it is not running.
 - Licensed data: the candidate stream is capped at 10,000 entries and
   deleted by the licensed purge with the input stream.
+
+D-15.16, the two price feed gaps of D-15.15 (AC24; 4 Dec 2026). Each is
+closed by the option with no new running cost.
+- Crypto backup: Twelve Data's REST latest price fills a symbol that its
+  websocket has gone silent on for 5 s, every 5 s, while the market is
+  open (`[feeds] rest_fill_*`; the five crypto symbols). It uses the same
+  subscription and licence, so no new contract is needed. It costs 1 API
+  credit per symbol and poll, spent only during a silence.
+  - Guards: a symbol is filled only by the hours the engine applies, so a
+    closed market never looks open; before hours are published, crypto
+    only. A price unchanged for 6 polls (30 s) stops the fill, as a
+    stalled source. The engine still refuses a price with more decimals
+    than the symbol's digits; REST asks for exactly those (`dp`).
+  - Covers: a websocket or stream failure, the common case. Does not
+    cover: a whole Twelve Data outage. Crypto then freezes as before: no
+    order fills and no stop triggers at a stale price.
+  - Rejected: free exchange feeds (Coinbase, Kraken). Coinbase's market
+    data terms forbid redistributing or displaying the data; its
+    redistribution is sold through partners. A paid second crypto vendor
+    stays open for a buyer.
+- Router single point of failure: two routers run (`deploy.replicas: 2`).
+  They share a lease in Valkey (`[feeds] router_lease_ms`, 3 s), renewed
+  every second by the leader. Every router reads every price, so a
+  standby's state is current. Only the lease holder writes, and the write
+  checks the lease inside Valkey in the same step (a script), so a
+  stalled former leader can never write after a takeover. The new leader
+  numbers from the input as stored, keeping the sequence contiguous.
+  Cost: one more small container on the same host. A host or Valkey
+  failure still stops prices; that is the warm standby host of the
+  strategic review (D8), not built here.

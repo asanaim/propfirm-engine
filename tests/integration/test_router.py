@@ -20,6 +20,7 @@ from propfirm.service.router import (
     RouterService,
     candidates_key,
     feeds_key,
+    lease_key,
     router_seq_key,
 )
 from propfirm.service.twelvedata import Connector
@@ -191,3 +192,47 @@ def test_feed_events_are_kept_without_prices_and_notify_the_risk_desk(
 def test_the_shipped_policy_has_no_backup_until_the_owner_chooses_one() -> None:
     feeds = load_policy().feeds
     assert (feeds.main, feeds.backup) == ("twelve_data", "none")
+
+
+def test_a_standby_takes_over_and_a_leader_past_its_lease_cannot_write(valkey_url: str) -> None:
+    """D-15.16: one writer at a time, and the sequence stays contiguous."""
+    stream = f"test:inputs:{uuid.uuid4().hex}"
+    clock = [T]
+    feeds = FeedsPolicy("twelve_data", "oanda")
+
+    def price(at: int, value: int) -> Candidate:
+        return Candidate("twelve_data", EUR, at - 5, at, value)
+
+    async def go() -> None:
+        client = avalkey.Valkey.from_url(valkey_url)
+        try:
+            a = RouterService(client, stream, feeds, Sink(), lambda: clock[0], (EUR,), name="a")
+            b = RouterService(client, stream, feeds, Sink(), lambda: clock[0], (EUR,), name="b")
+            for r in (a, b):
+                await r.load_seq()
+            await a.hold()
+            await b.hold()
+            assert (a.leader, b.leader) == (True, False)
+            for n in range(3):
+                for r in (a, b):  # both read every candidate
+                    await r.offer(price(T + n, 108_000 + n))
+            assert (a.forwarded, b.forwarded) == (3, 0)
+            # a stalls past its lease: it lapses and b takes over
+            await client.delete(lease_key(stream))
+            clock[0] += feeds.lease_ms
+            await b.hold()
+            assert b.leader
+            await b.offer(price(T + 10, 108_010))
+            # a wakes and writes before noticing: refused in Valkey
+            await a.offer(price(T + 10, 108_010))
+            assert not a.leader and a.forwarded == 3
+            await a.hold()
+            assert not a.leader  # b renews; a stays standby
+            prices = await _engine_prices(client, stream)
+            assert [p.seq for p in prices] == [1, 2, 3, 4]
+            assert prices[-1].price == 108_010
+        finally:
+            await client.delete(stream, router_seq_key(stream), lease_key(stream))
+            await client.aclose()
+
+    asyncio.run(go())

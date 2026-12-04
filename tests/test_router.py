@@ -177,3 +177,12 @@ def test_candidates_survive_the_stream_and_are_checked() -> None:
         decode_candidate({})
     with pytest.raises(ValueError):
         RouterConfig(failover_ms=0)
+
+
+def test_a_router_taking_over_numbers_from_the_input_as_stored() -> None:
+    r = router(seq={EUR: 5})
+    for n in range(3):
+        r.offer(td(T + n))  # a standby: numbered 6 to 8, never written
+    r.resume({EUR: 6})  # the leader wrote 6 only
+    update, _ = r.offer(td(T + 10))
+    assert update is not None and update.seq == 7

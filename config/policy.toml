@@ -133,6 +133,18 @@ divergence_bp = 50             # [DEFAULT] 0.5 %
 divergence_bp_by_symbol = {}   # e.g. { "XTI/USD" = 100 }
 divergence_updates = 3
 divergence_age_ms = 2000       # compare only with a backup price this recent
+# D-15.16: when Twelve Data's websocket falls silent on one of these symbols
+# for rest_fill_after_ms, its REST prices fill in every rest_fill_every_ms
+# while the market is open (1 API credit per symbol and poll, only during a
+# silence). A price unchanged for rest_fill_same_limit polls stops the fill.
+# Crypto: no other backup exists (OANDA lists none).
+rest_fill_symbols = ["BTC/USD", "ETH/USD", "LTC/USD", "SOL/USD", "XRP/USD"]
+rest_fill_after_ms = 5000
+rest_fill_every_ms = 5000
+rest_fill_same_limit = 6
+# D-15.16: the routers (leader and standbys) share a lease; a standby takes
+# over when the leader has not renewed it for this long
+router_lease_ms = 3000
 
 [trading]
 config_version = "trading-v8"  # v8: market break rule; v7: holidays, no cancel when closed

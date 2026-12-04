@@ -447,6 +447,28 @@ class FeedsPolicy:
     main: str = "twelve_data"
     backup: str = NONE
     router: RouterConfig = field(default_factory=RouterConfig)
+    rest_fill: RestFillPolicy = field(default_factory=lambda: RestFillPolicy())
+    # rule AC24 (D-15.16): routers run as a leader and hot standbys; the
+    # leader holds a lease it renews, and a standby takes over once it lapses
+    lease_ms: int = 3_000
+
+
+@dataclass(frozen=True, slots=True)
+class RestFillPolicy:
+    """Twelve Data's REST prices fill a symbol its websocket has gone silent
+    on (rule AC24, D-15.16): the same licence and vendor, another channel,
+    1 API credit per symbol and poll, spent only during a silence. A symbol
+    is filled only while its market is open, and no longer once its price
+    has stayed the same for `same_limit` polls (a stalled source)."""
+
+    symbols: tuple[str, ...] = ()
+    after_ms: int = 5_000
+    every_ms: int = 5_000
+    same_limit: int = 6
+
+    def subset(self, names: tuple[str, ...]) -> RestFillPolicy:
+        """Only the symbols this connector streams."""
+        return replace(self, symbols=tuple(s for s in self.symbols if s in names))
 
 
 @dataclass(frozen=True, slots=True)
@@ -878,8 +900,19 @@ def _feeds(t: _Table) -> FeedsPolicy:
         divergence_updates=t.integer("divergence_updates", 1),
         divergence_age_ms=t.integer("divergence_age_ms"),
     )
+    fill = t.texts("rest_fill_symbols")
+    unknown = sorted(set(fill) - {s.name for s in LAUNCH_SYMBOLS})
+    if unknown:
+        raise PolicyError(f"{t.name('rest_fill_symbols')}: unknown symbols {unknown}")
+    rest_fill = RestFillPolicy(
+        symbols=tuple(sorted(set(fill))),
+        after_ms=t.integer("rest_fill_after_ms", 1_000),
+        every_ms=t.integer("rest_fill_every_ms", 1_000),
+        same_limit=t.integer("rest_fill_same_limit", 2),
+    )
+    lease_ms = t.integer("router_lease_ms", 1_000)
     t.done()
-    return FeedsPolicy(main, backup, router)
+    return FeedsPolicy(main, backup, router, rest_fill, lease_ms)
 
 
 def _catalogue(t: _Table) -> CataloguePolicy:

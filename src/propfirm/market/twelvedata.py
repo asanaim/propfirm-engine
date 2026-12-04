@@ -28,6 +28,7 @@ from typing import Any
 from propfirm.market.symbols import SYMBOLS, SymbolSpec
 
 URL = "wss://ws.twelvedata.com/v1/quotes/price"
+REST_URL = "https://api.twelvedata.com"
 HEARTBEAT_SECONDS = 10  # Twelve Data: "advised to be sent every 10 seconds"
 
 
@@ -184,3 +185,44 @@ def to_points(price: Decimal, spec: SymbolSpec) -> int | None:
     if scaled != scaled.to_integral_value():
         return None
     return int(scaled)
+
+
+def rest_price_path(sources: tuple[str, ...], dp: int) -> str:
+    """The REST latest price request for `sources` (Twelve Data symbols), with
+    `dp` decimal places (D-15.16). Twelve Data rounds to `dp`: the same
+    vendor precision as the stream, which sends a symbol's own decimals; the
+    engine still refuses a price with more places than the symbol's digits.
+    The key goes in the Authorization header, never in the path."""
+    if not sources or any("," in s for s in sources):
+        raise TwelveDataError("one or more symbols, none with a comma")
+    if not 0 <= dp <= 11:
+        raise TwelveDataError("dp is 0 to 11")
+    return f"/price?symbol={','.join(sources)}&dp={dp}"
+
+
+def parse_rest_prices(text: str | bytes, asked: tuple[str, ...]) -> dict[str, Decimal]:
+    """The prices in a REST latest price answer, by Twelve Data symbol. One
+    symbol asked: `{"price": "1.08215"}`; several: one such object per
+    symbol. A symbol answered with an error, or not at all, is left out; an
+    answer that is an error as a whole raises."""
+    try:
+        data = json.loads(text, parse_float=_no_float, parse_int=int)
+    except (ValueError, InvalidOperation) as exc:
+        raise TwelveDataError(f"not JSON: {exc}") from None
+    if not isinstance(data, dict):
+        raise TwelveDataError("an answer is a JSON object")
+    if data.get("status") == "error":
+        raise TwelveDataError(f"error {data.get('code')}: {str(data.get('message'))[:200]}")
+    rows = {asked[0]: data} if len(asked) == 1 else data
+    out: dict[str, Decimal] = {}
+    for source in asked:
+        row = rows.get(source)
+        if not isinstance(row, dict) or "price" not in row:
+            continue
+        try:
+            price = Decimal(str(row["price"]))
+        except InvalidOperation:
+            continue
+        if price.is_finite() and price > 0:
+            out[source] = price
+    return out
