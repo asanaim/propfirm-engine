@@ -32,6 +32,7 @@ from propfirm.customers.onboarding_store import (
 )
 from propfirm.customers.providers import Screener
 from propfirm.customers.store import CifRecord, CustomerStore
+from propfirm.customers.terms import under_terms
 from propfirm.journal.inputs import Input, OpenAccount
 from propfirm.policy import PolicySource
 from propfirm.rules.addons import addons_of, base_id
@@ -284,12 +285,15 @@ class Onboarding:
         except KeyError:
             log.warning("%s waits: product %s is not in the policy", onb, record.product_id)
             return record
+        bought_policy, product = under_terms(
+            policy, product, await self._customers.terms(record.ord)
+        )
         base = base_id(record.rsv_id)
         rule_set = next((r for r in product.rule_sets if r.rsv_id == base), None)
         if rule_set is None:
             rule_set = funded_rule_set(product)
         if rule_set is not None and addons_of(record.rsv_id):
-            rule_set = policy.with_addons(rule_set, addons_of(record.rsv_id))  # D-13.18
+            rule_set = bought_policy.with_addons(rule_set, addons_of(record.rsv_id))  # D-13.18
         if rule_set is None or rule_set.rsv_id != record.rsv_id:
             log.warning("%s waits: rule set %s is not in the policy", onb, record.rsv_id)
             return record
@@ -304,7 +308,7 @@ class Onboarding:
         assert result is not None and result.full_name
         contract_id = await self._store.next_contract_id()
         text = render_contract(
-            policy,
+            bought_policy,
             contract_id=contract_id,
             issued_ts=ts,
             trader_name=result.full_name,

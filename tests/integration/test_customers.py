@@ -63,6 +63,7 @@ from propfirm.customers.statements import Statements
 from propfirm.customers.store import CustomerStore, migrate
 from propfirm.customers.subscribers import Subscribers
 from propfirm.customers.support import Support
+from propfirm.customers.terms import terms_of
 from propfirm.customers.transfers import Transfers, WithdrawalRails
 from propfirm.journal.stream import InputStreamWriter
 from propfirm.market.types import PriceUpdate
@@ -684,10 +685,49 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == list(range(1, 43))
+            assert await migrate(conn, schema) == list(range(1, 44))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
             await conn.close()
 
     asyncio.run(scenario())
+
+
+def test_an_order_keeps_its_terms(database_url: str, pg_schema: str) -> None:
+    """Rule AC03: written once, never changed, and back-filled once."""
+
+    async def go() -> None:
+        pool = await asyncpg.create_pool(database_url)
+        try:
+            store = await CustomerStore.open(pool, pg_schema)
+            policy = load_policy()
+            lite = policy.product("lite")
+            cif = await store.register(
+                "sub-terms", "t@example.com", "T", date(1990, 1, 1), "DE", 1, {}
+            )
+            order = await store.create_order(
+                cif.cif,
+                "lite",
+                1_000_000,
+                100,
+                "none",
+                Fraction(0),
+                None,
+                100,
+                "lite-s1-v3",
+                "sandbox",
+                2,
+            )
+            assert await store.terms(order.ord) is None
+            assert await store.backfill_terms(policy, 3) == 1
+            assert await store.terms(order.ord) == terms_of(policy, lite)
+            changed = replace(policy, payouts=replace(policy.payouts, interval_days=90))
+            assert await store.backfill_terms(changed, 4) == 0
+            assert await store.terms(order.ord) == terms_of(policy, lite)
+            with pytest.raises(asyncpg.RaiseError):
+                await pool.execute(f"UPDATE {pg_schema}.order_terms SET recorded_at = 9")
+        finally:
+            await pool.close()
+
+    asyncio.run(go())

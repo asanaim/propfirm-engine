@@ -34,6 +34,7 @@ from propfirm.customers.progression import (
     progression_state,
 )
 from propfirm.customers.store import AccountRecord
+from propfirm.customers.terms import Terms, terms_from_json
 from propfirm.journal.machine import CODEC
 from propfirm.pgschema import Conn, check_schema
 from propfirm.rules.events import AccountBreached, AccountVoided, StagePassed
@@ -97,7 +98,7 @@ class ProgressionStore:
 
     async def record_passes(
         self,
-        plan: Callable[[AccountRecord], Plan],
+        plan: Callable[[AccountRecord, Terms | None], Plan],
         ts: int,
         limit: int = 500,
         notices: Notices | None = None,
@@ -162,7 +163,7 @@ class ProgressionStore:
         conn: Conn,
         event: StagePassed,
         seq: int,
-        plan: Callable[[AccountRecord], Plan],
+        plan: Callable[[AccountRecord, Terms | None], Plan],
         ts: int,
         notices: Notices | None = None,
     ) -> str | None:
@@ -177,7 +178,10 @@ class ProgressionStore:
             return None
         if await conn.fetchval(f"SELECT 1 FROM {s}.progressions WHERE from_acc = $1", account.acc):
             return None  # already recorded (cannot happen past the cursor; kept as a guard)
-        decided = plan(account)
+        bought = await conn.fetchval(
+            f"SELECT terms FROM {s}.order_terms WHERE ord = $1", account.ord
+        )
+        decided = plan(account, None if bought is None else terms_from_json(json.loads(bought)))
         number = await conn.fetchval(f"SELECT nextval('{s}.prg_seq')")
         prg = f"PRG{number:08d}"
         to_stage = None if decided.to_stage is None else decided.to_stage.value

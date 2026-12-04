@@ -24,6 +24,7 @@ from propfirm.customers.lifecycle_store import (
 )
 from propfirm.customers.progression import next_stage
 from propfirm.customers.store import AccountRecord
+from propfirm.customers.terms import Terms, under_terms
 from propfirm.journal.inputs import Input, OpenAccount
 from propfirm.policy import Policy, PolicySource
 from propfirm.rules.addons import addons_of, is_trial, with_addons
@@ -38,14 +39,16 @@ class Submitter(Protocol):
     async def outcome(self, entry_id: str, wait_s: float) -> Outcome: ...
 
 
-def plan_for(policy: Policy, account: AccountRecord) -> Plan:
-    """The stage after the one `account` passed, from `policy`."""
+def plan_for(policy: Policy, account: AccountRecord, terms: Terms | None = None) -> Plan:
+    """The stage after the one `account` passed: of the program as it was
+    bought (`terms`, rule AC03), else as in `policy`."""
     if is_trial(account.rsv_id):
         return Plan(None, None, "free_trial")  # D-13.17: never progresses
     try:
         product = policy.product(account.product_id)
     except KeyError:
         return Plan(None, None, "unknown_product")
+    _, product = under_terms(policy, product, terms)
     following = next_stage(product, Stage(account.stage))
     if following is None:
         return Plan(None, None, "no_next_stage")
@@ -87,7 +90,9 @@ class Lifecycle:
         """Record the passes journaled since the last poll; return new PRG ids."""
         policy = await self._policy.current()
         wording = None if self._notices is None else await self._notices.notices()
-        return await self._store.record_passes(lambda a: plan_for(policy, a), ts, notices=wording)
+        return await self._store.record_passes(
+            lambda a, t: plan_for(policy, a, t), ts, notices=wording
+        )
 
     async def advance(self, ts: int) -> int:
         """Try to open the next account of every progression still

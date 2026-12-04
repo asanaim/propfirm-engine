@@ -338,6 +338,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings = Settings(
             policy, settings_store, gateway, proposals=settings_store, acceptances=settings_store
         )
+        copied = await customers.backfill_terms(await settings.current(), now_ms())
+        if copied:
+            log.info("%d orders took the terms in force as their own (rule AC03)", copied)
         # the serious events' emails use the templates in force (D-14.1, AC12)
         customers.use_notices(settings)
         payout_store.use_notices(settings)
