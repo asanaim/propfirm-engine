@@ -18,7 +18,7 @@ from fractions import Fraction
 from typing import Any
 
 from propfirm.journal.codec import Codec
-from propfirm.policy import Policy, ProductPolicy
+from propfirm.policy import Policy, ProductPolicy, ScalingPolicy
 from propfirm.rules.products import MaxLossKind, RuleSet, Stage, TargetBasis, TieRule
 
 _RULES = Codec((RuleSet, MaxLossKind, Stage, TargetBasis, TieRule))
@@ -62,6 +62,17 @@ class Terms:
     stages: tuple[RuleSet, ...]  # the program's rule-set versions, in stage order
     swing_leverage: Fraction
     swap_free_nights: int
+    # the scaling plan; None on copies written before it was kept (the one in
+    # force then applies)
+    review_days: int | None = None
+    min_net_profit: Fraction | None = None
+    min_paid_payouts: int | None = None
+    scaling_step: Fraction | None = None
+    max_allocation_cents: int | None = None
+
+
+_SCALING_NUMBERS = ("review_days", "min_paid_payouts", "max_allocation_cents")
+_SCALING_SHARES = ("min_net_profit", "scaling_step")
 
 
 def terms_of(policy: Policy, product: ProductPolicy) -> Terms:
@@ -85,6 +96,29 @@ def terms_of(policy: Policy, product: ProductPolicy) -> Terms:
         stages=product.rule_sets,
         swing_leverage=policy.addons.swing_leverage,
         swap_free_nights=policy.addons.swap_free_nights,
+        review_days=scaling.review_days,
+        min_net_profit=scaling.min_net_profit,
+        min_paid_payouts=scaling.min_paid_payouts,
+        scaling_step=scaling.step,
+        max_allocation_cents=scaling.max_allocation_cents,
+    )
+
+
+def _plan(now: ScalingPolicy, terms: Terms) -> ScalingPolicy:
+    """The scaling plan bought, with `now`'s where the copy holds none."""
+
+    def kept[T](bought: T | None, current: T) -> T:
+        return current if bought is None else bought
+
+    return replace(
+        now,
+        split_after_step=terms.split_after_step,
+        split_after=terms.split_after,
+        review_days=kept(terms.review_days, now.review_days),
+        min_net_profit=kept(terms.min_net_profit, now.min_net_profit),
+        min_paid_payouts=kept(terms.min_paid_payouts, now.min_paid_payouts),
+        step=kept(terms.scaling_step, now.step),
+        max_allocation_cents=kept(terms.max_allocation_cents, now.max_allocation_cents),
     )
 
 
@@ -112,11 +146,7 @@ def under_terms(
                 swing_leverage=terms.swing_leverage,
                 swap_free_nights=terms.swap_free_nights,
             ),
-            scaling=replace(
-                policy.scaling,
-                split_after_step=terms.split_after_step,
-                split_after=terms.split_after,
-            ),
+            scaling=_plan(policy.scaling, terms),
             payouts=replace(
                 policy.payouts,
                 first_after_days=terms.first_after_days,
@@ -140,6 +170,11 @@ def terms_json(terms: Terms) -> dict[str, Any]:
     out["basis"] = terms.basis
     out["flat_required"] = terms.flat_required
     out["stages"] = _RULES.encode(terms.stages)
+    for name in _SCALING_NUMBERS:
+        out[name] = getattr(terms, name)
+    for name in _SCALING_SHARES:
+        value = getattr(terms, name)
+        out[name] = None if value is None else str(value)
     return out
 
 
@@ -149,6 +184,14 @@ def terms_from_json(value: Mapping[str, Any]) -> Terms:
 
     def number(name: str) -> int:
         return int(value[name])
+
+    def optional_share(name: str) -> Fraction | None:
+        found = value.get(name)
+        return None if found is None else Fraction(found)
+
+    def optional_number(name: str) -> int | None:
+        found = value.get(name)
+        return None if found is None else int(found)
 
     stages = _RULES.decode(value["stages"])
     assert isinstance(stages, tuple)
@@ -171,4 +214,9 @@ def terms_from_json(value: Mapping[str, Any]) -> Terms:
         stages=stages,
         swing_leverage=share("swing_leverage"),
         swap_free_nights=number("swap_free_nights"),
+        review_days=optional_number("review_days"),
+        min_net_profit=optional_share("min_net_profit"),
+        min_paid_payouts=optional_number("min_paid_payouts"),
+        scaling_step=optional_share("scaling_step"),
+        max_allocation_cents=optional_number("max_allocation_cents"),
     )

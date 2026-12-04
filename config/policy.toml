@@ -117,6 +117,10 @@ config_version = "trading-v8"  # v8: market break rule; v7: holidays, no cancel 
 # second person approves). Swap rates, holiday closures and the feed guard
 # need none. 0: off.
 notice_days = 3
+# Rule AC03: removing a symbol makes it close only first. Names listed here
+# take no new position (their working entry orders are cancelled); open
+# positions run until closed. Needs a new config_version and its notice.
+close_only = []
 delay_threshold_ms = 2000      # older updates freeze the symbol
 gap_threshold_ms = 60000       # no update for longer freezes the symbol
 gap_threshold_ms_by_symbol = {}  # e.g. { "XAU/USD" = 90000 }

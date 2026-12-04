@@ -164,11 +164,21 @@ export function noticeBody(version: string, when: string, summary: string, reaso
   return { config_version: version.trim(), effective_at: at, summary: summary.trim(), reason: reason.trim() };
 }
 
+export interface TradingDue {
+  config_version: string;
+  in_force: string | null;
+  changes: string[];
+}
+
 /** Rule AC03: announce a change of trading conditions. A second admin or
 owner approves it, which publishes it; the engine applies the version no
 earlier than its date. */
 export function TradingNoticeForm() {
-  const [version, setVersion] = useState("");
+  const { result } = useGet<TradingDue>("/admin/trading-notice");
+  const due = result.state === "ready" ? result.data : null;
+  const [typed, setVersion] = useState<string | null>(null);
+  const version = typed ?? due?.config_version ?? "";
+  const changes = due !== null && Array.isArray(due.changes) ? due.changes : null;
   const [when, setWhen] = useState("");
   const [summary, setSummary] = useState("");
   const [reason, setReason] = useState("");
@@ -180,6 +190,12 @@ export function TradingNoticeForm() {
       <CardContent sx={{ pt: 0 }}>
         <Stack spacing={2}>
           <TextField label="Trading config version" value={version} onChange={(e) => { setVersion(e.target.value); }} helperText="As written in the policy file, [trading] config_version" />
+          {due === null || changes === null ? null : (
+            <Alert severity="info">
+              Policy file: {due.config_version}. In force: {due.in_force ?? "not reported"}.{" "}
+              {changes.length === 0 ? "No difference to announce." : changes.join("; ")}
+            </Alert>
+          )}
           <TextField label="Takes effect (UTC)" value={when} onChange={(e) => { setWhen(e.target.value); }} placeholder="2026-12-14 22:00" helperText="YYYY-MM-DD HH:MM" />
           <TextField label="What changes, in the trader's words" value={summary} onChange={(e) => { setSummary(e.target.value); }} multiline minRows={3} slotProps={{ htmlInput: { maxLength: 4000 } }} />
           <TextField label="Notice reason (kept with the record)" value={reason} onChange={(e) => { setReason(e.target.value); }} slotProps={{ htmlInput: { maxLength: 500 } }} />

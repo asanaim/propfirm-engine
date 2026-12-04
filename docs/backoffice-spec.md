@@ -41,10 +41,11 @@ stages, the funded contract and payouts use that copy. A change of trading
 conditions in the policy file waits until its notice is proposed, approved
 by a second person and due (`PUT /admin/trading-notice`, back office:
 Notification templates); the portal shows it on every page and
-`GET /trading/notices` lists it. Not in place: symbol removal as close
-only (there is no removal mechanism), account reset (there is none), and
+`GET /trading/notices` lists it. A notice is bound to the file's exact
+conditions and lists the computed changes. Removing a symbol is close only
+(`[trading] close_only`). The retake is the reset (D-15.12). Not in place:
 automatic application of a change in the trader's favour to existing
-accounts.
+accounts (the rule permits it, it does not require it).
 
 AC04, audit trail: in place (hash-chained, anchored, shipped to a SIEM).
 

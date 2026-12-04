@@ -49,6 +49,7 @@ export const REJECTIONS: Record<string, string> = {
   position_closed: "The position closed, so its trailing stop was cancelled.",
   market_break:
     "The market closes for 2 hours or more in a few minutes, so funded accounts open no new trades until it reopens.",
+  symbol_close_only: "This symbol is being removed: you can close positions on it but not open new ones.",
   market_closed: "The market for this symbol is closed now. Orders, stops and cancellations wait for it to open.",
   stale_quote: "The last price is a few seconds old, so the order was not filled on it. Try again on the next price.",
   risk_limit: "Lot limits on this symbol and side are reduced for now. Try a smaller volume.",

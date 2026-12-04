@@ -5,7 +5,7 @@ import { AdminContext, testDataProvider } from "react-admin";
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "./api";
 import { BackOfficeContext } from "./context";
-import { fill, noticeBody, type NoticesView, NoticesPage, problems } from "./Notices";
+import { fill, noticeBody, type NoticesView, NoticesPage, problems, TradingNoticeForm } from "./Notices";
 
 const VIEW: NoticesView = {
   channels: ["email"],
@@ -40,6 +40,24 @@ describe("notification templates (rule AC12)", () => {
     });
     expect(noticeBody("trading-v9", "14/12/2026", "Metal 1:25.", "risk")).toBeNull();
     expect(noticeBody("trading-v9", "2026-12-14 22:00", " ", "risk")).toBeNull();
+  });
+
+  it("fills in the file's version and shows what changes (rule AC03)", async () => {
+    const due = { config_version: "trading-v9", in_force: "trading-v8", changes: ["Leverage 1:100 becomes 1:30: EUR/USD"] };
+    const api: Api = {
+      get: <T,>() => Promise.resolve(due as T),
+      post: () => Promise.reject(new Error("no")),
+      put: () => Promise.reject(new Error("no")),
+    };
+    render(
+      <AdminContext dataProvider={testDataProvider()}>
+        <BackOfficeContext.Provider value={{ api, manager: {} as UserManager }}>
+          <TradingNoticeForm />
+        </BackOfficeContext.Provider>
+      </AdminContext>,
+    );
+    expect(await screen.findByText(/Leverage 1:100 becomes 1:30: EUR\/USD/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Trading config version")).toHaveValue("trading-v9");
   });
 
   it("previews with sample values and proposes new wording with a reason", async () => {

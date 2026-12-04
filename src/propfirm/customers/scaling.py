@@ -18,6 +18,7 @@ from typing import Any, Protocol
 
 import asyncpg
 
+from propfirm.customers.terms import terms_from_json, under_terms
 from propfirm.journal.inputs import Input, ScaleAccount
 from propfirm.pgschema import check_schema
 from propfirm.policy import Policy, ScalingPolicy, instant_funding
@@ -198,7 +199,12 @@ class Scaling:
                 period = await self._period(conn, acc)
                 if period is None:
                     continue
-                verdict = check(policy.scaling, period, now)
+                copy = await conn.fetchval(
+                    f"SELECT terms::text FROM {s}.order_terms WHERE ord = $1", acc["ord"]
+                )
+                terms = None if copy is None else terms_from_json(json.loads(copy))
+                bought, _ = under_terms(policy, policy.product(acc["product_id"]), terms)
+                verdict = check(bought.scaling, period, now)  # the plan bought (AC03)
                 if not verdict.due:
                     continue
                 number = await conn.fetchval(f"SELECT nextval('{s}.scl_seq')")

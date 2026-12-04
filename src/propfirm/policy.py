@@ -1341,6 +1341,10 @@ def _scaling(t: _Table) -> ScalingPolicy:
 def _trading(t: _Table) -> TradingPolicy:
     config_version = t.text("config_version")
     notice_days = t.integer("notice_days") if t.has("notice_days") else 0
+    close_only = t.texts("close_only") if t.has("close_only") else ()
+    unknown = sorted(set(close_only) - {s.name for s in LAUNCH_SYMBOLS})
+    if unknown:
+        raise PolicyError(f"trading.close_only: unknown symbol {unknown[0]!r}")
     delay = t.integer("delay_threshold_ms")
     gap = t.integer("gap_threshold_ms", 1)
     by_symbol = t.mapping("gap_threshold_ms_by_symbol")
@@ -1406,6 +1410,7 @@ def _trading(t: _Table) -> TradingPolicy:
                 ),
                 swap=None if swaps is None else swap_terms(symbol, swaps),
                 hours=None if hours is None else hours[symbol.asset_class],
+                close_only=symbol.name in close_only,
             )
         )
     mins_t.done()

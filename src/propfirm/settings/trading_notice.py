@@ -6,7 +6,9 @@ version that changes them takes effect only after its notice was published:
 an admin or owner proposes it, a second approves (rule AC00; publication is
 the approval), and it dates the change at least `[trading] notice_days`
 later. The engine holds the whole version until then, running on the old
-one.
+one. The notice carries a digest of the conditions announced and the
+computed list of changes: a policy file edited afterwards needs a new
+notice.
 """
 
 from dataclasses import dataclass
@@ -24,6 +26,10 @@ class TradingNotice:
     config_version: str  # the `[trading] config_version` it announces
     effective_at: int  # ms UTC: not applied before this
     summary: str  # what changes, in words, as traders read it
+    # the exact conditions announced (`conditions_digest`): the engine applies
+    # no other under this notice
+    conditions: str = ""
+    changes: tuple[str, ...] = ()  # what differs from those in force, computed
 
     def __post_init__(self) -> None:
         version = self.config_version
@@ -37,6 +43,10 @@ class TradingNotice:
         text = self.summary
         if not isinstance(text, str) or not text.strip() or len(text) > MAX_SUMMARY_CHARS:
             raise PolicyError(f"the summary is 1 to {MAX_SUMMARY_CHARS} characters")
+        if not isinstance(self.conditions, str):
+            raise PolicyError("conditions must be text")
+        if not isinstance(self.changes, tuple) or not all(isinstance(c, str) for c in self.changes):
+            raise PolicyError("changes must be lines of text")
 
 
 def trading_notice_json(n: TradingNotice) -> dict[str, Any]:
@@ -44,6 +54,8 @@ def trading_notice_json(n: TradingNotice) -> dict[str, Any]:
         "config_version": n.config_version,
         "effective_at": n.effective_at,
         "summary": n.summary,
+        "conditions": n.conditions,
+        "changes": list(n.changes),
     }
 
 

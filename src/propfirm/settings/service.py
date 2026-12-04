@@ -28,8 +28,9 @@ import logging
 from collections.abc import Sequence
 from typing import Any, Protocol
 
+from propfirm.journal.conditions import conditions_digest
 from propfirm.journal.inputs import AddRuleSet, Input
-from propfirm.policy import Policy
+from propfirm.policy import Policy, TradingPolicy
 from propfirm.rules.products import RuleSet
 from propfirm.service.gateway import Outcome
 from propfirm.settings.authority import Refused, check_approver, check_proposer
@@ -226,6 +227,10 @@ class Settings:
             c.setting for c in sorted(await self._records.applied_changes(), key=lambda c: c.id)
         )
 
+    def trading_file(self) -> TradingPolicy:
+        """The policy file's trading settings: what a notice announces."""
+        return self._base.trading
+
     async def trading_notices(self) -> dict[str, TradingNotice]:
         """Published notices of trading condition changes (rule AC03)."""
         return trading_notices(await self._records.applied_changes())
@@ -270,7 +275,17 @@ class Settings:
     def _check(self, setting: Setting, ts: int) -> None:
         """A proposal must be a change that could take effect at `ts`."""
         if isinstance(setting, TradingNotice):
-            days = self._base.trading.notice_days
+            trading = self._base.trading
+            if setting.config_version != trading.config_version:
+                raise SettingsError(
+                    "invalid",
+                    f"the policy file holds {trading.config_version}: announce that version",
+                )
+            if setting.conditions != conditions_digest(trading.instruments):
+                raise SettingsError(
+                    "invalid", "the policy file changed since this notice was written: propose anew"
+                )
+            days = trading.notice_days
             if short_notice(setting, ts, days):
                 raise SettingsError(
                     "invalid", f"the change takes effect at least {days} days after publication"

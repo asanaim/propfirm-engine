@@ -19,6 +19,8 @@ export interface TradingNotice {
   config_version: string;
   effective_at: number;
   summary: string;
+  /** Computed from the settings announced. */
+  changes?: string[];
 }
 
 export type ClosedKind = "maintenance" | "registration_closed";
@@ -125,6 +127,7 @@ export function TradingNoticeBanner({ status }: { status: SiteStatus }) {
       {notices.map((n) => (
         <p key={n.config_version} style={{ margin: 0, whiteSpace: "pre-wrap" }}>
           Trading conditions change from {new Date(n.effective_at).toISOString().slice(0, 16).replace("T", " ")} UTC: {n.summary}
+          {(n.changes ?? []).map((line) => `\n${line}`).join("")}
         </p>
       ))}
     </div>

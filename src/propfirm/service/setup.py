@@ -18,6 +18,7 @@ Prices in development are synthetic only (CLAUDE.md).
 from collections.abc import Mapping
 from dataclasses import replace
 
+from propfirm.journal.conditions import conditions_digest
 from propfirm.journal.inputs import AddRuleSet, Input, UpdateTrading
 from propfirm.journal.machine import Machine
 from propfirm.journal.setup import EngineSetup, installed_tzdata
@@ -53,7 +54,7 @@ def changes_conditions(old: InstrumentSpec, new: InstrumentSpec) -> bool:
 
 
 def held_for_notice(
-    policy: Policy, machine: Machine, ts: int, announced: Mapping[str, int]
+    policy: Policy, machine: Machine, ts: int, announced: Mapping[str, tuple[int, str]]
 ) -> bool:
     """Whether the policy's trading settings wait for a notice: `announced`
     maps a config version to the time it may take effect."""
@@ -65,12 +66,18 @@ def held_for_notice(
         for spec in policy.trading.instruments
     ):
         return False
-    due = announced.get(policy.trading.config_version)
-    return due is None or ts < due
+    notice = announced.get(policy.trading.config_version)
+    if notice is None:
+        return True
+    due, conditions = notice
+    return ts < due or conditions != conditions_digest(policy.trading.instruments)
 
 
 def policy_changes(
-    policy: Policy, machine: Machine, ts: int, announced: Mapping[str, int] | None = None
+    policy: Policy,
+    machine: Machine,
+    ts: int,
+    announced: Mapping[str, tuple[int, str]] | None = None,
 ) -> list[Input]:
     """The inputs that bring the engine in line with `policy`; raise
     PolicyError for a change that needs a new version number first. With

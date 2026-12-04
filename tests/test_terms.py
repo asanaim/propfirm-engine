@@ -56,3 +56,35 @@ def test_later_stages_keep_the_version_bought() -> None:
     )
     assert plan_for(later, passed, terms) == Plan(Stage.S2, "lite-s2-v3")
     assert plan_for(later, passed) == Plan(Stage.S2, "lite-s2-v3-a4")  # no copy
+
+
+def test_the_scaling_plan_bought_stays_with_the_order() -> None:
+    lite = POLICY.product("lite")
+    terms = terms_of(POLICY, lite)
+    harder = replace(
+        POLICY,
+        scaling=replace(
+            POLICY.scaling,
+            review_days=999,
+            min_net_profit=Fraction(1, 2),
+            min_paid_payouts=99,
+            step=Fraction(1, 100),
+            max_allocation_cents=1,
+        ),
+    )
+    assert under_terms(harder, lite, terms)[0].scaling == POLICY.scaling
+
+
+def test_a_copy_written_before_the_scaling_plan_was_kept_still_reads() -> None:
+    lite = POLICY.product("lite")
+    old = terms_json(terms_of(POLICY, lite))
+    for name in (
+        "review_days",
+        "min_net_profit",
+        "min_paid_payouts",
+        "scaling_step",
+        "max_allocation_cents",
+    ):
+        del old[name]
+    later = replace(POLICY, scaling=replace(POLICY.scaling, review_days=999))
+    assert under_terms(later, lite, terms_from_json(old))[0].scaling.review_days == 999

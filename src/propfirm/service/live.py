@@ -2,7 +2,9 @@
 
 After each batch (at most every `publish_ms`) the engine process writes:
 
-    {prefix}:head            journal seq and hash, engine time
+    {prefix}:head            journal seq and hash, engine time, trading
+                             conditions in force
+    {prefix}:hours           trading hours in force per symbol
     {prefix}:account:{id}    one account: status, balance, equity, margin,
                              floors and limits, the next reset and the
                              daily floor from then, target, trading days,
@@ -27,7 +29,8 @@ from typing import Any
 
 import valkey.asyncio as avalkey
 
-from propfirm.journal.machine import Machine
+from propfirm.journal.conditions import described
+from propfirm.journal.machine import CODEC, Machine
 from propfirm.policy import rule_set_view
 from propfirm.service.jsonview import view
 
@@ -142,14 +145,15 @@ def conditions_view(machine: Machine) -> dict[str, Any]:
     engine = machine.supervisor.engine
     return {
         "config_version": engine.config_version,
-        "symbols": {
-            name: {
-                "leverage": f"{i.leverage.numerator}/{i.leverage.denominator}",
-                "commission": f"{i.commission.numerator}/{i.commission.denominator}",
-            }
-            for name, i in sorted(engine.instruments.items())
-        },
+        "symbols": {name: described(i) for name, i in sorted(engine.instruments.items())},
     }
+
+
+def hours_view(machine: Machine) -> str:
+    """The weekly sessions and closures in force, per symbol (the synthetic
+    development feeder follows them, not the file's)."""
+    instruments = machine.supervisor.engine.instruments
+    return CODEC.encode({n: i.hours for n, i in instruments.items() if i.hours is not None})
 
 
 class LivePublisher:
@@ -167,6 +171,7 @@ class LivePublisher:
             "conditions": conditions_view(machine),  # rule AC03
         }
         pipe.set(f"{p}:head", _dumps(head))
+        pipe.set(f"{p}:hours", hours_view(machine))
         for account_id in machine.supervisor.accounts():
             pipe.set(f"{p}:account:{account_id}", _dumps(account_view(machine, account_id)))
         quotes = {symbol: _dumps(q) for symbol, q in quote_views(machine).items()}

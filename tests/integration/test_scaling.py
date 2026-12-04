@@ -7,6 +7,7 @@ from fractions import Fraction
 
 import pytest
 
+from propfirm.policy import Policy
 from propfirm.service.feeder import now_ms
 from tests.integration.test_customers import eventually, platform
 from tests.integration.test_onboarding import funded_review_approved
@@ -14,6 +15,14 @@ from tests.integration.test_progression import STAFF, quick_lite
 
 pytestmark = pytest.mark.integration
 DAY = 86_400_000
+
+
+class Fixed:
+    def __init__(self, policy: Policy) -> None:
+        self.policy = policy
+
+    async def current(self) -> Policy:
+        return self.policy
 
 
 def test_a_due_step_is_proposed_approved_and_added(
@@ -42,6 +51,9 @@ def test_a_due_step_is_proposed_approved_and_added(
             before = await eventually(lambda: p.live.account(acc))
 
             assert await p.scaling.run(now_ms()) == []  # not a day yet
+            # rule AC03: a harder plan adopted after the purchase does not bind it
+            harder = replace(policy, scaling=replace(policy.scaling, review_days=999))
+            p.scaling._policy = Fixed(harder)
             assert await p.scaling.run(now_ms() + 2 * DAY, every_ms=0) == ["SCL00000001"]
             assert await p.scaling.run(now_ms() + 2 * DAY, every_ms=0) == []  # one open
 
