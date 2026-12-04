@@ -32,10 +32,11 @@ from propfirm.customers.onboarding_store import (
 )
 from propfirm.customers.providers import Screener
 from propfirm.customers.store import CifRecord, CustomerStore
-from propfirm.customers.terms import under_terms
+from propfirm.customers.terms import Terms, under_terms
 from propfirm.journal.inputs import Input, OpenAccount
-from propfirm.policy import PolicySource
+from propfirm.policy import Policy, PolicySource, ProductPolicy
 from propfirm.rules.addons import addons_of, base_id
+from propfirm.rules.products import RuleSet
 from propfirm.service.gateway import Outcome
 
 log = logging.getLogger(__name__)
@@ -57,6 +58,26 @@ class Signature:
     sha256: str  # of the contract text they read
     ip: str | None
     user_agent: str | None
+
+
+def funded_terms(
+    policy: Policy, product: ProductPolicy, terms: Terms | None, rsv_id: str
+) -> tuple[Policy, ProductPolicy, RuleSet] | None:
+    """The policy, product and funded rule set `rsv_id` (named at the pass)
+    an order opens its funded account on: under the terms in force when they
+    favour the trader (D-15.13), else under its copy (rule AC03). None: the
+    rule set is in neither."""
+    for favourable in (True, False):
+        bought_policy, bought = under_terms(policy, product, terms, favourable=favourable)
+        base = base_id(rsv_id)
+        rule_set = next((r for r in bought.rule_sets if r.rsv_id == base), None)
+        if rule_set is None:
+            rule_set = funded_rule_set(bought)
+        if rule_set is not None and addons_of(rsv_id):
+            rule_set = bought_policy.with_addons(rule_set, addons_of(rsv_id))  # D-13.18
+        if rule_set is not None and rule_set.rsv_id == rsv_id:
+            return bought_policy, bought, rule_set
+    return None
 
 
 class Onboarding:
@@ -106,11 +127,15 @@ class Onboarding:
         """Start onboardings for approved funded reviews, then finish every
         step a crash or a missing answer left undone."""
         policy = await self._policy.current()
-        funded = {}
-        for product in policy.products:
-            rule_set = funded_rule_set(product)
-            if rule_set is not None:
-                funded[product.id] = rule_set.rsv_id
+
+        def funded(product_id: str, terms: Terms | None) -> str | None:
+            try:
+                product = policy.product(product_id)
+            except KeyError:
+                return None
+            rule_set = funded_rule_set(under_terms(policy, product, terms)[1])
+            return None if rule_set is None else rule_set.rsv_id
+
         await self._store.from_progressions(funded, ts)
         for case in await self._store.open_cases(ts - KYC_POLL_AFTER_MS):
             if case.provider != self._kyc.name:
@@ -285,18 +310,13 @@ class Onboarding:
         except KeyError:
             log.warning("%s waits: product %s is not in the policy", onb, record.product_id)
             return record
-        bought_policy, product = under_terms(
-            policy, product, await self._customers.terms(record.ord)
+        found = funded_terms(
+            policy, product, await self._customers.terms(record.ord), record.rsv_id
         )
-        base = base_id(record.rsv_id)
-        rule_set = next((r for r in product.rule_sets if r.rsv_id == base), None)
-        if rule_set is None:
-            rule_set = funded_rule_set(product)
-        if rule_set is not None and addons_of(record.rsv_id):
-            rule_set = bought_policy.with_addons(rule_set, addons_of(record.rsv_id))  # D-13.18
-        if rule_set is None or rule_set.rsv_id != record.rsv_id:
+        if found is None:
             log.warning("%s waits: rule set %s is not in the policy", onb, record.rsv_id)
             return record
+        bought_policy, product, rule_set = found
         acc = record.acc
         if acc is None:
             if record.source == "order":

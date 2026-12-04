@@ -10,6 +10,7 @@ them, and they carry no trigger so they stay erasable on a lawful request.
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -24,10 +25,9 @@ from propfirm.customers.onboarding import (
     onboarding_state,
 )
 from propfirm.customers.store import OrderRecord
-from propfirm.customers.terms import terms_from_json
+from propfirm.customers.terms import Terms, terms_from_json
 from propfirm.pgschema import Conn, check_schema
 from propfirm.rules.addons import addons_of, with_addons
-from propfirm.rules.products import Stage
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,11 +100,14 @@ class OnboardingStore:
 
     # --- creating ---------------------------------------------------------------------
 
-    async def from_progressions(self, rsv_for: dict[str, str], ts: int) -> list[str]:
+    async def from_progressions(
+        self, rsv_for: Callable[[str, Terms | None], str | None], ts: int
+    ) -> list[str]:
         """An onboarding for every approved funded review without one, on
-        the funded rule set the order was bought on (rule AC03); an order
-        with no copy takes `rsv_for`, product id to the funded rule set in
-        force (products missing from it wait). Return the new ONB ids."""
+        the funded rule set `rsv_for(product id, the order's terms copy)`
+        names: the one bought (rule AC03), or the one in force for an order
+        with no copy or when better terms reach it (D-15.13). None: the
+        product is not in the policy, so it waits. Return the new ONB ids."""
         s = self._s
         rows = await self._pool.fetch(
             f"SELECT p.*, a.rsv_id AS from_rsv_id, t.terms AS bought FROM {s}.progressions p "
@@ -116,11 +119,8 @@ class OnboardingStore:
         )
         created = []
         for row in rows:
-            if row["bought"] is None:
-                rsv_id = rsv_for.get(row["product_id"])
-            else:
-                stages = terms_from_json(json.loads(row["bought"])).stages
-                rsv_id = next((r.rsv_id for r in stages if r.stage is Stage.FUNDED), None)
+            bought = None if row["bought"] is None else terms_from_json(json.loads(row["bought"]))
+            rsv_id = rsv_for(row["product_id"], bought)
             if rsv_id is None:
                 continue
             # the passed account's add-ons (D-13.18) go with it to funded

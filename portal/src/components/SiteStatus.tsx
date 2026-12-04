@@ -125,9 +125,9 @@ export function TradingNoticeBanner({ status }: { status: SiteStatus }) {
   return (
     <div className="maintenance-banner" role="note" aria-label="Trading condition changes">
       {notices.map((n) => (
-        <p key={n.config_version} style={{ margin: 0, whiteSpace: "pre-wrap" }}>
-          Trading conditions change from {new Date(n.effective_at).toISOString().slice(0, 16).replace("T", " ")} UTC: {n.summary}
-          {(n.changes ?? []).map((line) => `\n${line}`).join("")}
+        <p key={n.config_version} style={{ margin: "0.15rem 0 0.45rem", whiteSpace: "pre-wrap" }}>
+          <strong>Trading conditions change from {new Date(n.effective_at).toISOString().slice(0, 16).replace("T", " ")} UTC:</strong>
+          {[...(n.changes ?? []), ...(n.summary === "" ? [] : [n.summary])].map((line) => `\n${line}`).join("")}
         </p>
       ))}
     </div>

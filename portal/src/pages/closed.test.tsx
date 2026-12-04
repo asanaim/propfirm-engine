@@ -37,6 +37,9 @@ describe("trading condition notices (rule AC03)", () => {
     const notice = { config_version: "trading-v9", effective_at: Date.UTC(2026, 11, 14, 22, 0), summary: "Metal leverage becomes 1:25." };
     rerender(<TradingNoticeBanner status={{ ...OPEN, trading_notices: [notice] }} />);
     expect(screen.getByRole("note")).toHaveTextContent("from 2026-12-14 22:00 UTC: Metal leverage becomes 1:25.");
+    const computed = { ...notice, summary: "", changes: ["Leverage 1:50 becomes 1:25: XAU/USD"] };
+    rerender(<TradingNoticeBanner status={{ ...OPEN, trading_notices: [computed] }} />);
+    expect(screen.getByRole("note")).toHaveTextContent("from 2026-12-14 22:00 UTC: Leverage 1:50 becomes 1:25: XAU/USD");
   });
 });
 
