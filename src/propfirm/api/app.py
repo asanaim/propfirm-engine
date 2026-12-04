@@ -395,20 +395,6 @@ class Customers(Protocol):
     async def cif(self, cif: str) -> CifRecord | None: ...
 
 
-class CustomerList(Protocol):
-    """The customer and account lists of the back office."""
-
-    async def customers(
-        self, search: str | None = None, status: str | None = None, limit: int = 200
-    ) -> list[CifRecord]: ...
-
-    async def account_counts(self) -> dict[str, int]: ...
-
-    async def all_accounts(
-        self, stage: str | None = None, limit: int = 500
-    ) -> list[AccountRecord]: ...
-
-
 def _today() -> date:
     return datetime.now(UTC).date()
 
@@ -1332,12 +1318,6 @@ def account_record_view(a: AccountRecord) -> dict[str, Any]:
         "onboarding": a.onboarding,
         "created_at": a.created_at,
     }
-
-
-def _live_summary(live: dict[str, Any] | None) -> dict[str, Any]:
-    """The live state's headline figures (None before the engine has it)."""
-    keys = ("status", "balance_cents", "equity_cents", "trading_days", "target_balance_cents")
-    return {k: (live or {}).get(k) for k in keys}
 
 
 def progression_view(p: ProgressionRecord) -> dict[str, Any]:
