@@ -239,6 +239,7 @@ from propfirm.settings.overlay import (
 from propfirm.settings.service import Settings, SettingsError
 from propfirm.settings.site import (
     SECTIONS,
+    TYPED_FIGURE,
     SiteMode,
     SiteSection,
     mode_json,
@@ -1028,7 +1029,8 @@ class SiteModeBody(_Body):
 class TradingNoticeBody(_Body):
     config_version: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     effective_at: StrictInt
-    summary: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    # an optional note; the computed changes are the notice
+    summary: Annotated[str, StringConstraints(strip_whitespace=True)] = ""
     reason: Reason
 
 
@@ -1997,16 +1999,21 @@ def _trading_file(deps: Deps) -> TradingPolicy:
     return deps.settings.trading_file()
 
 
-async def _trading_changes(deps: Deps, file: TradingPolicy) -> tuple[str, ...]:
-    """The file's notified conditions against those the engine applies."""
-    in_force = (await _engine_conditions(deps)).get("symbols", {})
+async def _trading_changes(deps: Deps, file: TradingPolicy) -> tuple[str, ...] | None:
+    """The file's notified conditions against those the engine applies;
+    None while the engine has published none (it is not running)."""
+    in_force = (await _engine_conditions(deps)).get("symbols")
+    if not in_force:
+        return None
     return changes_in_words(in_force, file.instruments)
 
 
 async def _trading_notices(deps: Deps) -> list[dict[str, Any]]:
+    """The published notices traders see: bound ones only (an unbound one
+    never takes effect)."""
     if deps.settings is None:
         return []
-    found = (await deps.settings.trading_notices()).values()
+    found = [n for n in (await deps.settings.trading_notices()).values() if n.bound]
     return [trading_notice_json(n) for n in sorted(found, key=lambda n: -n.effective_at)]
 
 
@@ -5112,13 +5119,32 @@ def create_app(
         """Announce a change of trading conditions: a proposal a second admin
         or owner approves, which publishes it (rules AC00, AC03)."""
         file = _trading_file(deps)
+        changes = await _trading_changes(deps, file)
+        if changes is None:
+            raise _closed(
+                "conditions_unknown",
+                "the engine has published no trading conditions: start it, then propose",
+            )
+        if not changes:
+            raise _closed(
+                "nothing_to_announce",
+                "the policy file's trading conditions are those in force: nothing to announce",
+            )
+        if TYPED_FIGURE.search(body.summary):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "typed_figure",
+                    "message": "the note carries no figures: they are in the computed changes",
+                },
+            )
         try:
             setting = TradingNotice(
                 body.config_version,
                 body.effective_at,
-                body.summary,
+                body.summary.strip(),
                 conditions_digest(file.instruments),
-                await _trading_changes(deps, file),
+                changes,
             )
         except PolicyError as exc:
             raise HTTPException(
@@ -5131,10 +5157,16 @@ def create_app(
         """What a notice would announce now: the policy file's version, the
         version in force and the changes between them (rule AC03)."""
         file = _trading_file(deps)
+        changes = await _trading_changes(deps, file)
+        found = await _settings(deps).trading_notices()
         return {
             "config_version": file.config_version,
             "in_force": (await _engine_conditions(deps)).get("config_version"),
-            "changes": list(await _trading_changes(deps, file)),
+            # None: the engine has published no conditions (not running)
+            "changes": None if changes is None else list(changes),
+            # approved before notices named their conditions: they never take
+            # effect and are not shown; a new notice is needed for each
+            "unbound": sorted(v for v, n in found.items() if not n.bound),
         }
 
     @app.get("/trading/notices")

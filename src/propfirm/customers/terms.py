@@ -6,14 +6,15 @@ refund, the payout schedule, the split add-on and the scaled split). So
 each order keeps its own copy of all of them, written with the order. Later
 stages, payouts and the funded agreement read that copy: a later change
 binds later purchases only. A retake is a new order and takes the terms in
-force.
+force. A change purely in the trader's favour may reach existing orders
+too, when the policy says so (`favours_trader`, D-15.13).
 
 Not part of the terms (security and process, in force for everyone):
 approvals, MFA, wallet cooling off, payout networks, short-hold review.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from fractions import Fraction
 from typing import Any
 
@@ -122,12 +123,132 @@ def _plan(now: ScalingPolicy, terms: Terms) -> ScalingPolicy:
     )
 
 
+# Which way is better for the trader, per field (rule AC03, D-15.13): +1 a
+# higher value, -1 a lower one. Any other field must be equal, so a change
+# whose direction is not plain (a basis, a tie rule, an added ladder) never
+# counts as purely favourable.
+_TERMS_WAY: dict[str, int] = {
+    "profit_split": 1,
+    "split_after_payouts": -1,
+    "split_after_payouts_value": 1,
+    "addon_split": 1,
+    "split_after_step": -1,
+    "split_after": 1,
+    "first_after_days": -1,
+    "interval_days": -1,
+    "min_trading_days": -1,
+    "minimum_cents": -1,
+    "flat_required": -1,  # False is better: no need to be flat to request
+    "swing_leverage": 1,
+    "swap_free_nights": 1,
+    "review_days": -1,
+    "min_net_profit": -1,
+    "min_paid_payouts": -1,
+    "scaling_step": 1,
+    "max_allocation_cents": 1,
+}
+_RULE_WAY: dict[str, int] = {
+    "profit_target": -1,
+    "max_loss": 1,
+    "daily_loss": 1,
+    "min_trading_days": -1,
+    "flat_to_pass": -1,
+    "news_restricted": -1,
+    "news_breaches": -1,
+    "floor_locks_at_start": 1,
+    "flat_before_breaks": -1,
+    "swap_free_nights": 1,
+}
+_RULE_IGNORED = frozenset({"rsv_id", "product"})  # names, not terms
+
+
+def _no_worse(way: int, old: object, new: object) -> bool:
+    if old == new:
+        return True
+    if old is None or new is None or not way:
+        return False
+    assert isinstance(old, (int, Fraction)) and isinstance(new, (int, Fraction))
+    return (new - old) * way > 0
+
+
+def _cap_no_worse(old: Fraction | None, new: Fraction | None) -> bool:
+    """A cap (consistency share, leverage cap): none at all is best."""
+    if new is None:
+        return True
+    return old is not None and new >= old
+
+
+def _stage_no_worse(old: RuleSet, new: RuleSet) -> bool:
+    for f in fields(RuleSet):
+        name = f.name
+        if name in _RULE_IGNORED:
+            continue
+        a, b = getattr(old, name), getattr(new, name)
+        if name in ("consistency", "leverage_cap"):
+            ok = _cap_no_worse(a, b)
+        else:
+            ok = _no_worse(_RULE_WAY.get(name, 0), a, b)
+        if not ok:
+            return False
+    return True
+
+
+def _refund_no_worse(old: int, new: int) -> bool:
+    """`fee_refund_with_payout`: 0 none, n with the n-th payout (sooner is better)."""
+    return old == new or (new > 0 and (old == 0 or new < old))
+
+
+def _payout_cap_no_worse(old: int, new: int) -> bool:
+    """`maximum_cents`: 0 no cap (best), else a higher cap is better."""
+    return new == 0 or (old != 0 and new >= old)
+
+
+def favours_trader(bought: Terms, now: Terms) -> bool:
+    """Whether `now` differs from `bought` purely in the trader's favour: in
+    at least one term, and worse in none (rule AC03)."""
+    if len(bought.stages) != len(now.stages):
+        return False
+    if not all(_stage_no_worse(a, b) for a, b in zip(bought.stages, now.stages, strict=True)):
+        return False
+    if not _refund_no_worse(bought.fee_refund_with_payout, now.fee_refund_with_payout):
+        return False
+    if not _payout_cap_no_worse(bought.maximum_cents, now.maximum_cents):
+        return False
+    for f in fields(Terms):
+        name = f.name
+        if name in ("stages", "fee_refund_with_payout", "maximum_cents"):
+            continue
+        old, new = getattr(bought, name), getattr(now, name)
+        if old is None and name in _SCALING_NUMBERS + _SCALING_SHARES:
+            continue  # an older copy: the plan in force applies anyway
+        if not _no_worse(_TERMS_WAY.get(name, 0), old, new):
+            return False
+
+    def plain(t: Terms) -> tuple[object, ...]:
+        rules = tuple(
+            tuple(getattr(r, f.name) for f in fields(RuleSet) if f.name not in _RULE_IGNORED)
+            for r in t.stages
+        )
+        return (*(getattr(t, f.name) for f in fields(Terms) if f.name != "stages"), rules)
+
+    return plain(bought) != plain(now)
+
+
 def under_terms(
-    policy: Policy, product: ProductPolicy, terms: Terms | None
+    policy: Policy, product: ProductPolicy, terms: Terms | None, *, favourable: bool = True
 ) -> tuple[Policy, ProductPolicy]:
     """The policy and product as they apply to an order bought on `terms`
-    (None: no copy yet, so the ones in force)."""
+    (None: no copy yet, so the ones in force). With
+    `[catalogue] favourable_to_existing` on, terms in force that are purely
+    better for the trader replace the copy (D-15.13); `favourable=False`:
+    the copy alone."""
     if terms is None:
+        return policy, product
+    if (
+        favourable
+        and policy.catalogue.favourable_to_existing
+        and favours_trader(terms, terms_of(policy, product))
+    ):
         return policy, product
     bought = replace(
         product,

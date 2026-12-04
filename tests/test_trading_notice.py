@@ -90,6 +90,11 @@ def test_a_notice_is_dated_far_enough_ahead_and_keeps_its_form() -> None:
     assert trading_notices(log) == {NEXT: again}
     with pytest.raises(PolicyError):
         TradingNotice(NEXT, T0, "  ")
+    with pytest.raises(PolicyError):
+        TradingNotice(NEXT, T0, "")  # neither a note nor changes
+    computed = TradingNotice(NEXT, T0, "", "digest", ("Leverage 1:30 becomes 1:20: XAU/USD",))
+    assert computed.bound and not notice.bound
+    assert from_json(*to_json(computed)) == computed
 
 
 def test_a_file_edited_after_the_notice_waits_for_a_new_one() -> None:

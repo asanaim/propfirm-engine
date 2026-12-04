@@ -447,6 +447,10 @@ class CataloguePolicy:
       account (no evaluation stage) may be held once per trader at a time;
     - unpaid_hold_hours: an order not yet paid counts against the
       allocation cap for this long, so two invoices cannot both pass it.
+    - favourable_to_existing (rule AC03, D-15.13): a product or payout
+      change purely in the trader's favour also applies to orders bought
+      before it (`propfirm.customers.terms.favours_trader`); off, every
+      order keeps the terms it was bought on.
     The allocation cap itself is `scaling.max_allocation_cents`, the figure
     the contract and the website state."""
 
@@ -454,6 +458,7 @@ class CataloguePolicy:
     sizes_off: frozenset[int] = frozenset()
     one_instant_funding_per_trader: bool = False
     unpaid_hold_hours: int = 24
+    favourable_to_existing: bool = False
 
     def on_sale(self, product: ProductPolicy) -> bool:
         return product.id not in self.products_off and bool(self.sizes(product))
@@ -847,6 +852,7 @@ def _catalogue(t: _Table) -> CataloguePolicy:
         sizes_off=frozenset(sizes),
         one_instant_funding_per_trader=t.boolean("one_instant_funding_per_trader"),
         unpaid_hold_hours=t.integer("unpaid_hold_hours", 1),
+        favourable_to_existing=t.optional_boolean("favourable_to_existing", False),
     )
     t.done()
     if len(set(off)) != len(off) or len(set(sizes)) != len(sizes):

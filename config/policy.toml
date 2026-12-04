@@ -109,6 +109,12 @@ one_instant_funding_per_trader = true
 # capital of a trader's accounts that are open, passed and waiting, paid
 # and not yet opened, or ordered and unpaid for up to this many hours.
 unpaid_hold_hours = 24
+# Rule AC03 (D-15.13): a change purely in the trader's favour (a lower target,
+# a wider loss limit, a higher split, sooner payouts and the like, nothing
+# worse) may also apply to orders bought before it. Off, as FTMO: every
+# order keeps the terms it was bought on. The stage in progress keeps its
+# rule set; later stages, payouts and scaling take the better terms.
+favourable_to_existing = false
 
 [trading]
 config_version = "trading-v8"  # v8: market break rule; v7: holidays, no cancel when closed

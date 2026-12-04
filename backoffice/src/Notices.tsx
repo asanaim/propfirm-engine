@@ -160,14 +160,17 @@ function WrapperEditor({ data, onDone }: { data: NoticesView; onDone: () => void
 The time is typed and sent in UTC. */
 export function noticeBody(version: string, when: string, summary: string, reason: string) {
   const at = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(when.trim()) ? Date.parse(`${when.trim().replace(" ", "T")}:00Z`) : Number.NaN;
-  if (Number.isNaN(at) || version.trim() === "" || summary.trim() === "" || reason.trim() === "") return null;
+  if (Number.isNaN(at) || version.trim() === "" || reason.trim() === "") return null;
   return { config_version: version.trim(), effective_at: at, summary: summary.trim(), reason: reason.trim() };
 }
 
 export interface TradingDue {
   config_version: string;
   in_force: string | null;
-  changes: string[];
+  /** null: the engine has published no conditions (it is not running) */
+  changes: string[] | null;
+  /** versions whose approved notice names no conditions: they never take effect */
+  unbound?: string[];
 }
 
 /** Rule AC03: announce a change of trading conditions. A second admin or
@@ -179,6 +182,8 @@ export function TradingNoticeForm() {
   const [typed, setVersion] = useState<string | null>(null);
   const version = typed ?? due?.config_version ?? "";
   const changes = due !== null && Array.isArray(due.changes) ? due.changes : null;
+  const unbound = due !== null && Array.isArray(due.unbound) ? due.unbound : [];
+  const ready = changes !== null && changes.length > 0;
   const [when, setWhen] = useState("");
   const [summary, setSummary] = useState("");
   const [reason, setReason] = useState("");
@@ -190,18 +195,23 @@ export function TradingNoticeForm() {
       <CardContent sx={{ pt: 0 }}>
         <Stack spacing={2}>
           <TextField label="Trading config version" value={version} onChange={(e) => { setVersion(e.target.value); }} helperText="As written in the policy file, [trading] config_version" />
-          {due === null || changes === null ? null : (
-            <Alert severity="info">
+          {due === null ? null : changes === null ? (
+            <Alert severity="warning">The engine has published no trading conditions, so the changes cannot be computed. Start the engine, then propose the notice.</Alert>
+          ) : (
+            <Alert severity={ready ? "info" : "success"}>
               Policy file: {due.config_version}. In force: {due.in_force ?? "not reported"}.{" "}
-              {changes.length === 0 ? "No difference to announce." : changes.join("; ")}
+              {ready ? <>The notice will list:<br />{changes.map((line) => <span key={line}>{line}<br /></span>)}</> : "No difference to announce."}
             </Alert>
           )}
+          {unbound.length === 0 ? null : (
+            <Alert severity="warning">Approved before notices named their conditions, so never applied: {unbound.join(", ")}. Propose a new notice for each version still wanted.</Alert>
+          )}
           <TextField label="Takes effect (UTC)" value={when} onChange={(e) => { setWhen(e.target.value); }} placeholder="2026-12-14 22:00" helperText="YYYY-MM-DD HH:MM" />
-          <TextField label="What changes, in the trader's words" value={summary} onChange={(e) => { setSummary(e.target.value); }} multiline minRows={3} slotProps={{ htmlInput: { maxLength: 4000 } }} />
+          <TextField label="Note for traders (optional)" helperText="Shown below the computed changes. No figures: amounts and percentages come from the changes." value={summary} onChange={(e) => { setSummary(e.target.value); }} multiline minRows={3} slotProps={{ htmlInput: { maxLength: 4000 } }} />
           <TextField label="Notice reason (kept with the record)" value={reason} onChange={(e) => { setReason(e.target.value); }} slotProps={{ htmlInput: { maxLength: 500 } }} />
           {message === null ? null : <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert>}
           <div>
-            <Button variant="contained" disabled={busy || body === null} onClick={() => { if (body !== null) void send("/admin/trading-notice", body); }}>
+            <Button variant="contained" disabled={busy || body === null || !ready} onClick={() => { if (body !== null) void send("/admin/trading-notice", body); }}>
               Propose notice
             </Button>
           </div>

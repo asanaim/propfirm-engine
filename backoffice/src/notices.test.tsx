@@ -39,7 +39,13 @@ describe("notification templates (rule AC12)", () => {
       reason: "risk",
     });
     expect(noticeBody("trading-v9", "14/12/2026", "Metal 1:25.", "risk")).toBeNull();
-    expect(noticeBody("trading-v9", "2026-12-14 22:00", " ", "risk")).toBeNull();
+    expect(noticeBody("trading-v9", "2026-12-14 22:00", " ", "risk")).toEqual({
+      config_version: "trading-v9",
+      effective_at: Date.UTC(2026, 11, 14, 22, 0),
+      summary: "",
+      reason: "risk",
+    });
+    expect(noticeBody("trading-v9", "2026-12-14 22:00", "", " ")).toBeNull();
   });
 
   it("fills in the file's version and shows what changes (rule AC03)", async () => {
@@ -58,6 +64,25 @@ describe("notification templates (rule AC12)", () => {
     );
     expect(await screen.findByText(/Leverage 1:100 becomes 1:30: EUR\/USD/)).toBeInTheDocument();
     expect(screen.getByLabelText("Trading config version")).toHaveValue("trading-v9");
+  });
+
+  it("says when the changes cannot be computed and names notices that never applied", async () => {
+    const due = { config_version: "trading-v9", in_force: null, changes: null, unbound: ["trading-v7"] };
+    const api: Api = {
+      get: <T,>() => Promise.resolve(due as T),
+      post: () => Promise.reject(new Error("no")),
+      put: () => Promise.reject(new Error("no")),
+    };
+    render(
+      <AdminContext dataProvider={testDataProvider()}>
+        <BackOfficeContext.Provider value={{ api, manager: {} as UserManager }}>
+          <TradingNoticeForm />
+        </BackOfficeContext.Provider>
+      </AdminContext>,
+    );
+    expect(await screen.findByText(/published no trading conditions/)).toBeInTheDocument();
+    expect(screen.getByText(/never applied: trading-v7/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Propose notice" })).toBeDisabled();
   });
 
   it("previews with sample values and proposes new wording with a reason", async () => {

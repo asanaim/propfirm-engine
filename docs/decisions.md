@@ -1379,3 +1379,38 @@ bullet of D-15.11.
   file and carries the changes computed against those in force. A file
   edited afterwards waits for a new notice. The summary stays the
   proposer's words; the second approver checks them against the list.
+
+D-15.13, terms in the trader's favour reach existing orders (AC03; 4 Dec
+2026). Closes the last open point of D-15.12.
+- `[catalogue] favourable_to_existing`, default false. When true, the
+  terms in force replace an order's copy if they differ from it purely in
+  the trader's favour: better in at least one term, worse in none. Better
+  is fixed per term (a higher split, a lower target, a wider loss limit,
+  sooner and smaller payout thresholds, a fee refund given sooner, no
+  consistency cap). A term whose direction is not plain (a basis, a tie
+  rule, a loss floor kind, an added or removed split ladder) must be equal,
+  so such a change never applies to bought orders.
+- Reach: later stages, the funded rule set, payouts, the split and the
+  scaling plan. The stage an account is running keeps its rule set: the
+  engine binds each account to one rule set version, and every outcome
+  records it.
+- Default false: AC03 permits the switch and does not require it. FTMO
+  keeps changes non-retroactive; this is also the cheaper reading for the
+  firm. FundedNext applied trader-favourable trading conditions to all
+  accounts; those already reach every account through the notice gate.
+- Timing: such a change applies once it is in force, without advance
+  notice. Notice protects traders from a change against them; this one
+  removes nothing. AC03's wording ("with the same notice") is met
+  only by announcing it on the site when it is made.
+
+D-15.14, the trading notice is the computed list (AC03; 4 Dec 2026).
+Supersedes the last bullet of D-15.12.
+- A notice is proposed only while the engine publishes its conditions
+  (409 `conditions_unknown` otherwise) and only when the policy file
+  differs from them (409 `nothing_to_announce`).
+- The computed changes are what traders read. The proposer's words are an
+  optional note beside them, with no figures (422 `typed_figure`, the
+  AC08 rule), so the note and the list cannot disagree.
+- A notice approved before notices were bound to conditions names none.
+  It never releases a version, is not shown to traders, and is listed to
+  staff as needing a new notice.

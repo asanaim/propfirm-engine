@@ -42,16 +42,15 @@ conditions in the policy file waits until its notice is proposed, approved
 by a second person and due (`PUT /admin/trading-notice`, back office:
 Notification templates); the portal shows it on every page and
 `GET /trading/notices` lists it. A notice is bound to the file's exact
-conditions and lists the computed changes. Removing a symbol is close only
-(`[trading] close_only`). The retake is the reset (D-15.12). Not in place:
-automatic application of a change in the trader's favour to existing
-accounts (the rule permits it, it does not require it).
+conditions; the computed changes are its text, with an optional note
+without figures, and it is refused while the engine publishes no
+conditions or nothing differs (D-15.14). Removing a symbol is close only
+(`[trading] close_only`). The retake is the reset (D-15.12). A change
+purely in the trader's favour reaches existing orders when
+`[catalogue] favourable_to_existing` is on (off by default, D-15.13);
+the stage in progress keeps its rule set.
 
 AC04, audit trail: in place (hash-chained, anchored, shipped to a SIEM).
-
-AC16, locked security switches: partial. MFA for staff logins and
-step-up for approvals are in the policy; locking them on in production
-(refusing false, as AC00 now does) is not started.
 
 Payouts, voids and profit removals: two people already (pass and
 authorise, 31 Oct 2026). Staff grants and screening: two people already.
@@ -269,10 +268,8 @@ only add restrictions; cancelling a news window still needs an admin.
 
 ## Not started
 
-AC18 language
-manager, AC24 price feed
-failover, AC26 social login,
-AC29 list pattern, AC30 brand tokens.
+AC18 language manager, AC24 price feed failover, AC29 list pattern,
+AC30 brand tokens.
 
 
 AC25, subscribers with a consent record (28 Nov 2026, D-15.1). In place:

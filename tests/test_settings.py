@@ -16,7 +16,7 @@ import pytest
 
 from propfirm.api import app as app_module
 from propfirm.api.app import Deps, create_app
-from propfirm.journal.conditions import conditions_digest
+from propfirm.journal.conditions import conditions_digest, described
 from propfirm.journal.inputs import AddRuleSet, Input
 from propfirm.journal.machine import CODEC, Machine
 from propfirm.policy import DEFAULT_POLICY, PolicyError, load_policy, parse_policy
@@ -40,6 +40,7 @@ from propfirm.settings.overlay import (
 from propfirm.settings.service import Settings, SettingsError
 from propfirm.settings.site import SiteMode, SiteSection, rendered
 from propfirm.settings.store import ChangeStatus, Proposal, ProposalDecided
+from propfirm.settings.trading_notice import TradingNotice
 from propfirm.staff.model import ROLES, Access, Tier, legacy_access
 from tests.auth_rig import FakeCustomers, bearer, verifier
 
@@ -1195,27 +1196,66 @@ def test_the_contact_section_takes_an_address_with_digits_and_a_valid_email() ->
             SiteSection("contact", {"company_name": "", "support_email": "", "address": "", **bad})
 
 
-def test_a_trading_notice_is_proposed_approved_and_published() -> None:
+def _in_force(monkeypatch: pytest.MonkeyPatch, symbols: dict[str, Any]) -> None:
+    async def published(deps: Deps) -> dict[str, Any]:
+        return {"config_version": "trading-old", "symbols": symbols} if symbols else {}
+
+    monkeypatch.setattr(app_module, "_engine_conditions", published)
+
+
+def test_a_trading_notice_is_proposed_approved_and_published(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Rule AC03: two people publish a notice; a date too near is refused."""
     kw = _staffed()
     soon = T0 + BASE.trading.notice_days * 86_400_000
     body = {"config_version": BASE.trading.config_version, "effective_at": soon - 1,
-            "summary": "Metal leverage becomes 1:25.", "reason": "risk"}  # fmt: skip
+            "summary": "Metal positions keep running.", "reason": "risk"}  # fmt: skip
+    file = {s.name: described(s) for s in BASE.trading.instruments}
+    _in_force(monkeypatch, {})
+    unknown = api("PUT", "/admin/trading-notice", body, user="admin-1", **kw)
+    assert unknown.status_code == 409 and "conditions_unknown" in unknown.text, unknown.text
+    assert api("GET", "/admin/trading-notice", user="admin-1", **kw).json()["changes"] is None
+    _in_force(monkeypatch, file)
+    same = api("PUT", "/admin/trading-notice", body, user="admin-1", **kw)
+    assert same.status_code == 409 and "nothing_to_announce" in same.text, same.text
+    _in_force(monkeypatch, file | {"XAU/USD": file["XAU/USD"] | {"leverage": "100/1"}})
     refused = api("PUT", "/admin/trading-notice", body, user="admin-1", **kw)
     assert refused.status_code >= 400 and "at least" in refused.text, refused.text
     other = body | {"effective_at": soon, "config_version": "trading-next"}
     wrong = api("PUT", "/admin/trading-notice", other, user="admin-1", **kw)
     assert wrong.status_code >= 400 and "announce that version" in wrong.text, wrong.text
+    for typed in ("Spreads fall by 20%", "Commission is now $3 a lot"):
+        figure = api("PUT", "/admin/trading-notice", body | {"effective_at": soon,
+                     "summary": typed}, user="admin-1", **kw)  # fmt: skip
+        assert figure.status_code == 422 and "typed_figure" in figure.text, figure.text
     due = api("GET", "/admin/trading-notice", user="admin-1", **kw).json()
     assert due["config_version"] == BASE.trading.config_version
-    put = api("PUT", "/admin/trading-notice", body | {"effective_at": soon}, user="admin-1", **kw)
+    assert due["changes"] and due["changes"][0].endswith(": XAU/USD") and due["unbound"] == []
+    put = api("PUT", "/admin/trading-notice", body | {"effective_at": soon, "summary": ""},
+              user="admin-1", **kw)  # fmt: skip
     assert put.status_code == 200, put.text
     assert api("GET", "/trading/notices", signed_in=False, **kw).json() == []
     _approve(kw, put.json()["proposal"]["id"])
     (shown,) = api("GET", "/trading/notices", signed_in=False, **kw).json()
     assert (shown["config_version"], shown["effective_at"]) == (BASE.trading.config_version, soon)
     assert shown["conditions"] == conditions_digest(BASE.trading.instruments)
+    assert shown["summary"] == "" and shown["changes"] == due["changes"]
     assert api("GET", "/site/status", signed_in=False, **kw).json()["trading_notices"] == [shown]
+
+
+def test_a_notice_approved_before_binding_is_hidden_and_reported(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Rule AC03: a notice naming no conditions never takes effect, so traders
+    do not see it and staff are told to propose it again."""
+    kw = _staffed()
+    old = TradingNotice("trading-v7", T0, "Leverage changes.")
+    asyncio.run(kw["records"].record(old, "owner-a", None, "old", T0, applied=True))
+    assert api("GET", "/trading/notices", signed_in=False, **kw).json() == []
+    assert api("GET", "/admin/trading-notice", user="admin-1", **kw).json()["unbound"] == [
+        "trading-v7"
+    ]
 
 
 def test_public_calculators_show_the_conditions_in_force(monkeypatch: pytest.MonkeyPatch) -> None:

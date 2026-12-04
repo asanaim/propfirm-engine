@@ -25,7 +25,9 @@ DAY_MS = 86_400_000
 class TradingNotice:
     config_version: str  # the `[trading] config_version` it announces
     effective_at: int  # ms UTC: not applied before this
-    summary: str  # what changes, in words, as traders read it
+    # an optional note in the trader's words, beside the computed changes;
+    # figures are refused in it (they come from `changes`, rule AC08)
+    summary: str
     # the exact conditions announced (`conditions_digest`): the engine applies
     # no other under this notice
     conditions: str = ""
@@ -40,13 +42,24 @@ class TradingNotice:
         at = self.effective_at
         if not isinstance(at, int) or isinstance(at, bool) or at <= 0:
             raise PolicyError("effective_at must be milliseconds")
-        text = self.summary
-        if not isinstance(text, str) or not text.strip() or len(text) > MAX_SUMMARY_CHARS:
-            raise PolicyError(f"the summary is 1 to {MAX_SUMMARY_CHARS} characters")
         if not isinstance(self.conditions, str):
             raise PolicyError("conditions must be text")
         if not isinstance(self.changes, tuple) or not all(isinstance(c, str) for c in self.changes):
             raise PolicyError("changes must be lines of text")
+        text = self.summary
+        if not isinstance(text, str) or len(text) > MAX_SUMMARY_CHARS:
+            raise PolicyError(f"the note is at most {MAX_SUMMARY_CHARS} characters")
+        if text != text.strip():
+            raise PolicyError("the note has no leading or trailing spaces")
+        if not text and not self.changes:
+            raise PolicyError("a notice lists its changes or says what changes")
+
+    @property
+    def bound(self) -> bool:
+        """Whether it names the exact conditions it announces. A notice
+        approved before notices were bound (4 Dec 2026) names none: it never
+        releases a version and is not shown to traders."""
+        return self.conditions != ""
 
 
 def trading_notice_json(n: TradingNotice) -> dict[str, Any]:
