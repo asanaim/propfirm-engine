@@ -1,4 +1,3 @@
-import { PriceFeedsPage } from "./PriceFeeds";
 import { Route } from "react-router-dom";
 import { Admin, CustomRoutes, Resource } from "react-admin";
 import type { UserManager } from "oidc-client-ts";
@@ -22,6 +21,7 @@ const TradersPage = lazyPage(() => import("./Traders"), "TradersPage");
 const OfferingPage = lazyPage(() => import("./Offering"), "OfferingPage");
 const ReportsPage = lazyPage(() => import("./Transactions"), "ReportsPage");
 const SystemPage = lazyPage(() => import("./System"), "SystemPage");
+const PriceFeedsPage = lazyPage(() => import("./PriceFeeds"), "PriceFeedsPage");
 const SiteEditorPage = lazyPage(() => import("./Site"), "SiteEditorPage");
 const NoticesPage = lazyPage(() => import("./Notices"), "NoticesPage");
 const PaymentMethodsPage = lazyPage(() => import("./PaymentMethods"), "PaymentMethodsPage");
