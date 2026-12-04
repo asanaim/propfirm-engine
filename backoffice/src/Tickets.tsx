@@ -1,3 +1,4 @@
+import { sizeText, uploadHint } from "./status";
 import { Alert, Button, Card, CardContent, CardHeader, Chip, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
@@ -331,7 +332,11 @@ function TicketView({ tkt, onBack }: { tkt: string; onBack: () => void }) {
                   setFiles(Array.from(e.target.files ?? []).slice(0, 3));
                 }}
               />
-              {tooBig ? <Alert severity="warning">Each file at most 4 MB.</Alert> : null}
+              <Typography variant="caption" color="text.secondary">
+                {uploadHint(["image/png", "image/jpeg", "application/pdf"], MAX_FILE, 3)}
+                {files.length > 0 ? ` Chosen: ${files.map((f) => `${f.name} (${sizeText(f.size)})`).join(", ")}.` : ""}
+              </Typography>
+              {tooBig ? <Alert severity="warning">Each file at most {sizeText(MAX_FILE)}.</Alert> : null}
               <div>
                 <Button
                   variant="contained"

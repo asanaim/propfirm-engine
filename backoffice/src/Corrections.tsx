@@ -1,4 +1,5 @@
-import { Alert, Button, Card, CardContent, CardHeader, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
+import { StatusPill } from "./status";
+import { Alert, Button, Card, CardContent, CardHeader, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
 import { Title } from "react-admin";
 import { ApiError } from "./api";
@@ -373,7 +374,7 @@ export function CorrectionsPage() {
                   slotProps={{ title: { component: "h2" } }}
                   title={`${c.cor} · ${c.symbol} price ${c.price_seq.toString()}`}
                   subheader={`${fromPoints(c.bad_price, d)} corrected to ${fromPoints(c.good_price, d)} · ${c.reason} · proposed by ${c.proposed_by}${c.decided_by === null ? "" : `, ${c.status} by ${c.decided_by}`}`}
-                  action={<Chip label={c.status} color={c.status === "applied" ? "success" : c.status === "rejected" ? "default" : "warning"} />}
+                  action={<StatusPill status={c.status} size="medium" />}
                 />
                 <CardContent sx={{ pt: 0 }}>
                   <Items items={c.items} />

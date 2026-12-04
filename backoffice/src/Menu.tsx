@@ -3,7 +3,7 @@ import { Collapse } from "@mui/material";
 import { ChevronDown } from "lucide-react";
 import { Menu as RaMenu, usePermissions, useSidebarState } from "react-admin";
 import { useLocation } from "react-router-dom";
-import { Terrain } from "./components/Terrain";
+import { LazyTerrain } from "./components/LazyTerrain";
 
 /** The terrain rests this long after the pointer last moved (it holds its
 last frame; a screen left open costs no drawing). */
@@ -38,7 +38,7 @@ export function Menu() {
   useStagger(plane, screens.size);
   return (
     <div className="menu-3d" ref={area}>
-      {webgl ? <Terrain area={area} onUnavailable={noWebgl} idleMs={REST_MS} /> : <div className="menu-ridge-fallback" aria-hidden="true" />}
+      {webgl ? <LazyTerrain area={area} onUnavailable={noWebgl} idleMs={REST_MS} /> : <div className="menu-ridge-fallback" aria-hidden="true" />}
       <div className="menu-3d-plane" ref={plane}>
         <MenuItems screens={screens} />
       </div>

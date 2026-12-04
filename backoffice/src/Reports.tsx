@@ -1,3 +1,4 @@
+import { StatusPill } from "./status";
 import { Alert, Box, Button, Card, CardContent, CardHeader, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
@@ -343,7 +344,7 @@ export function NewsDesk() {
                       <TableCell>{a.action}</TableCell>
                       <TableCell>{a.title ?? a.event_id}</TableCell>
                       <TableCell>
-                        <Chip size="small" variant="outlined" label={a.result} color={a.result === "done" ? "success" : a.result === "rejected" ? "warning" : "default"} />
+                        <StatusPill status={a.result} />
                       </TableCell>
                       <TableCell>{a.author_email ?? a.author}</TableCell>
                       <TableCell>{a.reason}</TableCell>

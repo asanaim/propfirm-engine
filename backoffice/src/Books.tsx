@@ -1,4 +1,5 @@
-import { Alert, Box, Button, Card, CardContent, CardHeader, Chip, FormControlLabel, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
+import { StatusPill } from "./status";
+import { Alert, Box, Button, Card, CardContent, CardHeader, FormControlLabel, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
 import { ApiError } from "./api";
@@ -329,7 +330,7 @@ export function BooksPage() {
                     <TableCell>{x.memo}</TableCell>
                     <TableCell align="right">{usd(x.amount_cents)}</TableCell>
                     <TableCell>
-                      <Chip size="small" label={x.status} color={x.status === "approved" ? "success" : x.status === "rejected" ? "default" : "warning"} />
+                      <StatusPill status={x.status} />
                     </TableCell>
                     <TableCell>
                       {x.status === "proposed" ? (

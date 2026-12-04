@@ -1,4 +1,5 @@
-import { Alert, Button, Card, CardContent, CardHeader, Chip, FormControlLabel, Stack, Switch, TextField, Typography } from "@mui/material";
+import { StatusPill } from "./status";
+import { Alert, Button, Card, CardContent, CardHeader, FormControlLabel, Stack, Switch, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
 import { ApiError } from "./api";
@@ -76,7 +77,7 @@ function SlotCard({ slot, state, done }: { slot: string; state: SlotState; done:
       <CardHeader
         title={about.title}
         subheader={about.help}
-        action={<Chip size="small" color={state.enabled ? "success" : "default"} label={`${state.provider}: ${state.enabled ? "on" : "off"}`} />}
+        action={<StatusPill status={state.enabled ? "enabled" : "disabled"} label={`${state.provider}: ${state.enabled ? "on" : "off"}`} />}
       />
       <CardContent>
         <Stack spacing={2}>

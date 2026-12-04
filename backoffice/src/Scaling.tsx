@@ -1,4 +1,5 @@
-import { Alert, Button, Card, CardContent, CardHeader, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
+import { StatusPill } from "./status";
+import { Alert, Button, Card, CardContent, CardHeader, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
 import { ApiError } from "./api";
@@ -71,7 +72,7 @@ export function ScalingPage() {
                 slotProps={{ title: { component: "h2" } }}
                 title={`${s.scl} · ${s.acc} · step ${s.step.toString()} · +${usd(s.add_cents)}`}
                 subheader={s.decided_by === null ? "Proposed by the scaling check" : `${s.status} by ${s.decided_by}`}
-                action={<Chip label={s.status} color={s.status === "applied" ? "success" : s.status === "rejected" ? "default" : "warning"} />}
+                action={<StatusPill status={s.status} size="medium" />}
               />
               <CardContent sx={{ pt: 0 }}>
                 <Table size="small">

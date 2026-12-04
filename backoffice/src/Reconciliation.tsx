@@ -1,3 +1,4 @@
+import { sizeText, uploadHint } from "./status";
 import { Alert, Box, Button, Card, CardContent, CardHeader, Chip, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
@@ -6,6 +7,9 @@ import { useBackOffice } from "./context";
 import { when } from "./format";
 import { usd } from "./Scaling";
 import { useGet } from "./useGet";
+
+/** The API's limit on a statement (1,000,000 characters of CSV). */
+const STATEMENT_MAX = 1_000_000;
 
 export const STATUSES = ["matched", "amount_differs", "not_settled", "unmatched", "repeated"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -283,6 +287,10 @@ export function ReconciliationPage() {
             <Button variant="contained" disabled={!ready} onClick={() => void upload()}>
               Reconcile
             </Button>
+            <Typography variant="caption" color="text.secondary">
+              {uploadHint([".csv"], STATEMENT_MAX)}
+              {file === null ? "" : ` Chosen: ${sizeText(new Blob([file.text]).size)}.`}
+            </Typography>
           </Box>
         </CardContent>
       </Card>

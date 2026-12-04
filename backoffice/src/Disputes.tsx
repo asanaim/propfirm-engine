@@ -1,3 +1,4 @@
+import { StatusPill } from "./status";
 import { Alert, Box, Button, Card, CardContent, CardHeader, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
@@ -53,10 +54,8 @@ export function feeCents(text: string): number | null {
   return Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
 }
 
+// a chargeback's own states; refunds use the five of rule AC29 (StatusPill)
 const STATE_COLOR: Record<string, "success" | "warning" | "error" | "default"> = {
-  proposed: "warning",
-  approved: "success",
-  rejected: "default",
   open: "error",
   won: "success",
   lost: "default",
@@ -190,7 +189,7 @@ export function DisputesPage() {
                     </TableCell>
                     <TableCell>{r.reason}</TableCell>
                     <TableCell>
-                      <Chip size="small" label={r.ended_acc ? `${r.status}, ${r.ended_acc} ended` : r.status} color={STATE_COLOR[r.status]} />
+                      <StatusPill status={r.status} label={r.ended_acc ? `${r.status}, ${r.ended_acc} ended` : r.status} />
                     </TableCell>
                     <TableCell>
                       {r.status === "proposed" ? (

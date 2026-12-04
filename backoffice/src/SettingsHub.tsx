@@ -1,3 +1,4 @@
+import { StatusPill } from "./status";
 import { Alert, Box, Button, Card, CardActions, CardContent, Chip, InputAdornment, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Link, Title, usePermissions } from "react-admin";
@@ -185,7 +186,7 @@ export function SecurityPage() {
                   <code>{s.name}</code>
                 </TableCell>
                 <TableCell>
-                  <Chip size="small" label={`${s.value ? "On" : "Off"}${s.locked ? ", locked" : ""}`} />
+                  <StatusPill status={s.value ? "enabled" : "disabled"} label={`${s.value ? "On" : "Off"}${s.locked ? ", locked" : ""}`} />
                 </TableCell>
                 <TableCell>{s.explains}</TableCell>
               </TableRow>
