@@ -18,6 +18,7 @@ from propfirm.market.types import PriceUpdate
 from propfirm.service.config import ServiceConfig
 from propfirm.service.projector import Projector
 from propfirm.service.purge import PurgeRefused, purge
+from propfirm.service.router import candidates_key
 from propfirm.service.twelvedata import Connector, connector_url, websocket
 
 pytestmark = pytest.mark.integration
@@ -106,6 +107,7 @@ def test_the_purge_waits_for_the_engine_then_removes_licensed_prices(
                 PriceUpdate("EUR/USD", 1, T * 1000, T * 1000, 108215)
             )
             await client.set(f"{prefix}:head", "{}")
+            await client.xadd(candidates_key(stream), {"c": "[]"})  # rule AC24
             await client.xgroup_create(stream, "engine", id="0")
             with pytest.raises(PurgeRefused):  # the engine has not read it yet
                 await purge(config)
@@ -123,6 +125,7 @@ def test_the_purge_waits_for_the_engine_then_removes_licensed_prices(
             assert set(out["journal"]) == {"prices", "price_keys", "snapshots"}
             assert out["projections"] == {"bars": 0, "account_events": 0}
             assert out["live"] == 1
+            assert out["candidates"] == 1 and await client.exists(candidates_key(stream)) == 0
             assert await client.xlen(stream) == 0
             assert await client.exists(f"{prefix}:head") == 0
 

@@ -41,6 +41,7 @@ describe("the notifications panel", () => {
     expect(recordPath("PO00000007")).toBe("/payouts/PO00000007/show");
     expect(recordPath("CAS00000003")).toBe("/cases/CAS00000003/show");
     expect(recordPath("STF00000001")).toBeNull();
+    expect(recordPath("price-feed:XAU/USD")).toBe("/price-feeds");
     expect(recordPath(null)).toBeNull();
   });
 

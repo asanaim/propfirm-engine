@@ -3,7 +3,10 @@ into a short rolling window in Valkey, read by the stale price detector.
 
     python -m propfirm.service.reference
 
-These prices never reach the engine and never price a trade. Each quote is
+These prices never reach the engine and never price a trade, unless the
+owner makes OANDA the backup provider (rule AC24, D-15.15):
+PROPFIRM_REFERENCE_BACKUP=1 then also offers each quote to the price
+router, which forwards it only while it is the active provider. Each quote is
 kept for `WINDOW_MS` (10 minutes) under `<prefix>:<symbol>` as a sorted set
 scored by the source time, then trimmed: the store holds no history, and a
 cancelled subscription leaves nothing behind after 10 minutes (CLAUDE.md:
@@ -41,8 +44,10 @@ from propfirm.market.oanda import (
     instrument,
     parse,
 )
+from propfirm.market.router import Candidate, encode_candidate, mid_points
 from propfirm.market.symbols import SYMBOLS
 from propfirm.service.feeder import now_ms
+from propfirm.service.router import CANDIDATES_MAXLEN, candidates_key
 
 log = logging.getLogger("propfirm.reference")
 
@@ -89,11 +94,29 @@ class Lines(Protocol):
 
 
 class Connector:
-    def __init__(self, client: Any, open_lines: Lines, prefix: str = PREFIX) -> None:
+    def __init__(
+        self,
+        client: Any,
+        open_lines: Lines,
+        prefix: str = PREFIX,
+        candidates: str | None = None,
+    ) -> None:
+        """`candidates`: also offer each quote to the price router as the
+        backup provider (rule AC24, D-15.15), on that stream."""
         self._client = client
         self._open = open_lines
         self._prefix = prefix
+        self._candidates = candidates
         self._trimmed = 0
+
+    async def offer(self, q: Quote, receive_ms: int) -> None:
+        """One quote to the router at once (a backup price must not wait
+        for the window's batch); its price is the mid, rounded down."""
+        assert self._candidates is not None
+        c = Candidate("oanda", q.symbol, q.ts, receive_ms, mid_points(q.bid, q.ask), q.bid, q.ask)
+        await self._client.xadd(
+            self._candidates, encode_candidate(c), maxlen=CANDIDATES_MAXLEN, approximate=True
+        )
 
     async def store(self, quotes: Iterable[Quote], now: int) -> int:
         """Add quotes to each symbol's window; trim it now and then."""
@@ -127,6 +150,8 @@ class Connector:
                     continue
                 if isinstance(item, Quote):
                     batch.append(item)
+                    if self._candidates is not None:
+                        await self.offer(item, now_ms())
                 due = bool(batch) and now_ms() - batch[0].ts > 1_000
                 if isinstance(item, Heartbeat) or len(batch) >= 100 or due:
                     await self.store(batch, now_ms())
@@ -221,8 +246,14 @@ async def main() -> None:
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, stop.set)
+    # rule AC24: PROPFIRM_REFERENCE_BACKUP=1 also offers the quotes to the
+    # price router (they then may price trades: D-15.15)
+    stream = os.environ.get("PROPFIRM_STREAM", "engine:inputs")
+    routed = os.environ.get("PROPFIRM_REFERENCE_BACKUP", "") == "1"
+    candidates = candidates_key(stream) if routed else None
     try:
-        await Connector(client, oanda_lines(base, account, token, symbols)).run(stop)
+        lines = oanda_lines(base, account, token, symbols)
+        await Connector(client, lines, candidates=candidates).run(stop)
     finally:
         await client.aclose()
 

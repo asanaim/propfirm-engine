@@ -268,8 +268,15 @@ only add restrictions; cancelling a news window still needs an admin.
 
 ## Not started
 
-AC18 language manager, AC24 price feed failover, AC29 list pattern,
-AC30 brand tokens.
+AC18 language manager, AC29 list pattern, AC30 brand tokens.
+
+AC24, price data providers (4 Dec 2026, D-15.15). In place: a price router
+between the providers and the engine; per symbol failover from the main to
+the backup when the main falls silent, back when it is steady; a halt when
+the two disagree; each failover and halt notifies the risk desk and is kept
+(no prices). The pair of providers is a proposal a second admin or owner
+approves (Risk, Price feeds). Main Twelve Data; backup OANDA once the owner
+has its account and licence (none until then); crypto has no backup.
 
 
 AC25, subscribers with a consent record (28 Nov 2026, D-15.1). In place:

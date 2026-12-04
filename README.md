@@ -438,6 +438,16 @@ docker compose -f compose.yaml -f compose.live.yaml --profile platform up -d --b
 - The API key is read from the environment only and never logged: errors
   show the error's kind, not its message (which may carry the URL).
 
+**Main and backup (rule AC24, D-15.15).** With `compose.live.yaml` the
+connector offers its prices to the price router (`propfirm.service.router`),
+which alone writes them to the engine's input. Per symbol it fails over to
+the backup provider when the main falls silent, returns when the main is
+steady, and halts a symbol whose providers disagree (`[feeds]` in the
+policy file). The backup is chosen in the back office (Risk, Price feeds;
+a second admin or owner approves). For OANDA as the backup, start the
+`reference` profile with `PROPFIRM_REFERENCE_BACKUP=1` (and see D-15.15 on
+its licence).
+
 **Trial (C10).** The connector counts per UTC day and symbol: prices,
 refusals, the most decimal places streamed, delay buckets (receive minus
 source: 1, 2, 5, 10, 30 s), the worst delay and the longest silence, plus
@@ -456,8 +466,8 @@ confirmed), the crypto exchange Twelve Data picks when none is named,
 whether the delay threshold (2 s) and gap thresholds fit the real feed.
 
 **Purge (licence).** Twelve Data prices are kept only while subscribed and
-purged within 30 days of cancelling (CLAUDE.md). Stop the engine, projector
-and connector, then:
+purged within 30 days of cancelling (CLAUDE.md). Stop the engine, projector,
+router and connectors, then:
 
 ```sh
 docker compose -f compose.yaml -f compose.live.yaml run --rm --no-deps twelvedata \
