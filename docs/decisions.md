@@ -1414,3 +1414,50 @@ Supersedes the last bullet of D-15.12.
 - A notice approved before notices were bound to conditions names none.
   It never releases a version, is not shown to traders, and is listed to
   staff as needing a new notice.
+
+D-15.15, main and backup price providers (rule AC24; 4 Dec 2026). The
+functional outline's upgrade path (second vendor, divergence halts new
+orders) and D-14.36 are its sources.
+- A price router (`propfirm.service.router`) is the only writer of prices
+  to the engine's input in live mode. The connectors offer their prices to
+  it (`<stream>:candidates`). Per symbol it forwards the active provider's
+  prices with its own contiguous sequence numbers, continued from the
+  connector's. The engine is unchanged: one feed, the same guards, and
+  replay is as before.
+- Failover per symbol: the main silent for `failover_ms` (10 s) while the
+  backup is fresh. Back to the main after `recover_ms` (30 s) without such a
+  silence, or at once when the backup falls silent. A closed market (both
+  quiet) switches nothing.
+- Divergence: while both are fresh, each main price is compared with the
+  backup's price of at most 2 s before. Beyond 50 bp for 3 prices in a row
+  the symbol is halted: nothing is forwarded, so market orders are refused
+  once the quote age limit (3 s) passes and no stop or limit triggers. It
+  resumes after 3 prices within the limit, or when the backup falls
+  silent. 50 bp and 10 s are defaults to calibrate from the feed trial;
+  per-symbol limits are in `[feeds] divergence_bp_by_symbol`.
+- Staff: each failover and halt notifies the risk desk (news.desk holders
+  and admins) and is kept in `feed_events` (settings migration 17). The
+  record holds no prices, because those are licensed. Back office: Risk,
+  Price feeds.
+- The pair of providers is a setting: an admin or owner proposes it, a
+  second approves (AC00, AC24). The file starts with main Twelve Data and
+  no backup, so nothing changes until the owner acts.
+- Backup provider: OANDA's v20 stream, already built for the stale price
+  check (D-14.36). Cost: free with a practice account, the cheapest option.
+  Crypto has no backup, because OANDA's practice server lists none; crypto
+  symbols freeze on a main outage as before. The functional outline's paid
+  candidates (iTick Professional, TraderMade) can replace it behind the
+  same candidate stream. Neither has a verified protocol or redistribution
+  licence on file: iTick's legacy docs are unmaintained and a third-party
+  guide says its data cannot be redistributed.
+- Owner actions, flagged:
+  - Using OANDA as the backup sends its prices to traders. OANDA's API
+    licence is written for the licensee's own trading, so use as a backup
+    needs OANDA's written consent or a paid licence. Until then, keep the
+    backup "none".
+  - The router is one more process on the price path: if it stops, no
+    price reaches the engine (the gap guard freezes symbols). It restarts
+    by itself (`restart: unless-stopped`), and the Price feeds page shows
+    when it is not running.
+- Licensed data: the candidate stream is capped at 10,000 entries and
+  deleted by the licensed purge with the input stream.

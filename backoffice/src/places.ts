@@ -58,6 +58,7 @@ export const PLACES: readonly Place[] = [
   { group: "finance", screen: "transactions", label: "Transactions and emails", path: "/transactions", icon: "transactions", keywords: "transaction log purchases payouts money export csv email log reports" },
   { group: "finance", screen: "methods", label: "Payment methods", path: "/payment-methods", icon: "methods", keywords: "gateways deposits withdrawal methods charges" },
   { group: "risk", screen: "news", label: "News desk", path: "/news", icon: "news", keywords: "calendar economic events impact" },
+  { group: "risk", screen: "news", label: "Price feeds", path: "/price-feeds", icon: "feeds", keywords: "price feed provider backup failover halt divergence twelve data oanda quotes" },
   { group: "risk", screen: "cases", label: "Identity clusters", path: "/clusters", icon: "clusters", keywords: "cluster linked multi accounting same person wallet identity copy trading" },
   { group: "risk", screen: "cases", label: "Trader classes", path: "/classes", icon: "classes", keywords: "class a b c d proven watch restricted risk profile review" },
   { group: "risk", screen: "cases", label: "Cohort alarm", path: "/cohorts", icon: "cohorts", keywords: "cohort pass rate zero edge bound affiliate exploit binomial hold" },
@@ -377,6 +378,7 @@ export function recordHit(query: string, screens: ReadonlySet<string>): Hit | nu
 reference no page shows. */
 export function recordPath(ref: string | null): string | null {
   if (ref === null) return null;
+  if (ref.startsWith("price-feed:")) return "/price-feeds"; // rule AC24: failovers and halts
   const m = /^(PO|CAS|ONB|PRG|TKT|CIF)([0-9]{8})$/.exec(ref);
   if (m === null) return null;
   return RECORDS.find((r) => r.prefix === m[1])?.path(ref) ?? null;

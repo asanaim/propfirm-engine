@@ -31,6 +31,7 @@ from typing import Any, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from propfirm.market.guards import GuardConfig
+from propfirm.market.router import NONE, PROVIDERS, RouterConfig
 from propfirm.market.spread import MarketSpreadConfig
 from propfirm.market.symbols import LAUNCH_SYMBOLS, AssetClass
 from propfirm.rules.addons import ADDON_IDS, addons_of, derive, trial_id
@@ -436,6 +437,19 @@ class TrialPolicy:
 
 
 @dataclass(frozen=True, slots=True)
+class FeedsPolicy:
+    """The price providers (rule AC24, D-15.15): the main prices every
+    symbol, the backup takes over a symbol the main falls silent on, and the
+    two are compared while both run (`propfirm.market.router`). `main` and
+    `backup` are the starting pair; an approved proposal replaces them
+    (`propfirm.settings.price_feeds`)."""
+
+    main: str = "twelve_data"
+    backup: str = NONE
+    router: RouterConfig = field(default_factory=RouterConfig)
+
+
+@dataclass(frozen=True, slots=True)
 class CataloguePolicy:
     """What is on sale, and the limits on buying it (review D4, owner
     decisions K2 of 12 Nov 2026). Products and sizes switched off are not
@@ -528,6 +542,7 @@ class Policy:
     subscribers: SubscribersPolicy = field(default_factory=SubscribersPolicy)
     retention: RetentionPolicy = field(default_factory=RetentionPolicy)
     support: SupportPolicy = field(default_factory=SupportPolicy)
+    feeds: FeedsPolicy = field(default_factory=FeedsPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
         """Each product's stages, in order."""
@@ -811,6 +826,7 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
                 _retention(root.table("retention")) if root.has("retention") else RetentionPolicy()
             ),
             support=_support(root.table("support")) if root.has("support") else SupportPolicy(),
+            feeds=_feeds(root.table("feeds")) if root.has("feeds") else FeedsPolicy(),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, PolicyError):
@@ -842,6 +858,28 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
         # the fee refund is paid with a payout and counts towards its maximum
         raise PolicyError("payouts.maximum_cents must be 0 or at least every refundable fee")
     return policy
+
+
+def _feeds(t: _Table) -> FeedsPolicy:
+    main, backup = t.text("main"), t.text("backup")
+    if main not in PROVIDERS or (backup != NONE and backup not in PROVIDERS) or main == backup:
+        raise PolicyError(
+            f"{t.name('main')} and backup: two of {', '.join(PROVIDERS)} (backup may be {NONE})"
+        )
+    by_symbol = t.mapping("divergence_bp_by_symbol")
+    unknown = sorted(set(by_symbol) - {s.name for s in LAUNCH_SYMBOLS})
+    if unknown:
+        raise PolicyError(f"{t.name('divergence_bp_by_symbol')}: unknown symbols {unknown}")
+    router = RouterConfig(
+        failover_ms=t.integer("failover_ms", 1),
+        recover_ms=t.integer("recover_ms"),
+        divergence_bp=t.integer("divergence_bp", 1),
+        divergence_bp_by_symbol=dict(sorted(by_symbol.items())),
+        divergence_updates=t.integer("divergence_updates", 1),
+        divergence_age_ms=t.integer("divergence_age_ms"),
+    )
+    t.done()
+    return FeedsPolicy(main, backup, router)
 
 
 def _catalogue(t: _Table) -> CataloguePolicy:

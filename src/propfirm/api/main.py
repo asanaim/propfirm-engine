@@ -109,6 +109,7 @@ from propfirm.service.gateway import Gateway
 from propfirm.service.live import LiveReader
 from propfirm.service.projector import HistoryReader
 from propfirm.service.reference import ReferenceReader
+from propfirm.service.router import FeedEventStore, FeedReader
 from propfirm.settings.methods import Vault
 from propfirm.settings.newsdesk import Author, NewsDesk, NewsStore
 from propfirm.settings.service import Settings
@@ -668,6 +669,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             longitude_header=config.longitude_header,
             sign_ins=sign_ins,
             stale=stale,
+            feeds=FeedReader(
+                client, config.stream, FeedEventStore(pool, config.settings_schema, None)
+            ),
             subscribers=subscribers,
             newsletter=newsletter,
             erasures=erasures,

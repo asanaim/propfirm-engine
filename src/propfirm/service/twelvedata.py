@@ -24,7 +24,9 @@ Environment: PROPFIRM_PRICE_SOURCE=twelve_data (required: synthetic and
 licensed prices never mix), TWELVE_DATA_API_KEY (secret; never logged),
 PROPFIRM_TWELVE_DATA_SYMBOLS (the map, default
 config/market/twelve_data.toml), PROPFIRM_FEED_SYMBOLS (comma-separated
-subset; default all), TWELVE_DATA_URL (tests only).
+subset; default all), PROPFIRM_FEED_ROUTED=1 (offer prices to the price
+router, rule AC24, instead of the engine's input), TWELVE_DATA_URL (tests
+only).
 """
 
 import asyncio
@@ -43,6 +45,7 @@ import valkey.asyncio as avalkey
 from websockets.asyncio.client import connect as ws_connect
 
 from propfirm.journal.stream import encode_input
+from propfirm.market.router import Candidate, encode_candidate
 from propfirm.market.symbols import SYMBOLS
 from propfirm.market.twelvedata import (
     HEARTBEAT_SECONDS,
@@ -63,6 +66,7 @@ from propfirm.market.twelvedata import (
 from propfirm.market.types import PriceUpdate
 from propfirm.service.config import ServiceConfig
 from propfirm.service.feeder import now_ms
+from propfirm.service.router import CANDIDATES_MAXLEN, candidates_key, router_seq_key
 
 log = logging.getLogger("propfirm.twelvedata")
 
@@ -151,7 +155,11 @@ class Connector:
         connect: Connect,
         clock: Callable[[], int] = now_ms,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        routed: bool = False,
     ) -> None:
+        """`routed`: offer prices to the price router (rule AC24) instead of
+        writing them to the engine's input."""
+        self._routed = routed
         self._client = client
         self._stream = stream
         self._map = symbols
@@ -169,8 +177,13 @@ class Connector:
         return f"{self._stream}:seq:twelve_data"
 
     async def load_seq(self) -> None:
-        raw: Mapping[bytes, bytes] = await self._client.hgetall(self.seq_key)  # type: ignore[misc]
-        self._seq = {k.decode(): int(v) for k, v in raw.items()}
+        """Where the engine's input left each symbol: this connector's own
+        numbers, or the router's when it ran before (rule AC24)."""
+        self._seq = {}
+        for key in (self.seq_key, router_seq_key(self._stream)):
+            raw: Mapping[bytes, bytes] = await self._client.hgetall(key)  # type: ignore[misc]
+            for k, v in raw.items():
+                self._seq[k.decode()] = max(self._seq.get(k.decode(), 0), int(v))
 
     def convert(self, p: Price, receive_ms: int) -> Converted | None:
         """None: not one of ours (ignored)."""
@@ -186,7 +199,21 @@ class Connector:
         return Converted(update, name, decimals)
 
     async def publish(self, update: PriceUpdate) -> None:
-        """The sequence number and the update together, or neither."""
+        """The sequence number and the update together, or neither; routed,
+        the price alone to the router, which numbers it."""
+        if self._routed:
+            c = Candidate(
+                "twelve_data", update.symbol, update.source_ts, update.receive_ts, update.price
+            )
+            await self._client.xadd(
+                candidates_key(self._stream),
+                encode_candidate(c),
+                maxlen=CANDIDATES_MAXLEN,
+                approximate=True,
+            )
+            self._seq[update.symbol] = update.seq
+            self.published += 1
+            return
         pipe = self._client.pipeline(transaction=True)
         pipe.hset(self.seq_key, update.symbol, str(update.seq))
         pipe.xadd(self._stream, encode_input(update))
@@ -365,7 +392,8 @@ async def _main() -> None:
         loop.add_signal_handler(sig, stop.set)
     client = avalkey.Valkey.from_url(config.valkey_url)
     try:
-        connector = Connector(client, config.stream, symbols, websocket(url))
+        routed = os.environ.get("PROPFIRM_FEED_ROUTED", "") == "1"  # rule AC24
+        connector = Connector(client, config.stream, symbols, websocket(url), routed=routed)
         log.info("Twelve Data: %d symbols", len(symbols.to_source))
         await connector.run(stop)
     finally:

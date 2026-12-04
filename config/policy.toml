@@ -116,6 +116,24 @@ unpaid_hold_hours = 24
 # rule set; later stages, payouts and scaling take the better terms.
 favourable_to_existing = false
 
+[feeds]
+# Rule AC24 (D-15.15): the main price provider prices every symbol; the
+# backup takes a symbol over when the main sends nothing for it for
+# failover_ms while the backup still sends. The main returns after
+# recover_ms without such a silence. While both send, a main price apart
+# from the backup's by more than divergence_bp basis points for
+# divergence_updates prices in a row halts the symbol (no price reaches the
+# engine) until they agree again. Changing main or backup: a settings
+# proposal a second admin or owner approves. Providers: twelve_data, oanda.
+main = "twelve_data"
+backup = "none"                # "oanda" once its account is set (D-14.36a)
+failover_ms = 10000            # [DEFAULT] to calibrate from the feed trial (C10)
+recover_ms = 30000
+divergence_bp = 50             # [DEFAULT] 0.5 %
+divergence_bp_by_symbol = {}   # e.g. { "XTI/USD" = 100 }
+divergence_updates = 3
+divergence_age_ms = 2000       # compare only with a backup price this recent
+
 [trading]
 config_version = "trading-v8"  # v8: market break rule; v7: holidays, no cancel when closed
 # Rule AC03: days between a published notice and a change of leverage, lot

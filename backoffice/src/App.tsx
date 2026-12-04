@@ -21,6 +21,7 @@ const TradersPage = lazyPage(() => import("./Traders"), "TradersPage");
 const OfferingPage = lazyPage(() => import("./Offering"), "OfferingPage");
 const ReportsPage = lazyPage(() => import("./Transactions"), "ReportsPage");
 const SystemPage = lazyPage(() => import("./System"), "SystemPage");
+const PriceFeedsPage = lazyPage(() => import("./PriceFeeds"), "PriceFeedsPage");
 const SiteEditorPage = lazyPage(() => import("./Site"), "SiteEditorPage");
 const NoticesPage = lazyPage(() => import("./Notices"), "NoticesPage");
 const PaymentMethodsPage = lazyPage(() => import("./PaymentMethods"), "PaymentMethodsPage");
@@ -112,6 +113,7 @@ export function App({ api, manager }: { api: Api; manager: UserManager }) {
                 {screens.has("anomalies") ? <Route path="/anomalies" element={<AnomalyReport />} /> : null}
                 {screens.has("audit") ? <Route path="/audit" element={<AuditTrail />} /> : null}
                 {screens.has("news") ? <Route path="/news" element={<NewsDesk />} /> : null}
+                {screens.has("news") ? <Route path="/price-feeds" element={<PriceFeedsPage />} /> : null}
                 {screens.has("cases") ? <Route path="/corrections" element={<CorrectionsPage />} /> : null}
                 {screens.has("cases") ? <Route path="/clusters" element={<ClustersPage />} /> : null}
                 {screens.has("cases") ? <Route path="/classes" element={<ClassesPage />} /> : null}

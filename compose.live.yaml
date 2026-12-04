@@ -4,9 +4,10 @@
 #   docker compose -f compose.yaml -f compose.live.yaml --profile platform up -d --wait
 #
 # The synthetic feeder is left out (synthetic and licensed prices never mix:
-# CLAUDE.md); the connector publishes to the same input stream. Licensed
+# CLAUDE.md); the connector offers its prices to the price router, which
+# alone writes them to the engine's input (rule AC24). Licensed
 # prices are kept only while subscribed: within 30 days of cancelling, stop
-# the engine, projector and connector and run
+# the engine, projector, router and connectors and run
 #   docker compose -f compose.yaml -f compose.live.yaml run --rm --no-deps \
 #     twelvedata /opt/venv/bin/python -m propfirm.service.purge \
 #     --licensed --confirm "purge licensed prices"
@@ -44,9 +45,34 @@ services:
       PROPFIRM_PRICE_SOURCE: twelve_data
       TWELVE_DATA_API_KEY: ${TWELVE_DATA_API_KEY:?set TWELVE_DATA_API_KEY in .env}
       PROPFIRM_FEED_SYMBOLS: ${PROPFIRM_FEED_SYMBOLS:-}
+      PROPFIRM_FEED_ROUTED: "1"  # prices go to the router (rule AC24)
     volumes:
       - ./config:/app/config:ro
     command: ["/opt/venv/bin/python", "-m", "propfirm.service.twelvedata"]
+
+  # rule AC24 (D-15.15): the only writer of prices to the engine's input. It
+  # forwards the main provider's prices, fails a symbol over to the backup
+  # when the main falls silent on it, and halts a symbol whose providers
+  # disagree. The providers are chosen in the back office (Price feeds); the
+  # policy file's [feeds] holds the limits.
+  router:
+    profiles: ["platform"]
+    build: {context: ., target: runtime}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      api:
+        condition: service_started  # its migrations make feed_events
+    environment:
+      VALKEY_URL: redis://valkey:6379/0
+      DATABASE_URL: postgresql://${POSTGRES_USER:-propfirm}:${POSTGRES_PASSWORD:-propfirm-dev}@postgres:5432/${POSTGRES_DB:-propfirm}
+      PROPFIRM_PRICE_SOURCE: twelve_data
+    volumes:
+      - ./config:/app/config:ro
+    command: ["/opt/venv/bin/python", "-m", "propfirm.service.router"]
 
   # the reference (second) price source for the stale price detector
   # (D-14.36): OANDA's v20 stream into a 10 minute window in Valkey; never
@@ -66,4 +92,7 @@ services:
       OANDA_ACCOUNT: ${OANDA_ACCOUNT:-}
       OANDA_STREAM: ${OANDA_STREAM:-https://stream-fxpractice.oanda.com}
       PROPFIRM_REFERENCE_SYMBOLS: ${PROPFIRM_REFERENCE_SYMBOLS:-}
+      # rule AC24: 1 also offers the quotes to the router as the backup
+      # provider (then choose oanda as backup in the back office)
+      PROPFIRM_REFERENCE_BACKUP: ${PROPFIRM_REFERENCE_BACKUP:-0}
     command: ["/opt/venv/bin/python", "-m", "propfirm.service.reference"]
