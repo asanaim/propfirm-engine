@@ -1,4 +1,5 @@
-import { Alert, Button, Card, CardContent, CardHeader, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
+import { StatusPill } from "./status";
+import { Alert, Button, Card, CardContent, CardHeader, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
 import { ApiError } from "./api";
@@ -23,13 +24,6 @@ export interface Campaign {
   failed: number;
   skipped: number;
 }
-
-const COLOUR: Record<State, "warning" | "success" | "error" | "default"> = {
-  proposed: "warning",
-  approved: "success",
-  rejected: "error",
-  cancelled: "default",
-};
 
 /** Progress of an approved campaign in words. */
 export function progress(c: Campaign): string {
@@ -149,7 +143,7 @@ export function NewsletterPage() {
                   <TableRow key={c.id}>
                     <TableCell title={c.body}>{c.subject}</TableCell>
                     <TableCell>
-                      <Chip size="small" color={COLOUR[c.state]} label={c.state} />
+                      <StatusPill status={c.state} />
                     </TableCell>
                     <TableCell>
                       {c.created_by}, {when(c.created_at)}

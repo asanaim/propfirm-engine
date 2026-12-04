@@ -1,4 +1,5 @@
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Switch, TextField, Typography } from "@mui/material";
+import { StatusPill } from "./status";
+import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack, Switch, TextField, Typography } from "@mui/material";
 import { useCallback, useContext, useEffect, useState } from "react";
 import { ApiError } from "./api";
 import { BackOfficeContext } from "./context";
@@ -165,7 +166,7 @@ export function QuickSwitches({ area }: { area: string }) {
               }
               label={<Typography variant="body2">{t.label}</Typography>}
             />
-            {proposed.has(t.key) ? <Chip size="small" color="warning" variant="outlined" label="Awaiting approval" /> : null}
+            {proposed.has(t.key) ? <StatusPill status="pending" label="Awaiting approval" /> : null}
           </Stack>
         ))}
       </Stack>

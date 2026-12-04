@@ -1,4 +1,5 @@
-import { Alert, Button, Card, CardContent, CardHeader, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
+import { StatusPill } from "./status";
+import { Alert, Button, Card, CardContent, CardHeader, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
 import { ApiError } from "./api";
@@ -147,7 +148,7 @@ export function ReceiptsPage() {
                     <TableCell>{r.reference}</TableCell>
                     <TableCell>{r.recorded_by}</TableCell>
                     <TableCell>
-                      <Chip size="small" label={r.status} color={r.status === "confirmed" ? "success" : r.status === "recorded" ? "warning" : "default"} />
+                      <StatusPill status={r.status} />
                     </TableCell>
                     <TableCell>
                       {r.status === "recorded" ? (

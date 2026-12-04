@@ -1,4 +1,5 @@
-import { Alert, Button, Card, CardContent, CardHeader, Chip, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
+import { StatusPill } from "./status";
+import { Alert, Button, Card, CardContent, CardHeader, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
 import { ApiError } from "./api";
@@ -32,10 +33,10 @@ export function newCode(code: string, percent: string, ends: string, maxUses: st
   };
 }
 
-function state(c: Code): { label: string; color: "success" | "default" | "warning" } {
-  if (!c.on) return { label: "Off", color: "default" };
-  if (!c.valid) return { label: c.max_uses !== null && c.uses >= c.max_uses ? "Used up" : "Ended", color: "warning" };
-  return { label: "Valid", color: "success" };
+function state(c: Code): { label: string; tone: "enabled" | "disabled" } {
+  if (!c.on) return { label: "Off", tone: "disabled" };
+  if (!c.valid) return { label: c.max_uses !== null && c.uses >= c.max_uses ? "Used up" : "Ended", tone: "disabled" };
+  return { label: "Valid", tone: "enabled" };
 }
 
 /** Discount codes (D-14.14): create, switch, and see uses and what each
@@ -121,7 +122,7 @@ export function CouponsPage() {
                       <TableCell sx={{ fontFamily: "monospace" }}>{c.code}</TableCell>
                       <TableCell align="right">{c.discount_percent} %</TableCell>
                       <TableCell>
-                        <Chip size="small" label={s.label} color={s.color} />
+                        <StatusPill status={s.tone} label={s.label} />
                       </TableCell>
                       <TableCell align="right">{c.max_uses === null ? c.uses : `${String(c.uses)} / ${String(c.max_uses)}`}</TableCell>
                       <TableCell align="right">{c.paid}</TableCell>

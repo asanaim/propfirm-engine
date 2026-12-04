@@ -1,4 +1,5 @@
-import { Alert, Button, Card, CardContent, CardHeader, Chip, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, FormControlLabel, Typography } from "@mui/material";
+import { StatusPill } from "./status";
+import { Alert, Button, Card, CardContent, CardHeader, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, FormControlLabel, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
 import { ApiError } from "./api";
@@ -236,7 +237,7 @@ export function PaymentMethodsPage() {
                         <TableCell>${dollars(m.min_cents)} to {m.max_cents === 0 ? "no maximum" : `$${dollars(m.max_cents)}`}</TableCell>
                         <TableCell>${dollars(m.fixed_charge_cents)} + {m.percent_charge}%</TableCell>
                         <TableCell>{m.secrets.length === 0 ? "none" : m.secrets.map((s) => `${s}: set`).join(", ")}</TableCell>
-                        <TableCell><Chip size="small" label={m.enabled ? "Enabled" : "Disabled"} color={m.enabled ? "success" : "default"} variant="outlined" /></TableCell>
+                        <TableCell><StatusPill status={m.enabled ? "enabled" : "disabled"} label={m.enabled ? "Enabled" : "Disabled"} /></TableCell>
                         <TableCell><Button size="small" onClick={() => { setEditing(m); }}>Change</Button></TableCell>
                       </TableRow>
                     ))}

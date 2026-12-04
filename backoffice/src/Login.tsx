@@ -1,7 +1,7 @@
 import { Box, Button, Typography } from "@mui/material";
 import { useCallback, useRef, useState } from "react";
 import { useLogin } from "react-admin";
-import { Terrain } from "./components/Terrain";
+import { LazyTerrain } from "./components/LazyTerrain";
 
 /** The terrain rests this long after the pointer last moved (it holds its
 last frame; a screen left open costs no drawing). */
@@ -26,7 +26,7 @@ export function Login() {
   useTilt(card, 5, area);
   return (
     <Box component="main" className="login-stage" ref={area}>
-      {webgl ? <Terrain area={area} onUnavailable={noWebgl} idleMs={REST_MS} /> : <div className="menu-ridge-fallback" aria-hidden="true" />}
+      {webgl ? <LazyTerrain area={area} onUnavailable={noWebgl} idleMs={REST_MS} /> : <div className="menu-ridge-fallback" aria-hidden="true" />}
       <div className="login-card" ref={card}>
         <img className="logo-on-light" src="/brand/logo.svg" alt={config.brand} width="148" height="36" />
         <img className="logo-on-dark" src="/brand/logo-on-dark.svg" alt="" width="148" height="36" />

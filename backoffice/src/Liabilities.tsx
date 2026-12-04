@@ -1,3 +1,4 @@
+import { StatusPill } from "./status";
 import { Alert, Box, Button, Card, CardContent, CardHeader, Chip, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
@@ -219,7 +220,7 @@ function ReserveMoves() {
                     <TableCell>{m.reason}</TableCell>
                     <TableCell>{when(m.proposed_at)} by {m.proposed_by}</TableCell>
                     <TableCell>
-                      <Chip size="small" label={m.status} color={m.status === "approved" ? "success" : m.status === "proposed" ? "warning" : "default"} />
+                      <StatusPill status={m.status} />
                     </TableCell>
                     <TableCell>
                       {m.status === "proposed" ? (

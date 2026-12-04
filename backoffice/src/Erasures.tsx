@@ -1,4 +1,5 @@
-import { Alert, Button, Card, CardContent, CardHeader, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
+import { StatusPill } from "./status";
+import { Alert, Button, Card, CardContent, CardHeader, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
 import { ApiError } from "./api";
@@ -18,8 +19,6 @@ export interface ErasureRow {
   decision_reason: string | null;
   erased: Record<string, number> | null;
 }
-
-const COLOR = { proposed: "warning", approved: "success", rejected: "default", cancelled: "default" } as const;
 
 /** The rows overwritten, in words; the identity login is removed by hand. */
 export function summary(erased: Record<string, number>): string {
@@ -118,7 +117,7 @@ export function ErasuresPage() {
                     {when(row.proposed_at)} by {row.proposed_by}: {row.reason}
                   </TableCell>
                   <TableCell>
-                    <Chip size="small" color={COLOR[row.status]} label={row.status} />
+                    <StatusPill status={row.status} />
                   </TableCell>
                   <TableCell>{row.erased ? summary(row.erased) : (row.decision_reason ?? "")}</TableCell>
                   <TableCell>

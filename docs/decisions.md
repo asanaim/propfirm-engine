@@ -1491,3 +1491,15 @@ closed by the option with no new running cost.
   Cost: one more small container on the same host. A host or Valkey
   failure still stops prices; that is the warm standby host of the
   strategic review (D8), not built here.
+
+D-15.17, status pills (AC29; 4 Dec 2026). The five states each have one
+look on every screen: enabled green outlined, pending approval amber
+filled, approved green filled, rejected red outlined, disabled grey
+outlined. Rejected was grey on four screens and amber on one; red is the
+common convention and keeps it apart from disabled. A back end word maps to
+one of the five (proposed, recorded and awaiting are pending; applied,
+confirmed and done are approved; off, cancelled and ended are disabled).
+States of their own (a breach, an open chargeback, a ticket's state) keep
+their screen's colours. The decorative menu terrain now loads after the
+first paint, freeing about 1.8 KB of the back office's 330,000 byte first
+download budget (328,166 used).
