@@ -2770,3 +2770,25 @@ a soft fade and a slight scale, on the system's spring-like curve */
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* the language picker (rule AC18): shown only when a language besides
+   English is offered */
+.language-picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text);
+}
+.language-picker svg {
+  width: 18px;
+  height: 18px;
+}
+.language-picker select {
+  min-height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0 0.75rem;
+  font: inherit;
+}

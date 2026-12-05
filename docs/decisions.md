@@ -1630,3 +1630,33 @@ D-15.22, start-up paths under test; the API creates the read model (5 Dec
   replay is stopped.
 - The audit service's `_main` takes an optional stop event; production
   still stops on SIGTERM or SIGINT.
+
+D-15.23, language manager (rule AC18; 5 Dec 2026). The last back office
+rule not started.
+- A language is a setting (`language`, settings migration 19): code,
+  name for staff, name on the picker, direction (ltr or rtl), on or off,
+  and its translations. A second admin or owner approves each change
+  (AC00); off, not deleted (AC27). English is built in and cannot be
+  added, changed or switched off.
+- Translations are keyed by the English text itself, as PropLab's
+  "keywords" and gettext do, not by invented ids: the portal calls
+  `t("Sign in")`, and a missing translation shows the English, never a
+  blank. `scripts/i18n_keys.py` lists every `t()` and `tk()` text into
+  `src/propfirm/settings/language_keys.json`; a test fails when the list
+  is stale, and a proposal may translate only listed texts.
+- What a translation may not change, checked by the engine on proposal:
+  the placeholders (`{when}`, once each), the numbers written in the
+  English (the same values, in any script's digits, so ৮০ for 80 passes:
+  AC08, figures are never typed), and markup (no `<` or `>`).
+- Public: `/site/languages` (the picker; English first, languages on) and
+  `/site/languages/{code}` (approved translations of current texts). The
+  portal picks the trader's earlier choice, else the browser's language,
+  else English, and sets `lang` and `dir` on the page.
+- Scope now: the portal's frame (navigation, header, footer, banners,
+  newsletter), 43 texts. The pages themselves, approved website
+  sections, policy pages and emails stay English; each page is converted
+  by wrapping its texts in `t()`, with no other change. The consent
+  wording of the newsletter stays as approved, since it is the record
+  (AC25). Right to left: the page direction is set, but the style sheet
+  still uses left and right in places, so an rtl layout needs review
+  before an rtl language is switched on.

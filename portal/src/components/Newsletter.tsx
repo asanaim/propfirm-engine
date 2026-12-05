@@ -3,6 +3,7 @@ import { ApiError } from "../api/client";
 import { useApi } from "../api/ApiProvider";
 import { extensions, type Slot } from "../lib/extensions";
 import { Captcha } from "./Captcha";
+import { useT } from "./Language";
 
 interface Wording {
   on: boolean;
@@ -14,6 +15,7 @@ interface Wording {
 consent the API records, by its version. A confirmation email follows. */
 export function NewsletterForm() {
   const api = useApi();
+  const t = useT();
   const [shown, setShown] = useState<Wording | null>(null);
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
@@ -50,17 +52,18 @@ export function NewsletterForm() {
       });
       setState("sent");
     } catch (exc) {
-      setError(exc instanceof ApiError ? exc.message : "Could not send. Try again later.");
+      setError(exc instanceof ApiError ? exc.message : t("Could not send. Try again later."));
       setState("error");
       setToken(null);
       setRound((r) => r + 1);
     }
   }
   if (state === "sent") {
-    return <p className="newsletter-sent">Check your inbox: confirm by the link we sent to start receiving news.</p>;
+    return <p className="newsletter-sent">{t("Check your inbox: confirm by the link we sent to start receiving news.")}</p>;
   }
   return (
-    <form className="newsletter" onSubmit={(e) => void send(e)} aria-label="Newsletter">
+    <form className="newsletter" onSubmit={(e) => void send(e)} aria-label={t("Newsletter")}>
+      {/* the consent wording stays as approved: it is the record (rule AC25) */}
       <label htmlFor="newsletter-email">{wording.wording}</label>
       <div className="newsletter-row">
         <input
@@ -75,7 +78,7 @@ export function NewsletterForm() {
           }}
         />
         <button type="submit" disabled={state === "sending" || (captcha !== null && token === null)}>
-          Subscribe
+          {t("Subscribe")}
         </button>
       </div>
       {captcha !== null ? <Captcha key={round} siteKey={captcha.public_id} onToken={setToken} /> : null}
@@ -88,6 +91,7 @@ export function NewsletterForm() {
 list. The token travels in the link and is sent once. */
 export function SubscriptionLinkPage({ action, token }: { action: "confirm" | "unsubscribe"; token: string | null }) {
   const api = useApi();
+  const t = useT();
   const [answer, setDone] = useState<boolean | null>(null);
   const done = token === null ? false : answer;
   useEffect(() => {
@@ -106,12 +110,12 @@ export function SubscriptionLinkPage({ action, token }: { action: "confirm" | "u
       live = false;
     };
   }, [api, action, token]);
-  let text = "One moment…";
-  if (done === true) text = action === "confirm" ? "You are subscribed. Thank you." : "You are unsubscribed. No more news will be sent.";
-  if (done === false) text = action === "confirm" ? "This link has expired or was already used. Subscribe again from the footer." : "This link is not valid.";
+  let text = t("One moment…");
+  if (done === true) text = action === "confirm" ? t("You are subscribed. Thank you.") : t("You are unsubscribed. No more news will be sent.");
+  if (done === false) text = action === "confirm" ? t("This link has expired or was already used. Subscribe again from the footer.") : t("This link is not valid.");
   return (
     <div className="page narrow">
-      <h1>{action === "confirm" ? "Newsletter" : "Unsubscribe"}</h1>
+      <h1>{action === "confirm" ? t("Newsletter") : t("Unsubscribe")}</h1>
       <p role="status">{text}</p>
     </div>
   );

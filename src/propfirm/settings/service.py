@@ -36,6 +36,7 @@ from propfirm.service.gateway import Outcome
 from propfirm.settings.authority import Refused, check_approver, check_proposer
 from propfirm.settings.brand import Brand
 from propfirm.settings.extensions import Extension, extensions_in_force
+from propfirm.settings.languages import Language, languages_in_force
 from propfirm.settings.methods import (
     MethodSecret,
     PaymentMethod,
@@ -231,6 +232,12 @@ class Settings:
     def trading_file(self) -> TradingPolicy:
         """The policy file's trading settings: what a notice announces."""
         return self._base.trading
+
+    async def languages(self) -> dict[str, Language]:
+        """Each language as last approved, by code (rule AC18)."""
+        return languages_in_force(
+            c.setting for c in sorted(await self._records.applied_changes(), key=lambda c: c.id)
+        )
 
     async def brand(self) -> Brand | None:
         """The brand approved last (rule AC30); None: the built-in look."""

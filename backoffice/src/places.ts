@@ -181,13 +181,13 @@ export const AREAS: readonly Area[] = [
   {
     key: "languages",
     title: "Languages",
-    explains: "Languages and their translated words, English by default.",
+    explains: "The languages traders may choose besides English, and the translation of each text the portal shows; placeholders and figures cannot change. A second person approves.",
     icon: "languages",
-    state: "planned",
-    path: null,
-    screen: null,
+    state: "open",
+    path: "/languages",
+    screen: "settings",
     rule: "AC18",
-    keywords: "languages translations locale",
+    keywords: "languages translations locale bangla arabic urdu keywords",
   },
   {
     key: "extensions",

@@ -19,6 +19,7 @@ proposes, another admin or owner approves.
 
 from propfirm.settings.brand import Brand
 from propfirm.settings.extensions import Extension
+from propfirm.settings.languages import Language
 from propfirm.settings.methods import MethodSecret, PaymentMethod
 from propfirm.settings.notices import NoticeTemplate, NoticeWrapper
 from propfirm.settings.offering import Offering
@@ -65,7 +66,8 @@ def check_proposer(setting: Setting, tier: Tier | None) -> None:
         | Extension
         | TradingNotice
         | PriceFeeds
-        | Brand,
+        | Brand
+        | Language,
     )
     if tier is None or tier < Tier.ADMIN:
         raise Refused("forbidden", "an admin or owner proposes this change")

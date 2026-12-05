@@ -11,6 +11,7 @@ from propfirm.market.types import PriceUpdate
 from propfirm.policy import load_policy
 from propfirm.service.feeder import now_ms
 from propfirm.settings.brand import Brand
+from propfirm.settings.languages import Language
 from propfirm.settings.overlay import CountryGating, PolicyPage, apply_changes, stage_limits
 from propfirm.settings.price_feeds import PriceFeeds
 from propfirm.settings.store import (
@@ -377,6 +378,22 @@ def test_brand_and_price_feed_settings_are_stored(database_url: str, pg_schema: 
             await store.record(brand, "a", None, "r", 2, applied=True)
             found = [c.setting for c in await store.applied_changes()]
             assert found[-2:] == [PriceFeeds("twelve_data", "oanda"), brand]
+        finally:
+            await pool.close()
+
+    asyncio.run(go())
+
+
+def test_language_settings_are_stored(database_url: str, pg_schema: str) -> None:
+    """Rule AC18: migration 19 accepts the kind, translations kept whole."""
+
+    async def go() -> None:
+        pool = await asyncpg.create_pool(database_url)
+        try:
+            store = await SettingsStore.open(pool, pg_schema)
+            lang = Language("ur", "Urdu", "اردو", "rtl", True, (("Sign in", "سائن ان"),))
+            await store.record(lang, "a", None, "r", 1, applied=True)
+            assert [c.setting for c in await store.applied_changes()][-1] == lang
         finally:
             await pool.close()
 

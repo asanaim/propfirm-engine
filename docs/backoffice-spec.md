@@ -266,9 +266,18 @@ Decisions that stay with one person: confirming a customer block on a case
 impact (`news.desk`). Both
 only add restrictions; cancelling a news window still needs an admin.
 
-## Not started
-
-AC18 language manager.
+AC18, language manager (5 Dec 2026, D-15.23). In place: languages besides
+English added, changed and switched on or off from the back office
+(Settings, Languages), each change a proposal a second admin or owner
+approves; never deleted. A translation is keyed by the portal's English
+text; a missing one shows the English. A translation keeps the
+placeholders and the figures of the English and holds no markup, checked
+by the engine. The portal offers a picker (only when a language besides
+English is on), remembers the choice, and sets the page's language and
+direction (right to left for Arabic, Urdu). Not covered: the portal's
+pages beyond its frame (navigation, header, footer, banners, newsletter;
+43 texts) are still English only, and approved website sections, policy
+pages and emails have no translations.
 
 AC30, brand customisation by tokens (4 Dec 2026, D-15.18). In place: name,
 three colours, font (seven open licence fonts) and logos, proposed and

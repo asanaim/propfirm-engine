@@ -5,6 +5,8 @@ import { PolicyGate, PolicyLinks } from "../pages/PolicyPages";
 import { Link, usePath } from "../router";
 import { NewsletterForm } from "./Newsletter";
 import { useBrand } from "./Brand";
+import { LanguagePicker, useT } from "./Language";
+import { tk } from "../lib/i18n";
 import { FooterContact, MaintenanceBanner, TradingNoticeBanner, useSiteStatus } from "./SiteStatus";
 
 type Theme = "light" | "dark";
@@ -40,27 +42,27 @@ function useTheme(): [Theme, () => void] {
 /** Before sign in: the public site's own sections, as FTMO and FundedNext
 show (the trader dashboard's pages appear only after sign in). */
 const PUBLIC_NAV = [
-  { href: "/shop", label: "Challenges" },
-  { href: "/#how", label: "How it works" },
-  { href: "/tools", label: "Tools" },
-  { href: "/leaderboard", label: "Leaderboard" },
-  { href: "/#faq", label: "FAQ" },
+  { href: "/shop", label: tk("Challenges") },
+  { href: "/#how", label: tk("How it works") },
+  { href: "/tools", label: tk("Tools") },
+  { href: "/leaderboard", label: tk("Leaderboard") },
+  { href: "/#faq", label: tk("FAQ") },
 ];
 
 const NAV = [
-  { href: "/", label: "Overview" },
-  { href: "/accounts", label: "Accounts" },
-  { href: "/shop", label: "Challenges" },
-  { href: "/funded", label: "Funded" },
-  { href: "/payouts", label: "Payouts" },
-  { href: "/certificates", label: "Certificates" },
-  { href: "/leaderboard", label: "Leaderboard" },
-  { href: "/news", label: "News" },
-  { href: "/analysis", label: "Analysis" },
-  { href: "/tools", label: "Tools" },
-  { href: "/billing", label: "Billing" },
-  { href: "/support", label: "Support" },
-  { href: "/profile", label: "Profile" },
+  { href: "/", label: tk("Overview") },
+  { href: "/accounts", label: tk("Accounts") },
+  { href: "/shop", label: tk("Challenges") },
+  { href: "/funded", label: tk("Funded") },
+  { href: "/payouts", label: tk("Payouts") },
+  { href: "/certificates", label: tk("Certificates") },
+  { href: "/leaderboard", label: tk("Leaderboard") },
+  { href: "/news", label: tk("News") },
+  { href: "/analysis", label: tk("Analysis") },
+  { href: "/tools", label: tk("Tools") },
+  { href: "/billing", label: tk("Billing") },
+  { href: "/support", label: tk("Support") },
+  { href: "/profile", label: tk("Profile") },
 ];
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -69,35 +71,36 @@ export function Layout({ children }: { children: ReactNode }) {
   const [theme, toggle] = useTheme();
   const site = useSiteStatus();
   const brand = useBrand();
+  const t = useT();
   return (
     <>
       <a className="skip" href="#main">
-        Skip to content
+        {t("Skip to content")}
       </a>
       <header className="topbar">
-        <Link className="brand" href="/" aria-label={`${brand.name} home`}>
+        <Link className="brand" href="/" aria-label={t("{brand} home", { brand: brand.name })}>
           <img className="logo-on-light" src={brand.logo} alt="" width="108" height="26" />
           <img className="logo-on-dark" src={brand.logo_on_dark} alt="" width="108" height="26" />
         </Link>
-        <nav aria-label="Main">
+        <nav aria-label={t("Main")}>
           <ul>
             {auth.status === "signed_in"
               ? NAV.map((item) => (
                   <li key={item.href}>
                     <Link href={item.href} aria-current={path === item.href ? "page" : undefined}>
-                      {item.label}
+                      {t(item.label)}
                     </Link>
                   </li>
                 ))
               : PUBLIC_NAV.map((item) =>
                   item.href.startsWith("/#") ? (
                     <li key={item.href}>
-                      <a href={item.href}>{item.label}</a>
+                      <a href={item.href}>{t(item.label)}</a>
                     </li>
                   ) : (
                     <li key={item.href}>
                       <Link href={item.href} aria-current={path === item.href ? "page" : undefined}>
-                        {item.label}
+                        {t(item.label)}
                       </Link>
                     </li>
                   ),
@@ -105,26 +108,27 @@ export function Layout({ children }: { children: ReactNode }) {
           </ul>
         </nav>
         <div className="topbar-actions">
+          <LanguagePicker />
           <button
             type="button"
             className="icon-button"
             onClick={toggle}
-            aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}
+            aria-label={theme === "dark" ? t("Use light theme") : t("Use dark theme")}
           >
             {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
           </button>
           {auth.status === "signed_in" ? (
             <button type="button" className="button button-quiet" onClick={() => void auth.signOut()}>
-              <LogOut aria-hidden="true" /> Sign out
+              <LogOut aria-hidden="true" /> {t("Sign out")}
             </button>
           ) : (
             <>
               <button type="button" className="button button-quiet" onClick={() => void auth.signIn()}>
-                <LogIn aria-hidden="true" /> Sign in
+                <LogIn aria-hidden="true" /> {t("Sign in")}
               </button>
               {site.status.registering ? (
                 <button type="button" className="button button-primary button-small" onClick={() => void auth.signUp("/")}>
-                  <UserPlus aria-hidden="true" /> Get started
+                  <UserPlus aria-hidden="true" /> {t("Get started")}
                 </button>
               ) : null}
             </>
@@ -138,12 +142,12 @@ export function Layout({ children }: { children: ReactNode }) {
         {children}
       </main>
       <footer className="footer">
-        <p>Trading on this platform is simulated. Nothing here is investment advice.</p>
+        <p>{t("Trading on this platform is simulated. Nothing here is investment advice.")}</p>
         <FooterContact contact={site.contact} />
         <NewsletterForm />
         <p>
           <PolicyLinks />
-          <Link href="/notices">Open-source notices</Link>
+          <Link href="/notices">{t("Open-source notices")}</Link>
         </p>
       </footer>
     </>

@@ -151,10 +151,11 @@ describe("the screens", () => {
         <SettingsHub />
       </AdminContext>,
     );
-    expect(await screen.findByTestId("area-languages")).toHaveTextContent("Not built yet (AC18)");
+    expect(await screen.findByTestId("area-languages")).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.getByTestId("area-general")).toHaveTextContent("Open"); // once permissions load
     });
+    expect(screen.getByTestId("area-languages")).toHaveTextContent("Open"); // AC18, the last one built
     await userEvent.type(screen.getByLabelText("Search settings"), "maintenance");
     expect(screen.queryByTestId("area-general")).toBeNull();
     expect(screen.getByTestId("area-maintenance")).toBeInTheDocument();

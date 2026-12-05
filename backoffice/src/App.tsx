@@ -23,6 +23,7 @@ const ReportsPage = lazyPage(() => import("./Transactions"), "ReportsPage");
 const SystemPage = lazyPage(() => import("./System"), "SystemPage");
 const PriceFeedsPage = lazyPage(() => import("./PriceFeeds"), "PriceFeedsPage");
 const BrandPage = lazyPage(() => import("./Brand"), "BrandPage");
+const LanguagesPage = lazyPage(() => import("./Languages"), "LanguagesPage");
 const SiteEditorPage = lazyPage(() => import("./Site"), "SiteEditorPage");
 const NoticesPage = lazyPage(() => import("./Notices"), "NoticesPage");
 const PaymentMethodsPage = lazyPage(() => import("./PaymentMethods"), "PaymentMethodsPage");
@@ -140,6 +141,7 @@ export function App({ api, manager }: { api: Api; manager: UserManager }) {
                 {screens.has("settings") ? <Route path="/security" element={<SecurityPage />} /> : null}
                 {screens.has("settings") ? <Route path="/general" element={<GeneralPage />} /> : null}
                 {screens.has("settings") ? <Route path="/brand" element={<BrandPage />} /> : null}
+                {screens.has("settings") ? <Route path="/languages" element={<LanguagesPage />} /> : null}
                 {screens.has("templates") ? <Route path="/notices" element={<NoticesPage />} /> : null}
                 {screens.has("methods") ? <Route path="/payment-methods" element={<PaymentMethodsPage />} /> : null}
               </CustomRoutes>
