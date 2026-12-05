@@ -32,6 +32,19 @@ it.each(FORBIDDEN)("ships nothing matching %s (%s)", (pattern) => {
 it("depends only on the open-licence font and icons", () => {
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { dependencies: Record<string, string> };
   const fonts = Object.keys(pkg.dependencies).filter((d) => /font|icon/.test(d));
-  expect(fonts.sort()).toEqual(["@fontsource-variable/inter"]);
+  // Inter, and the open licence (SIL OFL) brand fonts of rule AC30
+  expect(fonts.sort()).toEqual([
+    "@fontsource-variable/dm-sans",
+    "@fontsource-variable/ibm-plex-sans",
+    "@fontsource-variable/inter",
+    "@fontsource-variable/manrope",
+    "@fontsource-variable/nunito-sans",
+    "@fontsource-variable/plus-jakarta-sans",
+    "@fontsource-variable/source-sans-3",
+  ]);
+  for (const font of fonts) {
+    const meta = JSON.parse(readFileSync(join(root, "node_modules", font, "package.json"), "utf8")) as { license: string };
+    expect(meta.license, font).toBe("OFL-1.1");
+  }
   expect(Object.keys(pkg.dependencies)).toContain("lucide-react");
 });

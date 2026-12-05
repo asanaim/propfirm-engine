@@ -200,6 +200,9 @@ from propfirm.service.feeder import now_ms
 from propfirm.service.gateway import Outcome
 from propfirm.service.projector import INTERVALS
 from propfirm.settings.authority import OWNER_APPROVES, Refused, check_appointment, owner_level
+from propfirm.settings.brand import DEFAULT as DEFAULT_BRAND
+from propfirm.settings.brand import FONTS, Brand
+from propfirm.settings.brand import public_view as brand_view
 from propfirm.settings.extensions import PROVIDERS as EXTENSION_PROVIDERS
 from propfirm.settings.extensions import SECRETS as EXTENSION_SECRETS
 from propfirm.settings.extensions import Extension, public_view, secret_owner
@@ -1034,6 +1037,17 @@ class OfferingBody(_Body):
 class SiteModeBody(_Body):
     maintenance: StrictBool
     registration_open: StrictBool
+    reason: Reason
+
+
+class BrandBody(_Body):
+    name: str
+    ink: str
+    pip: str
+    paper: str
+    font: str
+    logo: str
+    logo_on_dark: str
     reason: Reason
 
 
@@ -5192,6 +5206,33 @@ def create_app(
         effective first (rule AC03, public)."""
         return await _trading_notices(deps)
 
+    @app.get("/site/brand")
+    async def site_brand(deps: D) -> dict[str, Any]:
+        """The brand in force (rule AC30, public): name, colours, font, logos,
+        and the tokens the portal sets (null: the built-in look)."""
+        brand = None if deps.settings is None else await deps.settings.brand()
+        return {**brand_view(brand), "fonts": list(FONTS)}
+
+    @app.put("/admin/brand")
+    async def propose_brand(deps: D, me: SettingsChanger, body: BrandBody) -> dict[str, Any]:
+        """Change the brand: a proposal a second admin or owner approves
+        (rules AC00, AC30). Refused when a text would lose its contrast."""
+        try:
+            setting = Brand(
+                body.name.strip(),
+                body.ink.lower(),
+                body.pip.lower(),
+                body.paper.lower(),
+                body.font,
+                body.logo,
+                body.logo_on_dark,
+            )
+        except PolicyError as exc:
+            raise HTTPException(
+                status_code=422, detail={"code": "invalid", "message": str(exc)}
+            ) from exc
+        return await propose_setting(deps, me, setting, body.reason)
+
     @app.get("/admin/price-feeds")
     async def price_feeds(deps: D, me: Viewer) -> dict[str, Any]:
         """The price providers in force and the router's state per symbol,
@@ -5553,8 +5594,10 @@ def create_app(
         card, for the web server to put in its <head> (public)."""
         site, pages = await _seo_inputs(deps)
         slugs = [p.slug for p in pages]
-        m = meta(path, site.get("seo"), slugs, {p.slug: p.title for p in pages})
-        return Response(head_html(path, m, _base_url(deps, request)), media_type="text/html")
+        brand = None if deps.settings is None else await deps.settings.brand()
+        name = (brand or DEFAULT_BRAND).name  # rule AC30
+        m = meta(path, site.get("seo"), slugs, {p.slug: p.title for p in pages}, name)
+        return Response(head_html(path, m, _base_url(deps, request), name), media_type="text/html")
 
     @app.get("/seo/body")
     async def seo_body(deps: D, path: SEO_PATH) -> Response:

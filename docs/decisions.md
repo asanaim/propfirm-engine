@@ -1503,3 +1503,25 @@ States of their own (a breach, an open chargeback, a ticket's state) keep
 their screen's colours. The decorative menu terrain now loads after the
 first paint, freeing about 1.8 KB of the back office's 330,000 byte first
 download budget (328,166 used).
+
+D-15.18, brand customisation by tokens (AC30; 4 Dec 2026).
+- Seven tokens: name, three colours (ink, pip, paper), a font and two
+  logo paths (light and dark theme). Raw CSS is never accepted; a proposal
+  with any other field is refused. A second admin or owner approves
+  (AC00); settings migration 18.
+- Every other shade is derived from the three colours, rounding half up:
+  ink lifted 12 % toward white for hover and focus, ink taken 55 % toward
+  black for the dark background, pip lifted 20 % for its hover. A choice is
+  refused when any of ten text and background pairs falls below 4.5 to 1
+  (WCAG 2.2 AA) in either theme. The fixed secondary greys are included.
+- Fonts: Inter plus six SIL OFL fonts the portal serves itself (Manrope,
+  DM Sans, IBM Plex Sans, Source Sans 3, Nunito Sans, Plus Jakarta Sans),
+  loaded only when chosen; no font is fetched from another site.
+- With no brand approved, the portal sets no token and its style sheet's
+  own values apply, so the built-in look does not move by a pixel. The
+  portal sets only values that are colours or a plain font name.
+- The name replaces "pipridge" in the server-written page titles,
+  descriptions and the social card's site name. Not changed by the token:
+  the back office's own name, emails and sign-in pages (set at
+  deployment, `VITE_BRAND` and the Keycloak theme); logos are paths to
+  images already on the site (no upload).

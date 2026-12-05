@@ -34,6 +34,7 @@ from propfirm.policy import Policy, TradingPolicy
 from propfirm.rules.products import RuleSet
 from propfirm.service.gateway import Outcome
 from propfirm.settings.authority import Refused, check_approver, check_proposer
+from propfirm.settings.brand import Brand
 from propfirm.settings.extensions import Extension, extensions_in_force
 from propfirm.settings.methods import (
     MethodSecret,
@@ -230,6 +231,14 @@ class Settings:
     def trading_file(self) -> TradingPolicy:
         """The policy file's trading settings: what a notice announces."""
         return self._base.trading
+
+    async def brand(self) -> Brand | None:
+        """The brand approved last (rule AC30); None: the built-in look."""
+        found = None
+        for c in sorted(await self._records.applied_changes(), key=lambda c: c.id):
+            if isinstance(c.setting, Brand):
+                found = c.setting
+        return found
 
     async def trading_notices(self) -> dict[str, TradingNotice]:
         """Published notices of trading condition changes (rule AC03)."""

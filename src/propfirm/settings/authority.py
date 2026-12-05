@@ -17,6 +17,7 @@ sale [decided 12 Nov 2026] stay with admins: an admin (or an owner)
 proposes, another admin or owner approves.
 """
 
+from propfirm.settings.brand import Brand
 from propfirm.settings.extensions import Extension
 from propfirm.settings.methods import MethodSecret, PaymentMethod
 from propfirm.settings.notices import NoticeTemplate, NoticeWrapper
@@ -63,7 +64,8 @@ def check_proposer(setting: Setting, tier: Tier | None) -> None:
         | Offering
         | Extension
         | TradingNotice
-        | PriceFeeds,
+        | PriceFeeds
+        | Brand,
     )
     if tier is None or tier < Tier.ADMIN:
         raise Refused("forbidden", "an admin or owner proposes this change")

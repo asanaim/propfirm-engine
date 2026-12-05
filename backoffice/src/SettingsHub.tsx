@@ -111,8 +111,8 @@ export function GeneralPage() {
   const site: Basic = {
     name: "Site name",
     value: config.brand,
-    explains: "The firm's name in the portal, the back office, emails and sign-in pages.",
-    why_fixed: "Set when the firm is deployed, with the logo; a new name needs new artwork too.",
+    explains: "The firm's name in the back office, emails and sign-in pages. The public site's name, logos, colours and font are under Brand.",
+    why_fixed: "Set when the firm is deployed. The public site's name changes under Brand (rule AC30).",
   };
   return (
     <Box sx={{ p: 2 }}>

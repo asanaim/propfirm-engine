@@ -10,7 +10,9 @@ import pytest
 from propfirm.market.types import PriceUpdate
 from propfirm.policy import load_policy
 from propfirm.service.feeder import now_ms
+from propfirm.settings.brand import Brand
 from propfirm.settings.overlay import CountryGating, PolicyPage, apply_changes, stage_limits
+from propfirm.settings.price_feeds import PriceFeeds
 from propfirm.settings.store import (
     ProposalDecided,
     SettingsStore,
@@ -358,5 +360,24 @@ def test_a_trading_notice_is_stored_and_read_back(database_url: str, pg_schema: 
         assert await announced_trading(database_url, pg_schema) == {
             "trading-next": (5_000_000_000_000, "d1")
         }
+
+    asyncio.run(go())
+
+
+def test_brand_and_price_feed_settings_are_stored(database_url: str, pg_schema: str) -> None:
+    """Rules AC24 and AC30: migrations 17 and 18 accept both kinds."""
+
+    async def go() -> None:
+        pool = await asyncpg.create_pool(database_url)
+        try:
+            store = await SettingsStore.open(pool, pg_schema)
+            await store.record(PriceFeeds("twelve_data", "oanda"), "a", None, "r", 1, applied=True)
+            brand = Brand("Acme", "#1b2a4a", "#e0a020", "#fbfaf7", "manrope",
+                          "/brand/a.svg", "/brand/b.svg")  # fmt: skip
+            await store.record(brand, "a", None, "r", 2, applied=True)
+            found = [c.setting for c in await store.applied_changes()]
+            assert found[-2:] == [PriceFeeds("twelve_data", "oanda"), brand]
+        finally:
+            await pool.close()
 
     asyncio.run(go())
