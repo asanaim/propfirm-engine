@@ -1,3 +1,4 @@
+import { FormDialog, ListActions, NoMatch, searchText, useSearch } from "./list";
 import { StatusPill } from "./status";
 import { Alert, Button, Card, CardContent, CardHeader, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
@@ -32,6 +33,8 @@ export function summary(erased: Record<string, number>): string {
 personal data, the other owner approves, and it runs at once. Refused while
 the data must be kept: five years after the relationship ends, open money,
 an open case. Records stay; only personal data is overwritten. */
+const erasureText = (r: ErasureRow) => searchText(r.id, r.cif, r.status, r.proposed_by, r.reason);
+
 export function ErasuresPage() {
   const { api } = useBackOffice();
   const { result, reload } = useGet<ErasureRow[]>("/admin/erasures");
@@ -39,14 +42,19 @@ export function ErasuresPage() {
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
-  async function send(path: string, body: unknown, done: string) {
+  const [adding, setAdding] = useState(false);
+  const search = useSearch(result.state === "ready" ? result.data : null, erasureText);
+
+  async function send(path: string, body: unknown, done: string): Promise<boolean> {
     setMessage(null);
     try {
       await api.post(path, body);
       setMessage({ ok: true, text: done });
       reload();
+      return true;
     } catch (exc) {
       setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The request failed." });
+      return false;
     }
   }
 
@@ -59,44 +67,45 @@ export function ErasuresPage() {
   return (
     <Stack spacing={2.5} sx={{ mt: 2, mb: 4 }}>
       <Title title="Data erasure" />
-      {message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
+      {message && !adding ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
+      <FormDialog open={adding} title="Propose an erasure" subheader="Owners only. The other owner approves; the erasure runs at approval and cannot be undone." onClose={() => { setAdding(false); }}>
+        {adding && message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
+        <TextField
+          label="Customer (CIF)"
+          value={cif}
+          onChange={(e) => {
+            setCif(e.target.value.trim().toUpperCase());
+          }}
+        />
+        <TextField
+          label="Reason"
+          value={reason}
+          onChange={(e) => {
+            setReason(e.target.value);
+          }}
+        />
+        <div>
+          <Button
+            variant="contained"
+            disabled={!/^CIF[0-9]{8}$/.test(cif) || reason.trim().length < 3}
+            onClick={() => {
+              void send("/admin/erasures", { cif, reason: reason.trim() }, "Proposed: the other owner decides it.").then((ok) => {
+                if (!ok) return;
+                setReason("");
+                setAdding(false);
+              });
+            }}
+          >
+            Propose
+          </Button>
+        </div>
+      </FormDialog>
       <Card>
-        <CardHeader title="Propose an erasure" subheader="Owners only. The other owner approves; the erasure runs at approval and cannot be undone." />
-        <CardContent>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <TextField
-              label="Customer (CIF)"
-              value={cif}
-              onChange={(e) => {
-                setCif(e.target.value.trim().toUpperCase());
-              }}
-            />
-            <TextField
-              label="Reason"
-              value={reason}
-              sx={{ flex: 1 }}
-              onChange={(e) => {
-                setReason(e.target.value);
-              }}
-            />
-            <Button
-              variant="contained"
-              disabled={!/^CIF[0-9]{8}$/.test(cif) || reason.trim().length < 3}
-              onClick={() => {
-                void send("/admin/erasures", { cif, reason: reason.trim() }, "Proposed: the other owner decides it.").then(() => {
-                  setReason("");
-                });
-              }}
-            >
-              Propose
-            </Button>
-          </Stack>
-        </CardContent>
-      </Card>
-      {result.state === "loading" ? <Typography color="text.secondary">Loading…</Typography> : null}
-      {result.state === "error" ? <Alert severity="error">{result.message}</Alert> : null}
-      {result.state === "ready" ? (
-        <Card>
+        <CardHeader title="Erasures" action={<ListActions label="erasures" query={search.query} onQuery={search.setQuery} addLabel="Propose an erasure" onAdd={() => { setAdding(true); }} />} />
+        <CardContent sx={{ pt: 0 }}>
+          {result.state === "loading" ? <Typography color="text.secondary">Loading…</Typography> : null}
+          {result.state === "error" ? <Alert severity="error">{result.message}</Alert> : null}
+          {result.state === "ready" ? (
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -109,7 +118,7 @@ export function ErasuresPage() {
               </TableRow>
             </TableHead>
             <TableBody>
-              {result.data.map((row) => (
+              {search.shown.map((row) => (
                 <TableRow key={row.id}>
                   <TableCell>{row.id}</TableCell>
                   <TableCell>{row.cif}</TableCell>
@@ -139,8 +148,10 @@ export function ErasuresPage() {
               ))}
             </TableBody>
           </Table>
-        </Card>
-      ) : null}
+          ) : null}
+          <NoMatch query={search.query} shown={search.shown.length} total={result.state === "ready" ? result.data.length : 0} />
+        </CardContent>
+      </Card>
     </Stack>
   );
 }

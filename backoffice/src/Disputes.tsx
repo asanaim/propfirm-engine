@@ -1,3 +1,4 @@
+import { FormDialog, ListActions, NoMatch, searchText, useSearch } from "./list";
 import { StatusPill } from "./status";
 import { Alert, Box, Button, Card, CardContent, CardHeader, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
@@ -65,6 +66,9 @@ const STATE_COLOR: Record<string, "success" | "warning" | "error" | "default"> =
 staff and decided by another; a chargeback ends the account, holds payouts
 by a case and stops purchases at once, and another member of staff records
 its outcome. */
+const refundText = (r: Refund) => searchText(r.rfd, r.ord, r.cif, r.product_id, r.status, r.reason, r.proposed_by);
+const chargeText = (c: Chargeback) => searchText(c.cbk, c.ord, c.cif, c.product_id, c.provider_case, c.status, c.reason);
+
 export function DisputesPage() {
   const { api } = useBackOffice();
   const refunds = useGet<Refund[]>("/staff/refunds");
@@ -74,6 +78,9 @@ export function DisputesPage() {
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [adding, setAdding] = useState<"refund" | "chargeback" | null>(null);
+  const refundSearch = useSearch(refunds.result.state === "ready" ? refunds.result.data : null, refundText);
+  const chargeSearch = useSearch(charges.result.state === "ready" ? charges.result.data : null, chargeText);
   const run = async (path: string, body: unknown, done: string) => {
     setBusy(true);
     setMessage(null);
@@ -100,70 +107,64 @@ export function DisputesPage() {
   return (
     <Stack spacing={2.5} sx={{ mt: 2, mb: 4 }}>
       <Title title="Refunds and chargebacks" />
-      {message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
-      <Box sx={{ display: "grid", gap: 2.5, gridTemplateColumns: { xs: "1fr", lg: "1fr 1fr" } }}>
-        <Card>
-          <CardHeader title="Propose a refund" subheader="A refund in full ends the account and takes back any referral commission. Someone else decides it." />
-          <CardContent>
-            <Stack spacing={1.5}>
-              <TextField label="Order" size="small" placeholder="ORD00000001" value={refund.ord} onChange={(e) => { setRefund({ ...refund, ord: e.target.value }); }} />
-              <TextField label="Amount (USD)" size="small" value={refund.amount} onChange={(e) => { setRefund({ ...refund, amount: e.target.value }); }} />
-              <TextField label="Reason" size="small" value={refund.reason} onChange={(e) => { setRefund({ ...refund, reason: e.target.value }); }} />
-              <Box>
-                <Button
-                  variant="contained"
-                  disabled={busy || refundOrd === null || refundAmount === null || refund.reason.trim() === ""}
-                  onClick={() => {
-                    if (refundOrd === null || refundAmount === null) return;
-                    void run(`/staff/orders/${refundOrd}/refunds`, { amount_cents: refundAmount, reason: refund.reason.trim() }, "Refund proposed.").then((ok) => {
-                      if (ok) setRefund({ ord: "", amount: "", reason: "" });
-                    });
-                  }}
-                >
-                  Propose
-                </Button>
-              </Box>
-            </Stack>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader title="Record a chargeback" subheader="At once: the account ends, a case holds payouts and the customer cannot buy until it is won." />
-          <CardContent>
-            <Stack spacing={1.5}>
-              <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "1fr 1fr" }}>
-                <TextField label="Order" size="small" placeholder="ORD00000001" value={charge.ord} onChange={(e) => { setCharge({ ...charge, ord: e.target.value }); }} />
-                <TextField label="Processor case" size="small" value={charge.case} onChange={(e) => { setCharge({ ...charge, case: e.target.value }); }} />
-                <TextField label="Amount (USD)" size="small" value={charge.amount} onChange={(e) => { setCharge({ ...charge, amount: e.target.value }); }} />
-                <TextField label="Processor fee (USD)" size="small" value={charge.fee} onChange={(e) => { setCharge({ ...charge, fee: e.target.value }); }} />
-                <TextField label="Taken on (UTC)" type="date" size="small" value={charge.day} slotProps={{ inputLabel: { shrink: true } }} onChange={(e) => { setCharge({ ...charge, day: e.target.value }); }} />
-                <TextField label="Reason" size="small" value={charge.reason} onChange={(e) => { setCharge({ ...charge, reason: e.target.value }); }} />
-              </Box>
-              <Box>
-                <Button
-                  variant="contained"
-                  color="error"
-                  disabled={busy || chargeOrd === null || chargeAmount === null || chargeFee === null || received === null || charge.case.trim() === "" || charge.reason.trim() === ""}
-                  onClick={() => {
-                    if (chargeOrd === null || chargeAmount === null || chargeFee === null || received === null) return;
-                    void run(
-                      `/staff/orders/${chargeOrd}/chargebacks`,
-                      { amount_cents: chargeAmount, fee_cents: chargeFee, provider_case: charge.case.trim(), reason: charge.reason.trim(), received_at: received },
-                      "Chargeback recorded: the account is ended and payouts are held.",
-                    ).then((ok) => {
-                      if (ok) setCharge({ ord: "", amount: "", fee: "", case: "", reason: "", day: "" });
-                    });
-                  }}
-                >
-                  Record
-                </Button>
-              </Box>
-            </Stack>
-          </CardContent>
-        </Card>
-      </Box>
+      {message && adding === null ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
+      <FormDialog open={adding === "refund"} title="Propose a refund" subheader="A refund in full ends the account and takes back any referral commission. Someone else decides it." onClose={() => { setAdding(null); }}>
+        {adding !== null && message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
+        <TextField label="Order" size="small" placeholder="ORD00000001" value={refund.ord} onChange={(e) => { setRefund({ ...refund, ord: e.target.value }); }} />
+        <TextField label="Amount (USD)" size="small" value={refund.amount} onChange={(e) => { setRefund({ ...refund, amount: e.target.value }); }} />
+        <TextField label="Reason" size="small" value={refund.reason} onChange={(e) => { setRefund({ ...refund, reason: e.target.value }); }} />
+        <Box>
+          <Button
+            variant="contained"
+            disabled={busy || refundOrd === null || refundAmount === null || refund.reason.trim() === ""}
+            onClick={() => {
+              if (refundOrd === null || refundAmount === null) return;
+              void run(`/staff/orders/${refundOrd}/refunds`, { amount_cents: refundAmount, reason: refund.reason.trim() }, "Refund proposed.").then((ok) => {
+                if (!ok) return;
+                setRefund({ ord: "", amount: "", reason: "" });
+                setAdding(null);
+              });
+            }}
+          >
+            Propose
+          </Button>
+        </Box>
+      </FormDialog>
+      <FormDialog open={adding === "chargeback"} title="Record a chargeback" subheader="At once: the account ends, a case holds payouts and the customer cannot buy until it is won." onClose={() => { setAdding(null); }}>
+        {adding !== null && message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
+        <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "1fr 1fr" }}>
+          <TextField label="Order" size="small" placeholder="ORD00000001" value={charge.ord} onChange={(e) => { setCharge({ ...charge, ord: e.target.value }); }} />
+          <TextField label="Processor case" size="small" value={charge.case} onChange={(e) => { setCharge({ ...charge, case: e.target.value }); }} />
+          <TextField label="Amount (USD)" size="small" value={charge.amount} onChange={(e) => { setCharge({ ...charge, amount: e.target.value }); }} />
+          <TextField label="Processor fee (USD)" size="small" value={charge.fee} onChange={(e) => { setCharge({ ...charge, fee: e.target.value }); }} />
+          <TextField label="Taken on (UTC)" type="date" size="small" value={charge.day} slotProps={{ inputLabel: { shrink: true } }} onChange={(e) => { setCharge({ ...charge, day: e.target.value }); }} />
+          <TextField label="Reason" size="small" value={charge.reason} onChange={(e) => { setCharge({ ...charge, reason: e.target.value }); }} />
+        </Box>
+        <Box>
+          <Button
+            variant="contained"
+            color="error"
+            disabled={busy || chargeOrd === null || chargeAmount === null || chargeFee === null || received === null || charge.case.trim() === "" || charge.reason.trim() === ""}
+            onClick={() => {
+              if (chargeOrd === null || chargeAmount === null || chargeFee === null || received === null) return;
+              void run(
+                `/staff/orders/${chargeOrd}/chargebacks`,
+                { amount_cents: chargeAmount, fee_cents: chargeFee, provider_case: charge.case.trim(), reason: charge.reason.trim(), received_at: received },
+                "Chargeback recorded: the account is ended and payouts are held.",
+              ).then((ok) => {
+                if (!ok) return;
+                setCharge({ ord: "", amount: "", fee: "", case: "", reason: "", day: "" });
+                setAdding(null);
+              });
+            }}
+          >
+            Record
+          </Button>
+        </Box>
+      </FormDialog>
       <TextField label="Reason for a decision" value={why} onChange={(e) => { setWhy(e.target.value); }} size="small" fullWidth />
       <Card>
-        <CardHeader title="Refunds" />
+        <CardHeader title="Refunds" action={<ListActions label="refunds" query={refundSearch.query} onQuery={refundSearch.setQuery} addLabel="Propose a refund" onAdd={() => { setAdding("refund"); }} />} />
         <CardContent>
           {refunds.result.state === "error" ? <Alert severity="error">{refunds.result.message}</Alert> : null}
           {refunds.result.state === "ready" && refunds.result.data.length === 0 ? <Typography color="text.secondary">No refunds.</Typography> : null}
@@ -180,7 +181,7 @@ export function DisputesPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {refunds.result.data.map((r) => (
+                {refundSearch.shown.map((r) => (
                   <TableRow key={r.rfd}>
                     <TableCell sx={{ fontFamily: "monospace" }}>{r.rfd}</TableCell>
                     <TableCell sx={{ fontFamily: "monospace" }}>{r.ord}</TableCell>
@@ -208,10 +209,11 @@ export function DisputesPage() {
               </TableBody>
             </Table>
           ) : null}
+          <NoMatch query={refundSearch.query} shown={refundSearch.shown.length} total={refunds.result.state === "ready" ? refunds.result.data.length : 0} />
         </CardContent>
       </Card>
       <Card>
-        <CardHeader title="Chargebacks" />
+        <CardHeader title="Chargebacks" action={<ListActions label="chargebacks" query={chargeSearch.query} onQuery={chargeSearch.setQuery} addLabel="Record a chargeback" onAdd={() => { setAdding("chargeback"); }} />} />
         <CardContent>
           {charges.result.state === "error" ? <Alert severity="error">{charges.result.message}</Alert> : null}
           {charges.result.state === "ready" && charges.result.data.length === 0 ? <Typography color="text.secondary">No chargebacks.</Typography> : null}
@@ -230,7 +232,7 @@ export function DisputesPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {charges.result.data.map((c) => (
+                {chargeSearch.shown.map((c) => (
                   <TableRow key={c.cbk}>
                     <TableCell sx={{ fontFamily: "monospace" }}>{c.cbk}</TableCell>
                     <TableCell sx={{ fontFamily: "monospace" }}>{c.ord}</TableCell>
@@ -258,6 +260,7 @@ export function DisputesPage() {
               </TableBody>
             </Table>
           ) : null}
+          <NoMatch query={chargeSearch.query} shown={chargeSearch.shown.length} total={charges.result.state === "ready" ? charges.result.data.length : 0} />
         </CardContent>
       </Card>
     </Stack>

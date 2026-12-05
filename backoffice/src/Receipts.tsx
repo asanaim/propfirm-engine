@@ -1,3 +1,4 @@
+import { ListActions, searchText, useSearch } from "./list";
 import { StatusPill } from "./status";
 import { Alert, Button, Card, CardContent, CardHeader, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
@@ -42,9 +43,14 @@ export function todayUtc(now: number): string {
 /** Payments by hand (D-14.24): orders placed with a manual method (a bank
 transfer) wait here. One member of staff records the money seen, with the
 bank's reference; another confirms it, and the account opens. */
+const awaitingText = (o: Awaiting) => searchText(o.ord, o.cif, o.provider);
+const receiptText = (r: Receipt) => searchText(r.rcp, r.ord, r.cif, r.provider, r.reference, r.status, r.recorded_by);
+
 export function ReceiptsPage() {
   const { api } = useBackOffice();
   const listing = useGet<Listing>("/staff/receipts");
+  const waitSearch = useSearch(listing.result.state === "ready" ? listing.result.data.awaiting : null, awaitingText);
+  const recSearch = useSearch(listing.result.state === "ready" ? listing.result.data.receipts : null, receiptText);
   const [refs, setRefs] = useState<Record<string, string>>({});
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,7 +75,7 @@ export function ReceiptsPage() {
       {message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
       {listing.result.state === "error" ? <Alert severity="error">{listing.result.message}</Alert> : null}
       <Card>
-        <CardHeader title="Waiting for payment" subheader="Record a payment only once it is on the bank statement, for the order's exact price. The reference is the order number the customer quoted." />
+        <CardHeader title="Waiting for payment" subheader="Record a payment only once it is on the bank statement, for the order's exact price. The reference is the order number the customer quoted." action={<ListActions label="orders waiting for payment" query={waitSearch.query} onQuery={waitSearch.setQuery} />} />
         <CardContent>
           {listing.result.state === "ready" && listing.result.data.awaiting.length === 0 ? <Typography color="text.secondary">Nothing is waiting.</Typography> : null}
           {listing.result.state === "ready" && listing.result.data.awaiting.length > 0 ? (
@@ -85,7 +91,7 @@ export function ReceiptsPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {listing.result.data.awaiting.map((o) => {
+                {waitSearch.shown.map((o) => {
                   const ref = (refs[o.ord] ?? "").trim();
                   return (
                     <TableRow key={o.ord}>
@@ -123,7 +129,7 @@ export function ReceiptsPage() {
       </Card>
       <TextField size="small" label="Reason for a decision" value={why} onChange={(e) => { setWhy(e.target.value); }} />
       <Card>
-        <CardHeader title="Recorded payments" subheader="Confirming one marks its order paid and opens the account." />
+        <CardHeader title="Recorded payments" subheader="Confirming one marks its order paid and opens the account." action={<ListActions label="recorded payments" query={recSearch.query} onQuery={recSearch.setQuery} />} />
         <CardContent>
           {listing.result.state === "ready" && listing.result.data.receipts.length === 0 ? <Typography color="text.secondary">None yet.</Typography> : null}
           {listing.result.state === "ready" && listing.result.data.receipts.length > 0 ? (
@@ -140,7 +146,7 @@ export function ReceiptsPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {listing.result.data.receipts.map((r) => (
+                {recSearch.shown.map((r) => (
                   <TableRow key={r.rcp}>
                     <TableCell sx={{ fontFamily: "monospace" }}>{r.rcp}</TableCell>
                     <TableCell sx={{ fontFamily: "monospace" }}>{r.ord}</TableCell>

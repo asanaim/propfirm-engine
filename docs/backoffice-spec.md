@@ -277,14 +277,11 @@ checked in both themes; the portal and the page titles follow. Not
 covered: the back office's own name, emails and sign-in pages, and logo
 upload (paths to images on the site).
 
-AC29, list screen pattern (4 Dec 2026, D-15.17): partial. In place: one
-status pill (`backoffice/src/status.tsx`) with a fixed colour and fill for
-each of the five states (enabled, pending approval, approved, rejected,
-disabled) on every list, guarded by a test that refuses any other way of
-colouring them; upload fields name the accepted types and the size limit
-and show each chosen file's size. Not yet uniform: the table, search, Add
-New and popup edit layout across all list screens (several screens edit in
-place on a card).
+AC29, list screen pattern (4 Dec 2026, D-15.17; 5 Dec 2026, D-15.19). In
+place: one status pill for the five states; upload fields name types and
+sizes; every list of records has a search box in its header, and Add New
+opens the create or edit form in a popup (`backoffice/src/list.tsx`). A
+test names the list screens and fails if one stops using these parts.
 
 AC24, price data providers (4 Dec 2026, D-15.15). In place: a price router
 between the providers and the engine; per symbol failover from the main to

@@ -1,3 +1,4 @@
+import { ListActions, searchText, useSearch } from "./list";
 import { Alert, Button, Card, CardContent, CardHeader, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
@@ -32,9 +33,12 @@ export function toCsv(rows: Consent[]): string {
 
 /** Subscribers with their consent records (rule AC25): double opt-in, the
 wording each one saw kept with it. */
+const consentText = (c: Consent) => searchText(c.email, c.status, c.source, c.country);
+
 export function SubscribersPage() {
   const [status, setStatus] = useState<Status | "all">("confirmed");
   const { result } = useGet<Consent[]>(status === "all" ? "/staff/subscribers" : `/staff/subscribers?status=${status}`);
+  const search = useSearch(result.state === "ready" ? result.data : null, consentText);
   function download(rows: Consent[]) {
     const url = URL.createObjectURL(new Blob([toCsv(rows)], { type: "text/csv" }));
     const a = document.createElement("a");
@@ -64,6 +68,7 @@ export function SubscribersPage() {
           }
         />
         <CardContent>
+          <Stack direction="row" spacing={2} sx={{ mb: 2, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", rowGap: 1 }}>
           <ToggleButtonGroup
             size="small"
             exclusive
@@ -71,13 +76,14 @@ export function SubscribersPage() {
             onChange={(_, v: Status | "all" | null) => {
               if (v !== null) setStatus(v);
             }}
-            sx={{ mb: 2 }}
           >
             <ToggleButton value="confirmed">Confirmed</ToggleButton>
             <ToggleButton value="pending">Waiting</ToggleButton>
             <ToggleButton value="unsubscribed">Left</ToggleButton>
             <ToggleButton value="all">All</ToggleButton>
           </ToggleButtonGroup>
+          <ListActions label="subscribers" query={search.query} onQuery={search.setQuery} />
+          </Stack>
           {result.state === "loading" ? <Typography color="text.secondary">Loading…</Typography> : null}
           {result.state === "error" ? <Alert severity="error">{result.message}</Alert> : null}
           {result.state === "ready" && result.data.length === 0 ? <Typography color="text.secondary">No one here.</Typography> : null}
@@ -94,7 +100,7 @@ export function SubscribersPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {result.data.map((c) => (
+                {search.shown.map((c) => (
                   <TableRow key={c.email}>
                     <TableCell>{c.email}</TableCell>
                     <TableCell>

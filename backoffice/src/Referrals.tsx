@@ -1,3 +1,4 @@
+import { ListActions, searchText, useSearch } from "./list";
 import { Alert, Button, Card, CardContent, CardHeader, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
@@ -27,9 +28,12 @@ export function clawable(entries: Entry[]): Set<string> {
 
 /** The referral ledger (D-14.15): 10 % of a referred trader's first paid
 account, available after the holdback; a clawback is a new entry. */
+const entryText = (e: Entry) => searchText(e.referrer_cif, e.referred_cif, e.ord, e.kind, e.reason);
+
 export function ReferralsPage() {
   const { api } = useBackOffice();
   const { result, reload } = useGet<Entry[]>("/staff/referrals");
+  const search = useSearch(result.state === "ready" ? result.data : null, entryText);
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -53,7 +57,7 @@ export function ReferralsPage() {
       <Title title="Referrals" />
       {message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
       <Card>
-        <CardHeader title="Referral ledger" subheader="Commission accrues on a referred trader's first paid account; it is paid out with the affiliate programme." />
+        <CardHeader title="Referral ledger" subheader="Commission accrues on a referred trader's first paid account; it is paid out with the affiliate programme." action={<ListActions label="referral ledger" query={search.query} onQuery={search.setQuery} />} />
         <CardContent>
           <TextField
             label="Reason for a clawback"
@@ -83,7 +87,7 @@ export function ReferralsPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {result.data.map((e) => (
+                {search.shown.map((e) => (
                   <TableRow key={e.id}>
                     <TableCell sx={{ fontFamily: "monospace" }}>{e.ord}</TableCell>
                     <TableCell sx={{ fontFamily: "monospace" }}>{e.referrer_cif}</TableCell>

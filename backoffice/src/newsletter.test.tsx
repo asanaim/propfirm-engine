@@ -47,11 +47,15 @@ describe("newsletter (D-15.2)", () => {
       </AdminContext>,
     );
     expect(await screen.findByRole("button", { name: "Approve" })).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "December" } });
+    fireEvent.click(screen.getByRole("button", { name: "New campaign" })); // rule AC29: the form opens in a popup
+    fireEvent.change(await screen.findByLabelText("Subject"), { target: { value: "December" } });
     fireEvent.change(screen.getByLabelText("Text"), { target: { value: "Winter offers start Monday." } });
     fireEvent.click(screen.getByRole("button", { name: "Propose" }));
     await waitFor(() => {
       expect(posted[0]).toEqual(["/staff/campaigns", { subject: "December", body: "Winter offers start Monday." }]);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull(); // the popup closes once proposed
     });
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     await waitFor(() => {
@@ -73,6 +77,7 @@ describe("newsletter (D-15.2)", () => {
         </BackOfficeContext.Provider>
       </AdminContext>,
     );
+    fireEvent.click(await screen.findByRole("button", { name: "New campaign" }));
     fireEvent.click(await screen.findByRole("button", { name: "Draft: last week in markets" }));
     expect(await screen.findByDisplayValue("The week in markets, 30 Nov 2026")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Propose" })).toBeDisabled();

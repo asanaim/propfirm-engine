@@ -47,15 +47,15 @@ describe("refunds and chargebacks (D-14.22)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Won" }));
     expect(post).toHaveBeenCalledWith("/staff/chargebacks/CBK00000001/decision", { outcome: "won", reason: "checked" });
 
-    const record = screen.getByRole("button", { name: "Record" });
+    await userEvent.click(screen.getByRole("button", { name: "Record a chargeback" })); // rule AC29: a popup
+    const record = await screen.findByRole("button", { name: "Record" });
     expect(record).toBeDisabled();
-    const orders = screen.getAllByLabelText("Order");
-    await userEvent.type(orders[1] as HTMLElement, "ORD00000003");
+    await userEvent.type(screen.getByLabelText("Order"), "ORD00000003");
     await userEvent.type(screen.getByLabelText("Processor case"), "d-43");
-    await userEvent.type(screen.getAllByLabelText("Amount (USD)")[1] as HTMLElement, "55");
+    await userEvent.type(screen.getByLabelText("Amount (USD)"), "55");
     await userEvent.type(screen.getByLabelText("Processor fee (USD)"), "15");
     await userEvent.type(screen.getByLabelText("Taken on (UTC)"), "2026-11-20");
-    await userEvent.type(screen.getAllByLabelText("Reason")[1] as HTMLElement, "cardholder");
+    await userEvent.type(screen.getByLabelText("Reason"), "cardholder");
     await userEvent.click(record);
     expect(post).toHaveBeenCalledWith("/staff/orders/ORD00000003/chargebacks", {
       amount_cents: 5_500,
