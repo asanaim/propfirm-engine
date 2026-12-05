@@ -29,6 +29,7 @@ answers with the operating system's certificate list; it is not listed.
 | pydantic | 2.14.1 | MIT | License-Expression | permissive |
 | pydantic-core | 2.50.1 | MIT | License-Expression | permissive |
 | pyjwt | 2.15.1 | MIT | License-Expression | permissive |
+| segno | 1.6.6 | BSD | classifier | permissive (BSD, clause count not stated) |
 | starlette | 1.10.0 | BSD-3-Clause | License-Expression | permissive |
 | typing-extensions | 4.16.0 | PSF-2.0 | License-Expression | permissive |
 | typing-inspection | 0.4.4 | MIT | License-Expression | permissive |

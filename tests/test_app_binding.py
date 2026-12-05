@@ -65,7 +65,7 @@ def test_the_back_office_token_reaches_staff_endpoints() -> None:
 def test_trader_endpoints_refuse_any_token_not_from_the_portal(azp: str | None) -> None:
     refused = call(TRADER_URL, ("trader",), azp)
     assert wrong_app(refused)
-    assert "back office" in refused.json()["detail"]["message"]
+    assert "Office" in refused.json()["detail"]["message"]
 
 
 def test_the_portal_token_reaches_trader_endpoints() -> None:

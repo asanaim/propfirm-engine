@@ -64,7 +64,14 @@ export function createApi(base: string, token: TokenSource, fetcher: typeof fetc
     }
     const response = await fetcher(`${base}${path}`, init);
     const text = await response.text();
-    const parsed: unknown = text ? JSON.parse(text) : null;
+    let parsed: unknown;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      // not JSON: a proxy's own error page (the API down) or a broken answer
+      if (response.ok) throw new ApiError(response.status, "bad_answer", "the API's answer could not be read");
+      throw new ApiError(response.status, "unreachable", `the API did not answer (${String(response.status)} ${response.statusText})`.trim());
+    }
     if (!response.ok) {
       const { code, message, permission } = detailOf(parsed);
       if (response.status === 401 && isStepUp(response.headers.get("WWW-Authenticate"))) {

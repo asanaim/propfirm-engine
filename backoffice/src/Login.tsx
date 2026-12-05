@@ -6,7 +6,7 @@ import { LazyTerrain } from "./components/LazyTerrain";
 /** The terrain rests this long after the pointer last moved (it holds its
 last frame; a screen left open costs no drawing). */
 const REST_MS = 3_000;
-import { refusedSignIn } from "./auth";
+import { refusedSignIn, signInProblem } from "./auth";
 import { config } from "./config";
 import { useThemeMark } from "./Layout";
 import { useTilt } from "./motion";
@@ -31,7 +31,7 @@ export function Login() {
         <img className="logo-on-light" src="/brand/logo.svg" alt={config.brand} width="148" height="36" />
         <img className="logo-on-dark" src="/brand/logo-on-dark.svg" alt="" width="148" height="36" />
         <Typography variant="h1" sx={{ fontSize: "1.75rem", fontWeight: 650, letterSpacing: "-0.02em", mt: 3, mb: 1 }}>
-          Back office
+          Office
         </Typography>
         <Typography color="text.secondary" sx={{ mb: 3 }}>
           Staff only. Sign in with your password and your authenticator app.
@@ -39,6 +39,11 @@ export function Login() {
         {refusedSignIn() !== null ? (
           <Typography role="alert" color="error" sx={{ mb: 2 }}>
             That sign-in is not a staff login, so it was signed out here. Traders sign in at the trader portal.
+          </Typography>
+        ) : null}
+        {refusedSignIn() === null && signInProblem() !== null ? (
+          <Typography role="alert" color="error" sx={{ mb: 2 }}>
+            {signInProblem()}
           </Typography>
         ) : null}
         <Button variant="contained" size="large" fullWidth onClick={() => void login({})}>

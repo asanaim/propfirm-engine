@@ -75,7 +75,7 @@ export function App({ api, manager }: { api: Api; manager: UserManager }) {
   return (
     <BackOfficeContext.Provider value={{ api, manager }}>
       <Admin
-        title={`${config.brand} back office`}
+        title={`${config.brand} Office`}
         authProvider={authProvider(manager, api)}
         dataProvider={dataProvider(api)}
         dashboard={Home}

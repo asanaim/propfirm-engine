@@ -31,6 +31,7 @@ from propfirm.customers.corrections import Corrections
 from propfirm.customers.detectors import Detectors
 from propfirm.customers.directory import Reports, TraderDirectory
 from propfirm.customers.disputes import Disputes
+from propfirm.customers.documents import SANDBOX_KEY, Seal
 from propfirm.customers.erasure import Erasures
 from propfirm.customers.exposure import Exposure
 from propfirm.customers.funding import Onboarding
@@ -397,6 +398,7 @@ async def platform(
         longitude_header="X-Longitude",
         receipts=Receipts(pool, config.customer_schema, checkout, rails),
         vault=vault,
+        seal=Seal(SANDBOX_KEY),  # certificates' codes (D-15.26)
         reconciliations=Reconciliations(pool, config.customer_schema),
         disputes=Disputes(
             pool,

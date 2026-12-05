@@ -138,7 +138,7 @@ describe("the screens", () => {
       </AdminContext>,
     );
     fireEvent.keyDown(window, { key: "k", ctrlKey: true });
-    const box = await screen.findByLabelText("Search the back office");
+    const box = await screen.findByLabelText("Search the Office");
     await userEvent.type(box, "payo");
     expect(within(screen.getByRole("listbox")).getAllByRole("option")[0]).toHaveTextContent("Payouts");
     await userEvent.keyboard("{Enter}");

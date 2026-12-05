@@ -1,10 +1,10 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import type { Me, Payout } from "../api/types";
+import type { Me } from "../api/types";
 import { captureRef, clearRef, storedRef } from "../lib/referral";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
-import { BillingPage, CertificatesPage, certificates, gainText, identityState, InvoicePage, LeaderboardPage, ProfilePage, StatementSwitch, TestimonialCard } from "./TraderPages";
+import { BillingPage, gainText, identityState, InvoicePage, LeaderboardPage, ProfilePage, StatementSwitch, TestimonialCard } from "./TraderPages";
 
 const ME: Me = {
   cif: "CIF00000001",
@@ -23,19 +23,10 @@ const ME: Me = {
   onboardings: [],
 };
 
-const PAID: Payout = { po: "PO00000001", acc: "ACC00000002", cif: "CIF00000001", wal: "WAL00000001", requested_at: 0, trader_amount_cents: 120_000, debit_cents: 150_000, status: "paid", approvals: 2, debited_at: 1, paid_at: Date.UTC(2026, 10, 1), provider_ref: "x", failure: null };
 
 describe("the client area pages", () => {
   it("formats a gain in basis points", () => {
     expect([gainText(812), gainText(-5), gainText(0)]).toEqual(["+8.12%", "-0.05%", "0.00%"]);
-  });
-
-  it("issues a certificate for each stage passed and each payout paid, newest first", () => {
-    const list = certificates(ME, [PAID, { ...PAID, po: "PO00000002", status: "requested", paid_at: null }]);
-    expect(list.map((c) => [c.id, c.title])).toEqual([
-      ["PO00000001", "Payout"],
-      ["PRG00000001", "Stage 1 passed"],
-    ]);
   });
 
   it("says the identity check comes with the first funded account", () => {
@@ -77,16 +68,6 @@ describe("the client area pages", () => {
   it("refuses an invoice for an unpaid order", async () => {
     renderWith(<InvoicePage ord="ORD00000002" />, fakeAuth(), fakeFetch([["GET", "/me", 200, ME], ["GET", "/site", 200, {}]]));
     expect(await screen.findByText("No invoice for this order.")).toBeInTheDocument();
-  });
-
-  it("lists certificates from passes and paid payouts", async () => {
-    const fetcher = fakeFetch([
-      ["GET", "/me", 200, ME],
-      ["GET", "/accounts/ACC00000002/payouts", 200, [PAID]],
-    ]);
-    renderWith(<CertificatesPage />, fakeAuth(), fetcher);
-    expect(await screen.findByText("Stage 1 passed")).toBeInTheDocument();
-    expect(screen.getByText(/\$1,200.00/)).toBeInTheDocument();
   });
 
   it("shows the public leaderboard", async () => {
@@ -135,8 +116,8 @@ describe("staff logins (D-14.19)", () => {
   it("tells a staff login to use the back office", async () => {
     const { meError } = await import("../api/ApiProvider");
     const { ApiError } = await import("../api/client");
-    expect(meError(new ApiError(403, "staff_trading_banned", "staff do not hold challenges or trade"))).toMatch(/staff login.*back office/);
-    expect(meError(new ApiError(403, "wrong_app", "x"))).toMatch(/back office/);
+    expect(meError(new ApiError(403, "staff_trading_banned", "staff do not hold challenges or trade"))).toMatch(/staff login.*Office/);
+    expect(meError(new ApiError(403, "wrong_app", "x"))).toMatch(/Office/);
     expect(meError(new ApiError(500, null, "boom"))).toBe("boom");
   });
 

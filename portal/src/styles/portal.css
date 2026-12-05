@@ -2787,42 +2787,179 @@ a soft fade and a slight scale, on the system's spring-like curve */
   opacity: 0.7;
 }
 
+/* certificates (D-15.26): a landscape sheet with a double rule, the
+   holder's name large, the facts in a row and the check code with its QR */
 .certificate {
-  max-width: 820px;
+  max-width: 900px;
   margin: 0 auto;
-  padding: 3.5rem 3rem;
-  text-align: center;
-  border: 2px solid var(--border);
+  padding: 14px;
   border-radius: 18px;
   background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+
+.certificate-frame {
+  position: relative;
+  padding: 3rem 3rem 2.25rem;
+  text-align: center;
+  border: 2px solid color-mix(in srgb, var(--summit) 70%, var(--border));
+  border-radius: 12px;
+  outline: 1px solid color-mix(in srgb, var(--summit) 35%, transparent);
+  outline-offset: -8px;
+}
+
+.certificate-funded .certificate-frame {
+  border-color: color-mix(in srgb, var(--text) 70%, var(--summit));
 }
 
 .certificate-logo {
-  height: 36px;
+  height: 38px;
   width: auto;
-  margin-bottom: 2rem;
+  margin-bottom: 1.75rem;
 }
 
 .certificate-kicker {
+  margin: 0;
   text-transform: uppercase;
-  letter-spacing: 0.14em;
-  font-size: 0.8rem;
-  opacity: 0.75;
+  letter-spacing: 0.18em;
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: var(--text); /* the pip colour is never text (contrast) */
+}
+
+.certificate-kicker::after {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 3px;
+  margin: 0.6rem auto 0;
+  border-radius: 2px;
+  background: var(--summit);
+}
+
+.certificate-presented {
+  margin: 1.5rem 0 0;
+  color: var(--muted);
 }
 
 .certificate h1 {
-  font-size: clamp(2rem, 5vw, 3rem);
-  margin: 0.75rem 0;
+  font-size: clamp(2.1rem, 5vw, 3.2rem);
+  letter-spacing: -0.02em;
+  margin: 0.4rem 0 0.6rem;
 }
 
 .certificate-line {
   font-size: 1.15rem;
+  margin: 0 auto;
+  max-width: 34em;
 }
 
-.certificate-meta {
-  margin-top: 2.5rem;
+.certificate-facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem 2.5rem;
+  margin: 2rem 0 0;
+}
+
+.certificate-facts dt {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.certificate-facts dd {
+  margin: 0.15rem 0 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.certificate-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin: 2rem auto 0;
+  text-align: start;
   font-size: 0.85rem;
-  opacity: 0.7;
+}
+
+.certificate-check img {
+  border-radius: 6px;
+  background: #fff;
+}
+
+.certificate-check a {
+  word-break: break-all;
+}
+
+.certificate-note {
+  margin: 1.5rem 0 0;
+  font-size: 0.75rem;
+}
+
+.doc-group {
+  margin-top: var(--space-6);
+}
+
+.doc-group h2 {
+  font-size: 1.05rem;
+  margin-bottom: var(--space-3);
+}
+
+.cert-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.cert-kind svg {
+  width: 15px;
+  height: 15px;
+}
+
+.agreement {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 2rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.agreement-body {
+  white-space: pre-wrap;
+  font-family: inherit;
+  line-height: 1.55;
+  margin: 1.5rem 0;
+}
+
+.agreement-hash {
+  font-size: 0.75rem;
+  word-break: break-all;
+}
+
+.verify-result {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 650;
+}
+
+.verify-result svg {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+.verify-good {
+  color: var(--ok);
+}
+
+.verify-bad {
+  color: var(--danger);
 }
 
 .gain-up {
@@ -2848,11 +2985,23 @@ a soft fade and a slight scale, on the system's spring-like curve */
   }
 
   .invoice,
-  .certificate {
+  .certificate,
+  .agreement {
     border-color: #999;
     background: #fff;
     color: #000;
+    box-shadow: none;
   }
+
+  /* a certificate fills one landscape page */
+  .certificate {
+    max-width: none;
+    page-break-inside: avoid;
+  }
+}
+
+@page {
+  margin: 12mm;
 }
 
 /* a method paid by hand (D-14.24): the instructions as written, the reference set apart */

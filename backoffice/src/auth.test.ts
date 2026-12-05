@@ -1,7 +1,7 @@
 import type { UserManager } from "oidc-client-ts";
 import { describe, expect, it, vi } from "vitest";
-import { ApiError, type Api } from "./api";
-import { authProvider, refusedSignIn } from "./auth";
+import { ApiError, createApi, StepUpRequired, type Api } from "./api";
+import { authProvider, problemText, refusedSignIn, signInProblem } from "./auth";
 
 function manager() {
   return {
@@ -38,5 +38,32 @@ describe("D-14.19: staff sign-in only", () => {
     await authProvider(m as unknown as UserManager, api(() => Promise.resolve({}))).login({});
     expect(m.signinRedirect).toHaveBeenCalledWith(expect.objectContaining({ prompt: "login" }));
     expect(refusedSignIn()).toBeNull();
+  });
+});
+
+describe("a sign-in the API does not accept is explained, never a silent return", () => {
+  it("signs out and says why: no second factor, a refused token, the API down", async () => {
+    const cases: [Error, RegExp][] = [
+      [new StepUpRequired("mfa_required", "staff sign in with a second factor"), /no second factor/],
+      [new ApiError(401, null, "invalid token"), /did not accept this sign-in \(invalid token\).*OIDC_ISSUER/],
+      [new ApiError(502, "unreachable", "the API did not answer (502 Bad Gateway)"), /could not reach the API/],
+      [new TypeError("Failed to fetch"), /network error/],
+    ];
+    for (const [error, words] of cases) {
+      const m = manager();
+      await expect(authProvider(m as unknown as UserManager, api(() => Promise.reject(error))).checkAuth({})).rejects.toThrow("sign-in not accepted");
+      expect(m.removeUser).toHaveBeenCalled();
+      expect(signInProblem()).toMatch(words);
+      expect(problemText(error)).toMatch(words);
+    }
+    const m = manager();
+    await authProvider(m as unknown as UserManager, api(() => Promise.resolve({}))).login({});
+    expect(signInProblem()).toBeNull(); // cleared by the next sign-in
+  });
+
+  it("reads a proxy's error page as the API being down", async () => {
+    const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(new Response("Bad Gateway", { status: 502, statusText: "Bad Gateway" })));
+    const failing = createApi("/api", () => Promise.resolve("t"), fetcher);
+    await expect(failing.get("/staff/me")).rejects.toMatchObject({ status: 502, code: "unreachable" });
   });
 });
