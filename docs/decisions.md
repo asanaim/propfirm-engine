@@ -1578,3 +1578,32 @@ the repository itself rather than stated.
 - gitleaks, the more common history scanner, was not used: its release
   binary is a download outside the pinned toolchain. detect-secrets
   scans the same content with the scanner already reviewed for CI.
+
+D-15.21, no copyleft package in the engine (5 Dec 2026). Supersedes the
+licence part of D-15.20, at the owner's direction to remove the two
+copyleft packages rather than rely on their exceptions.
+- pycountry (LGPL-2.1) is replaced by `propfirm.customers.countries`: the
+  249 ISO 3166-1 alpha-3 and alpha-2 codes as a table in the repository.
+  The engine used pycountry for one thing, turning a KYC provider's alpha-3
+  issuing country into alpha-2. Country codes are facts, not a work; a
+  test checks the alpha-2 set against `iso3166.tab` of the IANA time zone
+  database (public domain, shipped in the `tzdata` runtime package).
+  Behaviour is unchanged: the same codes map, Kosovo's `XKX` (not assigned
+  by ISO) still maps to nothing.
+- certifi (MPL-2.0) is replaced by `packages/certifi`, a workspace package
+  of our own with the same name, so httpx and httpcore install it in place
+  of the published one. Its `where()` returns the operating system's
+  certificate authority file (OpenSSL's default, which honours
+  `SSL_CERT_FILE`, then the Debian, Fedora and macOS locations) and raises
+  when there is none, so a connection is never made unverified. On the
+  Linux image that file is Debian's `ca-certificates` (also Mozilla's
+  list), updated by the security upgrade each build already runs.
+- The accepted licence list now holds permissive licences only; a weak
+  copyleft licence (LGPL, MPL) fails CI like a strong one. 24 runtime
+  packages remain, all permissive (MIT, MIT-0, BSD, Apache-2.0, PSF-2.0).
+- The web apps were already permissive only: their build refuses a
+  shipped package that is not, and writes the notices those licences ask
+  for to `third-party-notices.txt` (portal and back office).
+- `uv export` for pip-audit and the licence list leaves out workspace
+  packages (`--no-emit-workspace`): the stand-in is our code, not a
+  dependency with advisories.

@@ -102,7 +102,7 @@ jobs:
         run: python3 scripts/history_secrets.py
       - name: Python dependencies (pip-audit, every group, hashes required)
         run: |
-          uv export --frozen --all-groups --format requirements-txt --no-emit-project \
+          uv export --frozen --all-groups --format requirements-txt --no-emit-workspace \
             > "$RUNNER_TEMP/requirements.txt"
           uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/requirements.txt" --require-hashes \
             --disable-pip --progress-spinner off

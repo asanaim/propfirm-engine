@@ -31,7 +31,8 @@ history = load("history_secrets")
         ("MIT", True),
         ("MIT-0", True),
         ("Apache-2.0 OR BSD-3-Clause", True),
-        ("LGPL-2.1-only", True),
+        ("LGPL-2.1-only", False),
+        ("MPL-2.0", False),
         ("Apache-2.0 WITH LLVM-exception", True),
         ("GPL-3.0-only", False),
         ("AGPL-3.0-or-later", False),
@@ -45,9 +46,9 @@ def test_acceptable(expression: str, ok: bool) -> None:
     assert licences.acceptable(expression) is ok
 
 
-def test_no_strong_copyleft_is_accepted() -> None:
+def test_no_copyleft_is_accepted() -> None:
     for name in licences.ACCEPTED:
-        assert not name.startswith(("GPL", "AGPL", "SSPL", "EUPL", "OSL")), name
+        assert not name.startswith(("GPL", "AGPL", "LGPL", "MPL", "SSPL", "EUPL", "OSL")), name
         assert licences.ACCEPTED[name].strip(), f"{name} needs a reason"
 
 

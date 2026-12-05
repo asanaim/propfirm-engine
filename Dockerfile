@@ -23,6 +23,8 @@ WORKDIR /app
 # every file pyproject.toml names (readme, license-files): the build of the
 # project itself fails without them (tests/test_dockerfile.py)
 COPY pyproject.toml uv.lock README.md LICENSE ./
+# the workspace's own certifi stand-in (D-15.21), installed with the dependencies
+COPY packages ./packages
 
 
 FROM base AS test

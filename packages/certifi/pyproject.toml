@@ -1,0 +1,14 @@
+# Pipridge's stand-in for certifi (D-15.21): answers certifi.where() with the
+# operating system's CA bundle, so no MPL-2.0 package ships in the engine.
+[project]
+name = "certifi"
+version = "2026.12.5"
+description = "certifi.where() answered with the operating system's CA bundle (Pipridge)"
+license = "LicenseRef-Proprietary"
+classifiers = ["Private :: Do Not Upload"]
+requires-python = ">=3.15,<3.16"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13.6,<0.14"]
+build-backend = "uv_build"

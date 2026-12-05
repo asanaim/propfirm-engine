@@ -29,8 +29,8 @@ from datetime import date
 from typing import Any, Protocol
 
 import httpx
-import pycountry
 
+from propfirm.customers.countries import alpha2
 from propfirm.customers.providers import Screening
 
 DIDIT_BASE = "https://verification.didit.me"
@@ -66,19 +66,6 @@ class KycProvider(Protocol):
     async def start(self, reference: str, callback_url: str | None) -> KycSession: ...
 
     async def decision(self, session_id: str) -> KycDecision: ...
-
-
-def alpha2(country: str | None) -> str | None:
-    """An ISO 3166-1 alpha-3 (or alpha-2) code as alpha-2; None if unknown."""
-    if not country:
-        return None
-    code = country.strip().upper()
-    found = (
-        pycountry.countries.get(alpha_3=code)
-        if len(code) == 3
-        else pycountry.countries.get(alpha_2=code)
-    )
-    return None if found is None else str(found.alpha_2)
 
 
 # --- Didit ----------------------------------------------------------------------------

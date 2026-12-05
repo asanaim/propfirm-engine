@@ -9,10 +9,10 @@ classifiers = ["Private :: Do Not Upload"]
 requires-python = ">=3.15,<3.16"
 dependencies = [
     "asyncpg==0.32.0",
+    "certifi",  # our stand-in, packages/certifi (D-15.21)
     "cryptography==50.0.2",
     "fastapi==0.143.5",
     "httpx==0.28.1",
-    "pycountry==26.2.16",
     "pydantic==2.14.1",
     "pyjwt[crypto]==2.15.1",
     "tzdata==2026.6",
@@ -37,6 +37,14 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = "propfirm"
+
+# certifi is replaced for every package that asks for it (httpx, httpcore) by
+# packages/certifi, which uses the operating system's CA bundle (D-15.21)
+[tool.uv.workspace]
+members = ["packages/certifi"]
+
+[tool.uv.sources]
+certifi = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -68,7 +76,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 [tool.mypy]
 python_version = "3.15"
 strict = true
-files = ["src", "tests", "scripts"]
+files = ["src", "tests", "scripts", "packages"]
 
 [tool.bandit]
 # B101 assert: used for type narrowing only; images never run with -O

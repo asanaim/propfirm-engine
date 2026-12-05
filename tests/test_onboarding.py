@@ -15,7 +15,6 @@ from propfirm.customers.kyc import (
     DiditKyc,
     KycDecision,
     KycError,
-    alpha2,
     didit_decision,
     didit_signature,
     didit_webhook_valid,
@@ -318,16 +317,6 @@ def test_didit_decisions() -> None:
         didit_decision({"status": "Approved", "id_verifications": []})
     with pytest.raises(KycError):
         didit_decision({"status": "Approved", "id_verifications": [{"date_of_birth": "17/05"}]})
-
-
-def test_country_codes() -> None:
-    assert (alpha2("BGD"), alpha2("ind"), alpha2("DE"), alpha2("XXX"), alpha2(None)) == (
-        "BD",
-        "IN",
-        "DE",
-        None,
-        None,
-    )
 
 
 def test_the_didit_client() -> None:
