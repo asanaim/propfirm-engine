@@ -46,6 +46,7 @@ from propfirm.settings.extensions import (
     extension_from_json,
     extension_json,
 )
+from propfirm.settings.languages import LANGUAGE, Language, language_from_json, language_json
 from propfirm.settings.methods import (
     METHOD_SECRET,
     PAYMENT_METHOD,
@@ -176,6 +177,7 @@ type Setting = (
     | TradingNotice
     | PriceFeeds
     | Brand
+    | Language
 )
 
 
@@ -247,6 +249,7 @@ def apply_changes(base: Policy, changes: Iterable[SettingChange]) -> Policy:
                 | Extension()
                 | TradingNotice()
                 | Brand()
+                | Language()
             ):
                 pass  # not part of the policy: `stand_in_in_force`, `policy_pages`
     access = base.access
@@ -427,6 +430,8 @@ def to_json(setting: Setting) -> tuple[str, dict[str, Any]]:
             return PRICE_FEEDS, price_feeds_json(setting)
         case Brand():
             return BRAND, brand_json(setting)
+        case Language():
+            return LANGUAGE, language_json(setting)
         case PolicyPage():
             return POLICY_PAGE, {"slug": setting.slug, "title": setting.title, "body": setting.body}
 
@@ -483,6 +488,8 @@ def from_json(kind: str, value: Mapping[str, Any]) -> Setting:
         )
     if kind == BRAND:
         return brand_from_json(dict(value))
+    if kind == LANGUAGE:
+        return language_from_json(value)
     if kind == PRICE_FEEDS:
         return price_feeds_from_json(dict(value))
     if kind == POLICY_PAGE:

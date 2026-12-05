@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ApiProvider } from "./api/ApiProvider";
 import { BrandProvider } from "./components/Brand";
+import { LanguageProvider } from "./components/Language";
 import { AuthProvider } from "./auth/AuthProvider";
 import { createManager } from "./auth/session";
 import { config } from "./config";
@@ -28,7 +29,9 @@ const root = document.getElementById("root");
       <AuthProvider manager={manager}>
         <ApiProvider base={config.apiBase}>
           <BrandProvider>
-            <App />
+            <LanguageProvider>
+              <App />
+            </LanguageProvider>
           </BrandProvider>
         </ApiProvider>
       </AuthProvider>

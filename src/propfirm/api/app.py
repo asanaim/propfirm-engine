@@ -207,6 +207,11 @@ from propfirm.settings.brand import public_view as brand_view
 from propfirm.settings.extensions import PROVIDERS as EXTENSION_PROVIDERS
 from propfirm.settings.extensions import SECRETS as EXTENSION_SECRETS
 from propfirm.settings.extensions import Extension, public_view, secret_owner
+from propfirm.settings.languages import DEFAULT as DEFAULT_LANGUAGE
+from propfirm.settings.languages import coverage as language_coverage
+from propfirm.settings.languages import keys as language_keys
+from propfirm.settings.languages import language, language_json
+from propfirm.settings.languages import public_list as languages_view
 from propfirm.settings.methods import (
     ADAPTERS,
     METHOD_ID,
@@ -1049,6 +1054,16 @@ class BrandBody(_Body):
     font: str
     logo: str
     logo_on_dark: str
+    reason: Reason
+
+
+class LanguageBody(_Body):
+    name: str
+    native: str
+    direction: str
+    enabled: StrictBool
+    # English text -> translation; an empty translation is left untranslated
+    texts: dict[str, str]
     reason: Reason
 
 
@@ -5213,6 +5228,74 @@ def create_app(
         and the tokens the portal sets (null: the built-in look)."""
         brand = None if deps.settings is None else await deps.settings.brand()
         return {**brand_view(brand), "fonts": list(FONTS)}
+
+    @app.get("/site/languages")
+    async def site_languages(deps: D) -> list[dict[str, str]]:
+        """The language picker (rule AC18, public): English first, then each
+        language switched on."""
+        found = {} if deps.settings is None else await deps.settings.languages()
+        return languages_view(found)
+
+    @app.get("/site/languages/{code}")
+    async def site_language(deps: D, code: str) -> dict[str, Any]:
+        """A language's approved translations of the texts the portal shows
+        (public). English needs none; a language switched off is not served."""
+        found = {} if deps.settings is None else await deps.settings.languages()
+        lang = found.get(code)
+        if code == DEFAULT_LANGUAGE:
+            return {"code": code, "direction": "ltr", "texts": {}}
+        if lang is None or not lang.enabled:
+            raise HTTPException(
+                status_code=404, detail={"code": "not_found", "message": "no such language"}
+            )
+        return {"code": code, "direction": lang.direction, "texts": lang.translated()}
+
+    @app.get("/admin/languages")
+    async def admin_languages(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """Every language, on or off, with how much of the portal it
+        translates, and the texts the portal shows (rule AC18)."""
+        found = await _settings(deps).languages()
+        rows = []
+        for code in sorted(found):
+            lang = found[code]
+            done, total = language_coverage(lang)
+            row = language_json(lang)
+            row.pop("texts")
+            rows.append(row | {"translated": done, "keys": total})
+        return {"default": DEFAULT_LANGUAGE, "keys": sorted(language_keys()), "languages": rows}
+
+    @app.get("/admin/languages/{code}")
+    async def admin_language(deps: D, me: SettingsReader, code: str) -> dict[str, Any]:
+        """One language as approved, its translations by English text."""
+        lang = (await _settings(deps).languages()).get(code)
+        if lang is None:
+            raise HTTPException(
+                status_code=404, detail={"code": "not_found", "message": "no such language"}
+            )
+        done, total = language_coverage(lang)
+        return language_json(lang) | {
+            "texts": dict(lang.texts),
+            "translated": done,
+            "keys": total,
+        }
+
+    @app.put("/admin/languages/{code}")
+    async def propose_language(
+        deps: D, me: SettingsChanger, code: str, body: LanguageBody
+    ) -> dict[str, Any]:
+        """Add or change a language, its translations included: a proposal a
+        second admin or owner approves (rules AC00, AC18). Switching one off
+        is a change like any other; none is deleted (rule AC27)."""
+        try:
+            setting = language(
+                code, body.name.strip(), body.native.strip(), body.direction,
+                body.enabled, body.texts,
+            )  # fmt: skip
+        except PolicyError as exc:
+            raise HTTPException(
+                status_code=422, detail={"code": "invalid", "message": str(exc)}
+            ) from exc
+        return await propose_setting(deps, me, setting, body.reason)
 
     @app.put("/admin/brand")
     async def propose_brand(deps: D, me: SettingsChanger, body: BrandBody) -> dict[str, Any]:

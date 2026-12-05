@@ -49,8 +49,8 @@ describe("the list screen pattern (rule AC29)", () => {
 
   it("is used by every list screen, and creating happens in a popup", () => {
     const read = (name: string) => readFileSync(join(__dirname, name), "utf8");
-    const lists = ["Books", "Classes", "Coupons", "Disputes", "Erasures", "Liabilities", "Newsletter", "PaymentMethods", "Receipts", "Referrals", "Subscribers", "Tickets", "Transfers"];
+    const lists = ["Books", "Classes", "Coupons", "Disputes", "Erasures", "Languages", "Liabilities", "Newsletter", "PaymentMethods", "Receipts", "Referrals", "Subscribers", "Tickets", "Transfers"];
     for (const name of lists) expect(read(`${name}.tsx`), name).toContain("<ListActions");
-    for (const name of ["Books", "Coupons", "Disputes", "Erasures", "Liabilities", "Newsletter", "PaymentMethods"]) expect(read(`${name}.tsx`), name).toContain("<FormDialog");
+    for (const name of ["Books", "Coupons", "Disputes", "Erasures", "Languages", "Liabilities", "Newsletter", "PaymentMethods"]) expect(read(`${name}.tsx`), name).toContain("<FormDialog");
   });
 });
