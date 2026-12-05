@@ -1779,3 +1779,21 @@ matching state found in storage"; "the drop down menu not working").
   codes no longer depend on the mode.
 - The Office's trader file lists the trader's documents with their check
   codes, so staff can confirm one a trader or a third party asks about.
+
+D-15.29, the demo seed and the reference connector under test (5 Dec
+2026; D-15.20's next lowest modules).
+- `demo/seed.py` (32.8% to 87%): the staff directory it builds runs
+  against real stores twice (the same people, screened, the KYC
+  associate's request left for an owner); the Keycloak import posts the
+  fixed ids with OVERWRITE; traders register, buy and pay once, staff
+  sign in with a code, the demo case opens once; a refusal stops the seed
+  naming the trader and the step.
+- `service/reference.py` (44.5% to 84%): a stream fills the 10 minute
+  window (a bad line skipped, other instruments ignored, a heartbeat
+  storing the batch) and, as the backup provider, offers each quote to
+  the router at its mid; a lost connection is retried with backoff until
+  stopped; silence ends a connection; the OANDA request carries the
+  account's stream path, the instruments and the bearer token, and an
+  error status ends it; the command line refuses a missing token, an
+  instrument OANDA lacks, and a purge without the exact confirmation.
+- Coverage 90.25% to 91.01%; floor 90 to 91. No defect found.
