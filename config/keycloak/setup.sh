@@ -11,8 +11,16 @@ k=/opt/keycloak/bin/kcadm.sh
 c=(--config /tmp/kcadm.config)
 R=propfirm
 
-$k config credentials "${c[@]}" --server http://keycloak:8080 --realm master \
-  --user admin --password "$ADMIN_PASSWORD"
+# Keycloak reports ready before it finishes its first start (the realm
+# import, the admin login) and answers 503 meanwhile: try for two minutes
+for try in $(seq 1 60); do
+  if $k config credentials "${c[@]}" --server http://keycloak:8080 --realm master \
+    --user admin --password "$ADMIN_PASSWORD"; then
+    break
+  fi
+  if [[ $try == 60 ]]; then echo "Keycloak did not accept the admin login" >&2; exit 1; fi
+  sleep 2
+done
 
 # 1. themes
 $k update "realms/$R" "${c[@]}" -s loginTheme=pipridge
@@ -20,7 +28,33 @@ bo=$($k get clients "${c[@]}" -r $R -q clientId=backoffice --fields id --format 
 $k update "clients/$bo" "${c[@]}" -r $R -s attributes.login_theme=pipridge-staff
 echo "pipridge sign-in themes set"
 
-# 2. Google
+# 2. production (compose.prod.yaml, D-15.30): the two web apps' real
+# addresses, no development client, no demo logins, the leavers' service
+# account's own secret. Development leaves all of it as the realm file has it.
+if [[ "${PIPRIDGE_PRODUCTION:-0}" == "1" ]]; then
+  : "${SITE_URL:?}" "${OFFICE_URL:?}" "${STAFF_IDP_CLIENT_SECRET:?}"
+  for pair in "portal $SITE_URL" "backoffice $OFFICE_URL"; do
+    set -- $pair
+    id=$($k get clients "${c[@]}" -r $R -q clientId="$1" --fields id --format csv --noquotes)
+    $k update "clients/$id" "${c[@]}" -r $R -s "redirectUris=[\"$2/*\"]" \
+      -s "webOrigins=[\"$2\"]" -s "attributes.\"post.logout.redirect.uris\"=$2/*"
+  done
+  dev=$($k get clients "${c[@]}" -r $R -q clientId=dev-cli --fields id --format csv --noquotes)
+  if [[ -n "$dev" ]]; then
+    $k delete "clients/$dev" "${c[@]}" -r $R
+  fi
+  for demo in trader1@example.com trader2@example.com staff1@example.com admin1@example.com; do
+    uid=$($k get users "${c[@]}" -r $R -q username="$demo" -q exact=true --fields id --format csv --noquotes)
+    if [[ -n "$uid" ]]; then
+      $k delete "users/$uid" "${c[@]}" -r $R
+    fi
+  done
+  cut=$($k get clients "${c[@]}" -r $R -q clientId=staff-cutoff --fields id --format csv --noquotes)
+  $k update "clients/$cut" "${c[@]}" -r $R -s "secret=$STAFF_IDP_CLIENT_SECRET"
+  echo "production: addresses set, development client and demo logins removed"
+fi
+
+# 3. Google
 FLOW="otp-after-social-sign-in"
 has_google=$($k get identity-provider/instances "${c[@]}" -r $R --fields alias --format csv --noquotes | grep -cx google || true)
 if [[ -z "${GOOGLE_CLIENT_ID:-}" || -z "${GOOGLE_CLIENT_SECRET:-}" ]]; then

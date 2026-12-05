@@ -1797,3 +1797,38 @@ D-15.29, the demo seed and the reference connector under test (5 Dec
   error status ends it; the command line refuses a missing token, an
   instrument OANDA lacks, and a purge without the exact confirmation.
 - Coverage 90.25% to 91.01%; floor 90 to 91. No defect found.
+
+D-15.30, production deployment: install, owners, backup, restore, with a
+rehearsed run (5 Dec 2026; the sale readiness evidence of the strategic
+review, section H).
+- One Linux server, Docker Compose: `compose.prod.yaml` over `compose.yaml`
+  and `compose.live.yaml`. Only the edge (Caddy) listens, on 80 and 443,
+  for three names: the site with the API under `/api`, the Office
+  (addresses limited by `OFFICE_ALLOW`), the sign in server (its `/admin`
+  refused). Certificates from Let's Encrypt, renewed by Caddy. Every
+  service restarts after a reboot. Industry standard for a single host
+  launch; the outline's OVHcloud Europe host is unchanged.
+- Keycloak in production mode on its own PostgreSQL database and login,
+  its issuer the public address; its set up job (production only) sets the
+  apps' real addresses, removes the development client and the demo logins
+  and gives the staff cut off service account its own secret.
+- `deploy/install.sh` writes `.env.prod` (owner readable only, ignored by
+  git) with random secrets, builds, starts, sets up the sign in server and
+  checks the four entry points. Every secret is required: a missing one
+  stops the start. Sandbox payments off, Twelve Data prices only.
+- `deploy/owner-login.sh`: an owner's login with a one time password, its
+  own password and authenticator required at the first sign in; the ids go
+  in `STAFF_OWNERS`.
+- `deploy/backup.sh`: anchors, then every database (`pg_dumpall`), with
+  checksums; folders older than 30 days deleted (licensed prices).
+  `deploy/restore.sh`: checksums verified, refused on a server that holds
+  data. pgBackRest with WAL archiving to Backblaze B2 (outline) is not yet
+  in place: until it is, a server failure can lose up to a day.
+- Rehearsal on an empty Docker host: install 148 s, update 27 s, restore
+  plus install 77 s, a trader and an owner signed in (`deploy/README.md`,
+  section 10). Defects found and fixed: the set up job's first admin login
+  answered 503 (now retried for two minutes); the API refused a first sign
+  in when two requests fetched the signing keys at once (one fetch now
+  serves both); the install's checks went through a proxy; `.env.prod` was
+  not ignored by git; the Office lost the reason for a refused sign in
+  across Keycloak's sign out reload (now kept for the tab).

@@ -1,0 +1,191 @@
+# Production runbook (D-15.30)
+
+One Linux server runs the whole platform with Docker Compose:
+`compose.yaml`, `compose.live.yaml` (Twelve Data prices) and
+`compose.prod.yaml` (production), behind one edge (Caddy) that serves three
+names over HTTPS:
+
+| Name | Serves | Who |
+|---|---|---|
+| `SITE_DOMAIN` (example: `pipridge.com`) | the public site and trader portal, the API under `/api` | everyone |
+| `OFFICE_DOMAIN` (example: `office.pipridge.com`) | the Office | staff; addresses in `OFFICE_ALLOW` |
+| `AUTH_DOMAIN` (example: `auth.pipridge.com`) | the sign in server (Keycloak) | everyone; its administration is refused |
+
+Nothing else listens on the network. Certificates come from Let's Encrypt
+and renew themselves.
+
+## 1. Server
+
+- Planned host: OVHcloud, Europe (outline, Project configuration).
+- Linux, 64 bit, any distribution Docker supports (Ubuntu 24.04 LTS,
+  Debian 13), 2 vCPU,
+  4 GB memory (the platform uses about 1.1 GB idle, Keycloak 0.65 GB of
+  it), 40 GB disk (images and build cache take about 4.5 GB).
+- Docker Engine with the Compose plugin
+  (https://docs.docker.com/engine/install/), git, curl.
+- Firewall: inbound 22 (SSH, your addresses only), 80 and 443 (TCP), 443
+  (UDP, HTTP/3). Port 80 must stay open: Let's Encrypt checks it.
+- Clock in sync (systemd-timesyncd or chrony): sign in tokens and the
+  engine's time checks depend on it.
+
+## 2. DNS
+
+Three A records (and AAAA if the server has IPv6) pointing at the server,
+before the install: Let's Encrypt issues a certificate only for a name
+that already resolves to the server.
+
+## 3. Install
+
+```
+git clone https://github.com/asanaim/propfirm-engine.git && cd propfirm-engine
+deploy/install.sh --site pipridge.com --office office.pipridge.com \
+  --auth auth.pipridge.com --email ops@pipridge.com
+```
+
+It asks for the Twelve Data API key (or reads `TWELVE_DATA_API_KEY`), then:
+
+1. checks Docker, memory and disk;
+2. writes `.env.prod` with new random passwords and keys (readable by its
+   owner only; never committed);
+3. builds the images and starts every service, waiting until each is
+   healthy;
+4. sets up the sign in server for production: the real addresses, the
+   development client and the demo logins removed, the staff cut off
+   service account's own secret;
+5. checks the site, the API, the sign in server and the Office through the
+   edge, and that every service runs.
+
+Keep a copy of `.env.prod` with the firm's other production secrets now,
+encrypted with SOPS and age (decided), never in plain text off the server.
+Losing `PROPFIRM_SECRETS_KEY` makes the stored payment secrets unreadable;
+a restore needs the same file.
+
+## 4. First owners
+
+Each owner gets a login, then is named in `STAFF_OWNERS`:
+
+```
+deploy/owner-login.sh owner.a@pipridge.com "Owner A"
+deploy/owner-login.sh owner.b@pipridge.com "Owner B"
+```
+
+Each prints a one time password (give it to the owner in person) and the
+login's Keycloak id. Add one line to `.env.prod`:
+
+```
+STAFF_OWNERS=<id of A>=Owner A;<id of B>=Owner B
+```
+
+and run `deploy/install.sh` again. At the first sign in to the Office the
+owner sets up an authenticator app and their own password; the Office then
+asks for one more sign in, this time with the app's code (the set up
+sign in carries no second factor). From then on the owners add staff in
+the Office (two person rule).
+
+Then, in the Office: payment providers, KYC provider, email, products and
+the other settings (README, "Back office").
+
+## 5. Update
+
+```
+git pull && deploy/install.sh
+```
+
+It keeps `.env.prod`, rebuilds what changed and restarts it; the database
+migrations run at the API's start. Take a backup first.
+
+## 6. Backup
+
+```
+deploy/backup.sh
+```
+
+Writes `backups/<UTC time>/`: the anchors (tamper evidence of the journal
+and the audit trail), every database (pipridge's and the sign in server's)
+and checksums, and deletes its folders older than 30 days (the databases
+hold licensed prices, kept 30 days at most). Copy the folder off the
+server, encrypted, every day, and keep those copies 30 days too (cron:
+`15 2 * * * cd /srv/propfirm-engine && deploy/backup.sh`, then your copy
+job). Valkey (working queues) and the certificates are not backed up: they
+are rebuilt.
+
+Not yet in place (decided in the outline, Project configuration):
+pgBackRest with continuous WAL archiving to Backblaze B2, which restores to
+any moment rather than to the last nightly dump. Until then the loss on a
+server failure is up to one day of records.
+
+## 7. Restore
+
+Onto an empty server (a new one, or this one after
+`docker compose ... down -v`), with the same `.env.prod` and the code at
+the backup's revision (`backups/<time>/revision`):
+
+```
+deploy/restore.sh backups/20261205T120000Z
+deploy/install.sh
+```
+
+The restore checks the checksums and refuses a server whose database
+already holds data.
+
+## 8. Rollback
+
+Code: `git checkout <previous revision> && deploy/install.sh`. A release
+whose migrations already ran cannot be rolled back this way (migrations
+only go forward): restore the backup taken before the update instead.
+
+## 9. Operations
+
+- All commands below start with
+  `docker compose --env-file .env.prod -f compose.yaml -f compose.live.yaml -f compose.prod.yaml`
+  (here `dc`).
+- State: `dc --profile platform ps`. Logs: `dc logs -f api` (any service).
+- Keycloak administration (refused on the internet): its command line in
+  the container, `dc exec keycloak /opt/keycloak/bin/kcadm.sh ...`
+  (`deploy/owner-login.sh` shows the sign in); for the web console, a
+  private compose file that publishes port 8080 on 127.0.0.1, reached
+  through `ssh -L 8080:localhost:8080 server`, removed afterwards.
+- Office from fixed addresses only: `OFFICE_ALLOW=203.0.113.0/24 198.51.100.7/32`
+  in `.env.prod`, then `deploy/install.sh`.
+- Licensed prices: within 30 days of cancelling Twelve Data, purge them
+  (README, "Twelve Data").
+- After a reboot every service starts by itself (`restart: unless-stopped`).
+
+## 10. Rehearsal (5 Dec 2026)
+
+`deploy/install.sh --rehearsal` (Caddy's own certificate authority, no
+public DNS, a placeholder price key) on an empty Docker host, names
+`site.pipridge.test`, `office.pipridge.test`, `auth.pipridge.test`
+resolved to the host:
+
+| Step | Result |
+|---|---|
+| Install from nothing (images built, every service healthy, sign in server set up, four checks) | 148 s |
+| Second run (update path, nothing changed) | 27 s |
+| Backup (anchors, both databases, checksums) | 128 KB |
+| Restore onto emptied volumes, then install | 7 s, then 70 s |
+| Docker restarted (as a reboot) | every service back within 60 s |
+| Trader login (made with kcadm): sign in at the site | profile page reached |
+| Owner: one time password, authenticator set up, second sign in | Office opened as Owner |
+
+Checked: HTTP redirects to HTTPS; HSTS sent; only ports 80 and 443 open;
+the issuer is `https://AUTH_DOMAIN/realms/propfirm`; `/admin` on the sign in
+server answers 403; the old development redirect address is refused; the
+demo logins and the development client are gone; the built apps carry the
+production sign in address.
+
+Base images were already on the host (pulls not timed). The sandbox
+needed its own proxy and certificate in the builds (a private compose file
+passed with `PIPRIDGE_COMPOSE_EXTRA`); a normal server needs nothing of the
+kind.
+
+Found and fixed in the rehearsal:
+- the sign in server reports ready before its first start completes; the
+  set up job now retries its admin login for up to two minutes;
+- the API refused the first sign in ("unknown signing key") when two
+  requests fetched the sign in keys at once; one fetch now serves both;
+- the install's checks went through any HTTP proxy set on the server; they
+  now go straight to the edge;
+- `.env.prod` was not ignored by git; it is now, with `backups/`;
+- the Office lost the reason a sign in was refused when it signed out
+  through Keycloak (a page reload); the reason is now kept for the tab.

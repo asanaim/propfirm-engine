@@ -6,7 +6,11 @@ WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . ./
-RUN npm run build
+# the sign-in server's realm, built into the app (deploy/: the production
+# address); empty: the development default, http://localhost:8080
+ARG VITE_OIDC_AUTHORITY=""
+RUN if [ -n "$VITE_OIDC_AUTHORITY" ]; then export VITE_OIDC_AUTHORITY; else unset VITE_OIDC_AUTHORITY; fi \
+    && npm run build
 
 FROM caddy:2.11.6-alpine@sha256:d44355d3c2149dc580ce2cac735955d1c08d3d00882c30489c241aa51a5c10d9
 COPY --from=web Caddyfile /etc/caddy/Caddyfile

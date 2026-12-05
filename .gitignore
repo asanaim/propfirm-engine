@@ -11,6 +11,7 @@ build/
 
 # Secrets: never commit. Encrypted SOPS files (*.enc.*) are allowed.
 .env
+.env.prod
 *.key
 *.pem
 
@@ -20,3 +21,6 @@ dump.rdb
 # pytest-cov data (D-15.20)
 .coverage
 .coverage.*
+
+# deploy/backup.sh output
+backups/

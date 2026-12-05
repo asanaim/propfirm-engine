@@ -1,0 +1,137 @@
+# Production (D-15.30): with compose.yaml and compose.live.yaml, on one Linux
+# server. deploy/install.sh writes .env.prod and runs:
+#
+#   docker compose --env-file .env.prod -f compose.yaml -f compose.live.yaml \
+#     -f compose.prod.yaml --profile platform up -d --build --wait
+#
+# What changes from development:
+# - nothing listens on the network but the edge (ports 80 and 443): every
+#   development port binding is removed;
+# - the edge (Caddy) serves three names over HTTPS with certificates it
+#   obtains and renews itself: the site (portal), the Office, the sign-in
+#   server (Keycloak);
+# - Keycloak runs in production mode on PostgreSQL (its own database),
+#   behind the edge; the demo logins and the development client are removed
+#   by its setup job (config/keycloak/setup.sh, PIPRIDGE_PRODUCTION=1);
+# - sandbox payments and screening are off; every secret is required (the
+#   start refuses a missing one) and none has a development default;
+# - prices come from Twelve Data (compose.live.yaml); synthetic prices are
+#   never started (CLAUDE.md).
+
+x-db-url: &db-url postgresql://${POSTGRES_USER:-propfirm}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-propfirm}
+
+services:
+  postgres:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD}
+    volumes:
+      # first start only: Keycloak's own database and login
+      - ./deploy/postgres-init.sh:/docker-entrypoint-initdb.d/10-keycloak.sh:ro
+
+  valkey:
+    ports: !reset []
+    restart: unless-stopped
+
+  keycloak:
+    ports: !reset []
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD}
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?set KEYCLOAK_DB_PASSWORD}
+      KC_HOSTNAME: https://${AUTH_DOMAIN:?set AUTH_DOMAIN}
+      KC_HTTP_ENABLED: "true"  # plain HTTP inside; the edge terminates TLS
+      KC_PROXY_HEADERS: xforwarded
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  keycloak-theme:
+    environment:
+      ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set KEYCLOAK_ADMIN_PASSWORD}
+      PIPRIDGE_PRODUCTION: "1"
+      SITE_URL: https://${SITE_DOMAIN:?set SITE_DOMAIN}
+      OFFICE_URL: https://${OFFICE_DOMAIN:?set OFFICE_DOMAIN}
+      STAFF_IDP_CLIENT_SECRET: ${STAFF_IDP_CLIENT_SECRET:?set STAFF_IDP_CLIENT_SECRET}
+
+  engine: &prod-service
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: *db-url
+  projector: *prod-service
+  scheduler: *prod-service
+  twelvedata: *prod-service
+  router: *prod-service
+  auditor: *prod-service
+
+  api:
+    ports: !reset []
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: *db-url
+      OIDC_ISSUER: https://${AUTH_DOMAIN:?set AUTH_DOMAIN}/realms/propfirm
+      PROPFIRM_SANDBOX: "0"
+      PROPFIRM_PUBLIC_URL: https://${SITE_DOMAIN:?set SITE_DOMAIN}
+      PROPFIRM_SECRETS_KEY: ${PROPFIRM_SECRETS_KEY:?set PROPFIRM_SECRETS_KEY}
+      STAFF_IDP_CLIENT_SECRET: ${STAFF_IDP_CLIENT_SECRET:?set STAFF_IDP_CLIENT_SECRET}
+      # the two owners, recorded once (deploy/owner-login.sh; README, staff)
+      STAFF_OWNERS: ${STAFF_OWNERS:-}
+
+  portal:
+    ports: !reset []
+    restart: unless-stopped
+    build:
+      args:
+        VITE_OIDC_AUTHORITY: https://${AUTH_DOMAIN:?set AUTH_DOMAIN}/realms/propfirm
+    environment:
+      OIDC_ORIGIN: https://${AUTH_DOMAIN:?set AUTH_DOMAIN}
+
+  backoffice:
+    ports: !reset []
+    restart: unless-stopped
+    build:
+      args:
+        VITE_OIDC_AUTHORITY: https://${AUTH_DOMAIN:?set AUTH_DOMAIN}/realms/propfirm
+    environment:
+      OIDC_ORIGIN: https://${AUTH_DOMAIN:?set AUTH_DOMAIN}
+
+  # the only service reachable from outside
+  edge:
+    profiles: ["platform"]
+    image: caddy:2.11.6-alpine@sha256:d44355d3c2149dc580ce2cac735955d1c08d3d00882c30489c241aa51a5c10d9
+    restart: unless-stopped
+    depends_on:
+      portal:
+        condition: service_started
+      backoffice:
+        condition: service_started
+      keycloak:
+        condition: service_healthy
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN}
+      OFFICE_DOMAIN: ${OFFICE_DOMAIN:?set OFFICE_DOMAIN}
+      AUTH_DOMAIN: ${AUTH_DOMAIN:?set AUTH_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+      # "internal": certificates from Caddy's own authority (a rehearsal
+      # without public DNS); unset: Let's Encrypt, with the ACME email
+      EDGE_TLS: ${EDGE_TLS:-${ACME_EMAIL}}
+      # who may open the Office: "*" or space-separated address ranges
+      OFFICE_ALLOW: ${OFFICE_ALLOW:-0.0.0.0/0 ::/0}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - edge-data:/data
+      - edge-config:/config
+
+volumes:
+  edge-data:
+  edge-config:

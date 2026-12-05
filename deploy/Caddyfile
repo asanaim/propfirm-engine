@@ -1,0 +1,51 @@
+# The public edge (D-15.30): HTTPS for the site, the Office and the sign-in
+# server, certificates obtained and renewed by Caddy (Let's Encrypt), or by
+# its own authority when EDGE_TLS=internal (a rehearsal without public DNS).
+{
+	email {$ACME_EMAIL}
+	admin off
+	servers {
+		# the client address Caddy adds as the last X-Forwarded-For entry,
+		# which the API records in the audit trail
+		trusted_proxies static private_ranges
+	}
+}
+
+# "tls internal" for a rehearsal, else "tls <email>" (Let's Encrypt)
+(tls_choice) {
+	tls {$EDGE_TLS}
+}
+
+(secure_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}
+
+{$SITE_DOMAIN} {
+	import tls_choice
+	import secure_headers
+	encode zstd gzip
+	reverse_proxy portal:5173
+}
+
+{$OFFICE_DOMAIN} {
+	import tls_choice
+	import secure_headers
+	# staff only: from the allowed addresses (OFFICE_ALLOW), others refused
+	@outside not remote_ip {$OFFICE_ALLOW}
+	respond @outside "Not available here" 403
+	encode zstd gzip
+	reverse_proxy backoffice:5174
+}
+
+{$AUTH_DOMAIN} {
+	import tls_choice
+	import secure_headers
+	# Keycloak's administration console is not served to the internet:
+	# administer it on the server (deploy/README.md, "Operations")
+	@admin path /admin /admin/*
+	respond @admin "Not available here" 403
+	reverse_proxy keycloak:8080
+}
