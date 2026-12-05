@@ -52,7 +52,8 @@ holds an older realm: remove it as `config/keycloak/README.md` describes.
 ## Production
 
 One Linux server, `deploy/install.sh`: see `deploy/README.md` (server, DNS,
-install, first owners, update, backup, restore, rollback, the rehearsal).
+install, first owners, update, backup, restore, rollback, the rehearsal)
+and `docs/runbooks.md` (incident, price feed outage, keys and secrets).
 Sale readiness: `docs/data-room.md` (the 26 diligence items, their
 evidence and gaps), `docs/data-dictionary.md`, `docs/api-reference.md`.
 

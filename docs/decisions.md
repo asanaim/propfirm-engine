@@ -1864,3 +1864,12 @@ section H; 6 Dec 2026).
 - Not found: `model_v3.py`, which the review lists as done, is in neither
   this repository nor the project's documents; the owner places it in the
   room.
+
+D-15.33, runbooks for incident, price feed outage, keys and secrets
+(6 Dec 2026; data room item 12). `docs/runbooks.md`, written against what
+the platform does today and naming what it lacks rather than assuming it:
+no monitoring stack, no incident record (outline M30), no automatic time
+extension after an outage the firm caused (M11), no re-encryption of the
+Office's stored secrets under a new `PROPFIRM_SECRETS_KEY` (each is entered
+again). The documents key is not rotated: every issued certificate is
+checked with it. Data room: 9 done, 7 partial, 10 open.

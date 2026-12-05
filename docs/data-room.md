@@ -3,7 +3,7 @@
 The 26 items a buyer's diligence asks for (strategic review v3, section
 H1), each with its state on 6 Dec 2026, where the evidence is, what is
 missing and who supplies it. The review counted 3 done, 7 partial and 16
-open on 12 Nov 2026; this index counts **8 done, 8 partial, 10 open**
+open on 12 Nov 2026; this index counts **9 done, 7 partial, 10 open**
 (D-15.31). Every path is in this repository unless marked otherwise.
 Review the index at each release and before any sale or licence, with
 `OWNERSHIP.md`.
@@ -37,7 +37,7 @@ Supplier: who must act next (owner, counsel, a third party, or the code).
 | # | Item | State | Evidence | Missing, and who |
 | --- | --- | --- | --- | --- |
 | 11 | Architecture document, data dictionary, API reference, decision records | Partial | Data dictionary: `docs/data-dictionary.md`, 118 tables, generated from the code and checked in CI. API reference: `docs/api-reference.md` and `docs/api/openapi.json`, 259 operations, generated and checked in CI. Decisions: `docs/decisions.md`. Design: `docs/functional-outline.md` (M01, module map) | An as built architecture document (services, data flow, trust boundaries). 74 API operations have no description of their own and show their handler's name (code) |
-| 12 | Runbooks: deploy, backup and restore, incident, feed outage, purge, key rotation, leaver | Partial | Deploy, update, backup, restore, rollback: `deploy/README.md`. Purge of licensed prices: `README.md`, "Twelve Data". Leaver: `README.md`, "Staff directory". Identity set up: `deploy/README.md`, "First owners" | Incident response, feed outage (switching to the backup provider, D-15.15), key and secret rotation (code) |
+| 12 | Runbooks: deploy, backup and restore, incident, feed outage, purge, key rotation, leaver | Done | Deploy, update, backup, restore, rollback, first owners: `deploy/README.md`. Incident, price feed outage, keys and secrets: `docs/runbooks.md`. Purge of licensed prices: `README.md`, "Twelve Data". Leaver: `README.md`, "Staff directory" | The runbooks name what the platform lacks: monitoring, an incident record, automatic time extensions after an outage, a tool that re-encrypts stored secrets under a new key (code) |
 | 13 | Operator manual for the Office | Open | `docs/backoffice-spec.md` and `README.md`, "Back office", describe what exists; neither is a manual | A task by task manual for each staff role (code, owner reviews) |
 | 14 | Trader terms, privacy and risk disclosure templates, marked as drafts | Partial | Funded trader agreement: `config/contracts/funded-agreement-v1.txt` to `v4.txt`, marked draft outside the sandbox. Policy pages (terms, privacy, any other) are published and versioned from the Office (rule AC10) | Draft texts for terms, privacy and risk disclosure, for the buyer's counsel (code drafts, counsel settles) |
 
@@ -79,7 +79,7 @@ from the repository is taken at one tagged revision, named in the room.
 | 02 Licences | `docs/licences-python.md`, both apps' `third-party-notices.txt` from a build | repository; build |
 | 03 Code | Read access to the repository at the tag; CI history | GitHub |
 | 04 Architecture | `docs/functional-outline.md`, `docs/data-dictionary.md`, `docs/api-reference.md`, `docs/api/openapi.json`, `docs/decisions.md`, `CLAUDE.md` | repository |
-| 05 Operations | `deploy/README.md`, `README.md`, the runbooks of item 12 | repository |
+| 05 Operations | `deploy/README.md`, `docs/runbooks.md`, `README.md` | repository |
 | 06 Security | CI scan results, the full history secret scan, penetration test and code review reports | GitHub; third party |
 | 07 Evidence | Rehearsal and restore records (`deploy/README.md`, section 10), load probe results, feed trial report, evidence run report | repository; runs |
 | 08 Product | `docs/backoffice-spec.md`, operator manual, demo instructions, screenshots | repository; owner |
