@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { UserManager } from "oidc-client-ts";
 import { AdminContext, testDataProvider } from "react-admin";
@@ -52,10 +52,14 @@ describe("reserve top-ups and releases (D-14.23)", () => {
       </AdminContext>,
     );
     expect(await screen.findByText(/payout delay notice on the trader site/)).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText("Amount (USD)"), "5000");
+    await userEvent.click(screen.getByRole("button", { name: "Propose a move" })); // rule AC29: a popup
+    await userEvent.type(await screen.findByLabelText("Amount (USD)"), "5000");
     await userEvent.type(screen.getByLabelText("Reason"), "owners' capital");
     await userEvent.click(screen.getByRole("button", { name: "Propose" }));
     expect(post).toHaveBeenCalledWith("/staff/reserve/moves", { kind: "topup", amount_cents: 500_000, reason: "owners' capital" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull(); // the popup closes once proposed
+    });
     const approve = screen.getByRole("button", { name: "Approve" });
     expect(approve).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Reason for a decision"), "seen the transfer");

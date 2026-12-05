@@ -1,3 +1,4 @@
+import { FormDialog, ListActions, NoMatch, searchText, useSearch } from "./list";
 import { StatusPill } from "./status";
 import { Alert, Button, Card, CardContent, CardHeader, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
@@ -35,12 +36,16 @@ export function progress(c: Campaign): string {
 
 /** Newsletter (D-15.2): one person proposes a campaign, another approves
 it; it then goes to every confirmed subscriber, a batch a minute. */
+const campaignText = (c: Campaign) => searchText(c.subject, c.state, c.created_by);
+
 export function NewsletterPage() {
   const { result, reload } = useGet<Campaign[]>("/staff/campaigns");
   const { api } = useBackOffice();
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [adding, setAdding] = useState(false);
+  const search = useSearch(result.state === "ready" ? result.data : null, campaignText);
 
   async function act(path: string, payload: unknown, done: string) {
     setMessage(null);
@@ -73,56 +78,56 @@ export function NewsletterPage() {
   return (
     <Stack spacing={2.5} sx={{ mt: 2, mb: 4 }}>
       <Title title="Newsletter" />
-      {message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
-      <Card>
-        <CardHeader title="New campaign" subheader="Plain text. Every email adds its own unsubscribe link and the firm's address. A second person approves before anything is sent." />
-        <CardContent>
+      {message && !adding ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
+      <FormDialog open={adding} title="New campaign" subheader="Plain text. Every email adds its own unsubscribe link and the firm's address. A second person approves before anything is sent." onClose={() => { setAdding(false); }}>
+        {adding && message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
           <Stack spacing={2}>
-            <Stack direction="row" spacing={1}>
-              <Button size="small" onClick={() => void draft("news")}>
-                Draft: next week's restricted news
-              </Button>
-              <Button size="small" onClick={() => void draft("market")}>
-                Draft: last week in markets
-              </Button>
-            </Stack>
-            <TextField
-              label="Subject"
-              value={subject}
-              onChange={(e) => {
-                setSubject(e.target.value);
-              }}
-            />
-            <TextField
-              label="Text"
-              multiline
-              minRows={6}
-              value={body}
-              onChange={(e) => {
-                setBody(e.target.value);
-              }}
-            />
-            <div>
-              <Button
-                variant="contained"
-                disabled={subject.trim().length < 3 || body.trim().length < 10 || body.includes("[[")}
-                onClick={() => {
-                  void act("/staff/campaigns", { subject, body }, "Proposed: a second person approves it.").then((ok) => {
-                    if (ok) {
-                      setSubject("");
-                      setBody("");
-                    }
-                  });
-                }}
-              >
-                Propose
-              </Button>
-            </div>
+        <Stack direction="row" spacing={1}>
+          <Button size="small" onClick={() => void draft("news")}>
+            Draft: next week's restricted news
+          </Button>
+          <Button size="small" onClick={() => void draft("market")}>
+            Draft: last week in markets
+          </Button>
+        </Stack>
+        <TextField
+          label="Subject"
+          value={subject}
+          onChange={(e) => {
+            setSubject(e.target.value);
+          }}
+        />
+        <TextField
+          label="Text"
+          multiline
+          minRows={6}
+          value={body}
+          onChange={(e) => {
+            setBody(e.target.value);
+          }}
+        />
+        <div>
+          <Button
+            variant="contained"
+            disabled={subject.trim().length < 3 || body.trim().length < 10 || body.includes("[[")}
+            onClick={() => {
+              void act("/staff/campaigns", { subject, body }, "Proposed: a second person approves it.").then((ok) => {
+                if (ok) {
+                  setSubject("");
+                  setBody("");
+                  setAdding(false);
+                }
+              });
+            }}
+          >
+            Propose
+          </Button>
+        </div>
           </Stack>
-        </CardContent>
-      </Card>
+        
+      </FormDialog>
       <Card>
-        <CardHeader title="Campaigns" />
+        <CardHeader title="Campaigns" action={<ListActions label="campaigns" query={search.query} onQuery={search.setQuery} addLabel="New campaign" onAdd={() => { setAdding(true); }} />} />
         <CardContent>
           {result.state === "loading" ? <Typography color="text.secondary">Loading…</Typography> : null}
           {result.state === "error" ? <Alert severity="error">{result.message}</Alert> : null}
@@ -139,7 +144,7 @@ export function NewsletterPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {result.data.map((c) => (
+                {search.shown.map((c) => (
                   <TableRow key={c.id}>
                     <TableCell title={c.body}>{c.subject}</TableCell>
                     <TableCell>
@@ -186,6 +191,7 @@ export function NewsletterPage() {
               </TableBody>
             </Table>
           ) : null}
+          <NoMatch query={search.query} shown={search.shown.length} total={result.state === "ready" ? result.data.length : 0} />
         </CardContent>
       </Card>
     </Stack>

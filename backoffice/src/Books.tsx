@@ -1,3 +1,4 @@
+import { FormDialog, ListActions, NoMatch, searchText, useSearch } from "./list";
 import { StatusPill } from "./status";
 import { Alert, Box, Button, Card, CardContent, CardHeader, FormControlLabel, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
@@ -13,6 +14,8 @@ interface Line {
   name: string;
   balance_cents: number;
 }
+
+const expenseText = (x: Expense) => searchText(x.exp, x.category.replace("_", " "), x.memo, x.status, x.proposed_by);
 
 interface Expense {
   exp: string;
@@ -179,7 +182,9 @@ export function BooksPage() {
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const run = async (path: string, body: unknown, done: string) => {
+  const [adding, setAdding] = useState(false);
+  const search = useSearch(ex.result.state === "ready" ? ex.result.data : null, expenseText);
+  const run = async (path: string, body: unknown, done: string): Promise<boolean> => {
     setBusy(true);
     setMessage(null);
     try {
@@ -187,8 +192,10 @@ export function BooksPage() {
       setMessage({ ok: true, text: done });
       tb.reload();
       ex.reload();
+      return true;
     } catch (exc) {
       setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The request failed." });
+      return false;
     } finally {
       setBusy(false);
     }
@@ -197,7 +204,7 @@ export function BooksPage() {
   return (
     <Stack spacing={2.5} sx={{ mt: 2, mb: 4 }}>
       <Title title="Books" />
-      {message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
+      {message && !adding ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
       <Statement />
       <Card>
         <CardHeader title="Trial balance" subheader="Posted from paid orders, payouts, commissions and approved expenses, once each." />
@@ -232,72 +239,71 @@ export function BooksPage() {
           {tb.result.state === "ready" && tb.result.data.total_cents !== 0 ? <Alert severity="error">The book does not balance.</Alert> : null}
         </CardContent>
       </Card>
+      <FormDialog open={adding} title="New expense" subheader="Posted when a second member of staff approves it." onClose={() => { setAdding(false); }}>
+        {adding && message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
+        <TextField
+          select
+          label="Category"
+          size="small"
+          value={form.category}
+          onChange={(e) => {
+            setForm({ ...form, category: e.target.value });
+          }}
+        >
+          {CATEGORIES.map((c) => (
+            <MenuItem key={c} value={c}>
+              {c.replace("_", " ")}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          label="Amount ($)"
+          size="small"
+          value={form.amount}
+          onChange={(e) => {
+            setForm({ ...form, amount: e.target.value });
+          }}
+        />
+        <TextField
+          label="Memo"
+          size="small"
+          value={form.memo}
+          onChange={(e) => {
+            setForm({ ...form, memo: e.target.value });
+          }}
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              checked={form.paid}
+              onChange={(e) => {
+                setForm({ ...form, paid: e.target.checked });
+              }}
+            />
+          }
+          label={form.paid ? "Paid" : "Owed"}
+        />
+        <div>
+          <Button
+            variant="contained"
+            disabled={busy || amount === null || form.memo.trim() === ""}
+            onClick={() => {
+              if (amount === null) return;
+              void run("/staff/books/expenses", { category: form.category, amount_cents: amount, memo: form.memo.trim(), paid: form.paid, incurred_at: Date.now() }, "Expense proposed.").then((ok) => {
+                if (!ok) return;
+                setForm({ ...form, amount: "", memo: "" });
+                setAdding(false);
+              });
+            }}
+          >
+            Propose
+          </Button>
+        </div>
+          
+        
+      </FormDialog>
       <Card>
-        <CardHeader title="New expense" subheader="Posted when a second member of staff approves it." />
-        <CardContent>
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ alignItems: "center" }}>
-            <TextField
-              select
-              label="Category"
-              size="small"
-              value={form.category}
-              onChange={(e) => {
-                setForm({ ...form, category: e.target.value });
-              }}
-              sx={{ minWidth: 170 }}
-            >
-              {CATEGORIES.map((c) => (
-                <MenuItem key={c} value={c}>
-                  {c.replace("_", " ")}
-                </MenuItem>
-              ))}
-            </TextField>
-            <TextField
-              label="Amount ($)"
-              size="small"
-              value={form.amount}
-              onChange={(e) => {
-                setForm({ ...form, amount: e.target.value });
-              }}
-              sx={{ width: 130 }}
-            />
-            <TextField
-              label="Memo"
-              size="small"
-              value={form.memo}
-              onChange={(e) => {
-                setForm({ ...form, memo: e.target.value });
-              }}
-              sx={{ flexGrow: 1 }}
-            />
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={form.paid}
-                  onChange={(e) => {
-                    setForm({ ...form, paid: e.target.checked });
-                  }}
-                />
-              }
-              label={form.paid ? "Paid" : "Owed"}
-            />
-            <Button
-              variant="contained"
-              disabled={busy || amount === null || form.memo.trim() === ""}
-              onClick={() => {
-                if (amount === null) return;
-                void run("/staff/books/expenses", { category: form.category, amount_cents: amount, memo: form.memo.trim(), paid: form.paid, incurred_at: Date.now() }, "Expense proposed.").then(() => {
-                  setForm({ ...form, amount: "", memo: "" });
-                });
-              }}
-            >
-              Propose
-            </Button>
-          </Stack>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader title="Expenses" />
+        <CardHeader title="Expenses" action={<ListActions label="expenses" query={search.query} onQuery={search.setQuery} addLabel="New expense" onAdd={() => { setAdding(true); }} />} />
         <CardContent>
           <TextField
             label="Reason for a decision"
@@ -323,7 +329,7 @@ export function BooksPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {ex.result.data.map((x) => (
+                {search.shown.map((x) => (
                   <TableRow key={x.exp}>
                     <TableCell sx={{ fontFamily: "monospace" }}>{x.exp}</TableCell>
                     <TableCell>{x.category.replace("_", " ")}</TableCell>
@@ -349,6 +355,7 @@ export function BooksPage() {
               </TableBody>
             </Table>
           ) : null}
+          <NoMatch query={search.query} shown={search.shown.length} total={ex.result.state === "ready" ? ex.result.data.length : 0} />
         </CardContent>
       </Card>
     </Stack>

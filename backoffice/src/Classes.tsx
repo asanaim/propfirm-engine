@@ -1,3 +1,4 @@
+import { ListActions, searchText, useSearch } from "./list";
 import { Alert, Card, CardContent, CardHeader, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import { Link } from "react-router-dom";
 import { Title } from "react-admin";
@@ -51,8 +52,11 @@ export function reasonText(row: Pick<ClassRow, "reason">): string {
 /** Trader classes (D-14.5, D-14.28): the daily job classes every funded
 account; a class set by a person stands until a newer fact. C and D: every
 payout reviewed, no scaling, no Instant purchase. */
+const classText = (r: ClassRow) => searchText(r.acc, r.cif, `class ${r.class}`, r.reason, r.set_by);
+
 export function ClassesPage() {
   const { result } = useGet<ClassList>("/staff/classes");
+  const search = useSearch(result.state === "ready" ? result.data.accounts : null, classText);
   return (
     <Stack spacing={2.5} sx={{ mt: 2, mb: 4 }}>
       <Title title="Trader classes" />
@@ -64,7 +68,8 @@ export function ClassesPage() {
             title="Classes in force"
             subheader="Accounts with no record are class B. Classed once a day."
             action={
-              <Stack direction="row" spacing={0.5}>
+              <Stack direction="row" spacing={0.5} sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1 }}>
+                <ListActions label="accounts by class" query={search.query} onQuery={search.setQuery} />
                 {(["A", "B", "C", "D"] as const).map((c) => (
                   <Chip key={c} size="small" label={`${c} ${MEANING[c]}: ${String(result.data.counts[c])}`} />
                 ))}
@@ -86,7 +91,7 @@ export function ClassesPage() {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {result.data.accounts.map((r) => (
+                  {search.shown.map((r) => (
                     <TableRow key={r.acc}>
                       <TableCell sx={{ fontFamily: "monospace" }}>
                         <Link to={recordPath(r.acc) ?? "/traders"}>{r.acc}</Link>

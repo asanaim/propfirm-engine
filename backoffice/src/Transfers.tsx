@@ -1,3 +1,4 @@
+import { ListActions, searchText, useSearch } from "./list";
 import { Alert, Button, Card, CardContent, CardHeader, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title } from "react-admin";
@@ -22,9 +23,12 @@ interface Waiting {
 /** Payouts to send by hand (D-14.25): approved and debited payouts of a
 manual withdrawal method. Send the net amount from the firm's wallet, then
 record the transaction; the payout is paid at the next round. */
+const waitingText = (w: Waiting) => searchText(w.po, w.acc, w.cif, w.method_id, w.currency, w.network);
+
 export function TransfersPage() {
   const { api } = useBackOffice();
   const waiting = useGet<Waiting[]>("/staff/transfers");
+  const search = useSearch(waiting.result.state === "ready" ? waiting.result.data : null, waitingText);
   const [tx, setTx] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -46,7 +50,7 @@ export function TransfersPage() {
       <Title title="Payouts to send" />
       {message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
       <Card>
-        <CardHeader title="Payouts to send" subheader="Send exactly the amount shown to the address shown, on its network, then record the transaction id." />
+        <CardHeader title="Payouts to send" subheader="Send exactly the amount shown to the address shown, on its network, then record the transaction id." action={<ListActions label="payouts to send" query={search.query} onQuery={search.setQuery} />} />
         <CardContent>
           {waiting.result.state === "error" ? <Alert severity="error">{waiting.result.message}</Alert> : null}
           {waiting.result.state === "ready" && waiting.result.data.length === 0 ? <Typography color="text.secondary">Nothing to send.</Typography> : null}
@@ -62,7 +66,7 @@ export function TransfersPage() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {waiting.result.data.map((w) => {
+                {search.shown.map((w) => {
                   const ref = (tx[w.po] ?? "").trim();
                   return (
                     <TableRow key={w.po}>

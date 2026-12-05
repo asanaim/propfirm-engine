@@ -1,3 +1,4 @@
+import { ListActions, searchText, useSearch } from "./list";
 import { sizeText, uploadHint } from "./status";
 import { Alert, Button, Card, CardContent, CardHeader, Chip, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { useState } from "react";
@@ -91,11 +92,14 @@ export function disputeNote(stage: DisputeStage | null, category: string): strin
 its files, reply, take, close and reopen; disputes decided by the desk that
 made the call, appeals by its team lead. A reversal or remedy is then made
 through the approval flows. */
+const ticketText = (t: TicketRow) => searchText(t.tkt, t.cif, t.category, t.subject, t.acc, t.po, t.status);
+
 export function TicketsPage() {
   const [params, setParams] = useSearchParams();
   const open = params.get("open");
   const [status, setStatus] = useState<TicketStatus | "all">("pending");
   const { result } = useGet<TicketRow[]>(status === "all" ? "/staff/tickets" : `/staff/tickets?status=${status}`);
+  const search = useSearch(result.state === "ready" ? result.data : null, ticketText);
   return (
     <Stack spacing={2.5} sx={{ mt: 2, mb: 4 }}>
       <Title title="Support tickets" />
@@ -109,6 +113,7 @@ export function TicketsPage() {
         />
       ) : (
         <>
+          <Stack direction="row" spacing={2} sx={{ alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", rowGap: 1 }}>
           <ToggleButtonGroup
             size="small"
             exclusive
@@ -122,6 +127,8 @@ export function TicketsPage() {
             <ToggleButton value="closed">Closed</ToggleButton>
             <ToggleButton value="all">All</ToggleButton>
           </ToggleButtonGroup>
+          <ListActions label="tickets" query={search.query} onQuery={search.setQuery} />
+          </Stack>
           {result.state === "loading" ? <Typography color="text.secondary">Loading…</Typography> : null}
           {result.state === "error" ? <Alert severity="error">{result.message}</Alert> : null}
           {result.state === "ready" && result.data.length === 0 ? <Typography color="text.secondary">No tickets here.</Typography> : null}
@@ -139,7 +146,7 @@ export function TicketsPage() {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {result.data.map((t) => (
+                  {search.shown.map((t) => (
                     <TableRow
                       key={t.tkt}
                       hover

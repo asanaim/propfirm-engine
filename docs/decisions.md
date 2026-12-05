@@ -1525,3 +1525,22 @@ D-15.18, brand customisation by tokens (AC30; 4 Dec 2026).
   the back office's own name, emails and sign-in pages (set at
   deployment, `VITE_BRAND` and the Keycloak theme); logos are paths to
   images already on the site (no upload).
+
+D-15.19, the list screen layout (AC29; 5 Dec 2026). Completes D-15.17.
+- One set of parts (`backoffice/src/list.tsx`): a search box and, where
+  staff create records, an Add New button in each list's header; the
+  create or edit form opens in a popup.
+- Search filters the rows the screen has already read, every word, case
+  ignored; it does not ask the server again. Accounts and Traders keep
+  their server searches (they page through more rows than a screen
+  holds).
+- Popups: coupons, newsletter campaigns, erasures, expenses, refunds,
+  chargebacks, reserve top-ups and releases, and payment methods (attach
+  and change).
+- Search: those lists and orders waiting for payment, recorded payments,
+  payouts to send, the referral ledger, subscribers, tickets and trader
+  classes.
+- Not converted, by design: reports and single-record views (statements,
+  trial balance, exposure, cohorts, clusters, scaling reviews, a ticket's
+  thread) are not lists of records to create or find. A test names the
+  list screens and fails if one stops using the parts.

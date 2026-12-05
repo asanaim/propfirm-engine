@@ -1,3 +1,4 @@
+import { FormDialog, ListActions, searchText, useSearch } from "./list";
 import { StatusPill } from "./status";
 import { Alert, Box, Button, Card, CardContent, CardHeader, Chip, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { useState } from "react";
@@ -148,6 +149,8 @@ interface Move {
 
 /** Owners' capital into the reserve, and surplus back to cash: proposed by
 one member of staff, decided by another (D-14.23). */
+const moveText = (m: Move) => searchText(m.rsm, m.kind === "topup" ? "top-up" : "release", m.reason, m.status, m.proposed_by);
+
 function ReserveMoves() {
   const { api } = useBackOffice();
   const moves = useGet<Move[]>("/staff/reserve/moves");
@@ -156,6 +159,8 @@ function ReserveMoves() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const amount = cents(form.amount);
+  const [adding, setAdding] = useState(false);
+  const search = useSearch(moves.result.state === "ready" ? moves.result.data : null, moveText);
   const run = async (path: string, body: unknown, done: string) => {
     setBusy(true);
     setMessage(null);
@@ -172,31 +177,37 @@ function ReserveMoves() {
     }
   };
   return (
+    <>
+      <FormDialog open={adding} title="Propose a top-up or release" subheader="Owners' capital into the reserve, or what lies above the release line back to cash. Someone else decides; the books post it within a minute." onClose={() => { setAdding(false); }}>
+        {adding && message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
+        <TextField select label="Move" value={form.kind} onChange={(e) => { setForm({ ...form, kind: e.target.value }); }}>
+          <MenuItem value="topup">Top-up</MenuItem>
+          <MenuItem value="release">Release</MenuItem>
+        </TextField>
+        <TextField label="Amount (USD)" value={form.amount} onChange={(e) => { setForm({ ...form, amount: e.target.value }); }} />
+        <TextField label="Reason" value={form.reason} onChange={(e) => { setForm({ ...form, reason: e.target.value }); }} />
+        <div>
+          <Button
+            variant="contained"
+            disabled={busy || amount === null || form.reason.trim() === ""}
+            onClick={() => {
+              if (amount === null) return;
+              void run("/staff/reserve/moves", { kind: form.kind, amount_cents: amount, reason: form.reason.trim() }, "Proposed.").then((ok) => {
+                if (!ok) return;
+                setForm({ ...form, amount: "", reason: "" });
+                setAdding(false);
+              });
+            }}
+          >
+            Propose
+          </Button>
+        </div>
+      </FormDialog>
     <Card>
-      <CardHeader title="Top-ups and releases" subheader="Owners' capital into the reserve, or what lies above the release line back to cash. Someone else decides; the books post it within a minute." />
+      <CardHeader title="Top-ups and releases" subheader="Owners' capital into the reserve, or what lies above the release line back to cash. Someone else decides; the books post it within a minute." action={<ListActions label="top-ups and releases" query={search.query} onQuery={search.setQuery} addLabel="Propose a move" onAdd={() => { setAdding(true); }} />} />
       <CardContent>
         <Stack spacing={1.5}>
-          {message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-            <TextField select size="small" label="Move" value={form.kind} onChange={(e) => { setForm({ ...form, kind: e.target.value }); }} sx={{ minWidth: 150 }}>
-              <MenuItem value="topup">Top-up</MenuItem>
-              <MenuItem value="release">Release</MenuItem>
-            </TextField>
-            <TextField size="small" label="Amount (USD)" value={form.amount} onChange={(e) => { setForm({ ...form, amount: e.target.value }); }} sx={{ width: 150 }} />
-            <TextField size="small" label="Reason" value={form.reason} onChange={(e) => { setForm({ ...form, reason: e.target.value }); }} sx={{ flexGrow: 1 }} />
-            <Button
-              variant="contained"
-              disabled={busy || amount === null || form.reason.trim() === ""}
-              onClick={() => {
-                if (amount === null) return;
-                void run("/staff/reserve/moves", { kind: form.kind, amount_cents: amount, reason: form.reason.trim() }, "Proposed.").then((ok) => {
-                  if (ok) setForm({ ...form, amount: "", reason: "" });
-                });
-              }}
-            >
-              Propose
-            </Button>
-          </Stack>
+          {message && !adding ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
           <TextField size="small" label="Reason for a decision" value={why} onChange={(e) => { setWhy(e.target.value); }} />
           {moves.result.state === "ready" && moves.result.data.length > 0 ? (
             <Table size="small" aria-label="Reserve moves">
@@ -212,7 +223,7 @@ function ReserveMoves() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {moves.result.data.map((m) => (
+                {search.shown.map((m) => (
                   <TableRow key={m.rsm}>
                     <TableCell sx={{ fontFamily: "monospace" }}>{m.rsm}</TableCell>
                     <TableCell>{m.kind === "topup" ? "Top-up" : "Release"}</TableCell>
@@ -242,6 +253,7 @@ function ReserveMoves() {
         </Stack>
       </CardContent>
     </Card>
+    </>
   );
 }
 

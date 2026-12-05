@@ -46,11 +46,15 @@ describe("data erasure (rule AC27)", () => {
         </BackOfficeContext.Provider>
       </AdminContext>,
     );
-    fireEvent.change(screen.getByLabelText("Customer (CIF)"), { target: { value: "cif00000007" } });
+    fireEvent.click(screen.getByRole("button", { name: "Propose an erasure" })); // rule AC29: a popup
+    fireEvent.change(await screen.findByLabelText("Customer (CIF)"), { target: { value: "cif00000007" } });
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "asked by email" } });
     fireEvent.click(screen.getByRole("button", { name: "Propose" }));
     await waitFor(() => {
       expect(posted[0]).toEqual(["/admin/erasures", { cif: "CIF00000007", reason: "asked by email" }]);
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).toBeNull(); // the popup closes once proposed
     });
     fireEvent.click(await screen.findByRole("button", { name: "Approve and erase" }));
     await waitFor(() => {

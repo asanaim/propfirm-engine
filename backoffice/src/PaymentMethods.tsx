@@ -1,3 +1,4 @@
+import { FormDialog, ListActions, searchText, useSearch } from "./list";
 import { StatusPill } from "./status";
 import { Alert, Button, Card, CardContent, CardHeader, MenuItem, Stack, Switch, Table, TableBody, TableCell, TableHead, TableRow, TextField, FormControlLabel, Typography } from "@mui/material";
 import { useState } from "react";
@@ -93,9 +94,6 @@ function MethodForm({ page, start, onDone }: { page: MethodsPage; start: Method 
     f(e.target.value);
   };
   return (
-    <Card>
-      <CardHeader slotProps={{ title: { component: "h2" } }} title={start === null ? "Attach a method" : `Change ${start.name}`} subheader="Enable or disable a method here too. Amounts in US dollars; 0 as maximum means none." />
-      <CardContent sx={{ pt: 0 }}>
         <Stack spacing={2}>
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <TextField label="Method id (e.g. bank-transfer)" value={id} onChange={set((v) => { setId(v.trim().toLowerCase()); })} disabled={start !== null} error={id !== "" && !ID.test(id)} fullWidth />
@@ -147,8 +145,6 @@ function MethodForm({ page, start, onDone }: { page: MethodsPage; start: Method 
             <Button variant="contained" disabled={!valid || busy} onClick={() => void propose()}>Propose</Button>
           </div>
         </Stack>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -201,9 +197,13 @@ function SecretForm({ methods }: { methods: Method[] }) {
 }
 
 /** Payment and withdrawal methods (rules AC02, AC13, AC14). */
+const methodText = (m: Method) => searchText(m.method_id, m.name, m.adapter, m.kind, m.enabled ? "enabled" : "disabled");
+
 export function PaymentMethodsPage() {
   const { result, reload } = useGet<MethodsPage>("/admin/payment-methods");
-  const [editing, setEditing] = useState<Method | null>(null);
+  // rule AC29: attaching or changing a method opens in a popup
+  const [editing, setEditing] = useState<Method | "new" | null>(null);
+  const search = useSearch(result.state === "ready" ? result.data.methods : null, methodText);
   return (
     <Stack spacing={2.5} sx={{ mt: 2, mb: 4 }}>
       <Title title="Payment methods" />
@@ -212,7 +212,7 @@ export function PaymentMethodsPage() {
       {result.state === "ready" ? (
         <>
           <Card>
-            <CardHeader slotProps={{ title: { component: "h2" } }} title={`Methods (${result.data.methods.length.toString()})`} />
+            <CardHeader slotProps={{ title: { component: "h2" } }} title={`Methods (${result.data.methods.length.toString()})`} action={<ListActions label="payment methods" query={search.query} onQuery={search.setQuery} addLabel="Attach a method" onAdd={() => { setEditing("new"); }} />} />
             <CardContent sx={{ pt: 0 }}>
               {result.data.methods.length === 0 ? (
                 <Typography color="text.secondary">None attached: the checkout uses its own provider.</Typography>
@@ -230,7 +230,7 @@ export function PaymentMethodsPage() {
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {result.data.methods.map((m) => (
+                    {search.shown.map((m) => (
                       <TableRow key={m.method_id}>
                         <TableCell>{m.name} <Typography component="span" variant="body2" color="text.secondary">({m.adapter})</Typography></TableCell>
                         <TableCell>{m.kind}</TableCell>
@@ -246,7 +246,16 @@ export function PaymentMethodsPage() {
               )}
             </CardContent>
           </Card>
-          <MethodForm key={editing?.method_id ?? "new"} page={result.data} start={editing} onDone={() => { setEditing(null); reload(); }} />
+          <FormDialog
+            open={editing !== null}
+            title={editing === null || editing === "new" ? "Attach a method" : `Change ${editing.name}`}
+            subheader="Enable or disable a method here too. Amounts in US dollars; 0 as maximum means none."
+            onClose={() => { setEditing(null); }}
+          >
+            {editing === null ? null : (
+              <MethodForm key={editing === "new" ? "new" : editing.method_id} page={result.data} start={editing === "new" ? null : editing} onDone={() => { setEditing(null); reload(); }} />
+            )}
+          </FormDialog>
           <SecretForm methods={result.data.methods} />
         </>
       ) : null}
