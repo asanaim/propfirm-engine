@@ -1,7 +1,7 @@
 # Ownership record
 
 Facts a buyer's lawyer needs to trace title to this repository. Counts are
-read from the git history of `main` on 13 Nov 2026 and are updated when the
+read from the git history of `main` on 6 Dec 2026 and are updated when the
 record is reviewed. Legal conclusions are not drawn here; they belong to
 the owner's lawyer (decision D-13.16 in `docs/decisions.md`).
 
@@ -19,7 +19,7 @@ the owner's lawyer (decision D-13.16 in `docs/decisions.md`).
 
 | Person | Role | Commits on `main` |
 | --- | --- | --- |
-| Sayed Naim | Owner. Set every requirement and decision, reviewed and merged every pull request | 84 merge commits (as "Sayed Naim" and "asanaim") |
+| Sayed Naim | Owner. Set every requirement and decision, reviewed and merged every pull request | 183 merge commits (182 as "Sayed Naim", 1 as "asanaim"), 125 of them merging a pull request; 67 other commits as "asanaim" |
 
 No other person has committed to this repository.
 
@@ -27,7 +27,7 @@ No other person has committed to this repository.
 
 | Tool | Provider | Used for | Evidence |
 | --- | --- | --- | --- |
-| Claude (model Claude Opus 5.5), through Claude Code and the Claude apps | Anthropic | Writing code, tests, documentation and specifications to the owner's instructions; research; the brand name screen and the logo, built as vector outlines with no font | All 109 non-merge commits carry `Co-Authored-By: Claude Opus 5.5`; 43 of them are authored as "Claude", 66 as "asanaim" |
+| Claude (models Claude Opus 5.5, Claude Sonnet 5.5 and Claude Fable 5.2), through Claude Code and the Claude apps | Anthropic | Writing code, tests, documentation and specifications to the owner's instructions; research; the brand name screen and the logo, built as vector outlines with no font | All 218 non-merge commits carry a `Co-Authored-By: Claude` line (212 Opus 5.5, 4 Sonnet 5.5, 2 Fable 5.2); 151 of them are authored as "Claude", 67 as "asanaim". 15 merge commits between branches are authored as "Claude" |
 
 To confirm by the owner: whether any other AI tool (for example Gemini,
 ChatGPT or DeepSeek) produced material that entered this repository. If
@@ -44,8 +44,9 @@ one did, it is added to the table with what it produced.
    `pyproject.toml` and `uv.lock`; browser packages in the
    `public/third-party-notices.txt` that each app's build writes
    (`portal/`, `backoffice/`).
-   The licence scan of step 7 of the build plan produces a bill of
-   materials for the data room.
+   The Python list with each licence is `docs/licences-python.md`; CI
+   and each web build refuse a licence that is not accepted. The data
+   room index is `docs/data-room.md`.
 3. Fonts: only free fonts under the SIL Open Font License are used. The
    logo and wordmark are vector outlines and contain no font.
 4. Market data: synthetic prices only. Licensed prices (Twelve Data) are
