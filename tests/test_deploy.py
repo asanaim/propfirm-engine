@@ -18,12 +18,12 @@ SETTINGS = {
     "OFFICE_DOMAIN": "office.example.test",
     "AUTH_DOMAIN": "auth.example.test",
     "ACME_EMAIL": "ops@example.test",
-    "POSTGRES_PASSWORD": "pg-secret",
-    "KEYCLOAK_DB_PASSWORD": "kc-db-secret",
-    "KEYCLOAK_ADMIN_PASSWORD": "kc-admin-secret",
-    "STAFF_IDP_CLIENT_SECRET": "cutoff-secret",
-    "PROPFIRM_SECRETS_KEY": "secrets-key",
-    "TWELVE_DATA_API_KEY": "td-key",
+    "POSTGRES_PASSWORD": "pg-secret",  # pragma: allowlist secret (a test value)
+    "KEYCLOAK_DB_PASSWORD": "kc-db-secret",  # pragma: allowlist secret (a test value)
+    "KEYCLOAK_ADMIN_PASSWORD": "kc-admin-secret",  # pragma: allowlist secret (a test value)
+    "STAFF_IDP_CLIENT_SECRET": "cutoff-secret",  # pragma: allowlist secret (a test value)
+    "PROPFIRM_SECRETS_KEY": "secrets-key",  # pragma: allowlist secret (a test value)
+    "TWELVE_DATA_API_KEY": "td-key",  # pragma: allowlist secret (a test value)
 }
 compose_missing = shutil.which("docker") is None
 needs_compose = pytest.mark.skipif(compose_missing, reason="Docker Compose is not installed")
