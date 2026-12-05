@@ -128,7 +128,8 @@ async def _table(conn: Conn, actual: str, schema: str, table: str) -> list[str]:
         "SELECT con.contype::text AS contype, pg_get_constraintdef(con.oid) AS def "
         "FROM pg_constraint con JOIN pg_class t ON t.oid = con.conrelid "
         "JOIN pg_namespace n ON n.oid = t.relnamespace "
-        "WHERE n.nspname = $1 AND t.relname = $2 "
+        # NOT NULL shows in the Null column; PostgreSQL 18 also lists it here
+        "WHERE n.nspname = $1 AND t.relname = $2 AND con.contype <> 'n' "
         "ORDER BY position(con.contype::text IN 'pufcx'), pg_get_constraintdef(con.oid)",
         actual,
         table,
