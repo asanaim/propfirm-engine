@@ -208,7 +208,6 @@ from propfirm.settings.extensions import PROVIDERS as EXTENSION_PROVIDERS
 from propfirm.settings.extensions import SECRETS as EXTENSION_SECRETS
 from propfirm.settings.extensions import Extension, public_view, secret_owner
 from propfirm.settings.languages import DEFAULT as DEFAULT_LANGUAGE
-from propfirm.settings.languages import coverage as language_coverage
 from propfirm.settings.languages import keys as language_keys
 from propfirm.settings.languages import language, language_json
 from propfirm.settings.languages import public_list as languages_view
@@ -256,6 +255,7 @@ from propfirm.settings.site import (
     mode_json,
     rendered,
     section_json,
+    section_texts,
     token_values,
 )
 from propfirm.settings.store import ChangeStatus, Proposal
@@ -4713,11 +4713,13 @@ def create_app(
     # --- the website's text (rules AC07, AC08) ------------------------------------------
 
     @app.get("/site")
-    async def site(deps: D) -> dict[str, Any]:
+    async def site(deps: D, lang: str | None = None) -> dict[str, Any]:
         """The home page text approved for each section (sections not edited
         are absent: the site keeps its own wording), with every product figure
-        filled from the products and policy in force (public)."""
-        return await _public_site(deps)
+        filled from the products and policy in force (public). With `lang`, a
+        language switched on, each text with an approved translation is
+        shown translated (rule AC18); figures are filled after."""
+        return await _public_site(deps, lang)
 
     async def _site_values(deps: Deps) -> dict[str, str]:
         """Each token's value now: product figures (AC08) and live figures
@@ -4727,12 +4729,17 @@ def create_app(
             values |= await deps.claims.live(deps.clock())
         return values
 
-    async def _public_site(deps: Deps) -> dict[str, Any]:
+    async def _public_site(deps: Deps, lang: str | None = None) -> dict[str, Any]:
         """The approved sections as the public site shows them; testimonials
         filled from the traders' own records, those withdrawn left out."""
         values = await _site_values(deps)
         sections = await _settings(deps).site() if deps.settings is not None else {}
-        site = {name: rendered(s, values) for name, s in sorted(sections.items())}
+        words: dict[str, str] = {}
+        if lang is not None and lang != DEFAULT_LANGUAGE and deps.settings is not None:
+            chosen_language = (await deps.settings.languages()).get(lang)
+            if chosen_language is not None and chosen_language.enabled:
+                words = dict(chosen_language.texts)
+        site = {name: rendered(s, values, words) for name, s in sorted(sections.items())}
         chosen = site.get("testimonials")
         if chosen is not None:
             ids = [int(i["testimonial"]) for i in chosen["items"]]
@@ -5250,19 +5257,39 @@ def create_app(
             )
         return {"code": code, "direction": lang.direction, "texts": lang.translated()}
 
+    async def _site_words(deps: Deps) -> list[tuple[str, str]]:
+        """The approved website words translators may translate, as (where,
+        English), each text once (rule AC18)."""
+        sections = await _settings(deps).site() if deps.settings is not None else {}
+        seen: dict[str, str] = {}
+        for name in sorted(sections):
+            for where, text in section_texts(sections[name]):
+                seen.setdefault(text, where)
+        return [(where, text) for text, where in seen.items()]
+
+    async def _known_keys(deps: Deps) -> frozenset[str]:
+        return language_keys() | {text for _, text in await _site_words(deps)}
+
     @app.get("/admin/languages")
     async def admin_languages(deps: D, me: SettingsReader) -> dict[str, Any]:
-        """Every language, on or off, with how much of the portal it
-        translates, and the texts the portal shows (rule AC18)."""
+        """Every language, on or off, with how much it translates of the
+        portal and of the approved website words, and those texts (rule AC18)."""
         found = await _settings(deps).languages()
+        known = await _known_keys(deps)
         rows = []
         for code in sorted(found):
             lang = found[code]
-            done, total = language_coverage(lang)
             row = language_json(lang)
             row.pop("texts")
-            rows.append(row | {"translated": done, "keys": total})
-        return {"default": DEFAULT_LANGUAGE, "keys": sorted(language_keys()), "languages": rows}
+            done = sum(1 for key, _ in lang.texts if key in known)
+            rows.append(row | {"translated": done, "keys": len(known)})
+        site_words = [{"where": where, "text": text} for where, text in await _site_words(deps)]
+        return {
+            "default": DEFAULT_LANGUAGE,
+            "keys": sorted(language_keys()),
+            "site_keys": site_words,
+            "languages": rows,
+        }
 
     @app.get("/admin/languages/{code}")
     async def admin_language(deps: D, me: SettingsReader, code: str) -> dict[str, Any]:
@@ -5272,11 +5299,11 @@ def create_app(
             raise HTTPException(
                 status_code=404, detail={"code": "not_found", "message": "no such language"}
             )
-        done, total = language_coverage(lang)
+        known = await _known_keys(deps)
         return language_json(lang) | {
             "texts": dict(lang.texts),
-            "translated": done,
-            "keys": total,
+            "translated": sum(1 for key, _ in lang.texts if key in known),
+            "keys": len(known),
         }
 
     @app.put("/admin/languages/{code}")
@@ -5289,7 +5316,7 @@ def create_app(
         try:
             setting = language(
                 code, body.name.strip(), body.native.strip(), body.direction,
-                body.enabled, body.texts,
+                body.enabled, body.texts, known=await _known_keys(deps),
             )  # fmt: skip
         except PolicyError as exc:
             raise HTTPException(

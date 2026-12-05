@@ -161,17 +161,17 @@ export function AnalysisPage() {
         <>
           <div className="stat-grid">
             <Tile label={t("Trades")} value={s.trades.toLocaleString("en-US")} />
-            <Tile label={t("Win rate")} value={s.win_rate_percent === null ? "None" : `${s.win_rate_percent} %`} />
-            <Tile label={t("Average profit")} value={s.wins === 0 ? "None" : money(s.avg_profit_cents)} tone={s.wins === 0 ? undefined : "up"} />
-            <Tile label={t("Average loss")} value={s.losses === 0 ? "None" : money(s.avg_loss_cents)} tone={s.losses === 0 ? undefined : "down"} />
-            <Tile label={t("Reward to risk")} value={s.wins === 0 ? "None" : (s.reward_to_risk ?? "None")} hint={t("Average profit divided by average loss")} />
-            <Tile label={t("Profit factor")} value={s.profit_factor ?? "None"} hint={t("Total won divided by total lost")} />
+            <Tile label={t("Win rate")} value={s.win_rate_percent === null ? t("None") : `${s.win_rate_percent} %`} />
+            <Tile label={t("Average profit")} value={s.wins === 0 ? t("None") : money(s.avg_profit_cents)} tone={s.wins === 0 ? undefined : "up"} />
+            <Tile label={t("Average loss")} value={s.losses === 0 ? t("None") : money(s.avg_loss_cents)} tone={s.losses === 0 ? undefined : "down"} />
+            <Tile label={t("Reward to risk")} value={s.wins === 0 ? t("None") : (s.reward_to_risk ?? t("None"))} hint={t("Average profit divided by average loss")} />
+            <Tile label={t("Profit factor")} value={s.profit_factor ?? t("None")} hint={t("Total won divided by total lost")} />
             <Tile label={t("Expectancy")} value={money(s.expectancy_cents)} tone={sign(s.expectancy_cents)} hint={t("Average result per trade")} />
-            <Tile label={t("Sharpe (per trade)")} value={s.sharpe_per_trade ?? "None"} hint={t("Average result divided by its spread")} />
+            <Tile label={t("Sharpe (per trade)")} value={s.sharpe_per_trade ?? t("None")} hint={t("Average result divided by its spread")} />
           </div>
           <Card title={t("Cumulative profit")}>
             <CumulativeChart points={data.cumulative} />
-            <p className="muted small">{t("Net {money} over {to_string} trades.", { money: money(s.net_cents), to_string: s.trades.toString() })}</p>
+            <p className="muted small">{t("Net {money} over {count} trades.", { money: money(s.net_cents), count: s.trades.toString() })}</p>
           </Card>
           <div className="grid">
             <Card title={t("Result by month")}>

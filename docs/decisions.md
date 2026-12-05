@@ -1683,3 +1683,36 @@ Follows D-15.23, which covered the portal's frame only.
   sometimes plain (`{value}`); the back office shows each key whole, so
   the translator sees the sentence around it. The third party notices
   page stays as written (licence text).
+
+D-15.25, the portal's menu grouped; translation gaps closed (5 Dec
+2026; owner: "not classified in fewer main options, like the back
+office").
+- Menu: after sign in, five places instead of thirteen links: Overview;
+  Trading (Accounts, Funded, Challenges, Certificates); Payments (Payouts,
+  Billing); Insights (News, Analysis, Tools, Leaderboard); Support. Profile
+  and Security move to an Account menu beside Sign out (Security had no
+  link before). A group opens a short list (the disclosure pattern:
+  `aria-expanded`, closed by Escape, a click elsewhere or a move to
+  another page), marked when the page shown is in it. Before sign in the
+  public site keeps its five links. FTMO and FundedNext group their
+  dashboards the same way.
+- Texts held in constants (statuses, labels, the engine's refusals, chart
+  and calculator names) are marked with `tk()` and shown through `t()`:
+  657 portal texts, from 519; none known left in English.
+- Fragmented sentences were rewritten whole: where a clause was added in
+  English inside a value ("for EUR/USD", "orders", "met"), each case is
+  its own sentence, so translators see full sentences. Placeholder names
+  say what they hold (`{price}`, `{count}`, `{stage}`), not `{value}`.
+- Website sections (AC07) are translated with the same mechanism: their
+  approved English texts are keys, listed on the Translate screen with
+  where they are shown; `/site?lang=` returns them translated, with the
+  product figures filled after translation (AC08 holds: the tokens are
+  placeholders the translation must keep). When a section's English is
+  changed, its old translation no longer matches and the English shows
+  until the new words are translated.
+- Right to left: the style sheet uses logical properties (start and end,
+  not left and right); a centred mark, a full width backdrop and chart
+  labels stay physical, as charts are not mirrored.
+- Not covered, by choice: policy pages and emails stay in English, the
+  version that binds (as FTMO publishes its terms); certificate titles
+  stay in English, the certificate being a record.

@@ -37,7 +37,7 @@ export function PolicyPage({ slug }: { slug: string }) {
   if (page === null) return <Loading />;
   return (
     <article className="page narrow policy-page">
-      <h1>{page.title}</h1>
+      <h1>{t(page.title)}</h1>
       <p className="muted">{t("Version {version}, in force since {dated}", { version: page.version, dated: dated(page.published_at) })}</p>
       <div className="policy-text">{page.body}</div>
     </article>
@@ -46,6 +46,7 @@ export function PolicyPage({ slug }: { slug: string }) {
 
 /** Links to the policies in force, for the footer. */
 export function PolicyLinks() {
+  const t = useT();
   const api = useApi();
   const [pages, setPages] = useState<PolicySummary[]>([]);
   useEffect(() => {
@@ -57,7 +58,7 @@ export function PolicyLinks() {
     <>
       {pages.map((p) => (
         <Link key={p.slug} href={`/legal/${p.slug}`}>
-          {p.title}
+          {t(p.title)}
         </Link>
       ))}
     </>

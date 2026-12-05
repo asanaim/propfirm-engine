@@ -7,11 +7,12 @@ import { formatCents, formatPercent } from "../lib/money";
 import { Link } from "../router";
 import { AccountTabs } from "./AccountPage";
 import { useT } from "../components/Language";
+import { tk } from "../lib/i18n";
 
 const STAGES: Record<Stage["stage"], string> = {
-  s1: "Stage 1",
-  s2: "Stage 2",
-  funded: "Funded",
+  s1: tk("Stage 1"),
+  s2: tk("Stage 2"),
+  funded: tk("Funded"),
 };
 
 /** The account's own rule set (its version never changes while it is
@@ -30,13 +31,15 @@ export function RulesPage({ acc }: { acc: string }) {
       </p>
       <AccountTabs acc={acc} current="rules" />
       <h1>{t("Rules")}</h1>
-      <p className="muted">{t("{value}, rule set {rsv_id}. These rules are fixed for this account while it is open.", { value: STAGES[r.stage], rsv_id: r.rsv_id })}</p>
+      <p className="muted">{t("{stage}, rule set {rsv_id}. These rules are fixed for this account while it is open.", { stage: t(STAGES[r.stage]), rsv_id: r.rsv_id })}</p>
       <Card title={t("Limits")}>
         <dl className="facts">
           {a.target_balance_cents !== null && (
             <>
               <dt>{t("Profit target")}</dt>
-              <dd>{t("{profit_target_percent}: {value} of {target_balance_cents}", { profit_target_percent: formatPercent(r.profit_target_percent), value: r.target_basis === "equity" ? "equity" : "closed balance", target_balance_cents: formatCents(a.target_balance_cents) })}</dd>
+              <dd>{r.target_basis === "equity"
+                ? t("{percent}: equity of {target}", { percent: formatPercent(r.profit_target_percent), target: formatCents(a.target_balance_cents) })
+                : t("{percent}: closed balance of {target}", { percent: formatPercent(r.profit_target_percent), target: formatCents(a.target_balance_cents) })}</dd>
             </>
           )}
           <dt>{t("Daily loss limit")}</dt>
@@ -77,9 +80,11 @@ export function RulesPage({ acc }: { acc: string }) {
           </li>
           <li>{t("Maximum loss ({loss_kind_label}): {loss_floor_text}", { loss_kind_label: lossKindLabel(r.max_loss_kind), loss_floor_text: lossFloorText(r) })}</li>
           {a.target_balance_cents !== null && (
-            <li>{t("Passing: {value} at or above the target, with at least {min_trading_days} trading days (a day counts when a trade opens on it){value2}{value3}.", { value: r.target_basis === "equity" ? "equity" : "a closed balance", min_trading_days: r.min_trading_days, value2: r.flat_to_pass ? ", and no open position or pending order" : "", value3: r.consistency_at_pass && r.consistency_percent !== null
-                ? `, and the best day at most ${formatPercent(r.consistency_percent)} of the profit`
-                : "" })}</li>
+            <li>{r.target_basis === "equity"
+                ? t("Passing: equity at or above the target, with at least {min_trading_days} trading days (a day counts when a trade opens on it).", { min_trading_days: r.min_trading_days })
+                : t("Passing: a closed balance at or above the target, with at least {min_trading_days} trading days (a day counts when a trade opens on it).", { min_trading_days: r.min_trading_days })}
+              {r.flat_to_pass ? <> {t("No open position or pending order is allowed when passing.")}</> : null}
+              {r.consistency_at_pass && r.consistency_percent !== null ? <> {t("The best day is at most {consistency} of the profit.", { consistency: formatPercent(r.consistency_percent) })}</> : null}</li>
           )}
           {r.news_restricted && r.news_breaches ? (
             <li>{t("No trade opens or closes on the affected symbols from 2 minutes before to 2 minutes after a listed news event: see the {link}. Pending orders on those symbols are cancelled when the window opens. A stop loss, take profit or trailing stop that fills inside a window ends the account.", { link: <Link href="/news">{t("news calendar")}</Link> })}</li>
@@ -93,7 +98,7 @@ export function RulesPage({ acc }: { acc: string }) {
               {t("Before the market closes for 2 hours or more (the weekend, a holiday), open trades on that market are closed and pending orders cancelled a few minutes ahead, and no new trade opens until it reopens. It is not a rule breach.")}
             </li>
           )}
-          <li>{t("When a breach and a pass happen on the same price, the {value} counts.", { value: r.tie_rule === "pass_wins" ? "pass" : "breach" })}</li>
+          <li>{r.tie_rule === "pass_wins" ? t("When a breach and a pass happen on the same price, the pass counts.") : t("When a breach and a pass happen on the same price, the breach counts.")}</li>
         </ul>
       </Card>
     </div>

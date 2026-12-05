@@ -8,28 +8,29 @@ import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatDate, formatSize } from "../lib/money";
 import { Link } from "../router";
 import { useT } from "../components/Language";
+import { tk } from "../lib/i18n";
 
 /** Funded onboarding (step 3b of the plan, screens 4d): the identity check,
 the firm's review, the funded agreement and its signature. */
 
 const STEPS: { key: string; label: string; statuses: OnboardingStatus[] }[] = [
-  { key: "verify", label: "Verify your identity", statuses: ["verification", "verification_declined"] },
-  { key: "review", label: "Checks and review", statuses: ["checks", "review"] },
-  { key: "sign", label: "Sign the agreement", statuses: ["contract", "signature"] },
-  { key: "open", label: "Funded account opens", statuses: ["signed", "provisioned"] },
+  { key: "verify", label: tk("Verify your identity"), statuses: ["verification", "verification_declined"] },
+  { key: "review", label: tk("Checks and review"), statuses: ["checks", "review"] },
+  { key: "sign", label: tk("Sign the agreement"), statuses: ["contract", "signature"] },
+  { key: "open", label: tk("Funded account opens"), statuses: ["signed", "provisioned"] },
 ];
 
 export const STATUS_TEXT: Record<OnboardingStatus, string> = {
-  verification: "Verify your identity",
+  verification: tk("Verify your identity"),
   verification_declined: "Identity check declined: try again",
-  checks: "Being checked",
-  review: "Being reviewed",
-  rejected: "Not approved",
-  contract: "Agreement being prepared",
-  signature: "Ready to sign",
-  signed: "Account being opened",
-  provisioned: "Funded account open",
-  failed: "Could not be completed",
+  checks: tk("Being checked"),
+  review: tk("Being reviewed"),
+  rejected: tk("Not approved"),
+  contract: tk("Agreement being prepared"),
+  signature: tk("Ready to sign"),
+  signed: tk("Account being opened"),
+  provisioned: tk("Funded account open"),
+  failed: tk("Could not be completed"),
 };
 
 function stepIndex(status: OnboardingStatus): number {
@@ -95,7 +96,7 @@ export function FundedPage() {
                   <td>
                     {formatSize(o.size_cents)} {o.product_id}
                   </td>
-                  <td>{STATUS_TEXT[o.status]}</td>
+                  <td>{t(STATUS_TEXT[o.status])}</td>
                   <td>{formatDate(o.created_at)}</td>
                 </tr>
               ))}
@@ -150,7 +151,7 @@ export function OnboardingPage({ onb }: { onb: string }) {
       <p>
         <Link href="/funded">{t("Funded")}</Link> / {record.onb}
       </p>
-      <h1>{t("{size_cents} {product_id} funded account", { size_cents: formatSize(record.size_cents), product_id: record.product_id })}</h1>
+      <h1>{t("{size} {product} funded account", { size: formatSize(record.size_cents), product: record.product_id })}</h1>
       <ol className="steps" aria-label={t("Onboarding steps")}>
         {STEPS.map((step, i) => (
           <li
@@ -158,7 +159,7 @@ export function OnboardingPage({ onb }: { onb: string }) {
             className={i < current ? "done" : i === current ? "current" : undefined}
             aria-current={i === current ? "step" : undefined}
           >
-            {step.label}
+            {t(step.label)}
           </li>
         ))}
       </ol>
@@ -186,7 +187,7 @@ export function OnboardingPage({ onb }: { onb: string }) {
       )}
       {record.status === "signature" && <SignStep record={record} onSigned={setRecord} />}
       {(record.status === "signed" || record.status === "provisioned") && (
-        <Card title={record.status === "provisioned" ? t("Your funded account is open") : "Signed"}>
+        <Card title={record.status === "provisioned" ? t("Your funded account is open") : t("Signed")}>
           {record.acc !== null ? (
             <p>{t("Your funded account is {link}. Set your payout wallet on {link2}.", { link: <Link href={`/accounts/${record.acc}`}>{record.acc}</Link>, link2: <Link href="/payouts">{t("Payouts")}</Link> })}</p>
           ) : (
@@ -250,8 +251,8 @@ function VerifyStep({ record, onChange, kyc }: { record: Onboarding; onChange: (
           {kyc.declined_text ?? t("The identity check was declined. Use a valid passport, ID card or driving licence in your own name.")}
         </Notice>
       )}
-      <p>{t("{value} Attempts used: {kyc_attempts} of 3.", { value: kyc.required_text ??
-          t("We check your identity document and a selfie, as regulated firms must. Your name on the document must match your profile."), kyc_attempts: record.kyc_attempts })}</p>
+      <p>{t("{explanation} Attempts used: {attempts} of 3.", { explanation: kyc.required_text ??
+          t("We check your identity document and a selfie, as regulated firms must. Your name on the document must match your profile."), attempts: record.kyc_attempts })}</p>
       {error !== null && <Problem error={error} />}
       {url === null ? (
         <Button busy={busy} onClick={() => void start()}>

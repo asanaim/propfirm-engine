@@ -156,7 +156,7 @@ a {
 
 .skip {
   position: absolute;
-  left: var(--space-4);
+  inset-inline-start: var(--space-4);
   top: -100px;
   padding: var(--space-2) var(--space-4);
   background: var(--surface);
@@ -219,7 +219,7 @@ a {
   display: block;
 }
 
-.topbar nav ul {
+.topbar nav > ul {
   display: flex;
   gap: var(--space-1);
   list-style: none;
@@ -229,7 +229,7 @@ a {
 
 /* the menu sits in one pill-shaped bar; each link is its own pill that
    lifts toward the pointer, the current page raised with the amber pip */
-.topbar nav ul {
+.topbar nav > ul {
   padding: 4px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--surface) 55%, transparent);
@@ -291,13 +291,157 @@ a {
   }
 }
 
+/* grouped menu (the back office's pattern, rule AC28): a group is a pill
+   like a link that opens a short list below it */
+.dropdown {
+  position: relative;
+}
+
+.topbar nav .dropdown-button,
+.account-menu .dropdown-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: var(--space-2) var(--space-4);
+  min-height: 24px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    color 160ms var(--ease-out),
+    background-color 200ms var(--ease-out),
+    box-shadow 220ms var(--ease-out);
+}
+
+.account-menu .dropdown-button {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.dropdown-button svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 200ms var(--ease-out);
+}
+
+.dropdown-button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+
+.topbar nav .dropdown-button:hover,
+.topbar nav .dropdown-button:focus-visible,
+.topbar nav .dropdown-button[aria-expanded="true"],
+.topbar nav .dropdown-button[data-current] {
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.topbar nav .dropdown-button[data-current] {
+  position: relative;
+}
+
+.topbar nav .dropdown-button[data-current]::after {
+  content: "";
+  position: absolute;
+  left: 50%; /* centred: the same in either direction */
+  bottom: 3px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--summit);
+  translate: -50% 0;
+}
+
+.topbar nav ul.dropdown-list,
+.dropdown-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  inset-inline-start: 0;
+  z-index: 10;
+  display: grid;
+  gap: 2px;
+  min-width: 190px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised, var(--shadow));
+}
+
+.dropdown-list[hidden] {
+  display: none;
+}
+
+.account-menu .dropdown-list {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+}
+
+.topbar nav .dropdown-list a,
+.dropdown-list a,
+.dropdown-list button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+  transform: none;
+  box-shadow: none;
+}
+
+.topbar nav .dropdown-list a:hover,
+.topbar nav .dropdown-list a:focus-visible,
+.dropdown-list a:hover,
+.dropdown-list a:focus-visible,
+.dropdown-list button:hover,
+.dropdown-list button:focus-visible {
+  background: color-mix(in srgb, var(--border) 45%, transparent);
+  transform: none;
+  box-shadow: none;
+}
+
+.topbar nav .dropdown-list a[aria-current="page"],
+.dropdown-list a[aria-current="page"] {
+  font-weight: 650;
+  box-shadow: inset 3px 0 0 var(--summit);
+}
+
+[dir="rtl"] .dropdown-list a[aria-current="page"] {
+  box-shadow: inset -3px 0 0 var(--summit);
+}
+
+.topbar nav .dropdown-list a[aria-current="page"]::after {
+  content: none;
+}
+
+.dropdown-list svg {
+  width: 16px;
+  height: 16px;
+}
+
 .button-small {
   min-height: 36px;
   padding: 0 var(--space-4);
 }
 
 .topbar-actions {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -725,7 +869,7 @@ main:has(.page.shop) {
 
 .facts dd {
   margin: 0;
-  text-align: right;
+  text-align: end;
 }
 
 .stages {
@@ -752,7 +896,7 @@ table {
 
 th,
 td {
-  text-align: left;
+  text-align: start;
   padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
@@ -774,7 +918,7 @@ tbody th {
   font-weight: 600;
 }
 
-/* below this the logo, seven links and the actions do not fit one row */
+/* below this the logo, the menu and the actions do not fit one row */
 @media (max-width: 1023px) {
   .topbar {
     flex-wrap: wrap;
@@ -784,7 +928,11 @@ tbody th {
   .topbar nav {
     order: 3;
     width: 100%;
-    overflow-x: auto;
+  }
+
+  /* five places fit a row; the lists open over the page below */
+  .topbar nav > ul {
+    flex-wrap: wrap;
   }
 }
 
@@ -836,7 +984,7 @@ tbody th {
 }
 
 .live {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--muted);
   font-size: 0.875rem;
 }
@@ -979,7 +1127,7 @@ tbody th {
 .problems {
   color: var(--danger);
   margin: 0;
-  padding-left: var(--space-5);
+  padding-inline-start: var(--space-5);
 }
 
 .rules li {
@@ -1040,7 +1188,7 @@ td.wrap {
 }
 
 .checks {
-  padding-left: 1.25rem;
+  padding-inline-start: 1.25rem;
 }
 
 .check-fail strong {
@@ -1611,7 +1759,7 @@ the headline (left) and toward the next section (bottom) */
 
 .impact-label,
 .restricted-label {
-  margin-left: var(--space-2);
+  margin-inline-start: var(--space-2);
   font-size: 0.75rem;
 }
 
@@ -1629,11 +1777,11 @@ the headline (left) and toward the next section (bottom) */
 /* a restricted release: a red bar down its edge */
 .news-item.restricted,
 .mini-news li.restricted {
-  border-left: 4px solid var(--danger);
+  border-inline-start: 4px solid var(--danger);
 }
 
 .mini-news li.restricted {
-  padding-left: var(--space-2);
+  padding-inline-start: var(--space-2);
 }
 
 .news-meta {
@@ -2000,7 +2148,7 @@ the headline (left) and toward the next section (bottom) */
 }
 
 .footer p a + a {
-  margin-left: var(--space-3);
+  margin-inline-start: var(--space-3);
 }
 
 /* rule AC17: maintenance and registration closed */

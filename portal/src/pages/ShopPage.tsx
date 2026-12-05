@@ -8,6 +8,7 @@ import { lossKindLabel } from "../lib/lossLimit";
 import { formatCents, formatPercent, formatSize } from "../lib/money";
 import { navigate } from "../router";
 import { useT } from "../components/Language";
+import { tk } from "../lib/i18n";
 
 
 /** The split ladder in a line, or null for a product without one (Instant). */
@@ -17,7 +18,7 @@ export function ManualPayment({ order }: { order: PlacedOrder }) {
   const t = useT();
   return (
     <div className="manual-payment">
-      <p>{t("Pay {price_cents} as follows, quoting the reference exactly:", { price_cents: formatCents(order.price_cents) })}</p>
+      <p>{t("Pay {price} as follows, quoting the reference exactly:", { price: formatCents(order.price_cents) })}</p>
       {order.pay_instructions ? <p className="manual-instructions">{order.pay_instructions}</p> : null}
       <p>{t("Reference: {strong}", { strong: <strong className="mono">{order.pay_reference ?? order.ord}</strong> })}</p>
       <Notice>{t("Your account opens once we have seen the payment, usually within one business day.")}</Notice>
@@ -36,13 +37,13 @@ export function ordinal(n: number): string {
   return `${n}${suffix}`;
 }
 
-const STAGE_NAMES: Record<Stage["stage"], string> = { s1: "Stage 1", s2: "Stage 2", funded: "Funded" };
+const STAGE_NAMES: Record<Stage["stage"], string> = { s1: tk("Stage 1"), s2: tk("Stage 2"), funded: tk("Funded") };
 
 function StageRules({ stage }: { stage: Stage }) {
   const t = useT();
   return (
     <div className="stage">
-      <h4>{STAGE_NAMES[stage.stage]}</h4>
+      <h4>{t(STAGE_NAMES[stage.stage])}</h4>
       <dl className="facts">
         {stage.profit_target_percent !== null && (
           <>
@@ -75,7 +76,7 @@ function StageRules({ stage }: { stage: Stage }) {
 export const ADDON_TEXT: Record<string, string> = {
   split90: "90 % profit split from your first payout",
   swing: "Swing: hold over news and weekends (leverage up to 1:30)",
-  swapfree: "No swap on the first 5 nights of each position",
+  swapfree: tk("No swap on the first 5 nights of each position"),
 };
 
 /** `percent` (exact text, "15" or "12.5") of `cents`, rounded down, as the
@@ -104,7 +105,7 @@ function ProductCard({ product, onBuy, busy }: { product: Product; onBuy: (size:
           onClick={() => {
             onBuy(size, chosen);
           }}
-        >{t("Buy {size} for {value}", { size: formatSize(size), value: price === undefined ? "—" : formatCents(price) })}</Button>
+        >{t("Buy {size} for {price}", { size: formatSize(size), price: price === undefined ? "—" : formatCents(price) })}</Button>
       }
     >
       <div className="product-choose">
@@ -318,7 +319,7 @@ export function ShopPage() {
             key={r.of_ord}
             title={`Retake ${formatSize(r.size_cents)} ${product.name}`}
             actions={
-              <Button busy={busy === product.id} onClick={() => void buy(product, r.size_cents)}>{t("Retake for {price_cents}", { price_cents: formatCents(r.price_cents) })}</Button>
+              <Button busy={busy === product.id} onClick={() => void buy(product, r.size_cents)}>{t("Retake for {price}", { price: formatCents(r.price_cents) })}</Button>
             }
           >
             <p>{t("{s} {discount_percent} % off after your breach.", { s: <s className="muted">{formatCents(r.list_price_cents)}</s>, discount_percent: r.discount_percent })}</p>
@@ -354,7 +355,7 @@ export function ShopPage() {
             )
           }
         >
-          <p>{t("{size_cents} {value}, stage 1 rules, {days} days. Free, one per trader. Practice only: no payout and no next stage.", { size_cents: formatSize(trial.size_cents), value: (products ?? []).find((p) => p.id === trial.product_id)?.name ?? trial.product_id, days: trial.days })}</p>
+          <p>{t("{size} {product}, stage 1 rules, {days} days. Free, one per trader. Practice only: no payout and no next stage.", { size: formatSize(trial.size_cents), product: (products ?? []).find((p) => p.id === trial.product_id)?.name ?? trial.product_id, days: trial.days })}</p>
         </Card>
       ) : null}
     </div>

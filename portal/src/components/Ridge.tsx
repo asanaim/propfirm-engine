@@ -90,8 +90,8 @@ export function Ridge({
           <path className="ridge-area" d={`${line} L${last[0]},${H} L0,${H} Z`} fill="url(#ridge-fill)" />
           <path className="ridge-line" d={line} pathLength={1} stroke="url(#ridge-stroke)" />
         </svg>
-        <span className="ridge-label ridge-label-target" style={{ top: `${(TARGET / H) * 100}%` }}>{t("Profit target{value}", { value: target === undefined ? "" : ` +${target}` })}</span>
-        <span className="ridge-label ridge-label-floor" style={{ top: `${(FLOOR / H) * 100}%` }}>{t("Maximum loss{value}", { value: maxLoss === undefined ? "" : ` −${maxLoss}` })}</span>
+        <span className="ridge-label ridge-label-target" style={{ top: `${(TARGET / H) * 100}%` }}>{target === undefined ? t("Profit target") : t("Profit target +{amount}", { amount: target })}</span>
+        <span className="ridge-label ridge-label-floor" style={{ top: `${(FLOOR / H) * 100}%` }}>{maxLoss === undefined ? t("Maximum loss") : t("Maximum loss −{amount}", { amount: maxLoss })}</span>
         <span className="ridge-summit" style={{ left: `${(last[0] / W) * 100}%`, top: `${(last[1] / H) * 100}%` }}>{t("{span}Funded", { span: <span className="ridge-dot" aria-hidden="true" /> })}</span>
       </div>
     </figure>

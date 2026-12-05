@@ -7,13 +7,14 @@ import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatCents, formatDate, formatSize } from "../lib/money";
 import { Link } from "../router";
 import { useT } from "../components/Language";
+import { tk } from "../lib/i18n";
 
 /** Pages a trader keeps, as FTMO's client area: profile, billing with
 printable invoices, certificates for each stage passed and each payout,
 and the public leaderboard. */
 
-const PRODUCTS: Record<string, string> = { lite: "Lite", classic: "Classic", "one-step": "1-Step", instant: "Instant" };
-const STAGES: Record<string, string> = { s1: "Stage 1", s2: "Stage 2", funded: "Funded" };
+const PRODUCTS: Record<string, string> = { lite: tk("Lite"), classic: tk("Classic"), "one-step": "1-Step", instant: tk("Instant") };
+const STAGES: Record<string, string> = { s1: tk("Stage 1"), s2: tk("Stage 2"), funded: tk("Funded") };
 
 export function productName(id: string): string {
   return PRODUCTS[id] ?? id;
@@ -62,16 +63,16 @@ export function Gate({ title, back, me, children }: { title: string; back: strin
 // --- profile --------------------------------------------------------------------
 
 const IDENTITY: Record<string, string> = {
-  verification: "Waiting for your identity check",
-  verification_declined: "Identity check declined",
-  checks: "Being checked",
-  review: "In review",
-  rejected: "Not approved",
-  contract: "Verified",
-  signature: "Verified",
-  signed: "Verified",
-  provisioned: "Verified",
-  failed: "Verified",
+  verification: tk("Waiting for your identity check"),
+  verification_declined: tk("Identity check declined"),
+  checks: tk("Being checked"),
+  review: tk("In review"),
+  rejected: tk("Not approved"),
+  contract: tk("Verified"),
+  signature: tk("Verified"),
+  signed: tk("Verified"),
+  provisioned: tk("Verified"),
+  failed: tk("Verified"),
 };
 
 /** The identity check state from the latest funded onboarding. */
@@ -385,7 +386,7 @@ export function ProfilePage() {
 
 // --- billing --------------------------------------------------------------------
 
-const ORDER_STATUS: Record<string, string> = { pending: "Awaiting payment", paid: "Paid", provisioned: "Paid", failed: "Failed" };
+const ORDER_STATUS: Record<string, string> = { pending: tk("Awaiting payment"), paid: tk("Paid"), provisioned: tk("Paid"), failed: tk("Failed") };
 
 export function isInvoiced(o: Pick<Order, "paid_at">): boolean {
   return o.paid_at !== null;
@@ -402,7 +403,9 @@ export function BillingPage() {
         return (
           <div className="page">
             <h1>{t("Billing")}</h1>
-            <p className="muted">{t("{to_string} paid {value}, {total} in all. Open an invoice to print it or save it as a PDF.", { to_string: paid.length.toString(), value: paid.length === 1 ? "order" : "orders", total: formatCents(total) })}</p>
+            <p className="muted">{paid.length === 1
+              ? t("{count} paid order, {total} in all. Open an invoice to print it or save it as a PDF.", { count: paid.length.toString(), total: formatCents(total) })
+              : t("{count} paid orders, {total} in all. Open an invoice to print it or save it as a PDF.", { count: paid.length.toString(), total: formatCents(total) })}</p>
             {m.orders.length === 0 ? (
               <Card>
                 <p>{t("No orders yet.")}</p>
@@ -488,7 +491,7 @@ export function InvoicePage({ ord }: { ord: string }) {
             <article className="invoice" aria-labelledby="invoice-title">
               <header>
                 <h1 id="invoice-title">{t("Invoice {ord}", { ord: o.ord })}</h1>
-                <p>{t("Paid {value}", { value: formatDate(o.paid_at ?? o.created_at) })}</p>
+                <p>{t("Paid {date}", { date: formatDate(o.paid_at ?? o.created_at) })}</p>
               </header>
               <div className="invoice-parties">
                 <div>
@@ -514,12 +517,12 @@ export function InvoicePage({ ord }: { ord: string }) {
                 </thead>
                 <tbody>
                   <tr>
-                    <td>{t("{product_name} challenge, {size_cents} account", { product_name: productName(o.product_id), size_cents: formatSize(o.size_cents) })}</td>
+                    <td>{t("{product} challenge, {size} account", { product: productName(o.product_id), size: formatSize(o.size_cents) })}</td>
                     <td>{formatCents(o.list_price_cents)}</td>
                   </tr>
                   {discount > 0 ? (
                     <tr>
-                      <td>{t("Discount{value}", { value: o.discount_code ? ` (code ${o.discount_code})` : "" })}</td>
+                      <td>{o.discount_code ? t("Discount (code {code})", { code: o.discount_code }) : t("Discount")}</td>
                       <td>-{formatCents(discount)}</td>
                     </tr>
                   ) : null}
@@ -563,7 +566,7 @@ export function certificates(me: Pick<Me, "progressions">, payouts: readonly Pay
   }));
   const paid: Certificate[] = payouts
     .filter((p) => p.status === "paid" && p.paid_at !== null)
-    .map((p) => ({ id: p.po, kind: "payout", title: "Payout", acc: p.acc, detail: formatCents(p.trader_amount_cents), at: p.paid_at ?? 0 }));
+    .map((p) => ({ id: p.po, kind: "payout", title: tk("Payout"), acc: p.acc, detail: formatCents(p.trader_amount_cents), at: p.paid_at ?? 0 }));
   return [...passes, ...paid].sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
 }
 
@@ -604,9 +607,9 @@ function CertificateList({ me }: { me: Me }) {
           {list.map((c) => (
             <Link key={c.id} className="cert-tile" href={`/certificates/${c.id}`}>
               <span className="cert-kind">{c.kind === "pass" ? t("Stage passed") : t("Payout")}</span>
-              <strong>{c.title}</strong>
+              <strong>{t(c.title)}</strong>
               <span>
-                {c.detail} · {c.acc}
+                {t(c.detail)} · {c.acc}
               </span>
               <span className="muted">{formatDate(c.at)}</span>
             </Link>
@@ -649,7 +652,7 @@ function CertificateView({ me, id }: { me: Me; id: string }) {
           {c.kind === "pass" ? (
             <>{t("passed {strong} of the {detail} evaluation", { strong: <strong>{c.title.replace(" passed", "")}</strong>, detail: c.detail })}</>
           ) : (
-            <>{t("received a payout of {strong}", { strong: <strong>{c.detail}</strong> })}</>
+            <>{t("received a payout of {strong}", { strong: <strong>{t(c.detail)}</strong> })}</>
           )}
         </p>
         <p className="certificate-meta">{t("Account {acc} · {at} · Reference {id}", { acc: c.acc, at: formatDate(c.at), id: c.id })}</p>

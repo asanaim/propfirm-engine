@@ -4,14 +4,15 @@ import { Loading, Notice } from "../components/ui";
 import { ToolsNav } from "./ToolsExtra";
 import { margin, parse, pipValue, positionSize, profit, type ToolInstrument, usd, usdPerQuote } from "../lib/calculators";
 import { useT } from "../components/Language";
+import { tk } from "../lib/i18n";
 
 type Tool = "size" | "pip" | "margin" | "profit";
 
 const TOOLS: { key: Tool; label: string }[] = [
-  { key: "size", label: "Position size" },
-  { key: "pip", label: "Pip value" },
-  { key: "margin", label: "Margin" },
-  { key: "profit", label: "Profit and loss" },
+  { key: "size", label: tk("Position size") },
+  { key: "pip", label: tk("Pip value") },
+  { key: "margin", label: tk("Margin") },
+  { key: "profit", label: tk("Profit and loss") },
 ];
 
 function Field({ label, value, onChange, hint }: { label: string; value: string; onChange: (v: string) => void; hint?: string }) {
@@ -69,12 +70,12 @@ export function ToolsPage() {
     const risk = parse(v.risk);
     const stop = parse(v.stop);
     const size = balance !== null && risk !== null && stop !== null && usdRate !== null ? positionSize(balance, risk, stop, spec, usdRate) : null;
-    answer = { label: "Lot size", value: size === null ? null : `${size.toFixed(2)} lots (risk ${usd(((balance ?? 0) * (risk ?? 0)) / 100)})` };
+    answer = { label: t("Lot size"), value: size === null ? null : t("{lots} lots (risk {risk})", { lots: size.toFixed(2), risk: usd(((balance ?? 0) * (risk ?? 0)) / 100) }) };
   } else if (tool === "pip") {
-    answer = { label: `Value of one ${spec.pip_name}`, value: lots !== null && usdRate !== null ? usd(pipValue(spec, lots, usdRate)) : null };
+    answer = { label: t("Value of one {pip_name}", { pip_name: spec.pip_name }), value: lots !== null && usdRate !== null ? usd(pipValue(spec, lots, usdRate)) : null };
   } else if (tool === "margin") {
     const price = parse(v.price);
-    answer = { label: "Margin needed", value: lots !== null && price !== null && usdRate !== null ? usd(margin(spec, lots, price, usdRate)) : null };
+    answer = { label: t("Margin needed"), value: lots !== null && price !== null && usdRate !== null ? usd(margin(spec, lots, price, usdRate)) : null };
   } else {
     const open = parse(v.open);
     const close = parse(v.close);
@@ -83,16 +84,16 @@ export function ToolsPage() {
   return (
     <div className="page tools">
       <h1>{t("Trading calculators")}</h1>
-      <p className="lead">Plan a trade before you place it. Account currency: US dollars. These are estimates; your account page shows the platform&apos;s own figures.</p>
+      <p className="lead">{t("Plan a trade before you place it. Account currency: US dollars. These are estimates; your account page shows the platform's own figures.")}</p>
       <ToolsNav />
       <div className="tool-tabs tool-tabs-small" role="tablist" aria-label={t("Calculators")}>
-        {TOOLS.map((t) => (
-          <button key={t.key} type="button" role="tab" aria-selected={tool === t.key} className={tool === t.key ? "active" : undefined} onClick={() => { setTool(t.key); }}>
-            {t.label}
+        {TOOLS.map((item) => (
+          <button key={item.key} type="button" role="tab" aria-selected={tool === item.key} className={tool === item.key ? "active" : undefined} onClick={() => { setTool(item.key); }}>
+            {t(item.label)}
           </button>
         ))}
       </div>
-      <section className="card tool" aria-label={TOOLS.find((t) => t.key === tool)?.label}>
+      <section className="card tool" aria-label={t(TOOLS.find((item) => item.key === tool)?.label ?? "")}>
         <div className="tool-grid">
           <label className="field">
             <span>{t("Symbol")}</span>
@@ -101,7 +102,7 @@ export function ToolsPage() {
                 <option key={i.symbol}>{i.symbol}</option>
               ))}
             </select>
-            <small className="muted">{t("1 lot = {to_locale_string} units; 1 {pip_name} = {pip}; leverage 1:{value}", { to_locale_string: spec.contract_size.toLocaleString("en-US"), pip_name: spec.pip_name, pip: spec.pip, value: spec.leverage.split("/")[0] })}</small>
+            <small className="muted">{t("1 lot = {units} units; 1 {pip_name} = {pip}; leverage 1:{leverage}", { units: spec.contract_size.toLocaleString("en-US"), pip_name: spec.pip_name, pip: spec.pip, leverage: spec.leverage.split("/")[0] })}</small>
           </label>
           {tool === "size" ? (
             <>

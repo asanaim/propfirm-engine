@@ -358,18 +358,61 @@ def section_from_json(value: Mapping[str, Any]) -> SiteSection:
     )
 
 
-def rendered(s: SiteSection, values: Mapping[str, str]) -> dict[str, Any]:
+def _is_text(shape: Shape, key: str, value: str, item: bool) -> bool:
+    """Whether a field holds words (not an image, an address, a link, a
+    figure or a private record), so may be translated."""
+    if item:
+        return not (
+            key in shape.patterns
+            or key in shape.figures
+            or key in shape.private
+            or (key in shape.item_optional and value == "")
+        )
+    return not (
+        key in shape.images
+        or key in shape.field_patterns
+        or key in shape.literal
+        or (key in shape.optional and value == "")
+    )
+
+
+def section_texts(s: SiteSection) -> list[tuple[str, str]]:
+    """The approved words of a section, as (where, text), for translators
+    (rule AC18): its text fields and its items' text fields, with their
+    tokens as written (the figures are filled after translation)."""
+    shape = SECTIONS[s.section]
+    found = [(f"{s.section}.{k}", v) for k, v in s.fields.items() if _is_text(shape, k, v, False)]
+    for n, item in enumerate(s.items, 1):
+        found += [
+            (f"{s.section}.{n}.{k}", v) for k, v in item.items() if _is_text(shape, k, v, True)
+        ]
+    return [(where, text) for where, text in found if text.strip()]
+
+
+def rendered(
+    s: SiteSection, values: Mapping[str, str], translate: Mapping[str, str] | None = None
+) -> dict[str, Any]:
     """A section as the public site shows it: tokens filled, private fields
     (evidence, permissions) left out. A live figure with nothing to count
-    yet (empty) drops its item rather than show a zero or a token."""
+    yet (empty) drops its item rather than show a zero or a token. With
+    `translate` (English text -> approved translation, rule AC18) each text
+    field is shown translated when its exact approved English has one; the
+    tokens are filled after, so figures still come from the products."""
     shape = SECTIONS[s.section]
+    words = translate or {}
+
+    def shown_text(key: str, value: str, item: bool) -> str:
+        if _is_text(shape, key, value, item):
+            value = words.get(value, value)
+        return render(value, values)
+
     items = []
     for i in s.items:
-        shown = {k: render(v, values) for k, v in i.items() if k not in shape.private}
+        shown = {k: shown_text(k, v, True) for k, v in i.items() if k not in shape.private}
         if any(k in shape.figures and (v == "" or TOKEN.search(v)) for k, v in shown.items()):
             continue
         items.append(shown)
-    return {"fields": {k: render(v, values) for k, v in s.fields.items()}, "items": items}
+    return {"fields": {k: shown_text(k, v, False) for k, v in s.fields.items()}, "items": items}
 
 
 def round_down_figure(n: int) -> str:

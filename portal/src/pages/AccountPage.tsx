@@ -15,14 +15,15 @@ import { formatCents, formatDuration, formatPrice } from "../lib/money";
 import { Link } from "../router";
 import { loadHistory } from "./HistoryPage";
 import { useT } from "../components/Language";
+import { tk } from "../lib/i18n";
 
-const STAGES: Record<string, string> = { s1: "Stage 1", s2: "Stage 2", funded: "Funded" };
+const STAGES: Record<string, string> = { s1: tk("Stage 1"), s2: tk("Stage 2"), funded: tk("Funded") };
 const STATUS: Record<LiveAccount["status"], string> = {
-  active: "Active",
-  passed: "Passed",
-  breached: "Breached",
-  voided: "Closed",
-  expired: "Trial ended",
+  active: tk("Active"),
+  passed: tk("Passed"),
+  breached: tk("Breached"),
+  voided: tk("Closed"),
+  expired: tk("Trial ended"),
 };
 
 function clamp(x: number): number {
@@ -57,15 +58,15 @@ function LossCard({ title, equity, floor, limit }: { title: string; equity: numb
 export function AccountTabs({ acc, current }: { acc: string; current: "dashboard" | "history" | "rules" }) {
   const t = useT();
   const tabs = [
-    { key: "dashboard", href: `/accounts/${acc}`, label: "Dashboard" },
-    { key: "history", href: `/accounts/${acc}/history`, label: "History" },
-    { key: "rules", href: `/accounts/${acc}/rules`, label: "Rules" },
+    { key: "dashboard", href: `/accounts/${acc}`, label: tk("Dashboard") },
+    { key: "history", href: `/accounts/${acc}/history`, label: tk("History") },
+    { key: "rules", href: `/accounts/${acc}/rules`, label: tk("Rules") },
   ];
   return (
     <nav className="tabs" aria-label={t("Account")}>
-      {tabs.map((t) => (
-        <Link key={t.key} href={t.href} aria-current={t.key === current ? "page" : undefined}>
-          {t.label}
+      {tabs.map((tab) => (
+        <Link key={tab.key} href={tab.href} aria-current={tab.key === current ? "page" : undefined}>
+          {t(tab.label)}
         </Link>
       ))}
     </nav>
@@ -84,7 +85,7 @@ export function ResetCard({ account, now }: { account: LiveAccount; now: number 
         <dd>{formatCents(account.next_daily_floor_cents)}</dd>
       </dl>
       {atRisk && account.status === "active" && (
-        <Notice tone="error">{t("{alerttriangle} If equity is still at or below {next_daily_floor_cents} at the reset, the daily loss limit is breached then: the new day starts from the higher of balance and equity.", { alerttriangle: <AlertTriangle aria-hidden="true" className="inline-icon" />, next_daily_floor_cents: formatCents(account.next_daily_floor_cents) })}</Notice>
+        <Notice tone="error">{t("{icon} If equity is still at or below {floor} at the reset, the daily loss limit is breached then: the new day starts from the higher of balance and equity.", { icon: <AlertTriangle aria-hidden="true" className="inline-icon" />, floor: formatCents(account.next_daily_floor_cents) })}</Notice>
       )}
     </Card>
   );
@@ -232,7 +233,7 @@ export function objectives(account: LiveAccount): { label: string; detail: strin
   if (target !== null) {
     const left = target - account.balance_cents;
     out.push({
-      label: "Profit target",
+      label: tk("Profit target"),
       detail: left <= 0 ? `reached (${formatCents(target)})` : `${formatCents(left)} to go`,
       state: left <= 0 ? "done" : "open",
     });
@@ -240,18 +241,18 @@ export function objectives(account: LiveAccount): { label: string; detail: strin
   const days = account.rules.min_trading_days;
   if (days > 0) {
     out.push({
-      label: "Minimum trading days",
+      label: tk("Minimum trading days"),
       detail: `${account.trading_days} of ${days}`,
       state: account.trading_days >= days ? "done" : "open",
     });
   }
   out.push({
-    label: "Daily loss limit",
+    label: tk("Daily loss limit"),
     detail: failed ? "breached" : `kept · ${formatCents(Math.max(0, account.equity_cents - account.daily_floor_cents))} room today`,
     state: failed ? "failed" : "done",
   });
   out.push({
-    label: "Maximum loss",
+    label: tk("Maximum loss"),
     detail: failed ? "breached" : `kept · ${formatCents(Math.max(0, account.equity_cents - account.max_floor_cents))} room`,
     state: failed ? "failed" : "done",
   });
@@ -272,7 +273,7 @@ function Objectives({ account }: { account: LiveAccount }) {
   const icon = { done: CheckCircle2, open: Circle, failed: XCircle };
   return (
     <Card title={account.target_balance_cents === null ? t("Account rules") : t("To pass this stage")}>
-      <p className="muted">{t("{done} of {length} met{value}", { done, length: items.length, value: account.status === "passed" ? " · passed" : "" })}</p>
+      <p className="muted">{account.status === "passed" ? t("{done} of {total} met · passed", { done, total: items.length }) : t("{done} of {total} met", { done, total: items.length })}</p>
       <ul className="objectives">
         {items.map((i) => {
           const Icon = icon[i.state];
@@ -280,8 +281,8 @@ function Objectives({ account }: { account: LiveAccount }) {
             <li key={i.label} className={`objective objective-${i.state}`}>
               <Icon aria-hidden="true" />
               <span>
-                <strong>{i.label}</strong>
-                <span className="muted">{i.detail}</span>
+                <strong>{t(i.label)}</strong>
+                <span className="muted">{t(i.detail)}</span>
               </span>
               <span className="visually-hidden">{i.state === "done" ? "met" : i.state === "failed" ? "failed" : "open"}</span>
             </li>
@@ -312,15 +313,15 @@ function Curve({ acc, account, now }: { acc: string; account: LiveAccount; now: 
     };
     // the history only changes when the balance does
   }, [api, acc, balance, account.initial_balance_cents]);
-  const levels: Level[] = [{ cents: account.max_floor_cents, label: "Maximum loss floor", kind: "floor" }];
+  const levels: Level[] = [{ cents: account.max_floor_cents, label: tk("Maximum loss floor"), kind: "floor" }];
   if (account.target_balance_cents !== null) {
-    levels.unshift({ cents: account.target_balance_cents, label: "Target", kind: "target" });
+    levels.unshift({ cents: account.target_balance_cents, label: tk("Target"), kind: "target" });
   }
   const start = points?.[0] ?? { ts: now - 60_000, cents: account.initial_balance_cents };
   return (
     <Card title={t("Balance")}>
       <p className="figure">{formatCents(account.balance_cents)}</p>
-      <p className="muted">{t("started at {initial_balance_cents} · equity {equity_cents}", { initial_balance_cents: formatCents(account.initial_balance_cents), equity_cents: formatCents(account.equity_cents) })}</p>
+      <p className="muted">{t("started at {start} · equity {equity}", { start: formatCents(account.initial_balance_cents), equity: formatCents(account.equity_cents) })}</p>
       {points === null ? (
         <Loading label={t("Loading the curve")} />
       ) : (
@@ -378,8 +379,8 @@ export function AccountPage({ acc }: { acc: string }) {
       <AccountTabs acc={acc} current="dashboard" />
       <div className="title-row">
         <h1>{acc}</h1>
-        <span className={`badge badge-${account.status}`}>{STATUS[account.status]}</span>
-        <span className="muted">{t("{value} · rules {rsv_id}", { value: STAGES[account.rules.stage] ?? account.rules.stage, rsv_id: account.rsv_id })}</span>
+        <span className={`badge badge-${account.status}`}>{t(STATUS[account.status])}</span>
+        <span className="muted">{t("{stage} · rules {rsv_id}", { stage: t(STAGES[account.rules.stage] ?? account.rules.stage), rsv_id: account.rsv_id })}</span>
         <span className={live.connected ? "live on" : "live"} role="status">
           <Radio aria-hidden="true" className="inline-icon" /> {live.connected ? t("Live") : t("Reconnecting")}
         </span>
@@ -412,7 +413,9 @@ export function AccountPage({ acc }: { acc: string }) {
           <p className="figure">{account.trading_days}</p>
           <p className="muted">{t("of {min_trading_days} needed · no time limit", { min_trading_days: account.rules.min_trading_days })}</p>
           {account.rules.consistency_percent !== null && (
-            <p>{t("Consistency (best day at most {consistency_percent} %): {value}", { consistency_percent: account.rules.consistency_percent, value: account.consistency_ok ? "met" : "not met yet" })}</p>
+            <p>{account.consistency_ok
+              ? t("Consistency (best day at most {percent} %): met", { percent: account.rules.consistency_percent })
+              : t("Consistency (best day at most {percent} %): not met yet", { percent: account.rules.consistency_percent })}</p>
           )}
         </Card>
         <ResetCard account={account} now={now} />

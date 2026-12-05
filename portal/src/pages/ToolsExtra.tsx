@@ -5,12 +5,13 @@ import { parse, type ToolInstrument, usd } from "../lib/calculators";
 import { countdown, nextReset, SIM_LIMITS, simulate } from "../lib/simulator";
 import { Link, usePath } from "../router";
 import { useT } from "../components/Language";
+import { tk } from "../lib/i18n";
 
 const TOOL_PAGES = [
-  { href: "/tools", label: "Calculators" },
-  { href: "/tools/symbols", label: "Symbols" },
-  { href: "/tools/reset", label: "Daily reset" },
-  { href: "/tools/simulator", label: "Equity simulator" },
+  { href: "/tools", label: tk("Calculators") },
+  { href: "/tools/symbols", label: tk("Symbols") },
+  { href: "/tools/reset", label: tk("Daily reset") },
+  { href: "/tools/simulator", label: tk("Equity simulator") },
 ];
 
 /** The tools' own menu, on each tool page. */
@@ -19,16 +20,16 @@ export function ToolsNav() {
   const path = usePath();
   return (
     <nav className="tool-tabs" aria-label={t("Tools")}>
-      {TOOL_PAGES.map((t) => (
-        <Link key={t.href} href={t.href} className={path === t.href ? "active" : undefined} aria-current={path === t.href ? "page" : undefined}>
-          {t.label}
+      {TOOL_PAGES.map((page) => (
+        <Link key={page.href} href={page.href} className={path === page.href ? "active" : undefined} aria-current={path === page.href ? "page" : undefined}>
+          {t(page.label)}
         </Link>
       ))}
     </nav>
   );
 }
 
-const CLASSES: Record<string, string> = { forex: "Forex", metal: "Metals", oil: "Energy", crypto: "Crypto" };
+const CLASSES: Record<string, string> = { forex: tk("Forex"), metal: tk("Metals"), oil: tk("Energy"), crypto: tk("Crypto") };
 
 /** Symbol specifications (public, as FTMO and FundedNext show): what one
 lot is, the pip, leverage and commission. Live prices are on each account
@@ -190,11 +191,11 @@ export function SimulatorPage() {
       <ToolsNav />
       <section className="card">
         <div className="tool-grid">
-          {field("capital", "Capital (USD)")}
-          {field("win", "Win rate (%)")}
-          {field("rrr", "Reward to risk")}
-          {field("trades", `Trades per curve (up to ${SIM_LIMITS.trades.toString()})`)}
-          {field("lines", `Curves (up to ${SIM_LIMITS.lines.toString()})`)}
+          {field("capital", t("Capital (USD)"))}
+          {field("win", t("Win rate (%)"))}
+          {field("rrr", t("Reward to risk"))}
+          {field("trades", t("Trades per curve (up to {limit})", { limit: SIM_LIMITS.trades.toString() }))}
+          {field("lines", t("Curves (up to {limit})", { limit: SIM_LIMITS.lines.toString() }))}
           <label className="field">
             <span>{t("Risk per trade")}</span>
             <select value={kind} onChange={(e) => { setKind(e.target.value === "amount" ? "amount" : "percent"); }}>

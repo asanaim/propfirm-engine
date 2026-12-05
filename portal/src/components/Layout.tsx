@@ -1,4 +1,4 @@
-import { LogIn, LogOut, Moon, Sun, UserPlus } from "lucide-react";
+import { LogIn, LogOut, Moon, Sun, UserPlus, UserRound } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { PolicyGate, PolicyLinks } from "../pages/PolicyPages";
@@ -6,7 +6,7 @@ import { Link, usePath } from "../router";
 import { NewsletterForm } from "./Newsletter";
 import { useBrand } from "./Brand";
 import { LanguagePicker, useT } from "./Language";
-import { tk } from "../lib/i18n";
+import { ACCOUNT_NAV, Dropdown, isCurrent, MainNav, NAV, PUBLIC_NAV } from "./NavMenu";
 import { FooterContact, MaintenanceBanner, TradingNoticeBanner, useSiteStatus } from "./SiteStatus";
 
 type Theme = "light" | "dark";
@@ -39,32 +39,6 @@ function useTheme(): [Theme, () => void] {
   return [theme, toggle];
 }
 
-/** Before sign in: the public site's own sections, as FTMO and FundedNext
-show (the trader dashboard's pages appear only after sign in). */
-const PUBLIC_NAV = [
-  { href: "/shop", label: tk("Challenges") },
-  { href: "/#how", label: tk("How it works") },
-  { href: "/tools", label: tk("Tools") },
-  { href: "/leaderboard", label: tk("Leaderboard") },
-  { href: "/#faq", label: tk("FAQ") },
-];
-
-const NAV = [
-  { href: "/", label: tk("Overview") },
-  { href: "/accounts", label: tk("Accounts") },
-  { href: "/shop", label: tk("Challenges") },
-  { href: "/funded", label: tk("Funded") },
-  { href: "/payouts", label: tk("Payouts") },
-  { href: "/certificates", label: tk("Certificates") },
-  { href: "/leaderboard", label: tk("Leaderboard") },
-  { href: "/news", label: tk("News") },
-  { href: "/analysis", label: tk("Analysis") },
-  { href: "/tools", label: tk("Tools") },
-  { href: "/billing", label: tk("Billing") },
-  { href: "/support", label: tk("Support") },
-  { href: "/profile", label: tk("Profile") },
-];
-
 export function Layout({ children }: { children: ReactNode }) {
   const auth = useAuth();
   const path = usePath();
@@ -82,31 +56,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <img className="logo-on-light" src={brand.logo} alt="" width="108" height="26" />
           <img className="logo-on-dark" src={brand.logo_on_dark} alt="" width="108" height="26" />
         </Link>
-        <nav aria-label={t("Main")}>
-          <ul>
-            {auth.status === "signed_in"
-              ? NAV.map((item) => (
-                  <li key={item.href}>
-                    <Link href={item.href} aria-current={path === item.href ? "page" : undefined}>
-                      {t(item.label)}
-                    </Link>
-                  </li>
-                ))
-              : PUBLIC_NAV.map((item) =>
-                  item.href.startsWith("/#") ? (
-                    <li key={item.href}>
-                      <a href={item.href}>{t(item.label)}</a>
-                    </li>
-                  ) : (
-                    <li key={item.href}>
-                      <Link href={item.href} aria-current={path === item.href ? "page" : undefined}>
-                        {t(item.label)}
-                      </Link>
-                    </li>
-                  ),
-                )}
-          </ul>
-        </nav>
+        <MainNav entries={auth.status === "signed_in" ? NAV : PUBLIC_NAV} />
         <div className="topbar-actions">
           <LanguagePicker />
           <button
@@ -118,9 +68,20 @@ export function Layout({ children }: { children: ReactNode }) {
             {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
           </button>
           {auth.status === "signed_in" ? (
-            <button type="button" className="button button-quiet" onClick={() => void auth.signOut()}>
-              <LogOut aria-hidden="true" /> {t("Sign out")}
-            </button>
+            <Dropdown className="account-menu" label={<><UserRound aria-hidden="true" /> {t("Account")}</>} current={ACCOUNT_NAV.some((i) => isCurrent(i.href, path))}>
+              {ACCOUNT_NAV.map((item) => (
+                <li key={item.href}>
+                  <Link href={item.href} aria-current={isCurrent(item.href, path) ? "page" : undefined}>
+                    {t(item.label)}
+                  </Link>
+                </li>
+              ))}
+              <li>
+                <button type="button" onClick={() => void auth.signOut()}>
+                  <LogOut aria-hidden="true" /> {t("Sign out")}
+                </button>
+              </li>
+            </Dropdown>
           ) : (
             <>
               <button type="button" className="button button-quiet" onClick={() => void auth.signIn()}>
