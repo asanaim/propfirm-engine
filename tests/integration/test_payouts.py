@@ -402,6 +402,39 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             assert [(e["ntf"], e["delivery"]) for e in emails][-1] == ("NTF00000001", "sent")
             assert "body" not in emails[0]
 
+            # the documents (D-15.26): the funded certificate, the payout's,
+            # the invoice; a certificate checks by its code, publicly
+            docs = (await p.call("GET", "/me/documents")).json()
+            assert docs["sealed"] is True
+            kinds = [(d["kind"], d["ref"]) for d in docs["documents"]]
+            assert ("payout", po) in kinds and kinds[0] == ("payout", po)  # newest first
+            assert [k for k, _ in kinds if k == "funded"] == ["funded"]
+            assert [k for k, _ in kinds if k == "invoice"] == ["invoice"]
+            paid_doc = next(d for d in docs["documents"] if d["kind"] == "payout")
+            assert paid_doc["amount_cents"] == done.trader_amount_cents
+            code = paid_doc["code"]
+            assert code.startswith(f"{po}-") and len(code) == len(po) + 13
+            checked = await p.api.get(f"/verify/{code.lower()}")
+            assert checked.status_code == 200, checked.text
+            assert checked.json() == {
+                "code": code, "kind": "payout", "holder": checked.json()["holder"],
+                "product_id": None, "size_cents": None, "stage": None,
+                "amount_cents": done.trader_amount_cents, "at": pay_ts,
+            }  # fmt: skip
+            assert checked.json()["holder"].endswith(".")  # first name and an initial
+            qr = await p.api.get(f"/verify/{code}/qr.svg")
+            assert qr.status_code == 200 and qr.headers["content-type"] == "image/svg+xml"
+            assert qr.text.startswith("<svg") and "#0f2b33" in qr.text
+            forged = code[:-1] + ("A" if code[-1] != "A" else "B")
+            assert (await p.api.get(f"/verify/{forged}/qr.svg")).status_code == 404
+            assert (await p.api.get(f"/verify/{forged}")).status_code == 404
+            other_po = f"PO00000002-{code.split('-')[1]}"  # a real tag on another record
+            assert (await p.api.get(f"/verify/{other_po}")).status_code == 404
+            funded_doc = next(d for d in docs["documents"] if d["kind"] == "funded")
+            opened = (await p.api.get(f"/verify/{funded_doc['code']}")).json()
+            assert (opened["kind"], opened["stage"], opened["size_cents"]) == (
+                "funded", "funded", funded_doc["size_cents"])  # fmt: skip
+
     asyncio.run(scenario())
 
 

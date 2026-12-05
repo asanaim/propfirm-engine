@@ -1716,3 +1716,39 @@ office").
 - Not covered, by choice: policy pages and emails stay in English, the
   version that binds (as FTMO publishes its terms); certificate titles
   stay in English, the certificate being a record.
+
+D-15.26, documents and verifiable certificates (owner, 5 Dec 2026:
+"create the certificates and other documents").
+- The portal's Certificates page becomes Documents: certificates of each
+  stage passed, each funded account opened (new) and each payout paid;
+  the signed funded agreement of each onboarding (new); the invoices. All
+  drawn from the records by `/me/documents`; nothing stored apart.
+- Each certificate carries a check code: its record id and an HMAC tag
+  under `PROPFIRM_DOCUMENTS_KEY` (`PRG00000012-K7Q2M9X4ZP3A`), printed with
+  a QR code of its public check page (`/verify/<code>`). The check needs no
+  stored copy and reads the records as they stand: a pass the funded review
+  denied, or a payout no longer paid, does not verify. It shows the first
+  name and the last name's initial only. FundedNext and FTMO offer such a
+  check because shared certificates are otherwise easy to fake.
+- The sandbox uses a fixed development key; production without the key
+  shows certificates without a code (and the check answers 503).
+  Changing the key voids every printed code.
+- QR codes are drawn by the API with segno 1.6.6 (BSD, pure Python, no
+  dependencies; within the permissive only rule of D-15.21).
+- The agreement is shown as signed (never translated) with the SHA-256
+  fingerprint of its text. Certificates and agreements print to one page
+  each, or save as PDF from the browser.
+
+D-15.27, "Office" and sign-in failures explained (owner, 5 Dec 2026:
+"rename Back Office to Office"; "the office portal did not log in").
+- Every name staff and traders see reads "Office": its sign-in page and
+  header, the page title, the Keycloak staff theme, the trader portal's
+  message to a staff login and the API's wrong-app refusal. The code's
+  folder and client id (`backoffice`) are unchanged.
+- A sign-in that the API does not accept no longer returns silently to the
+  sign-in page or leaves a blank Office: the Office signs out and states
+  why on its sign-in page (no second factor; the API refused the token,
+  with the identity settings to check; the API unreachable). A proxy's
+  error page is read as "the API did not answer" rather than failing to
+  parse. The owner's failure itself was not reproduced here: the logs
+  showed every service healthy, and its exact symptom was asked.

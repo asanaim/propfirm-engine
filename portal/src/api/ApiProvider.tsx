@@ -28,7 +28,7 @@ export type MeState =
 here (staff do not trade; D-14.19): it is told where to go. */
 export function meError(error: unknown): string {
   if (error instanceof ApiError && error.status === 403 && (error.code === "staff_trading_banned" || error.code === "wrong_app")) {
-    return "This is a staff login. Staff do not hold accounts here: sign out and use the back office.";
+    return "This is a staff login. Staff do not hold accounts here: sign out and use the Office.";
   }
   return error instanceof Error ? error.message : "failed";
 }

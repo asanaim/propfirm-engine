@@ -33,7 +33,7 @@ describe("the pipridge look in the back office", () => {
         <Login />
       </AdminContext>,
     );
-    expect(screen.getByRole("heading", { name: "Back office" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Office" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
     expect(document.querySelector(".menu-ridge-fallback")).not.toBeNull();
     expect(document.documentElement.dataset.theme).toBe("light");

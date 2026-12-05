@@ -24,11 +24,11 @@
       },
       {
         "name": "staff",
-        "description": "Employee (back office): reads every account; no settings"
+        "description": "Employee (Office): reads every account; no settings"
       },
       {
         "name": "admin",
-        "description": "Admin (back office): what an employee reads, and the admin-only settings"
+        "description": "Admin (Office): what an employee reads, and the admin-only settings"
       },
       {
         "name": "default-roles-propfirm",
@@ -106,7 +106,7 @@
     },
     {
       "clientId": "backoffice",
-      "name": "Back office",
+      "name": "Office",
       "enabled": true,
       "publicClient": true,
       "standardFlowEnabled": true,

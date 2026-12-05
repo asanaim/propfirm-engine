@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useApi, useMe } from "../api/ApiProvider";
 import { ApiError } from "../api/client";
-import type { LeaderboardRow, Me, Order, Payout, Referrals } from "../api/types";
+import type { LeaderboardRow, Me, Order, Referrals } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatCents, formatDate, formatSize } from "../lib/money";
@@ -14,7 +14,6 @@ printable invoices, certificates for each stage passed and each payout,
 and the public leaderboard. */
 
 const PRODUCTS: Record<string, string> = { lite: tk("Lite"), classic: tk("Classic"), "one-step": "1-Step", instant: tk("Instant") };
-const STAGES: Record<string, string> = { s1: tk("Stage 1"), s2: tk("Stage 2"), funded: tk("Funded") };
 
 export function productName(id: string): string {
   return PRODUCTS[id] ?? id;
@@ -376,7 +375,7 @@ export function ProfilePage() {
           {m.accounts.length > 0 ? <TestimonialCard /> : null}
           <ReferralsCard />
           <Card title={t("Billing and certificates")}>
-            <p>{t("{link}: your orders and invoices. {link2}: one for each stage you pass and each payout.", { link: <Link href="/billing">{t("Billing")}</Link>, link2: <Link href="/certificates">{t("Certificates")}</Link> })}</p>
+            <p>{t("{link}: your orders and invoices. {link2}: your certificates, signed agreements and invoices.", { link: <Link href="/billing">{t("Billing")}</Link>, link2: <Link href="/documents">{t("Documents")}</Link> })}</p>
           </Card>
         </div>
       )}
@@ -539,134 +538,6 @@ export function InvoicePage({ ord }: { ord: string }) {
           </div>
         );
       }}
-    </Gate>
-  );
-}
-
-// --- certificates -----------------------------------------------------------------
-
-export interface Certificate {
-  id: string; // PRG… or PO…
-  kind: "pass" | "payout";
-  title: string;
-  acc: string;
-  detail: string;
-  at: number;
-}
-
-/** A certificate for each stage passed and each payout paid, newest first. */
-export function certificates(me: Pick<Me, "progressions">, payouts: readonly Payout[]): Certificate[] {
-  const passes: Certificate[] = me.progressions.map((p) => ({
-    id: p.prg,
-    kind: "pass",
-    title: `${STAGES[p.from_stage] ?? p.from_stage} passed`,
-    acc: p.from_acc,
-    detail: `${productName(p.product_id)} ${formatSize(p.size_cents)}`,
-    at: p.passed_at,
-  }));
-  const paid: Certificate[] = payouts
-    .filter((p) => p.status === "paid" && p.paid_at !== null)
-    .map((p) => ({ id: p.po, kind: "payout", title: tk("Payout"), acc: p.acc, detail: formatCents(p.trader_amount_cents), at: p.paid_at ?? 0 }));
-  return [...passes, ...paid].sort((a, b) => b.at - a.at || a.id.localeCompare(b.id));
-}
-
-function usePayouts(me: Me | null): Payout[] | null {
-  const api = useApi();
-  const [payouts, setPayouts] = useState<Payout[] | null>(null);
-  const funded = useMemo(() => (me === null ? [] : me.accounts.filter((a) => a.stage === "funded").map((a) => a.acc)), [me]);
-  useEffect(() => {
-    if (me === null) return;
-    let live = true;
-    Promise.all(funded.map((acc) => api.get<Payout[]>(`/accounts/${acc}/payouts`).catch(() => [] as Payout[]))).then(
-      (lists) => {
-        if (live) setPayouts(lists.flat());
-      },
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, [api, me, funded]);
-  return payouts;
-}
-
-function CertificateList({ me }: { me: Me }) {
-  const t = useT();
-  const payouts = usePayouts(me);
-  if (payouts === null) return <Loading />;
-  const list = certificates(me, payouts);
-  return (
-    <div className="page">
-      <h1>{t("Certificates")}</h1>
-      {list.length === 0 ? (
-        <Card>
-          <p>{t("Pass a stage or receive a payout and its certificate appears here.")}</p>
-        </Card>
-      ) : (
-        <div className="cert-grid">
-          {list.map((c) => (
-            <Link key={c.id} className="cert-tile" href={`/certificates/${c.id}`}>
-              <span className="cert-kind">{c.kind === "pass" ? t("Stage passed") : t("Payout")}</span>
-              <strong>{t(c.title)}</strong>
-              <span>
-                {t(c.detail)} · {c.acc}
-              </span>
-              <span className="muted">{formatDate(c.at)}</span>
-            </Link>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function CertificatesPage() {
-  const t = useT();
-  const me = useMe();
-  return (
-    <Gate title={t("Certificates")} back="/certificates" me={me}>
-      {(m) => <CertificateList me={m} />}
-    </Gate>
-  );
-}
-
-function CertificateView({ me, id }: { me: Me; id: string }) {
-  const t = useT();
-  const payouts = usePayouts(me);
-  if (payouts === null) return <Loading />;
-  const c = certificates(me, payouts).find((x) => x.id === id);
-  if (c === undefined) return <Notice tone="error">{t("No such certificate.")}</Notice>;
-  return (
-    <div className="page printable">
-      <div className="print-actions">
-        <Link href="/certificates">{t("All certificates")}</Link>
-        <Button variant="secondary" onClick={() => { window.print(); }}>
-          {t("Print or save as PDF")}
-        </Button>
-      </div>
-      <article className="certificate" aria-labelledby="cert-title">
-        <img src="/brand/logo.svg" alt="" className="certificate-logo" />
-        <p className="certificate-kicker">{c.kind === "pass" ? t("Certificate of achievement") : t("Certificate of payout")}</p>
-        <h1 id="cert-title">{me.full_name}</h1>
-        <p className="certificate-line">
-          {c.kind === "pass" ? (
-            <>{t("passed {strong} of the {detail} evaluation", { strong: <strong>{c.title.replace(" passed", "")}</strong>, detail: c.detail })}</>
-          ) : (
-            <>{t("received a payout of {strong}", { strong: <strong>{t(c.detail)}</strong> })}</>
-          )}
-        </p>
-        <p className="certificate-meta">{t("Account {acc} · {at} · Reference {id}", { acc: c.acc, at: formatDate(c.at), id: c.id })}</p>
-      </article>
-    </div>
-  );
-}
-
-export function CertificatePage({ id }: { id: string }) {
-  const t = useT();
-  const me = useMe();
-  return (
-    <Gate title={t("Certificate")} back={`/certificates/${id}`} me={me}>
-      {(m) => <CertificateView me={m} id={id} />}
     </Gate>
   );
 }

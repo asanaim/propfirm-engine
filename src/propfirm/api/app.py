@@ -68,6 +68,7 @@ from fractions import Fraction
 from importlib import metadata
 from typing import Annotated, Any, Literal, Protocol, get_args
 
+import segno
 from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
@@ -103,6 +104,7 @@ from propfirm.customers.directory import (
     export_rows,
 )
 from propfirm.customers.disputes import DisputeRefused, Disputes
+from propfirm.customers.documents import Seal, holder_name, kind_of
 from propfirm.customers.erasure import ErasureRefused, Erasures
 from propfirm.customers.exposure import CLASSES_CUT, Exposure
 from propfirm.customers.exposure import percent_text as ratio_text
@@ -486,6 +488,7 @@ class Deps:
     statements: Statements | None = None  # the weekly account statement (D-15.10)
     accounts: AccountList | None = None  # the trading accounts list
     vault: Vault = field(default_factory=Vault.from_env)  # method secrets (AC14)
+    seal: Seal | None = None  # certificates' verification codes (D-15.26)
     clock: Callable[[], int] = now_ms
     today: Callable[[], date] = _today
     new_id: Callable[[], str] = lambda: uuid.uuid4().hex
@@ -1595,7 +1598,7 @@ def _bound(deps: Deps, me: Principal, side: str) -> None:
     if clients is None:
         return  # no binding configured (tests, local tools)
     if side == "portal" and me.client not in clients.portal:
-        raise _wrong_app("back office")
+        raise _wrong_app("Office")
     if side == "office" and me.client not in clients.office:
         raise _wrong_app("trader portal")
 
@@ -3276,6 +3279,144 @@ def create_app(
         except KycError as exc:
             raise HTTPException(status_code=502, detail="identity provider unavailable") from exc
         return {**onboarding_view(record), "verification_url": await verification_url(deps, record)}
+
+    # --- documents (D-15.26) ------------------------------------------------------
+
+    async def _documents_of(deps: Deps, cif: CifRecord) -> list[dict[str, Any]]:
+        """Every document of a customer, newest first: certificates (with
+        their verification code when a documents key is set), signed
+        agreements and invoices."""
+        seal = deps.seal
+        code = (lambda ref: seal.code(ref)) if seal is not None else (lambda ref: None)
+        docs: list[dict[str, Any]] = []
+        if deps.lifecycle is not None:
+            for p in await deps.lifecycle.store.progressions_for(cif.cif):
+                if p.status == "denied":
+                    continue  # the funded review denied the pass: no certificate
+                docs.append({"kind": "pass", "ref": p.prg, "acc": p.from_acc, "at": p.passed_at,
+                             "product_id": p.product_id, "size_cents": p.size_cents,
+                             "stage": p.from_stage, "amount_cents": None,
+                             "code": code(p.prg)})  # fmt: skip
+        if deps.onboarding is not None:
+            store = deps.onboarding.store
+            for o in await store.onboardings_for(cif.cif):
+                if o.status not in ("signed", "provisioned"):
+                    continue
+                events = {e.kind: e.ts for e in await store.history(o.onb)}
+                if o.contract is not None and "signed" in events:
+                    docs.append({"kind": "agreement", "ref": o.onb, "acc": o.acc,
+                                 "at": events["signed"], "product_id": o.product_id,
+                                 "size_cents": o.size_cents, "stage": "funded",
+                                 "amount_cents": None, "code": None})  # fmt: skip
+                if o.status == "provisioned" and o.acc is not None:
+                    docs.append({"kind": "funded", "ref": o.onb, "acc": o.acc,
+                                 "at": events.get("provisioned", o.created_at),
+                                 "product_id": o.product_id, "size_cents": o.size_cents,
+                                 "stage": "funded", "amount_cents": None,
+                                 "code": code(o.onb)})  # fmt: skip
+        if deps.payouts is not None:
+            funded = [a.acc for a in await deps.customers.accounts_for(cif.cif)
+                      if a.stage == "funded"]  # fmt: skip
+            for acc in funded:
+                for po in await deps.payouts.store.payouts(status="paid", acc=acc):
+                    if po.paid_at is None:
+                        continue
+                    docs.append({"kind": "payout", "ref": po.po, "acc": po.acc,
+                                 "at": po.paid_at, "product_id": None, "size_cents": None,
+                                 "stage": "funded", "amount_cents": po.trader_amount_cents,
+                                 "code": code(po.po)})  # fmt: skip
+        for order in await deps.customers.orders_for(cif.cif):
+            if order.paid_at is not None:
+                docs.append({"kind": "invoice", "ref": order.ord, "acc": order.acc,
+                             "at": order.paid_at, "product_id": order.product_id,
+                             "size_cents": order.size_cents, "stage": None,
+                             "amount_cents": order.price_cents, "code": None})  # fmt: skip
+        docs.sort(key=lambda d: (-int(d["at"]), str(d["kind"]), str(d["ref"])))
+        return docs
+
+    @app.get("/me/documents")
+    async def my_documents(deps: D, me: Trader) -> dict[str, Any]:
+        """The trader's documents (D-15.26): certificates of each stage
+        passed, each funded account opened and each payout paid, with the
+        code anyone can check them by; signed agreements; invoices."""
+        cif = await _cif(deps, me)
+        return {
+            "holder": cif.full_name,
+            "sealed": deps.seal is not None,
+            "documents": await _documents_of(deps, cif),
+        }
+
+    def _site_base(deps: Deps, request: Request) -> str:
+        """The portal's address: the configured one, else the address the
+        request came to (the portal's web server keeps the Host header)."""
+        if deps.public_url:
+            return deps.public_url.rstrip("/")
+        proto = request.headers.get("x-forwarded-proto", request.url.scheme)
+        host = request.headers.get("host", "localhost")
+        return f"{proto}://{host}"
+
+    @app.get("/verify/{code}/qr.svg")
+    async def verify_qr(
+        deps: D, request: Request, code: Annotated[str, Path(max_length=40)]
+    ) -> Response:
+        """A QR code of the certificate's check page (public), for the
+        printed certificate. Made only for a genuine code."""
+        if deps.seal is None or (ref := deps.seal.ref_of(code)) is None:
+            raise HTTPException(status_code=404, detail={"code": "not_found", "message": "no code"})
+        url = f"{_site_base(deps, request)}/verify/{deps.seal.code(ref)}"
+        out = io.BytesIO()
+        segno.make(url, error="m").save(
+            out, kind="svg", scale=4, border=2, xmldecl=False, dark="#0f2b33", light="#ffffff"
+        )
+        return Response(
+            out.getvalue(),
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    @app.get("/verify/{code}")
+    async def verify(deps: D, code: Annotated[str, Path(max_length=40)]) -> dict[str, Any]:
+        """Check a certificate by its code (public, D-15.26): what it
+        certifies, to whom (first name and initial) and when, as the records
+        stand now. A code that is not genuine, or whose record no longer
+        qualifies (a payout reversed, a pass denied), is not found."""
+        missing = HTTPException(
+            status_code=404,
+            detail={"code": "not_found", "message": "no certificate has this code"},
+        )
+        if deps.seal is None:
+            raise HTTPException(status_code=503, detail="certificates cannot be checked here")
+        ref = deps.seal.ref_of(code)
+        if ref is None:
+            raise missing
+        kind = kind_of(ref)
+        owner: str | None = None
+        found: dict[str, Any] = {}
+        if kind == "pass" and deps.lifecycle is not None:
+            p = await deps.lifecycle.store.progression(ref)
+            if p is not None and p.status != "denied":
+                owner = p.cif
+                found = {"product_id": p.product_id, "size_cents": p.size_cents,
+                         "stage": p.from_stage, "at": p.passed_at}  # fmt: skip
+        elif kind == "funded" and deps.onboarding is not None:
+            o = await deps.onboarding.store.onboarding(ref)
+            if o is not None and o.status == "provisioned":
+                events = {e.kind: e.ts for e in await deps.onboarding.store.history(ref)}
+                owner = o.cif
+                opened = events.get("provisioned", o.created_at)
+                found = {"product_id": o.product_id, "size_cents": o.size_cents,
+                         "stage": "funded", "at": opened}  # fmt: skip
+        elif kind == "payout" and deps.payouts is not None:
+            po = await deps.payouts.store.payout(ref)
+            if po is not None and po.status == "paid" and po.paid_at is not None:
+                owner = po.cif
+                found = {"amount_cents": po.trader_amount_cents, "at": po.paid_at}
+        holder = None if owner is None else await deps.customers.cif(owner)
+        if holder is None:
+            raise missing
+        return {"code": f"{ref}-{code.strip().upper().split('-')[-1]}", "kind": kind,
+                "holder": holder_name(holder.full_name), "product_id": None,
+                "size_cents": None, "stage": None, "amount_cents": None} | found  # fmt: skip
 
     @app.get("/me/onboardings/{onb}")
     async def my_onboarding(deps: D, me: Trader, onb: OnbId) -> dict[str, Any]:

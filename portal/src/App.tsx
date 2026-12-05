@@ -106,8 +106,10 @@ const SimulatorPage = later(() => import("./pages/ToolsExtra"), "SimulatorPage")
 const ProfilePage = later(() => import("./pages/TraderPages"), "ProfilePage");
 const BillingPage = later(() => import("./pages/TraderPages"), "BillingPage");
 const InvoicePage = later<typeof import("./pages/TraderPages"), { ord: string }>(() => import("./pages/TraderPages"), "InvoicePage");
-const CertificatesPage = later(() => import("./pages/TraderPages"), "CertificatesPage");
-const CertificatePage = later<typeof import("./pages/TraderPages"), { id: string }>(() => import("./pages/TraderPages"), "CertificatePage");
+const DocumentsPage = later(() => import("./pages/DocumentsPage"), "DocumentsPage");
+const DocumentPage = later<typeof import("./pages/DocumentsPage"), { refId: string }>(() => import("./pages/DocumentsPage"), "DocumentPage");
+const AgreementPage = later<typeof import("./pages/DocumentsPage"), { onb: string }>(() => import("./pages/DocumentsPage"), "AgreementPage");
+const VerifyPage = later<typeof import("./pages/DocumentsPage"), { code: string }>(() => import("./pages/DocumentsPage"), "VerifyPage");
 const LeaderboardPage = later(() => import("./pages/TraderPages"), "LeaderboardPage");
 const SupportPage = later(() => import("./pages/SupportPage"), "SupportPage");
 const TicketPage = later<typeof import("./pages/SupportPage"), { tkt: string }>(() => import("./pages/SupportPage"), "TicketPage");
@@ -128,7 +130,8 @@ const PAGES: Record<string, ComponentType> = {
   "/tools/simulator": SimulatorPage,
   "/profile": ProfilePage,
   "/billing": BillingPage,
-  "/certificates": CertificatesPage,
+  "/documents": DocumentsPage,
+  "/certificates": DocumentsPage, // the earlier address of certificates
   "/leaderboard": LeaderboardPage,
   "/support": SupportPage,
 };
@@ -137,7 +140,9 @@ const ACCOUNT = /^\/accounts\/(ACC[0-9]{8})(\/history|\/rules)?$/;
 const ONBOARDING = /^\/funded\/(ONB[0-9]{8})$/;
 const LEGAL = /^\/legal\/([a-z0-9][a-z0-9-]{0,39})$/;
 const INVOICE = /^\/billing\/(ORD[0-9]{8})$/;
-const CERTIFICATE = /^\/certificates\/((?:PRG|PO)[0-9]{8})$/;
+const CERTIFICATE = /^\/(?:documents|certificates)\/((?:PRG|ONB|PO)[0-9]{8})$/;
+const AGREEMENT = /^\/documents\/agreement\/(ONB[0-9]{8})$/;
+const VERIFY = /^\/verify\/([A-Za-z0-9-]{10,40})$/;
 const TICKET = /^\/support\/(TKT[0-9]{8})$/;
 
 for (const [path, page] of Object.entries(PAGES)) {
@@ -187,6 +192,8 @@ export function App() {
   const invoice = INVOICE.exec(path)?.[1];
   const certificate = CERTIFICATE.exec(path)?.[1];
   const ticket = TICKET.exec(path)?.[1];
+  const agreement = AGREEMENT.exec(path)?.[1];
+  const verify = VERIFY.exec(path)?.[1];
   if (path === "/subscribe/confirm" || path === "/unsubscribe") {
     // the newsletter's emailed links are public (rule AC25)
     return (
@@ -195,6 +202,16 @@ export function App() {
           action={path === "/unsubscribe" ? "unsubscribe" : "confirm"}
           token={linkToken(window.location.search)}
         />
+      </Layout>
+    );
+  }
+  if (verify !== undefined) {
+    // a certificate's check page is public (D-15.26): shown signed in or not
+    return (
+      <Layout>
+        <Suspense fallback={<Waiting />}>
+          <VerifyPage key={verify} code={verify} />
+        </Suspense>
       </Layout>
     );
   }
@@ -221,7 +238,8 @@ export function App() {
   else if (account !== undefined) content = <AccountPage key={account} acc={account} />;
   else if (onb !== undefined) content = <OnboardingPage key={onb} onb={onb} />;
   else if (invoice !== undefined) content = <InvoicePage key={invoice} ord={invoice} />;
-  else if (certificate !== undefined) content = <CertificatePage key={certificate} id={certificate} />;
+  else if (certificate !== undefined) content = <DocumentPage key={certificate} refId={certificate} />;
+  else if (agreement !== undefined) content = <AgreementPage key={agreement} onb={agreement} />;
   else if (ticket !== undefined) content = <TicketPage key={ticket} tkt={ticket} />;
   else if (Page === undefined) content = <Notice tone="error">{t("This page does not exist.")}</Notice>;
   else content = <Page />;

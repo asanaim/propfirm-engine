@@ -1,6 +1,6 @@
-/* staff: the same look, labelled for the back office */
+/* staff: the same look, labelled for the Office */
 #kc-header-wrapper::after {
-  content: "Back office";
+  content: "Office";
   display: block;
   margin-top: 10px;
   font-size: 0.8125rem;

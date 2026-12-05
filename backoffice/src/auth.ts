@@ -40,6 +40,29 @@ export function refusedSignIn(): "not_staff" | "wrong_app" | null {
   return refused;
 }
 
+/** Why the last sign-in did not open the Office, in words, when it was
+not a trader's login: shown on the sign-in page, never a silent return. */
+let problem: string | null = null;
+
+export function signInProblem(): string | null {
+  return problem;
+}
+
+/** The words for a sign-in the API did not accept. */
+export function problemText(error: unknown): string {
+  if (error instanceof StepUpRequired || (error instanceof ApiError && error.code === "mfa_required")) {
+    return "This sign-in had no second factor. Sign in again and enter the code from your authenticator app.";
+  }
+  if (error instanceof ApiError && error.status === 401) {
+    return `The API did not accept this sign-in (${error.message}). Sign in again; if this repeats, the API's identity settings (OIDC_ISSUER, OIDC_JWKS_URL) do not match the sign-in server.`;
+  }
+  if (error instanceof ApiError && (error.status >= 500 || error.code === "unreachable" || error.code === "bad_answer")) {
+    return `The Office could not reach the API: ${error.message}. Check that the api service is running, then sign in again.`;
+  }
+  if (error instanceof TypeError) return "The Office could not reach the API (network error). Check that the api service is running, then sign in again.";
+  return `The sign-in did not complete: ${error instanceof Error ? error.message : "unknown error"}.`;
+}
+
 /** The access token, renewed silently when it has expired. */
 export function tokenSource(manager: UserManager): () => Promise<string | null> {
   return async () => {
@@ -95,6 +118,7 @@ export function authProvider(manager: UserManager, api: Api): AuthProvider {
     async login() {
       const back = window.location.hash === "#/login" ? "" : window.location.hash;
       refused = null;
+      problem = null;
       // D-14.19: always ask for the password and second factor here; a
       // Keycloak session opened in the trader portal is never reused
       await manager.signinRedirect({ prompt: "login", state: { returnTo: back } });
@@ -113,14 +137,21 @@ export function authProvider(manager: UserManager, api: Api): AuthProvider {
         await staffMe.get();
       } catch (error) {
         if (error instanceof ApiError && error.status === 403 && (error.code === "not_staff" || error.code === "wrong_app")) {
-          // D-14.19: a trader's login never stays in the back office
+          // D-14.19: a trader's login never stays in the Office
           refused = error.code;
           current = null;
           staffMe.drop();
           await manager.removeUser();
           throw new Error("not a staff login", { cause: error });
         }
-        // anything else (screening, the network) is shown on its own screen
+        if (error instanceof ApiError && error.status === 403) return; // screening: its own screen
+        // anything else would leave a blank Office or a silent return to the
+        // sign-in page: sign out here and say why on the sign-in page
+        problem = problemText(error);
+        current = null;
+        staffMe.drop();
+        await manager.removeUser();
+        throw new Error("sign-in not accepted", { cause: error });
       }
     },
     checkError(error: unknown) {

@@ -126,7 +126,7 @@ function Results({ screens, onGo }: { screens: ReadonlySet<string>; onGo: (hit: 
               </InputAdornment>
             ),
           },
-          htmlInput: { "aria-label": "Search the back office" },
+          htmlInput: { "aria-label": "Search the Office" },
         }}
       />
       {query.trim() !== "" && hits.length === 0 ? (

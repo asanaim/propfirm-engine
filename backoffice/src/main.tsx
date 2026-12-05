@@ -24,7 +24,13 @@ if (window.location.pathname === "/silent") {
   void manager.signinSilentCallback(); // the hidden frame of a silent renewal
 } else if (window.location.pathname === "/callback") {
   completeSignIn(manager).then(start, (e: unknown) => {
-    document.body.textContent = `Sign-in failed: ${e instanceof Error ? e.message : "unknown error"}`;
+    // the sign-in server's answer could not be redeemed (an old or reused
+    // link, a clock far off): say so, with the way back
+    document.body.textContent = `Sign-in failed: ${e instanceof Error ? e.message : "unknown error"}. `;
+    const again = document.createElement("a");
+    again.href = "/";
+    again.textContent = "Sign in again";
+    document.body.append(again);
   });
 } else {
   start();

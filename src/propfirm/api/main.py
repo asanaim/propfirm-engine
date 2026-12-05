@@ -58,6 +58,7 @@ from propfirm.customers.corrections import Corrections
 from propfirm.customers.detectors import Detectors
 from propfirm.customers.directory import Reports, TraderDirectory
 from propfirm.customers.disputes import Disputes
+from propfirm.customers.documents import Seal
 from propfirm.customers.erasure import Erasures
 from propfirm.customers.exposure import Exposure
 from propfirm.customers.funding import Onboarding
@@ -635,6 +636,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             if checkout is None
             else Receipts(pool, config.customer_schema, checkout, rails),
             vault=vault,
+            seal=Seal.from_env(os.environ, config.sandbox),  # D-15.26
             reconciliations=Reconciliations(pool, config.customer_schema),
             disputes=Disputes(
                 pool, config.customer_schema, gateway, live, cases, referrals, notices=settings
