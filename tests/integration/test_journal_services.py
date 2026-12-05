@@ -391,3 +391,66 @@ def test_the_price_store_keeps_the_sources_bid_and_ask(database_url: str, pg_sch
             await store.close()
 
     asyncio.run(scenario())
+
+
+def test_the_restore_check_reports_an_intact_chain_and_an_identical_replay(
+    database_url: str, pg_schema: str
+) -> None:
+    """`python -m propfirm.service.verify`, the last step of a restore
+    (D-15.31): the chain and a full replay; after a purge, the chain only."""
+    from propfirm.service import verify
+
+    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
+        await journal_live(database_url, pg_schema)
+        before = await verify.verify(database_url, pg_schema)
+        store = await PostgresJournal.connect(database_url, pg_schema)
+        try:
+            await store.purge_licensed()
+        finally:
+            await store.close()
+        return before, await verify.verify(database_url, pg_schema)
+
+    before, after = asyncio.run(scenario())
+    last = REFERENCE.rows[-1].record
+    assert before == {
+        "records": last.seq,
+        "head": last.hash,
+        "chain": "intact",
+        "replay": "identical",
+    }
+    assert after == {**before, "replay": verify.PURGED}
+
+
+def test_the_restore_check_fails_on_a_broken_chain(database_url: str, pg_schema: str) -> None:
+    from propfirm.service import verify
+
+    async def scenario() -> None:
+        await journal_live(database_url, pg_schema)
+        async with sql(database_url) as conn:
+            # what an attacker with the owner's rights could do: lift the guard
+            await conn.execute(f"ALTER TABLE {pg_schema}.journal DISABLE TRIGGER USER")
+            await conn.execute(f"UPDATE {pg_schema}.journal SET events = '[]' WHERE seq = 3")
+        with pytest.raises(JournalIntegrityError):
+            await verify.verify(database_url, pg_schema)
+
+    asyncio.run(scenario())
+
+
+def test_the_restore_check_command(
+    database_url: str,
+    pg_schema: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from propfirm.service import verify
+
+    asyncio.run(journal_live(database_url, pg_schema))
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("PROPFIRM_SCHEMA", pg_schema)
+    assert verify.main() == 0
+    assert '"replay": "identical"' in capsys.readouterr().out
+    monkeypatch.setenv("PROPFIRM_SCHEMA", "Not-A-Schema")
+    assert verify.main() == 1  # refused before anything is created
+    assert '"FAILED"' in capsys.readouterr().out
+    monkeypatch.delenv("DATABASE_URL")
+    assert verify.main() == 2

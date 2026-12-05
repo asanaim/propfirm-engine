@@ -118,3 +118,27 @@ def test_reviewed_history_values_each_have_a_reason() -> None:
     for item in data["accepted"]:
         assert len(item["hashed_secret"]) == 40
         assert item["reason"].strip()
+
+
+def test_the_data_room_index_counts_and_paths_hold() -> None:
+    """docs/data-room.md (D-15.31): 26 items, the stated counts match the
+    rows, and every repository path it names exists."""
+    import re
+    from collections import Counter
+
+    text = (ROOT / "docs" / "data-room.md").read_text("utf-8")
+    rows = re.findall(r"^\| (\d+) \| [^|]+ \| (Done|Partial|Open)", text, re.MULTILINE)
+    assert [int(n) for n, _ in rows] == list(range(1, 27))
+    counted = Counter(state for _, state in rows)
+    stated = re.search(r"\*\*(\d+) done, (\d+) partial, (\d+) open\*\*", text)
+    assert stated is not None
+    assert (counted["Done"], counted["Partial"], counted["Open"]) == tuple(
+        int(g) for g in stated.groups()
+    )
+    folders = "docs|deploy|scripts|config|security|brand|portal|backoffice"
+    named = set(re.findall(rf"`((?:{folders})/[^`*<> ]+)`", text))
+    named |= {p for p in ("LICENSE", "OWNERSHIP.md", "CLAUDE.md", "README.md") if f"`{p}`" in text}
+    missing = [
+        p for p in sorted(named) if not (ROOT / p).exists() and not (ROOT / p.rstrip("/")).exists()
+    ]
+    assert missing == []

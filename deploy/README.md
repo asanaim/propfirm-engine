@@ -125,8 +125,12 @@ deploy/restore.sh backups/20261205T120000Z
 deploy/install.sh
 ```
 
-The restore checks the checksums and refuses a server whose database
-already holds data.
+The restore checks the checksums, refuses a server whose database already
+holds data, and ends by verifying the journal (`python -m
+propfirm.service.verify`): the hash chain intact and a full replay
+identical to the record, written to `backups/<time>/verify-after-restore.json`.
+After a purge of licensed prices the replay is reported as not possible
+and the chain is still checked.
 
 ## 8. Rollback
 
@@ -164,6 +168,7 @@ resolved to the host:
 | Second run (update path, nothing changed) | 27 s |
 | Backup (anchors, both databases, checksums) | 128 KB |
 | Restore onto emptied volumes, then install | 7 s, then 70 s |
+| Restore with the journal check (6 Dec): 3,641 records | chain intact, replay identical; 11 s, 79 s with the install |
 | Docker restarted (as a reboot) | every service back within 60 s |
 | Trader login (made with kcadm): sign in at the site | profile page reached |
 | Owner: one time password, authenticator set up, second sign in | Office opened as Owner |

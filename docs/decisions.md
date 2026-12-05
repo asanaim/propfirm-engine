@@ -1832,3 +1832,35 @@ review, section H).
   serves both); the install's checks went through a proxy; `.env.prod` was
   not ignored by git; the Office lost the reason for a refused sign in
   across Keycloak's sign out reload (now kept for the tab).
+
+D-15.31, data room index and the evidence it lacked (strategic review v3,
+section H; 6 Dec 2026).
+- `docs/data-room.md`: the review's 26 diligence items with their state,
+  evidence, gap and supplier, and the room's folders. 8 done, 8 partial,
+  10 open (the review: 3, 7, 16 on 12 Nov). A test holds the counts to the
+  rows and every repository path it names to an existing file.
+- Data dictionary: `scripts/data_dictionary.py` creates every schema under
+  a temporary prefix with the services' own start-up code, reads the
+  catalogue (columns, constraints, indexes, triggers) and writes
+  `docs/data-dictionary.md` (6 schemas, 118 tables); an integration test
+  fails when a migration changes the structure without it.
+- API reference: `scripts/api_reference.py` writes the application's
+  OpenAPI description (`docs/api/openapi.json`) and an index of its 259
+  operations (`docs/api-reference.md`); a test fails when a route changes
+  without it. 74 operations have no description of their own.
+- Restore check: `python -m propfirm.service.verify` verifies the journal's
+  hash chain and replays every record from the setup; any difference exits
+  1. After a purge of licensed prices the replay is reported as not
+  possible, the chain still checked. `deploy/restore.sh` ends with it.
+  Rehearsal: 3,641 records, chain intact, replay identical, restore 11 s.
+  This is the identical replay gate G1 asks of the restore drill; the drill
+  on the staging server remains.
+- Load probe recorded (development sandbox, 2 vCPU): 1,600 accounts on one
+  symbol, 99th percentile 19.17 ms per price update; 5,000 accounts on 30
+  symbols, 27.00 ms. Not acceptance test 6, which runs end to end on the
+  production server against a bound not yet set.
+- `OWNERSHIP.md` counts refreshed (218 commits other than merges, all with
+  a Claude co-author line; three Claude models named).
+- Not found: `model_v3.py`, which the review lists as done, is in neither
+  this repository nor the project's documents; the owner places it in the
+  room.

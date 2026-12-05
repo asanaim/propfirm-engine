@@ -35,4 +35,8 @@ gunzip -c "$dir/databases.sql.gz" \
 # through stdin: the backup folder is readable by its owner only
 "${compose[@]}" --profile platform run --rm --no-deps -T --entrypoint tar engine \
   -xzf - -C /var/lib/propfirm < "$dir/anchors.tar.gz"
+# the journal: chain intact and a full replay identical to the record
+# (python -m propfirm.service.verify; exits 1 on any difference)
+"${compose[@]}" --profile platform run --rm --no-deps -T --entrypoint /opt/venv/bin/python engine \
+  -m propfirm.service.verify | tee "$dir/verify-after-restore.json"
 echo "restored $dir; now: deploy/install.sh (starts and checks everything)"

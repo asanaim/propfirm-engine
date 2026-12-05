@@ -1,0 +1,103 @@
+# Data room index
+
+The 26 items a buyer's diligence asks for (strategic review v3, section
+H1), each with its state on 6 Dec 2026, where the evidence is, what is
+missing and who supplies it. The review counted 3 done, 7 partial and 16
+open on 12 Nov 2026; this index counts **8 done, 8 partial, 10 open**
+(D-15.31). Every path is in this repository unless marked otherwise.
+Review the index at each release and before any sale or licence, with
+`OWNERSHIP.md`.
+
+States: **Done**, the evidence exists and a buyer can check it;
+**Partial**, part of it exists, the gap is named; **Open**, nothing yet.
+Supplier: who must act next (owner, counsel, a third party, or the code).
+
+## 1. Ownership
+
+| # | Item | State | Evidence | Missing, and who |
+| --- | --- | --- | --- | --- |
+| 1 | Written chain of title for code, designs and brand | Partial | `OWNERSHIP.md`: one human contributor (the owner), every commit counted and attributed, AI tools named; no other contributor, so no assignment is due | A signed statement of title by the owner, in the form counsel sets (owner, counsel) |
+| 2 | Licence file or proprietary notice | Done | `LICENSE` (proprietary, all rights reserved) | |
+| 3 | Third party licence inventory with a scan | Partial | Python: `docs/licences-python.md`, `scripts/licences.py`, CI fails on a licence not accepted, no copyleft (D-15.20, D-15.21). Browser apps: `portal/scripts/third-party-notices.mjs` and `backoffice/scripts/third-party-notices.mjs` fail the build on a licence not permissive and writes `public/third-party-notices.txt` | The container images' own software (Debian base, PostgreSQL, Valkey, Keycloak, Caddy) has no licence list; these run unmodified as separate programs (code) |
+| 4 | Record of AI tools and the ownership terms of their output | Partial | `OWNERSHIP.md`, "AI tools": Claude models named per commit | The owner confirms whether any other tool (Gemini, ChatGPT, DeepSeek) produced material in the repository; counsel reads the provider's terms on output (owner, counsel) |
+| 5 | Trademark search and filing; domain on a transferable account | Open | `brand/` holds the marks only | Search and filing for "pipridge" in the target classes and countries; domain registered to an account that can be transferred (owner, trademark agent) |
+| 6 | Secret scan over the full history | Done | `scripts/history_secrets.py`, weekly in CI; reviewed findings in `security/history-accepted.json` (D-15.20) | |
+
+## 2. Code
+
+| # | Item | State | Evidence | Missing, and who |
+| --- | --- | --- | --- | --- |
+| 7 | Build and deploy from an empty server by a third party | Partial | `deploy/install.sh` and runbook `deploy/README.md`; rehearsed from an empty Docker host in 148 s (D-15.30, section 10 of the runbook) | The same run by someone other than the developer, on a real server with public DNS (third party) |
+| 8 | Test report and coverage | Done | CI on every pull request: 1,889 Python tests on 6 Dec 2026, plus the two apps' suites; line and branch coverage 91.02%, floor 91% in `pyproject.toml` (D-15.29) | |
+| 9 | Independent code review and penetration test | Open | Automated scans only: `README.md`, "Security scans" (dependencies, bandit, secrets, image) | Both, by an independent firm, with no high finding left open (third party) |
+| 10 | Load test after the indexing fix | Partial | `scripts/load_probe.py`, in process, on the development sandbox (2 vCPU, Xeon 2.1 GHz), 6 Dec 2026: 1,600 accounts on one symbol, median 10.76 ms, 99th percentile 19.17 ms per price update; 5,000 accounts on 30 symbols, median 4.21 ms, 99th percentile 27.00 ms | Acceptance test 6 on the production server, end to end, against a bound the owner sets (code, owner) |
+
+## 3. Documents
+
+| # | Item | State | Evidence | Missing, and who |
+| --- | --- | --- | --- | --- |
+| 11 | Architecture document, data dictionary, API reference, decision records | Partial | Data dictionary: `docs/data-dictionary.md`, 118 tables, generated from the code and checked in CI. API reference: `docs/api-reference.md` and `docs/api/openapi.json`, 259 operations, generated and checked in CI. Decisions: `docs/decisions.md`. Design: `docs/functional-outline.md` (M01, module map) | An as built architecture document (services, data flow, trust boundaries). 74 API operations have no description of their own and show their handler's name (code) |
+| 12 | Runbooks: deploy, backup and restore, incident, feed outage, purge, key rotation, leaver | Partial | Deploy, update, backup, restore, rollback: `deploy/README.md`. Purge of licensed prices: `README.md`, "Twelve Data". Leaver: `README.md`, "Staff directory". Identity set up: `deploy/README.md`, "First owners" | Incident response, feed outage (switching to the backup provider, D-15.15), key and secret rotation (code) |
+| 13 | Operator manual for the Office | Open | `docs/backoffice-spec.md` and `README.md`, "Back office", describe what exists; neither is a manual | A task by task manual for each staff role (code, owner reviews) |
+| 14 | Trader terms, privacy and risk disclosure templates, marked as drafts | Partial | Funded trader agreement: `config/contracts/funded-agreement-v1.txt` to `v4.txt`, marked draft outside the sandbox. Policy pages (terms, privacy, any other) are published and versioned from the Office (rule AC10) | Draft texts for terms, privacy and risk disclosure, for the buyer's counsel (code drafts, counsel settles) |
+
+## 4. Independence
+
+| # | Item | State | Evidence | Missing, and who |
+| --- | --- | --- | --- | --- |
+| 15 | Repository, domain, hosting, email, feed, KYC and processor accounts opened by or transferable to the buyer | Open | The repository is private under `asanaim` (GitHub can transfer it). The installer creates every secret new (`deploy/install.sh`), and the Twelve Data licence is per subscriber, so the buyer opens its own | A list of each account, its holder and how it moves; no vendor account is opened yet (owner) |
+| 16 | Brand, countries, payment methods, products and legal text changeable without code | Done | From the Office, under the two person rule: brand tokens (D-15.18), country gating, payment and withdrawal methods (D-14.25), products and prices (`README.md`, "Change products, prices and switches"), policy pages (AC10), languages (D-15.23). Firm name and governing law are empty by design, for the buyer | |
+| 17 | Sandbox mode and demo data for a buyer's own trial | Done | `README.md`, "Demo data"; `PROPFIRM_SANDBOX` | |
+
+## 5. Evidence
+
+| # | Item | State | Evidence | Missing, and who |
+| --- | --- | --- | --- | --- |
+| 18 | Feed trial report | Open | The connector and its trial counters and report exist (`README.md`, step 6a) | The 12 day trial on a paid key, step 6b (owner pays the key; code runs it) |
+| 19 | Evidence run metrics: pass rates, detector results, latency, uptime | Open | | Stage 3 of the review, after the feed trial (owner, code) |
+| 20 | Restore drill record | Done | `deploy/restore.sh` ends with `python -m propfirm.service.verify`: the hash chain and a full replay. Rehearsal, 6 Dec 2026: backup, volumes emptied, restore in 11 s, 3,641 journal records, chain intact, replay identical; install and checks after it in 79 s in all (D-15.31) | Repeat on the staging server for gate G1 (code) |
+| 21 | Security scan history and decision register | Done | CI runs on GitHub (every pull request and weekly); `docs/decisions.md` | |
+
+## 6. Commercial and legal
+
+| # | Item | State | Evidence | Missing, and who |
+| --- | --- | --- | --- | --- |
+| 22 | Financial model the buyer can rerun | Done, not in this repository | `model_v3.py`, written for strategic review v3 | Place it in the data room; it is in neither this repository nor the project's documents (owner) |
+| 23 | Price and terms sheet for sale and for licence; handover scope and length; warranty limits | Open | Review v3, section H2, frames the price | (owner, counsel) |
+| 24 | Counsel's opinion on the seller's capacity to sell and on export of the software | Open | | Gate G0 (counsel) |
+| 25 | Sale agreement: IP assignment, title warranty, handover milestones, payment against milestones | Open | | (counsel) |
+| 26 | Tax treatment of the proceeds and receipt through a bank | Open | | (counsel, tax adviser) |
+
+## 7. The data room's folders
+
+What goes in each folder when the room is opened to a buyer. Everything
+from the repository is taken at one tagged revision, named in the room.
+
+| Folder | Contents | From |
+| --- | --- | --- |
+| 01 Ownership | `LICENSE`, `OWNERSHIP.md`, signed title statement, trademark and domain records | repository; owner |
+| 02 Licences | `docs/licences-python.md`, both apps' `third-party-notices.txt` from a build | repository; build |
+| 03 Code | Read access to the repository at the tag; CI history | GitHub |
+| 04 Architecture | `docs/functional-outline.md`, `docs/data-dictionary.md`, `docs/api-reference.md`, `docs/api/openapi.json`, `docs/decisions.md`, `CLAUDE.md` | repository |
+| 05 Operations | `deploy/README.md`, `README.md`, the runbooks of item 12 | repository |
+| 06 Security | CI scan results, the full history secret scan, penetration test and code review reports | GitHub; third party |
+| 07 Evidence | Rehearsal and restore records (`deploy/README.md`, section 10), load probe results, feed trial report, evidence run report | repository; runs |
+| 08 Product | `docs/backoffice-spec.md`, operator manual, demo instructions, screenshots | repository; owner |
+| 09 Legal templates | `config/contracts/`, policy page drafts | repository |
+| 10 Commercial | Strategic review v3, `model_v3.py`, price and terms sheet | the project's documents; owner |
+| 11 Legal | Counsel's opinion, draft sale agreement, tax note | counsel |
+
+Licensed prices (Twelve Data) never enter the room (`CLAUDE.md`, data
+licensing); a buyer's trial runs on synthetic prices in the sandbox.
+
+## 8. What a buyer can check alone
+
+```
+uv run pytest --cov                              # tests and coverage (PostgreSQL and Valkey: README)
+uv run python scripts/licences.py                # Python licences against the accepted list
+uv run python scripts/history_secrets.py         # secrets in every committed version
+uv run python scripts/api_reference.py           # the API reference matches the code
+uv run python scripts/data_dictionary.py         # the data dictionary matches the code (DATABASE_URL)
+uv run python scripts/load_probe.py --accounts 5000 --symbols 30
+deploy/install.sh --rehearsal ...                # an install on their own empty server
+```

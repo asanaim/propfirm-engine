@@ -1,0 +1,64 @@
+"""Verify the engine's journal: the last step of a restore (D-15.31; the
+restore drill of gate G1 ends in an identical replay).
+
+    python -m propfirm.service.verify
+
+Run with the engine stopped (the journal takes its writer lock, so a
+running engine stops the check before it starts). Two checks, in order:
+
+1. the hash chain: numbering, links, hashes and stored prices, without
+   replaying (works after a licensed-price purge);
+2. a full replay from the setup, every record: the engine's decisions are
+   computed again and must equal the recorded ones; any difference stops
+   with an error. Not possible after a purge of licensed prices, which is
+   reported as such, not as a failure.
+
+Prints one JSON line (records, head hash, replay result); exits 1 on any
+discrepancy. Environment: DATABASE_URL; PROPFIRM_SCHEMA (default `engine`).
+"""
+
+import asyncio
+import json
+import os
+import sys
+from typing import Any
+
+from propfirm.journal.machine import PricesUnavailableError
+from propfirm.journal.postgres import PostgresJournal
+from propfirm.journal.runner import rebuild, verify_chain
+
+PURGED = "not possible: licensed prices purged"
+
+
+async def verify(database_url: str, schema: str) -> dict[str, Any]:
+    """The checks' result; raises on a broken chain or a replay that differs."""
+    store = await PostgresJournal.connect(database_url, schema)
+    try:
+        records, head = await verify_chain(store)
+        try:
+            await rebuild(store, full=True)
+            replay = "identical"
+        except PricesUnavailableError:
+            replay = PURGED
+        return {"records": records, "head": head, "chain": "intact", "replay": replay}
+    finally:
+        await store.close()
+
+
+def main() -> int:
+    database_url = os.environ.get("DATABASE_URL")
+    if not database_url:
+        print("DATABASE_URL is not set", file=sys.stderr)
+        return 2
+    schema = os.environ.get("PROPFIRM_SCHEMA", "engine")
+    try:
+        result = asyncio.run(verify(database_url, schema))
+    except Exception as error:  # the error is the result: reported, exit 1
+        print(json.dumps({"chain_or_replay": "FAILED", "error": repr(error)}))
+        return 1
+    print(json.dumps(result))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
