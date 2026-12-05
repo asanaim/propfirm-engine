@@ -7,20 +7,20 @@ import { Button, Card, Loading, Notice } from "../components/ui";
 import { lossKindLabel } from "../lib/lossLimit";
 import { formatCents, formatPercent, formatSize } from "../lib/money";
 import { navigate } from "../router";
+import { useT } from "../components/Language";
 
 
 /** The split ladder in a line, or null for a product without one (Instant). */
 /** A method paid by hand (D-14.24): how to pay, and the reference to quote.
 The account opens once two members of staff have seen the money. */
 export function ManualPayment({ order }: { order: PlacedOrder }) {
+  const t = useT();
   return (
     <div className="manual-payment">
-      <p>Pay {formatCents(order.price_cents)} as follows, quoting the reference exactly:</p>
+      <p>{t("Pay {price_cents} as follows, quoting the reference exactly:", { price_cents: formatCents(order.price_cents) })}</p>
       {order.pay_instructions ? <p className="manual-instructions">{order.pay_instructions}</p> : null}
-      <p>
-        Reference: <strong className="mono">{order.pay_reference ?? order.ord}</strong>
-      </p>
-      <Notice>Your account opens once we have seen the payment, usually within one business day.</Notice>
+      <p>{t("Reference: {strong}", { strong: <strong className="mono">{order.pay_reference ?? order.ord}</strong> })}</p>
+      <Notice>{t("Your account opens once we have seen the payment, usually within one business day.")}</Notice>
     </div>
   );
 }
@@ -39,32 +39,31 @@ export function ordinal(n: number): string {
 const STAGE_NAMES: Record<Stage["stage"], string> = { s1: "Stage 1", s2: "Stage 2", funded: "Funded" };
 
 function StageRules({ stage }: { stage: Stage }) {
+  const t = useT();
   return (
     <div className="stage">
       <h4>{STAGE_NAMES[stage.stage]}</h4>
       <dl className="facts">
         {stage.profit_target_percent !== null && (
           <>
-            <dt>Profit target</dt>
+            <dt>{t("Profit target")}</dt>
             <dd>{formatPercent(stage.profit_target_percent)}</dd>
           </>
         )}
-        <dt>Daily loss limit</dt>
+        <dt>{t("Daily loss limit")}</dt>
         <dd>{formatPercent(stage.daily_loss_percent)}</dd>
-        <dt>Maximum loss</dt>
+        <dt>{t("Maximum loss")}</dt>
         <dd>
           <span className="nowrap">{formatPercent(stage.max_loss_percent)}</span> ({lossKindLabel(stage.max_loss_kind)})
         </dd>
-        <dt>Minimum trading days</dt>
+        <dt>{t("Minimum trading days")}</dt>
         <dd>{stage.min_trading_days}</dd>
-        <dt>Consistency</dt>
+        <dt>{t("Consistency")}</dt>
         <dd>
           {stage.consistency_percent === null ? (
             "none"
           ) : (
-            <>
-              best day at most <span className="nowrap">{formatPercent(stage.consistency_percent)}</span>
-            </>
+            <>{t("best day at most {span}", { span: <span className="nowrap">{formatPercent(stage.consistency_percent)}</span> })}</>
           )}
         </dd>
       </dl>
@@ -88,6 +87,7 @@ export function percentOf(cents: number, percent: string): number {
 }
 
 function ProductCard({ product, onBuy, busy }: { product: Product; onBuy: (size: number, addons: string[]) => void; busy: boolean }) {
+  const t = useT();
   const first = product.sizes[0]?.size_cents ?? 0;
   const [size, setSize] = useState(first);
   const [chosen, setChosen] = useState<string[]>([]);
@@ -104,22 +104,20 @@ function ProductCard({ product, onBuy, busy }: { product: Product; onBuy: (size:
           onClick={() => {
             onBuy(size, chosen);
           }}
-        >
-          Buy {formatSize(size)} for {price === undefined ? "—" : formatCents(price)}
-        </Button>
+        >{t("Buy {size} for {value}", { size: formatSize(size), value: price === undefined ? "—" : formatCents(price) })}</Button>
       }
     >
       <div className="product-choose">
-        <p className="split">{product.profit_split_percent} % profit split</p>
+        <p className="split">{t("{profit_split_percent} % profit split", { profit_split_percent: product.profit_split_percent })}</p>
         {ladderText(product) === null ? null : <p className="split-ladder muted">{ladderText(product)}</p>}
         {product.retake_discount_percent ? (
-          <p className="muted">After a breach: one retake of the same size at {product.retake_discount_percent} % off.</p>
+          <p className="muted">{t("After a breach: one retake of the same size at {retake_discount_percent} % off.", { retake_discount_percent: product.retake_discount_percent })}</p>
         ) : null}
         {product.fee_refund_with_payout !== null && (
-          <p className="muted">Fee refunded with your {ordinal(product.fee_refund_with_payout)} payout.</p>
+          <p className="muted">{t("Fee refunded with your {ordinal} payout.", { ordinal: ordinal(product.fee_refund_with_payout) })}</p>
         )}
         <fieldset className="segmented">
-          <legend>Account size</legend>
+          <legend>{t("Account size")}</legend>
           {product.sizes.map((s) => (
             <label key={s.size_cents} className="segment">
               <input
@@ -144,7 +142,7 @@ function ProductCard({ product, onBuy, busy }: { product: Product; onBuy: (size:
         </div>
         {offered.length > 0 ? (
           <fieldset className="addons product-addons">
-            <legend>Add-ons</legend>
+            <legend>{t("Add-ons")}</legend>
             {offered.map((a) => (
               <label key={a.id} className="addon">
                 <input
@@ -178,6 +176,7 @@ export interface PayMethod {
 }
 
 export function ShopPage() {
+  const t = useT();
   const api = useApi();
   const auth = useAuth();
   const me = useMe();
@@ -272,12 +271,12 @@ export function ShopPage() {
 
   return (
     <div className="page shop">
-      <h1>Challenges</h1>
-      <p className="lead">Pass the evaluation, then trade a funded account and keep most of the profit.</p>
+      <h1>{t("Challenges")}</h1>
+      <p className="lead">{t("Pass the evaluation, then trade a funded account and keep most of the profit.")}</p>
       {error !== null && <Problem error={error} />}
       {methods.length > 0 && (
-        <fieldset className="segmented pay-methods" aria-label="Pay with">
-          <legend className="visually-hidden">Pay with</legend>
+        <fieldset className="segmented pay-methods" aria-label={t("Pay with")}>
+          <legend className="visually-hidden">{t("Pay with")}</legend>
           {methods.map((m) => (
             <label key={m.method_id} className="segment">
               <input
@@ -299,14 +298,14 @@ export function ShopPage() {
             {formatSize(order.size_cents)} {order.product_id}: {formatCents(order.price_cents)}
           </p>
           {paid ? (
-            <Notice tone="ok">Payment received. Your account opens in a moment under Accounts.</Notice>
+            <Notice tone="ok">{t("Payment received. Your account opens in a moment under Accounts.")}</Notice>
           ) : order.pay_url.startsWith("/dev/") ? (
-            <Button onClick={() => void pay(order)}>Complete payment (sandbox)</Button>
+            <Button onClick={() => void pay(order)}>{t("Complete payment (sandbox)")}</Button>
           ) : order.pay_url === "" ? (
             <ManualPayment order={order} />
           ) : (
             <a className="button button-primary" href={order.pay_url} rel="noopener noreferrer">
-              Go to payment
+              {t("Go to payment")}
             </a>
           )}
         </Card>
@@ -319,14 +318,10 @@ export function ShopPage() {
             key={r.of_ord}
             title={`Retake ${formatSize(r.size_cents)} ${product.name}`}
             actions={
-              <Button busy={busy === product.id} onClick={() => void buy(product, r.size_cents)}>
-                Retake for {formatCents(r.price_cents)}
-              </Button>
+              <Button busy={busy === product.id} onClick={() => void buy(product, r.size_cents)}>{t("Retake for {price_cents}", { price_cents: formatCents(r.price_cents) })}</Button>
             }
           >
-            <p>
-              <s className="muted">{formatCents(r.list_price_cents)}</s> {r.discount_percent} % off after your breach.
-            </p>
+            <p>{t("{s} {discount_percent} % off after your breach.", { s: <s className="muted">{formatCents(r.list_price_cents)}</s>, discount_percent: r.discount_percent })}</p>
           </Card>
         );
       })}
@@ -342,11 +337,11 @@ export function ShopPage() {
       {/* the free trial under the products (owner, 28 Nov) */}
       {trial?.on === true ? (
         <Card
-          title="Free trial"
+          title={t("Free trial")}
           actions={
             trialAcc === null ? (
               <Button busy={busy === "trial"} variant="secondary" onClick={() => void startTrial()}>
-                Start free trial
+                {t("Start free trial")}
               </Button>
             ) : (
               <Button
@@ -354,15 +349,12 @@ export function ShopPage() {
                   navigate(`/accounts/${trialAcc}`);
                 }}
               >
-                Open your trial
+                {t("Open your trial")}
               </Button>
             )
           }
         >
-          <p>
-            {formatSize(trial.size_cents)} {(products ?? []).find((p) => p.id === trial.product_id)?.name ?? trial.product_id}, stage 1 rules, {trial.days} days. Free, one per
-            trader. Practice only: no payout and no next stage.
-          </p>
+          <p>{t("{size_cents} {value}, stage 1 rules, {days} days. Free, one per trader. Practice only: no payout and no next stage.", { size_cents: formatSize(trial.size_cents), value: (products ?? []).find((p) => p.id === trial.product_id)?.name ?? trial.product_id, days: trial.days })}</p>
         </Card>
       ) : null}
     </div>

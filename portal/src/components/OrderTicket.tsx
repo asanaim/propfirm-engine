@@ -5,6 +5,7 @@ import { formatLots, formatPrice } from "../lib/money";
 import { parseLots, parsePoints, parsePrice, rejection } from "../lib/price";
 import { Problem } from "./Problem";
 import { Button, Card, Notice } from "./ui";
+import { useT } from "./Language";
 
 export interface Outcome {
   status: "done" | "rejected" | "pending";
@@ -47,6 +48,7 @@ export function OrderTicket({
   quotes: Record<string, Quote>;
   disabled: boolean;
 }) {
+  const t = useT();
   const api = useApi();
   const [symbol, setSymbol] = useState(market.symbols[0]?.symbol ?? "EUR/USD");
   const [type, setType] = useState<Kind>("market");
@@ -113,11 +115,11 @@ export function OrderTicket({
   const verb = VERBS[type];
   const size = volume === null ? lots : formatLots(volume);
   return (
-    <Card title="New order">
+    <Card title={t("New order")}>
       <form className="form ticket" onSubmit={(e) => void send("buy", e)}>
         <div className="ticket-row">
           <label className="field">
-            <span>Symbol</span>
+            <span>{t("Symbol")}</span>
             <select value={symbol} onChange={(e) => { setSymbol(e.target.value); }}>
               {market.symbols.map((s) => (
                 <option key={s.symbol}>{s.symbol}</option>
@@ -125,64 +127,56 @@ export function OrderTicket({
             </select>
           </label>
           <label className="field">
-            <span>Order type</span>
+            <span>{t("Order type")}</span>
             <select value={type} onChange={(e) => { setType(e.target.value as Kind); }}>
-              <option value="market">Market</option>
-              <option value="limit">Limit</option>
-              <option value="stop">Stop</option>
-              <option value="trailing">Trailing</option>
+              <option value="market">{t("Market")}</option>
+              <option value="limit">{t("Limit")}</option>
+              <option value="stop">{t("Stop")}</option>
+              <option value="trailing">{t("Trailing")}</option>
             </select>
           </label>
           <label className="field">
-            <span>Volume (lots)</span>
+            <span>{t("Volume (lots)")}</span>
             <input inputMode="decimal" value={lots} onChange={(e) => { setLots(e.target.value); }} />
           </label>
           {(type === "limit" || type === "stop") && (
             <label className="field">
-              <span>Price</span>
+              <span>{t("Price")}</span>
               <input inputMode="decimal" value={level} onChange={(e) => { setLevel(e.target.value); }} />
             </label>
           )}
           {trailing ? (
             <>
               <label className="field">
-                <span>Distance (points)</span>
+                <span>{t("Distance (points)")}</span>
                 <input inputMode="numeric" value={distance} onChange={(e) => { setDistance(e.target.value); }} />
               </label>
               <label className="field">
-                <span>Step (points)</span>
+                <span>{t("Step (points)")}</span>
                 <input inputMode="numeric" value={step} onChange={(e) => { setStep(e.target.value); }} />
               </label>
             </>
           ) : (
             <>
               <label className="field">
-                <span>Stop loss (optional)</span>
+                <span>{t("Stop loss (optional)")}</span>
                 <input inputMode="decimal" value={stopLoss} onChange={(e) => { setStopLoss(e.target.value); }} />
               </label>
               <label className="field">
-                <span>Take profit (optional)</span>
+                <span>{t("Take profit (optional)")}</span>
                 <input inputMode="decimal" value={takeProfit} onChange={(e) => { setTakeProfit(e.target.value); }} />
               </label>
             </>
           )}
         </div>
         {trailing && (
-          <p className="muted">
-            A trailing buy follows the lowest ask and buys when the ask rises the distance above it; a trailing sell
-            follows the highest bid and sells when the bid falls the distance below it. The level moves only by whole
-            steps, and the engine keeps it working while you are offline.
-            {distancePoints !== null && ` ${String(distancePoints)} points = ${formatPrice(distancePoints, digits)}.`}
-            {distancePoints !== null && quote?.ask != null && ` A trailing buy starts at ${formatPrice(quote.ask + distancePoints, digits)}`}
-            {distancePoints !== null && quote?.bid != null && quote.bid - distancePoints > 0 &&
-              `; a trailing sell at ${formatPrice(quote.bid - distancePoints, digits)}`}
-            {distancePoints !== null && quote?.ask != null && "."}
-          </p>
+          <p className="muted">{t("A trailing buy follows the lowest ask and buys when the ask rises the distance above it; a trailing sell follows the highest bid and sells when the bid falls the distance below it. The level moves only by whole steps, and the engine keeps it working while you are offline.{value}{value2}{value3}{value4}", { value: distancePoints !== null && ` ${String(distancePoints)} points = ${formatPrice(distancePoints, digits)}.`, value2: distancePoints !== null && quote?.ask != null && ` A trailing buy starts at ${formatPrice(quote.ask + distancePoints, digits)}`, value3: distancePoints !== null && quote?.bid != null && quote.bid - distancePoints > 0 &&
+              `; a trailing sell at ${formatPrice(quote.bid - distancePoints, digits)}`, value4: distancePoints !== null && quote?.ask != null && "." })}</p>
         )}
         <p className="muted">
           {quote?.bid != null && quote.ask != null
             ? `Bid ${formatPrice(quote.bid, digits)} · Ask ${formatPrice(quote.ask, digits)}`
-            : "No current price for this symbol."}
+            : t("No current price for this symbol.")}
         </p>
         {problems.length > 0 && (
           <ul className="problems">
@@ -192,12 +186,8 @@ export function OrderTicket({
           </ul>
         )}
         <div className="card-actions">
-          <Button type="button" className="button button-sell" busy={busy} disabled={disabled || problems.length > 0} onClick={(e) => void send("sell", e)}>
-            Sell {size} {symbol} {verb}
-          </Button>
-          <Button type="submit" className="button button-buy" busy={busy} disabled={disabled || problems.length > 0}>
-            Buy {size} {symbol} {verb}
-          </Button>
+          <Button type="button" className="button button-sell" busy={busy} disabled={disabled || problems.length > 0} onClick={(e) => void send("sell", e)}>{t("Sell {size} {symbol} {verb}", { size, symbol, verb })}</Button>
+          <Button type="submit" className="button button-buy" busy={busy} disabled={disabled || problems.length > 0}>{t("Buy {size} {symbol} {verb}", { size, symbol, verb })}</Button>
         </div>
         {result !== null && <Notice tone={result.tone}>{result.text}</Notice>}
         {error !== null && <Problem error={error} />}

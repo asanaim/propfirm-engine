@@ -71,7 +71,7 @@ export function NewsletterForm() {
           type="email"
           required
           autoComplete="email"
-          placeholder="you@example.com"
+          placeholder={t("you@example.com")}
           value={email}
           onChange={(e) => {
             setEmail(e.target.value);

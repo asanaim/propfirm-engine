@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { applyLanguage, ENGLISH, LANGUAGE_KEY, pick, translator } from "../lib/i18n";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { LanguagePicker, LanguageProvider, useT } from "./Language";
@@ -31,6 +31,17 @@ describe("languages (rule AC18)", () => {
     expect(t("From {when}", { when: "today" })).toBe("today থেকে");
     expect(t("From {when}")).toBe("{when} থেকে");
     expect(t("toString")).toBe("toString"); // not an inherited property
+  });
+
+  it("keeps a sentence with a link whole, the link where the translation puts it", () => {
+    const t = translator({ "See {link} for more.": "আরও জানতে {link} দেখুন।" });
+    const { container } = render(<p>{t("See {link} for more.", { link: <a href="/x">Rules</a> })}</p>);
+    expect(container.textContent).toBe("আরও জানতে Rules দেখুন।");
+    expect(container.querySelector("a")?.getAttribute("href")).toBe("/x");
+    const english = translator({});
+    const shown = render(<p>{english("Fees {fee}{note}", { fee: "$5", note: false })}</p>);
+    expect(shown.container.textContent).toBe("Fees $5"); // false renders nothing
+    expect(english("{constructor} x", { y: "1" })).toBe("{constructor} x");
   });
 
   it("picks the earlier choice, then the browser's language, then English", () => {

@@ -3,6 +3,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatCents, formatDate, formatSize } from "../lib/money";
 import { Link } from "../router";
+import { useT } from "../components/Language";
 
 const STAGES: Record<string, string> = { s1: "Stage 1", s2: "Stage 2", funded: "Funded" };
 const ORDER_STATUS: Record<string, string> = {
@@ -13,24 +14,23 @@ const ORDER_STATUS: Record<string, string> = {
 };
 
 export function AccountsPage() {
+  const t = useT();
   const auth = useAuth();
   const me = useMe();
   if (me.status === "loading") return <Loading />;
   if (me.status === "anonymous") {
     return (
       <div className="page">
-        <h1>Accounts</h1>
-        <Button onClick={() => void auth.signIn("/accounts")}>Sign in to see your accounts</Button>
+        <h1>{t("Accounts")}</h1>
+        <Button onClick={() => void auth.signIn("/accounts")}>{t("Sign in to see your accounts")}</Button>
       </div>
     );
   }
   if (me.status === "unregistered") {
     return (
       <div className="page">
-        <h1>Accounts</h1>
-        <Notice>
-          Create your trader profile first on the <Link href="/">overview</Link>.
-        </Notice>
+        <h1>{t("Accounts")}</h1>
+        <Notice>{t("Create your trader profile first on the {link}.", { link: <Link href="/">{t("overview")}</Link> })}</Notice>
       </div>
     );
   }
@@ -38,25 +38,25 @@ export function AccountsPage() {
   const { accounts, orders } = me.me;
   return (
     <div className="page">
-      <h1>Accounts</h1>
+      <h1>{t("Accounts")}</h1>
       {accounts.length === 0 ? (
         <Card>
-          <p>You have no trading accounts yet.</p>
+          <p>{t("You have no trading accounts yet.")}</p>
           <Link className="button button-primary" href="/shop">
-            Choose a challenge
+            {t("Choose a challenge")}
           </Link>
         </Card>
       ) : (
         <div className="table-wrap">
           <table>
-            <caption className="visually-hidden">Your trading accounts</caption>
+            <caption className="visually-hidden">{t("Your trading accounts")}</caption>
             <thead>
               <tr>
-                <th scope="col">Account</th>
-                <th scope="col">Product</th>
-                <th scope="col">Size</th>
-                <th scope="col">Stage</th>
-                <th scope="col">Opened</th>
+                <th scope="col">{t("Account")}</th>
+                <th scope="col">{t("Product")}</th>
+                <th scope="col">{t("Size")}</th>
+                <th scope="col">{t("Stage")}</th>
+                <th scope="col">{t("Opened")}</th>
               </tr>
             </thead>
             <tbody>
@@ -77,17 +77,17 @@ export function AccountsPage() {
       )}
       {orders.length > 0 && (
         <>
-          <h2>Orders</h2>
+          <h2>{t("Orders")}</h2>
           <div className="table-wrap">
             <table>
-              <caption className="visually-hidden">Your orders</caption>
+              <caption className="visually-hidden">{t("Your orders")}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Order</th>
-                  <th scope="col">Product</th>
-                  <th scope="col">Price</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Date</th>
+                  <th scope="col">{t("Order")}</th>
+                  <th scope="col">{t("Product")}</th>
+                  <th scope="col">{t("Price")}</th>
+                  <th scope="col">{t("Status")}</th>
+                  <th scope="col">{t("Date")}</th>
                 </tr>
               </thead>
               <tbody>

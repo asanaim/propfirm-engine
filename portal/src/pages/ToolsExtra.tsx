@@ -4,6 +4,7 @@ import { Loading, Notice } from "../components/ui";
 import { parse, type ToolInstrument, usd } from "../lib/calculators";
 import { countdown, nextReset, SIM_LIMITS, simulate } from "../lib/simulator";
 import { Link, usePath } from "../router";
+import { useT } from "../components/Language";
 
 const TOOL_PAGES = [
   { href: "/tools", label: "Calculators" },
@@ -14,9 +15,10 @@ const TOOL_PAGES = [
 
 /** The tools' own menu, on each tool page. */
 export function ToolsNav() {
+  const t = useT();
   const path = usePath();
   return (
-    <nav className="tool-tabs" aria-label="Tools">
+    <nav className="tool-tabs" aria-label={t("Tools")}>
       {TOOL_PAGES.map((t) => (
         <Link key={t.href} href={t.href} className={path === t.href ? "active" : undefined} aria-current={path === t.href ? "page" : undefined}>
           {t.label}
@@ -32,6 +34,7 @@ const CLASSES: Record<string, string> = { forex: "Forex", metal: "Metals", oil: 
 lot is, the pip, leverage and commission. Live prices are on each account
 page once signed in (the price licence is for signed-in users). */
 export function SymbolsPage() {
+  const t = useT();
   const api = useApi();
   const [list, setList] = useState<ToolInstrument[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -47,48 +50,48 @@ export function SymbolsPage() {
   const shown = (list ?? []).filter((i) => (q === "" ? i.asset_class === tab : i.symbol.replace("/", "").includes(q)));
   return (
     <div className="page tools">
-      <h1>Symbols</h1>
-      <p className="lead">Every symbol you can trade, with what one lot is, the size of a pip and the leverage. Live prices and spreads show on your account page once you sign in.</p>
+      <h1>{t("Symbols")}</h1>
+      <p className="lead">{t("Every symbol you can trade, with what one lot is, the size of a pip and the leverage. Live prices and spreads show on your account page once you sign in.")}</p>
       <ToolsNav />
-      {failed ? <Notice tone="error">The symbols could not load. Try again later.</Notice> : null}
+      {failed ? <Notice tone="error">{t("The symbols could not load. Try again later.")}</Notice> : null}
       {list === null && !failed ? <Loading /> : null}
       {list !== null ? (
         <section className="card">
           <div className="symbol-bar">
-            <div className="tool-tabs" role="tablist" aria-label="Asset classes">
+            <div className="tool-tabs" role="tablist" aria-label={t("Asset classes")}>
               {classes.map((c) => (
                 <button key={c} type="button" role="tab" aria-selected={q === "" && tab === c} className={q === "" && tab === c ? "active" : undefined} onClick={() => { setTab(c); setQuery(""); }}>
                   {CLASSES[c] ?? c}
                 </button>
               ))}
             </div>
-            <input className="symbol-search" type="search" placeholder="Search a symbol (EUR/USD)" aria-label="Search a symbol" value={query} onChange={(e) => { setQuery(e.target.value); }} />
+            <input className="symbol-search" type="search" placeholder={t("Search a symbol (EUR/USD)")} aria-label={t("Search a symbol")} value={query} onChange={(e) => { setQuery(e.target.value); }} />
           </div>
           <div className="table-wrap">
             <table>
-              <caption className="visually-hidden">Symbol specifications</caption>
+              <caption className="visually-hidden">{t("Symbol specifications")}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Symbol</th>
-                  <th scope="col">One lot</th>
-                  <th scope="col">Pip or point</th>
-                  <th scope="col">Leverage</th>
-                  <th scope="col">Commission</th>
+                  <th scope="col">{t("Symbol")}</th>
+                  <th scope="col">{t("One lot")}</th>
+                  <th scope="col">{t("Pip or point")}</th>
+                  <th scope="col">{t("Leverage")}</th>
+                  <th scope="col">{t("Commission")}</th>
                 </tr>
               </thead>
               <tbody>
                 {shown.map((i) => (
                   <tr key={i.symbol}>
-                    <th scope="row">{i.symbol}{i.close_only === true ? <span className="muted"> (close only)</span> : null}</th>
+                    <th scope="row">{i.symbol}{i.close_only === true ? <span className="muted">{" "}{t("(close only)")}</span> : null}</th>
                     <td>{i.contract_size.toLocaleString("en-US")} {i.asset_class === "forex" ? "units" : i.asset_class === "crypto" ? "coin" : "units"}</td>
                     <td>{i.pip}</td>
                     <td>1:{(Number(i.leverage.split("/")[0]) / Number(i.leverage.split("/")[1] ?? 1)).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
-                    <td>{i.commission_percent === "0" ? "None" : `${i.commission_percent} % of the trade`}</td>
+                    <td>{i.commission_percent === "0" ? t("None") : `${i.commission_percent} % of the trade`}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            {shown.length === 0 ? <p className="muted">No symbol matches.</p> : null}
+            {shown.length === 0 ? <p className="muted">{t("No symbol matches.")}</p> : null}
           </div>
         </section>
       ) : null}
@@ -107,6 +110,7 @@ function zoneName(): string {
 /** When the trading day resets (17:00 New York) in the trader's own time,
 with a live countdown: daily loss limits are counted from it. */
 export function ResetPage({ now: fixed }: { now?: number }) {
+  const t = useT();
   const [now, setNow] = useState(() => fixed ?? Date.now());
   useEffect(() => {
     if (fixed !== undefined) return;
@@ -122,25 +126,25 @@ export function ResetPage({ now: fixed }: { now?: number }) {
   const ny = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "America/New_York", hourCycle: "h23" });
   return (
     <div className="page tools">
-      <h1>Daily reset</h1>
-      <p className="lead">The trading day runs from 17:00 to 17:00 New York time. Your daily loss limit starts again at each reset.</p>
+      <h1>{t("Daily reset")}</h1>
+      <p className="lead">{t("The trading day runs from 17:00 to 17:00 New York time. Your daily loss limit starts again at each reset.")}</p>
       <ToolsNav />
       <section className="card">
         <div className="tool-grid">
           <div>
-            <span className="muted">Time now in New York</span>
+            <span className="muted">{t("Time now in New York")}</span>
             <p className="tool-big">{ny.format(now)}</p>
           </div>
           <div>
-            <span className="muted">Next reset in {zoneName()}</span>
+            <span className="muted">{t("Next reset in {zone_name}", { zone_name: zoneName() })}</span>
             <p className="tool-big">{local.format(reset)}</p>
           </div>
           <div>
-            <span className="muted">Time left today</span>
+            <span className="muted">{t("Time left today")}</span>
             <p className="tool-big" aria-live="off">{countdown(reset - now)}</p>
           </div>
         </div>
-        <p className="muted small">New York moves its clocks for daylight saving; the reset follows New York, so in your time it may shift by an hour twice a year.</p>
+        <p className="muted small">{t("New York moves its clocks for daylight saving; the reset follows New York, so in your time it may shift by an hour twice a year.")}</p>
       </section>
     </div>
   );
@@ -152,6 +156,7 @@ const H = 260;
 /** Possible equity curves for a strategy (public, like FTMO's simulator):
 the same inputs always draw the same curves. */
 export function SimulatorPage() {
+  const t = useT();
   const [v, setV] = useState({ capital: "100000", win: "50", rrr: "1.5", trades: "100", lines: "10", risk: "1" });
   const [kind, setKind] = useState<"percent" | "amount">("percent");
   const [seed, setSeed] = useState(20261110);
@@ -180,8 +185,8 @@ export function SimulatorPage() {
   );
   return (
     <div className="page tools">
-      <h1>Equity simulator</h1>
-      <p className="lead">See the range of outcomes a strategy can have: set your capital, win rate and reward to risk, and the simulator draws possible equity curves.</p>
+      <h1>{t("Equity simulator")}</h1>
+      <p className="lead">{t("See the range of outcomes a strategy can have: set your capital, win rate and reward to risk, and the simulator draws possible equity curves.")}</p>
       <ToolsNav />
       <section className="card">
         <div className="tool-grid">
@@ -191,21 +196,21 @@ export function SimulatorPage() {
           {field("trades", `Trades per curve (up to ${SIM_LIMITS.trades.toString()})`)}
           {field("lines", `Curves (up to ${SIM_LIMITS.lines.toString()})`)}
           <label className="field">
-            <span>Risk per trade</span>
+            <span>{t("Risk per trade")}</span>
             <select value={kind} onChange={(e) => { setKind(e.target.value === "amount" ? "amount" : "percent"); }}>
-              <option value="percent">Percent of equity</option>
-              <option value="amount">Fixed amount (USD)</option>
+              <option value="percent">{t("Percent of equity")}</option>
+              <option value="amount">{t("Fixed amount (USD)")}</option>
             </select>
           </label>
           {field("risk", kind === "percent" ? "Risk (%)" : "Risk (USD)")}
         </div>
         <div className="row" style={{ marginTop: "var(--space-4)" }}>
           <button type="button" className="button button-secondary" onClick={() => { setSeed((s) => s + 1); }}>
-            Run again
+            {t("Run again")}
           </button>
         </div>
         {result === null ? (
-          <p className="muted">Fill in every field with a number.</p>
+          <p className="muted">{t("Fill in every field with a number.")}</p>
         ) : (
           <>
             <svg className="sim-chart" viewBox={`0 0 ${W.toString()} ${H.toString()}`} role="img" aria-label={`${result.curves.length.toString()} simulated equity curves`} preserveAspectRatio="none">
@@ -216,21 +221,21 @@ export function SimulatorPage() {
             </svg>
             <div className="tool-grid sim-stats">
               <div className="tool-answer">
-                <span className="muted">Middle outcome</span>
+                <span className="muted">{t("Middle outcome")}</span>
                 <strong>{usd(result.medianFinal)}</strong>
               </div>
               <div className="tool-answer">
-                <span className="muted">Curves ending in profit</span>
+                <span className="muted">{t("Curves ending in profit")}</span>
                 <strong>{Math.round(result.profitableShare * 100).toString()} %</strong>
               </div>
               <div className="tool-answer">
-                <span className="muted">Deepest drawdown</span>
+                <span className="muted">{t("Deepest drawdown")}</span>
                 <strong>{result.worstDrawdownPercent.toFixed(1)} %</strong>
               </div>
             </div>
           </>
         )}
-        <p className="muted small">A simulation, not a forecast: real trades are not independent coin flips, and past results do not promise future ones.</p>
+        <p className="muted small">{t("A simulation, not a forecast: real trades are not independent coin flips, and past results do not promise future ones.")}</p>
       </section>
     </div>
   );

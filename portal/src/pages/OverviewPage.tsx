@@ -12,8 +12,10 @@ import { useReveal, useTilt } from "../lib/motion";
 import { Link } from "../router";
 import { RegisterForm } from "./RegisterForm";
 import { ClosedPage, useSiteStatus } from "../components/SiteStatus";
+import { useT } from "../components/Language";
 
 export function OverviewPage() {
+  const t = useT();
   const auth = useAuth();
   const me = useMe();
   const site = useSiteStatus();
@@ -24,7 +26,7 @@ export function OverviewPage() {
         <div className="page narrow">
           <ClosedPage kind="maintenance" page={site.pages.maintenance} />
           <button type="button" className="button button-secondary" onClick={() => void auth.signIn("/")}>
-            Sign in
+            {t("Sign in")}
           </button>
         </div>
       );
@@ -43,7 +45,7 @@ export function OverviewPage() {
     }
     return (
       <div className="page narrow">
-        <h1>Welcome</h1>
+        <h1>{t("Welcome")}</h1>
         <RegisterForm onDone={me.reload} />
       </div>
     );
@@ -77,13 +79,14 @@ export function nextStep(me: Me, live: Record<string, LiveAccount | undefined>):
 const STAGE_NAMES: Record<string, string> = { s1: "Stage 1", s2: "Stage 2", funded: "Funded" };
 
 function AccountTile({ record, live }: { record: AccountRecord; live: LiveAccount | undefined }) {
+  const t = useT();
   if (live === undefined) {
     return (
       <li className="acct">
         <p className="acct-head">
           <strong>{record.acc}</strong>
         </p>
-        <Loading label="Connecting" />
+        <Loading label={t("Connecting")} />
       </li>
     );
   }
@@ -108,30 +111,29 @@ function AccountTile({ record, live }: { record: AccountRecord; live: LiveAccoun
             <Ring value={progress} label={`${record.acc}: profit target reached`} tone="ok" size={72}>
               {Math.round(Math.min(1, Math.max(0, progress)) * 100)}%
             </Ring>
-            <figcaption>Target</figcaption>
+            <figcaption>{t("Target")}</figcaption>
           </figure>
         )}
         <figure>
           <Ring value={room} label={`${record.acc}: maximum loss room left`} tone={roomTone} size={72}>
             {Math.round(Math.min(1, Math.max(0, room)) * 100)}%
           </Ring>
-          <figcaption>Loss room</figcaption>
+          <figcaption>{t("Loss room")}</figcaption>
         </figure>
         <figure>
           <Ring value={live.rules.min_trading_days > 0 ? live.trading_days / live.rules.min_trading_days : 1} label={`${record.acc}: trading days`} tone="neutral" size={72}>
             {live.trading_days}/{live.rules.min_trading_days}
           </Ring>
-          <figcaption>Days</figcaption>
+          <figcaption>{t("Days")}</figcaption>
         </figure>
       </div>
-      <Link className="button button-secondary" href={`/accounts/${record.acc}`}>
-        Open {record.acc}
-      </Link>
+      <Link className="button button-secondary" href={`/accounts/${record.acc}`}>{t("Open {acc}", { acc: record.acc })}</Link>
     </li>
   );
 }
 
 function UpcomingNews() {
+  const t = useT();
   const api = useApi();
   const [events, setEvents] = useState<NewsEvent[] | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -148,11 +150,11 @@ function UpcomingNews() {
   }, [api]);
   const next = (events ?? []).filter((e) => e.end_ts > now).slice(0, 3);
   return (
-    <Card title="Restricted news next" actions={<Link href="/news">Full calendar</Link>}>
+    <Card title={t("Restricted news next")} actions={<Link href="/news">{t("Full calendar")}</Link>}>
       {events === null ? (
         <Loading />
       ) : next.length === 0 ? (
-        <p className="muted">Nothing scheduled.</p>
+        <p className="muted">{t("Nothing scheduled.")}</p>
       ) : (
         <ul className="mini-news">
           {next.map((e) => (
@@ -160,15 +162,13 @@ function UpcomingNews() {
               <ImpactMark impact={e.impact} />
               <span>
                 <strong>{e.title ?? e.event_id}</strong>
-                <span className="muted">
-                  in {countdown(e.start_ts - now)} · {e.symbols.join(", ")}
-                </span>
+                <span className="muted">{t("in {countdown} · {join}", { countdown: countdown(e.start_ts - now), join: e.symbols.join(", ") })}</span>
               </span>
             </li>
           ))}
         </ul>
       )}
-      <p className="muted small">Binds funded accounts only.</p>
+      <p className="muted small">{t("Binds funded accounts only.")}</p>
     </Card>
   );
 }
@@ -176,6 +176,7 @@ function UpcomingNews() {
 /** The signed-in home: the next thing to do, each account at a glance, the
 next restricted releases. */
 function Home({ me, mfa }: { me: Me; mfa: boolean }) {
+  const t = useT();
   const api = useApi();
   const [live, setLive] = useState<Record<string, LiveAccount | undefined>>({});
   const accounts = [...me.accounts].sort((a, b) => b.created_at - a.created_at).slice(0, 6);
@@ -198,27 +199,25 @@ function Home({ me, mfa }: { me: Me; mfa: boolean }) {
   const first = me.full_name.split(" ")[0] ?? me.full_name;
   return (
     <div className="page home">
-      <h1>Hello, {first}</h1>
-      <section className="next-step" aria-label="Next step">
+      <h1>{t("Hello, {first}", { first })}</h1>
+      <section className="next-step" aria-label={t("Next step")}>
         <p>{step.text}</p>
         <Link className="button button-primary" href={step.href}>
           {step.action}
         </Link>
       </section>
       {!mfa && (
-        <Notice tone="info">
-          Two-factor authentication is off for this sign-in. <Link href="/security">Turn it on</Link> before you request a payout.
-        </Notice>
+        <Notice tone="info">{t("Two-factor authentication is off for this sign-in. {link} before you request a payout.", { link: <Link href="/security">{t("Turn it on")}</Link> })}</Notice>
       )}
       <div className="home-grid">
         <section aria-labelledby="accounts-title">
           <div className="section-head">
-            <h2 id="accounts-title">Your accounts</h2>
-            <Link href="/accounts">All accounts</Link>
+            <h2 id="accounts-title">{t("Your accounts")}</h2>
+            <Link href="/accounts">{t("All accounts")}</Link>
           </div>
           {accounts.length === 0 ? (
             <Card>
-              <p>No accounts yet.</p>
+              <p>{t("No accounts yet.")}</p>
             </Card>
           ) : (
             <ul className="acct-list">
@@ -267,6 +266,7 @@ export type Site = Partial<Record<"hero" | "challenges" | "how" | "stats" | "tes
 
 /** The signed-out home page: what a challenge is, what it costs, how it works. */
 function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; onSignUp: () => void; registering: boolean }) {
+  const t = useT();
   const api = useApi();
   const [products, setProducts] = useState<Product[] | null>(null);
   const [site, setSite] = useState<Site>({});
@@ -295,29 +295,26 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
       <section className="hero" aria-labelledby="hero-title" ref={heroArea}>
         {webgl ? <Terrain area={heroArea} onUnavailable={noWebgl} /> : null}
         <h1 id="hero-title">
-          {hero?.title_line_1 ?? "Trade the evaluation."}
+          {hero?.title_line_1 ?? t("Trade the evaluation.")}
           <br />
           {hero?.title_line_2 ?? `Keep ${split === undefined || split === 0 ? "most" : `${split.toString()} %`} of the profit.`}
         </h1>
         <p className="lead">
-          {hero?.lead ?? "Prove your trading on a simulated account. Pass, and trade a funded account with a share of every profit."}
+          {hero?.lead ?? t("Prove your trading on a simulated account. Pass, and trade a funded account with a share of every profit.")}
         </p>
         <div className="row">
           {registering ? (
             <button type="button" className="button button-primary button-large" onClick={onSignUp}>
-              Get started
+              {t("Get started")}
             </button>
           ) : null}
           <Link className={`button button-large ${registering ? "button-secondary" : "button-primary"}`} href="/shop">
-            {hero?.button ?? "Choose a challenge"}
+            {hero?.button ?? t("Choose a challenge")}
           </Link>
         </div>
-        <p className="hero-signin muted">
-          Already a trader?{" "}
-          <button type="button" className="link-button" onClick={onSignIn}>
-            Sign in
-          </button>
-        </p>
+        <p className="hero-signin muted">{t("Already a trader? {button}", { button: <button type="button" className="link-button" onClick={onSignIn}>
+            {t("Sign in")}
+          </button> })}</p>
         <Ridge
           target={first?.profit_target_percent === null || first === undefined ? undefined : formatPercent(first.profit_target_percent)}
           maxLoss={first === undefined ? undefined : formatPercent(first.max_loss_percent)}
@@ -329,7 +326,7 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
       {site.stats !== undefined && site.stats.items.length > 0 ? (
         <section className="stats" aria-labelledby="stats-title" data-reveal="">
           <h2 id="stats-title" className="visually-hidden">
-            {site.stats.fields.heading ?? "In numbers"}
+            {site.stats.fields.heading ?? t("In numbers")}
           </h2>
           <ul>
             {site.stats.items.map((i) => (
@@ -345,27 +342,25 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
       {products !== null && products.length > 0 && (
         <section className="tiles" id="challenges" aria-labelledby="tiles-title">
           <h2 id="tiles-title" data-reveal="">
-            {site.challenges?.fields.heading ?? "Challenges"}
+            {site.challenges?.fields.heading ?? t("Challenges")}
           </h2>
-          <ul className="tile-list" aria-label="Challenges: swipe for more on a phone">
+          <ul className="tile-list" aria-label={t("Challenges: swipe for more on a phone")}>
             {products.map((p) => {
               const from = cheapest(p);
               const evaluations = p.stages.filter((st) => st.stage !== "funded").length;
               return (
                 <Tile key={p.id}>
                   <h3>{p.name}</h3>
-                  <p className="tile-split">{p.profit_split_percent} % profit split</p>
+                  <p className="tile-split">{t("{profit_split_percent} % profit split", { profit_split_percent: p.profit_split_percent })}</p>
                   <p className="muted">
                     {evaluations === 0
-                      ? "Funded from the start"
+                      ? t("Funded from the start")
                       : evaluations === 1
-                        ? "One evaluation stage"
+                        ? t("One evaluation stage")
                         : `${evaluations.toString()} evaluation stages`}
                   </p>
                   <p className="tile-price">{from === undefined ? "" : `From ${formatCents(from)}`}</p>
-                  <Link className="button button-primary" href="/shop">
-                    Choose {p.name}
-                  </Link>
+                  <Link className="button button-primary" href="/shop">{t("Choose {name}", { name: p.name })}</Link>
                 </Tile>
               );
             })}
@@ -375,7 +370,7 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
 
       <section className="how" id="how" aria-labelledby="how-title">
         <h2 id="how-title" data-reveal="">
-          {how?.fields.heading ?? "How it works"}
+          {how?.fields.heading ?? t("How it works")}
         </h2>
         <ol className="how-steps">
           {steps.map((s) => (
@@ -385,12 +380,12 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
             </li>
           ))}
         </ol>
-        <p className="muted small">{how?.fields.footnote ?? "All trading here is simulated. Each challenge's rules are shown before you buy."}</p>
+        <p className="muted small">{how?.fields.footnote ?? t("All trading here is simulated. Each challenge's rules are shown before you buy.")}</p>
       </section>
 
       {site.testimonials !== undefined && site.testimonials.items.length > 0 ? (
         <section className="testimonials" aria-labelledby="testimonials-title" data-reveal="">
-          <h2 id="testimonials-title">{site.testimonials.fields.heading ?? "Traders say"}</h2>
+          <h2 id="testimonials-title">{site.testimonials.fields.heading ?? t("Traders say")}</h2>
           <ul>
             {site.testimonials.items.map((t) => (
               <li key={t.id}>
@@ -407,7 +402,7 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
 
       {site.partners !== undefined && site.partners.items.length > 0 ? (
         <section className="partners" aria-labelledby="partners-title" data-reveal="">
-          <h2 id="partners-title">{site.partners.fields.heading ?? "Partners"}</h2>
+          <h2 id="partners-title">{site.partners.fields.heading ?? t("Partners")}</h2>
           <ul>
             {site.partners.items.map((p) => (
               <li key={p.name}>
@@ -420,7 +415,7 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
 
       <section className="faq" id="faq" aria-labelledby="faq-title">
         <h2 id="faq-title" data-reveal="">
-          Questions traders ask
+          {t("Questions traders ask")}
         </h2>
         <div className="faq-list">
           {FAQ.map((q) => (
@@ -433,16 +428,16 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
       </section>
 
       <section className="closing" aria-labelledby="closing-title" data-reveal="">
-        <h2 id="closing-title">Start your challenge today</h2>
-        <p className="muted">Pick an evaluation, trade it on a simulated account, and earn a share of the profit on a funded account.</p>
+        <h2 id="closing-title">{t("Start your challenge today")}</h2>
+        <p className="muted">{t("Pick an evaluation, trade it on a simulated account, and earn a share of the profit on a funded account.")}</p>
         <div className="row">
           {registering ? (
             <button type="button" className="button button-primary button-large" onClick={onSignUp}>
-              Get started
+              {t("Get started")}
             </button>
           ) : null}
           <Link className="button button-secondary button-large" href="/shop">
-            See the challenges
+            {t("See the challenges")}
           </Link>
         </div>
       </section>

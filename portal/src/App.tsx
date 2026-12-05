@@ -9,6 +9,7 @@ import { PolicyPage } from "./pages/PolicyPages";
 import { setPrepare, usePath } from "./router";
 import { useApi } from "./api/ApiProvider";
 import { extensions, install } from "./lib/extensions";
+import { useT } from "./components/Language";
 
 /** A page loaded when first opened (kept light, 12 Nov 2026): the public
 home and shop come with the first download; the trading screens and their
@@ -152,6 +153,7 @@ setPrepare(pending);
 /** Shown only when a page takes more than a moment, so a quick change never
 flashes it. */
 function Waiting() {
+  const t = useT();
   const [shown, setShown] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -161,10 +163,11 @@ function Waiting() {
       window.clearTimeout(timer);
     };
   }, []);
-  return <div className="page-wait">{shown ? <Loading label="Loading" /> : null}</div>;
+  return <div className="page-wait">{shown ? <Loading label={t("Loading")} /> : null}</div>;
 }
 
 export function App() {
+  const t = useT();
   const auth = useAuth();
   const path = usePath();
   const api = useApi();
@@ -207,12 +210,12 @@ export function App() {
   if ((path.startsWith("/accounts/") && account === undefined) || (path.startsWith("/funded/") && onb === undefined)) {
     return (
       <Layout>
-        <Notice tone="error">This page does not exist.</Notice>
+        <Notice tone="error">{t("This page does not exist.")}</Notice>
       </Layout>
     );
   }
-  if (auth.status === "error") content = <Notice tone="error">Sign-in failed: {auth.error}</Notice>;
-  else if (path === "/callback" || auth.status === "loading") content = <Loading label="Signing in" />;
+  if (auth.status === "error") content = <Notice tone="error">{t("Sign-in failed: {error}", { error: auth.error })}</Notice>;
+  else if (path === "/callback" || auth.status === "loading") content = <Loading label={t("Signing in")} />;
   else if (account !== undefined && view === "/history") content = <HistoryPage key={account} acc={account} />;
   else if (account !== undefined && view === "/rules") content = <RulesPage key={account} acc={account} />;
   else if (account !== undefined) content = <AccountPage key={account} acc={account} />;
@@ -220,7 +223,7 @@ export function App() {
   else if (invoice !== undefined) content = <InvoicePage key={invoice} ord={invoice} />;
   else if (certificate !== undefined) content = <CertificatePage key={certificate} id={certificate} />;
   else if (ticket !== undefined) content = <TicketPage key={ticket} tkt={ticket} />;
-  else if (Page === undefined) content = <Notice tone="error">This page does not exist.</Notice>;
+  else if (Page === undefined) content = <Notice tone="error">{t("This page does not exist.")}</Notice>;
   else content = <Page />;
   return (
     <Layout>

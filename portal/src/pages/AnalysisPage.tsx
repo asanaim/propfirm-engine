@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { Problem } from "../components/Problem";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatCents } from "../lib/money";
+import { useT } from "../components/Language";
 
 /** GET /me/analysis: figures from the trader's own closed trades. */
 export interface Analysis {
@@ -83,6 +84,7 @@ const day = (s: string): number | null => (s === "" ? null : Date.parse(`${s}T00
 /** Trader's analysis (as FTMO shows): the trader's own results over all
 accounts or one, in a date range. */
 export function AnalysisPage() {
+  const t = useT();
   const auth = useAuth();
   const me = useMe();
   const api = useApi();
@@ -120,63 +122,63 @@ export function AnalysisPage() {
     return (
       <div className="page">
         <h1>Trader&apos;s analysis</h1>
-        <Button onClick={() => void auth.signIn("/analysis")}>Sign in to see your analysis</Button>
+        <Button onClick={() => void auth.signIn("/analysis")}>{t("Sign in to see your analysis")}</Button>
       </div>
     );
   }
-  if (me.status === "unregistered") return <Notice tone="info">Create your trader profile first.</Notice>;
+  if (me.status === "unregistered") return <Notice tone="info">{t("Create your trader profile first.")}</Notice>;
   if (me.status === "error") return <Notice tone="error">{me.error}</Notice>;
   const s = data?.summary;
   return (
     <div className="page analysis">
       <h1>Trader&apos;s analysis</h1>
-      <p className="lead">Your results across your accounts, from your closed trades. Each part of a position closed counts as a trade; commissions are taken off.</p>
+      <p className="lead">{t("Your results across your accounts, from your closed trades. Each part of a position closed counts as a trade; commissions are taken off.")}</p>
       <Card>
         <div className="tool-grid">
           <label className="field">
-            <span>Account</span>
+            <span>{t("Account")}</span>
             <select value={account} onChange={(e) => { setAccount(e.target.value); }}>
-              <option value="">All accounts</option>
+              <option value="">{t("All accounts")}</option>
               {(data?.accounts ?? []).map((a) => (
                 <option key={a}>{a}</option>
               ))}
             </select>
           </label>
           <label className="field">
-            <span>From</span>
+            <span>{t("From")}</span>
             <input type="date" value={from} onChange={(e) => { setFrom(e.target.value); }} />
           </label>
           <label className="field">
-            <span>To</span>
+            <span>{t("To")}</span>
             <input type="date" value={to} onChange={(e) => { setTo(e.target.value); }} />
           </label>
         </div>
       </Card>
       {failed !== null ? <Problem error={failed} /> : null}
       {data === null && failed === null ? <Loading /> : null}
-      {s !== undefined && s.trades === 0 ? <Notice tone="info">No closed trades in this range yet. Your figures appear here after your first closed trade.</Notice> : null}
+      {s !== undefined && s.trades === 0 ? <Notice tone="info">{t("No closed trades in this range yet. Your figures appear here after your first closed trade.")}</Notice> : null}
       {s !== undefined && s.trades > 0 && data !== null ? (
         <>
           <div className="stat-grid">
-            <Tile label="Trades" value={s.trades.toLocaleString("en-US")} />
-            <Tile label="Win rate" value={s.win_rate_percent === null ? "None" : `${s.win_rate_percent} %`} />
-            <Tile label="Average profit" value={s.wins === 0 ? "None" : money(s.avg_profit_cents)} tone={s.wins === 0 ? undefined : "up"} />
-            <Tile label="Average loss" value={s.losses === 0 ? "None" : money(s.avg_loss_cents)} tone={s.losses === 0 ? undefined : "down"} />
-            <Tile label="Reward to risk" value={s.wins === 0 ? "None" : (s.reward_to_risk ?? "None")} hint="Average profit divided by average loss" />
-            <Tile label="Profit factor" value={s.profit_factor ?? "None"} hint="Total won divided by total lost" />
-            <Tile label="Expectancy" value={money(s.expectancy_cents)} tone={sign(s.expectancy_cents)} hint="Average result per trade" />
-            <Tile label="Sharpe (per trade)" value={s.sharpe_per_trade ?? "None"} hint="Average result divided by its spread" />
+            <Tile label={t("Trades")} value={s.trades.toLocaleString("en-US")} />
+            <Tile label={t("Win rate")} value={s.win_rate_percent === null ? "None" : `${s.win_rate_percent} %`} />
+            <Tile label={t("Average profit")} value={s.wins === 0 ? "None" : money(s.avg_profit_cents)} tone={s.wins === 0 ? undefined : "up"} />
+            <Tile label={t("Average loss")} value={s.losses === 0 ? "None" : money(s.avg_loss_cents)} tone={s.losses === 0 ? undefined : "down"} />
+            <Tile label={t("Reward to risk")} value={s.wins === 0 ? "None" : (s.reward_to_risk ?? "None")} hint={t("Average profit divided by average loss")} />
+            <Tile label={t("Profit factor")} value={s.profit_factor ?? "None"} hint={t("Total won divided by total lost")} />
+            <Tile label={t("Expectancy")} value={money(s.expectancy_cents)} tone={sign(s.expectancy_cents)} hint={t("Average result per trade")} />
+            <Tile label={t("Sharpe (per trade)")} value={s.sharpe_per_trade ?? "None"} hint={t("Average result divided by its spread")} />
           </div>
-          <Card title="Cumulative profit">
+          <Card title={t("Cumulative profit")}>
             <CumulativeChart points={data.cumulative} />
-            <p className="muted small">Net {money(s.net_cents)} over {s.trades.toString()} trades.</p>
+            <p className="muted small">{t("Net {money} over {to_string} trades.", { money: money(s.net_cents), to_string: s.trades.toString() })}</p>
           </Card>
           <div className="grid">
-            <Card title="Result by month">
-              <Bars label="Result by month" rows={data.months.map((m) => ({ key: m.month, cents: m.net_cents, note: `${trades(m.trades)}, win rate ${m.win_rate_percent ?? "none"} %, held ${hold(m.avg_hold_minutes)}` }))} />
+            <Card title={t("Result by month")}>
+              <Bars label={t("Result by month")} rows={data.months.map((m) => ({ key: m.month, cents: m.net_cents, note: `${trades(m.trades)}, win rate ${m.win_rate_percent ?? "none"} %, held ${hold(m.avg_hold_minutes)}` }))} />
             </Card>
-            <Card title="Result by symbol">
-              <Bars label="Result by symbol" rows={data.symbols.map((x) => ({ key: x.symbol, cents: x.net_cents, note: trades(x.trades) }))} />
+            <Card title={t("Result by symbol")}>
+              <Bars label={t("Result by symbol")} rows={data.symbols.map((x) => ({ key: x.symbol, cents: x.net_cents, note: trades(x.trades) }))} />
             </Card>
           </div>
         </>
