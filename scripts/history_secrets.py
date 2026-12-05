@@ -24,8 +24,9 @@ import sys
 import tempfile
 from pathlib import Path
 
-DETECT_SECRETS = "detect-secrets==1.5.0"
-EXCLUDE = ("package-lock.json", "uv.lock", ".secrets.baseline")  # the baseline holds hashes only
+DETECT_SECRETS = "detect-secrets==1.5.0"  # pragma: allowlist secret
+# the baseline and the reviewed list hold hashes only
+EXCLUDE = ("package-lock.json", "uv.lock", ".secrets.baseline", "history-accepted.json")
 SKIP_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".ico", ".woff", ".woff2", ".pdf", ".zip")
 
 

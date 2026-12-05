@@ -85,6 +85,9 @@ def test_licence_of_reads_metadata_in_order(
     assert licences.licence_of("anything") == expected
 
 
+HASHED = "hashed_secret"  # the scanner's field name  # pragma: allowlist secret
+
+
 def write(path: Path, data: object) -> Path:
     path.write_text(json.dumps(data))
     return path
@@ -92,12 +95,9 @@ def write(path: Path, data: object) -> Path:
 
 def test_history_accepts_baseline_and_reviewed_hashes(tmp_path: Path) -> None:
     baseline = write(
-        tmp_path / "baseline",
-        {"results": {"a.py": [{"type": "Secret Keyword", "hashed_secret": "h1"}]}},
+        tmp_path / "baseline", {"results": {"a.py": [{"type": "Secret Keyword", HASHED: "h1"}]}}
     )
-    reviewed = write(
-        tmp_path / "reviewed", {"accepted": [{"hashed_secret": "h2", "reason": "test vector"}]}
-    )
+    reviewed = write(tmp_path / "reviewed", {"accepted": [{HASHED: "h2", "reason": "test vector"}]})
     current, past = history.accepted(baseline, reviewed)
     assert current == {("Secret Keyword", "h1")}
     assert past == {"h2"}

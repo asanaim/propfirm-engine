@@ -111,7 +111,7 @@ jobs:
       - name: Secrets (detect-secrets against the reviewed baseline)
         run: |
           uvx detect-secrets==1.5.0 scan --baseline .secrets.baseline \
-            --exclude-files '(^|/)(package-lock\.json|uv\.lock)$'
+            --exclude-files '(^|/)(package-lock\.json|uv\.lock|history-accepted\.json)$'
           python3 scripts/security_gate.py secrets .secrets.baseline
       - uses: actions/setup-node@v6
         with:

@@ -1566,12 +1566,15 @@ the repository itself rather than stated.
 - Secrets in history: `scripts/history_secrets.py` writes every file
   version ever committed (every branch and tag) to a temporary folder and
   scans it with detect-secrets 1.5.0, the scanner CI already pins. On 5
-  Dec 2026: 2,627 file versions, 393 commits, no secret outside the
-  reviewed baseline; six values present only in older versions were
+  Dec 2026: 2,635 file versions, 394 commits, no secret outside the
+  reviewed baseline; nine values present only in older versions were
   reviewed and listed with reasons in `security/history-accepted.json`
   (the referral code alphabet, a test signature, two public Keccak test
-  vectors, a malformed sample address). CI runs it weekly and on demand
-  (full clone); pull requests are covered by the existing baseline scan.
+  vectors, a malformed sample address, three placeholders in this
+  change's first commit). That list holds hashes only, so the pull
+  request scan excludes it, as it does the baseline. CI runs the history
+  scan weekly and on demand (full clone); pull requests are covered by
+  the existing baseline scan.
 - gitleaks, the more common history scanner, was not used: its release
   binary is a download outside the pinned toolchain. detect-secrets
   scans the same content with the scanner already reviewed for CI.
