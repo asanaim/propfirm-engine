@@ -39,6 +39,7 @@ from propfirm.policy import (
     percent_text,
 )
 from propfirm.rules.products import MaxLossKind, RuleSet, Stage
+from propfirm.settings.brand import BRAND, Brand, brand_from_json, brand_json
 from propfirm.settings.extensions import (
     EXTENSION,
     Extension,
@@ -174,6 +175,7 @@ type Setting = (
     | Extension
     | TradingNotice
     | PriceFeeds
+    | Brand
 )
 
 
@@ -244,6 +246,7 @@ def apply_changes(base: Policy, changes: Iterable[SettingChange]) -> Policy:
                 | MethodSecret()
                 | Extension()
                 | TradingNotice()
+                | Brand()
             ):
                 pass  # not part of the policy: `stand_in_in_force`, `policy_pages`
     access = base.access
@@ -422,6 +425,8 @@ def to_json(setting: Setting) -> tuple[str, dict[str, Any]]:
             return TRADING_NOTICE, trading_notice_json(setting)
         case PriceFeeds():
             return PRICE_FEEDS, price_feeds_json(setting)
+        case Brand():
+            return BRAND, brand_json(setting)
         case PolicyPage():
             return POLICY_PAGE, {"slug": setting.slug, "title": setting.title, "body": setting.body}
 
@@ -476,6 +481,8 @@ def from_json(kind: str, value: Mapping[str, Any]) -> Setting:
             value.get("conditions", ""),
             tuple(value.get("changes", ())),
         )
+    if kind == BRAND:
+        return brand_from_json(dict(value))
     if kind == PRICE_FEEDS:
         return price_feeds_from_json(dict(value))
     if kind == POLICY_PAGE:

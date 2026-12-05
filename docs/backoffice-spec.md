@@ -268,7 +268,14 @@ only add restrictions; cancelling a news window still needs an admin.
 
 ## Not started
 
-AC18 language manager, AC30 brand tokens.
+AC18 language manager.
+
+AC30, brand customisation by tokens (4 Dec 2026, D-15.18). In place: name,
+three colours, font (seven open licence fonts) and logos, proposed and
+approved under AC00 (Settings, Brand); shades derived; WCAG AA contrast
+checked in both themes; the portal and the page titles follow. Not
+covered: the back office's own name, emails and sign-in pages, and logo
+upload (paths to images on the site).
 
 AC29, list screen pattern (4 Dec 2026, D-15.17): partial. In place: one
 status pill (`backoffice/src/status.tsx`) with a fixed colour and fill for

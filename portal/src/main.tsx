@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { ApiProvider } from "./api/ApiProvider";
+import { BrandProvider } from "./components/Brand";
 import { AuthProvider } from "./auth/AuthProvider";
 import { createManager } from "./auth/session";
 import { config } from "./config";
@@ -26,7 +27,9 @@ const root = document.getElementById("root");
     <StrictMode>
       <AuthProvider manager={manager}>
         <ApiProvider base={config.apiBase}>
-          <App />
+          <BrandProvider>
+            <App />
+          </BrandProvider>
         </ApiProvider>
       </AuthProvider>
     </StrictMode>,

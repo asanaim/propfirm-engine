@@ -7,17 +7,19 @@
    (checked by src/styles/contrast.test.ts). */
 
 :root {
-  /* the brand: ink #0F2B33, pip amber #F2A93B, paper #F8F7F3 (brand/) */
-  --bg: #f8f7f3;
+  /* the brand: ink #0F2B33, pip amber #F2A93B, paper #F8F7F3 (brand/).
+     Rule AC30: a brand approved in the back office sets the --brand-*
+     tokens (src/lib/brand.ts); without one these values apply. */
+  --bg: var(--brand-paper, #f8f7f3);
   --surface: #ffffff;
-  --text: #0f2b33;
+  --text: var(--brand-ink, #0f2b33);
   --muted: #4b5d63;
   --border: #e3e1d9;
-  --accent: #0f2b33;
-  --accent-hover: #1a4651;
-  --summit: #f2a93b; /* the pip: the logo's dot and the ridge's summit; never text */
-  --ridge-start: #1a4651;
-  --on-accent: #f8f7f3;
+  --accent: var(--brand-ink, #0f2b33);
+  --accent-hover: var(--brand-ink-hover, #1a4651);
+  --summit: var(--brand-pip, #f2a93b); /* the pip: the logo's dot and the ridge's summit; never text */
+  --ridge-start: var(--brand-ink-hover, #1a4651);
+  --on-accent: var(--brand-paper, #f8f7f3);
   --danger: #b42318;
   --danger-bg: #fdecea;
   --ok: #146c43;
@@ -30,14 +32,14 @@
   --impact-medium: #e5534b;
   --impact-high: #b42318;
   --info-bg: #eaf0fc;
-  --focus: #1a4651;
+  --focus: var(--brand-ink-hover, #1a4651);
   --shadow: 0 1px 2px rgb(16 24 40 / 5%), 0 4px 16px rgb(16 24 40 / 6%);
   --shadow-raised: 0 2px 6px rgb(16 24 40 / 6%), 0 18px 48px rgb(16 24 40 / 10%);
   --glass: rgb(255 255 255 / 72%);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
-  --font: "Inter Variable", sans-serif; /* self-hosted Inter only; no platform fonts */
+  --font: var(--brand-font, "Inter Variable"), sans-serif; /* self-hosted open licence fonts only (AC30); no platform fonts */
   --radius: 20px;
   --radius-large: 28px;
   --radius-small: 12px;
@@ -55,16 +57,16 @@
 }
 
 :root[data-theme="dark"] {
-  --bg: #061519;
-  --surface: #0f2b33;
-  --text: #f8f7f3;
+  --bg: var(--brand-ink-deep, #061519);
+  --surface: var(--brand-ink, #0f2b33);
+  --text: var(--brand-paper, #f8f7f3);
   --muted: #a7bbc0;
   --border: #23434c;
-  --accent: #f2a93b;
-  --accent-hover: #f5bd66;
-  --summit: #f2a93b;
+  --accent: var(--brand-pip, #f2a93b);
+  --accent-hover: var(--brand-pip-hover, #f5bd66);
+  --summit: var(--brand-pip, #f2a93b);
   --ridge-start: #7cc3cf;
-  --on-accent: #0f2b33;
+  --on-accent: var(--brand-ink, #0f2b33);
   --danger: #ff8a80;
   --danger-bg: #3a1916;
   --ok: #6fd49b;
@@ -76,7 +78,7 @@
   --impact-medium: #d9473d;
   --impact-high: #ff5a4f;
   --info-bg: #18233d;
-  --focus: #f2a93b;
+  --focus: var(--brand-pip, #f2a93b);
   --shadow: none;
   --shadow-raised: 0 18px 48px rgb(0 0 0 / 50%);
   --glass: rgb(15 43 51 / 72%);
@@ -2568,7 +2570,7 @@ a soft fade and a slight scale, on the system's spring-like curve */
   max-width: 760px;
   margin: 0 auto;
   padding: 32px 20px;
-  font-family: "Inter Variable", sans-serif;
+  font-family: var(--font);
   line-height: 1.55;
 }
 

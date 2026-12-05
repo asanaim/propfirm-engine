@@ -8,7 +8,9 @@ function tokens(selector: string): Record<string, string> {
   const start = css.indexOf(`${selector} {`);
   const block = css.slice(start, css.indexOf("}", start));
   const found: Record<string, string> = {};
-  for (const m of block.matchAll(/--([a-z-]+):\s*(#[0-9a-f]{6})/g)) {
+  // a value, or a brand token's built-in fallback: var(--brand-ink, #0f2b33)
+  // (rule AC30: a brand's own colours are checked by the engine instead)
+  for (const m of block.matchAll(/--([a-z-]+):\s*(?:var\(--brand-[a-z-]+,\s*)?(#[0-9a-f]{6})/g)) {
     if (m[1] !== undefined && m[2] !== undefined) found[m[1]] = m[2];
   }
   return found;

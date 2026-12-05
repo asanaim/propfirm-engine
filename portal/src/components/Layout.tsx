@@ -1,10 +1,10 @@
 import { LogIn, LogOut, Moon, Sun, UserPlus } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "../auth/AuthProvider";
-import { config } from "../config";
 import { PolicyGate, PolicyLinks } from "../pages/PolicyPages";
 import { Link, usePath } from "../router";
 import { NewsletterForm } from "./Newsletter";
+import { useBrand } from "./Brand";
 import { FooterContact, MaintenanceBanner, TradingNoticeBanner, useSiteStatus } from "./SiteStatus";
 
 type Theme = "light" | "dark";
@@ -68,15 +68,16 @@ export function Layout({ children }: { children: ReactNode }) {
   const path = usePath();
   const [theme, toggle] = useTheme();
   const site = useSiteStatus();
+  const brand = useBrand();
   return (
     <>
       <a className="skip" href="#main">
         Skip to content
       </a>
       <header className="topbar">
-        <Link className="brand" href="/" aria-label={`${config.brand} home`}>
-          <img className="logo-on-light" src="/brand/logo.svg" alt="" width="108" height="26" />
-          <img className="logo-on-dark" src="/brand/logo-on-dark.svg" alt="" width="108" height="26" />
+        <Link className="brand" href="/" aria-label={`${brand.name} home`}>
+          <img className="logo-on-light" src={brand.logo} alt="" width="108" height="26" />
+          <img className="logo-on-dark" src={brand.logo_on_dark} alt="" width="108" height="26" />
         </Link>
         <nav aria-label="Main">
           <ul>

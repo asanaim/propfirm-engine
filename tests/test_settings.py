@@ -1311,3 +1311,25 @@ def test_the_price_providers_change_by_two_people_and_are_shown() -> None:
     assert api("GET", "/admin/price-feeds", **kw).json()["backup"] == "none"  # not yet
     _approve(kw, put.json()["proposal"]["id"])
     assert api("GET", "/admin/price-feeds", **kw).json()["backup"] == "oanda"
+
+
+def test_the_brand_changes_by_two_people_and_is_public() -> None:
+    """Rule AC30: tokens, not CSS; a second person approves."""
+    kw = _staffed()
+    shown = api("GET", "/site/brand", signed_in=False, **kw).json()
+    assert (shown["name"], shown["tokens"]) == ("pipridge", None)
+    assert "manrope" in shown["fonts"]
+    body = {"name": "Acme Funded", "ink": "#1B2A4A", "pip": "#e0a020", "paper": "#fbfaf7",
+            "font": "manrope", "logo": "/brand/acme.svg", "logo_on_dark": "/brand/acme-dark.svg",
+            "reason": "rebrand after the sale"}  # fmt: skip
+    pale = api("PUT", "/admin/brand", body | {"ink": "#9aa0a6"}, **kw)
+    assert pale.status_code == 422 and "contrast" in pale.text, pale.text
+    put = api("PUT", "/admin/brand", body, **kw)
+    assert put.status_code == 200, put.text
+    assert api("GET", "/site/brand", signed_in=False, **kw).json()["tokens"] is None
+    _approve(kw, put.json()["proposal"]["id"])
+    after = api("GET", "/site/brand", signed_in=False, **kw).json()
+    assert (after["name"], after["ink"], after["font_family"]) == (
+        "Acme Funded", "#1b2a4a", "Manrope Variable"
+    )  # fmt: skip
+    assert after["tokens"]["ink"] == "#1b2a4a"

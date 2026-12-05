@@ -138,9 +138,11 @@ def meta(
     seo: Mapping[str, object] | None,
     slugs: Sequence[str],
     page_titles: Mapping[str, str],
+    name: str = SITE_NAME,
 ) -> Meta:
     """The page's title, description, robots and image: the page's own
-    entry in the `seo` section, else the site wide one, else built in."""
+    entry in the `seo` section, else the site wide one, else built in. The
+    built-in wording names the brand in force, `name` (rule AC30)."""
     fields: Mapping[str, str] = {}
     items: Sequence[Mapping[str, str]] = ()
     if seo is not None:
@@ -149,12 +151,12 @@ def meta(
         items = raw_items if isinstance(raw_items, list) else ()
     own = next((i for i in items if i.get("path") == path), {})
     if not public(path, slugs):
-        return Meta(fields.get("site_title") or SITE_NAME, "", "noindex", "")
+        return Meta(fields.get("site_title") or name, "", "noindex", "")
     if path in PAGES:
-        title, description = PAGES[path]
+        title, description = (t.replace(SITE_NAME, name) for t in PAGES[path])
     else:
         page = page_titles.get(path[len(LEGAL) :], "Policy")
-        title, description = f"{page} | {SITE_NAME}", f"The {page} of {SITE_NAME}."
+        title, description = f"{page} | {name}", f"The {page} of {name}."
     return Meta(
         title=own.get("title") or (fields.get("site_title") if path == "/" else "") or title,
         description=own.get("description") or fields.get("description") or description,
@@ -163,7 +165,7 @@ def meta(
     )
 
 
-def head_html(path: str, m: Meta, base_url: str) -> str:
+def head_html(path: str, m: Meta, base_url: str, name: str = SITE_NAME) -> str:
     """The tags for the page's <head>."""
     url = base_url.rstrip("/") + path
     tags = [
@@ -176,7 +178,7 @@ def head_html(path: str, m: Meta, base_url: str) -> str:
         tags += [
             f'<link rel="canonical" href="{_e(url)}" />',
             '<meta property="og:type" content="website" />',
-            f'<meta property="og:site_name" content="{_e(SITE_NAME)}" />',
+            f'<meta property="og:site_name" content="{_e(name)}" />',
             f'<meta property="og:title" content="{_e(m.title)}" />',
             f'<meta property="og:description" content="{_e(m.description)}" />',
             f'<meta property="og:url" content="{_e(url)}" />',
