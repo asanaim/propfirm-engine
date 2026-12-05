@@ -1,0 +1,15 @@
+{
+  "note": "Values in old file versions that the secret scan flags and a person reviewed (D-15.20). Each is public or test data; the current files mark the same lines with pragma: allowlist. A new entry needs a reason.",
+  "reviewed": "2026-12-05",
+  "accepted": [
+    {"hashed_secret": "cb6d4b8449efc61f26d7c526c9be163824bf17ed", "path": "scripts/history_secrets.py", "reason": "the pinned scanner name detect-secrets==1.5.0 (commit fb065b7, before its allowlist comment)"},
+    {"hashed_secret": "ac4ae97285c19b13201deb9b192d921316db3447", "path": "tests/test_sale_evidence.py", "reason": "the placeholder h1 in a test baseline (commit fb065b7, before its allowlist comment)"},
+    {"hashed_secret": "bf1c365741a4bfb5fee5c3150335ab4f867a4d9a", "path": "tests/test_sale_evidence.py", "reason": "the placeholder h2 in a test reviewed list (commit fb065b7, before its allowlist comment)"},
+    {"hashed_secret": "f8c6f1ff98c5ee78c27d34a3ca68f35ad79847af", "path": "src/propfirm/customers/referrals.py", "reason": "the referral code alphabet (letters and digits without 0, O, 1, I), not a secret"},
+    {"hashed_secret": "64b2ab451b262e4c36c33983837bc410d2f0a2e3", "path": "tests/test_rails.py", "reason": "first half of a test HMAC signature computed with the test key test-ipn-secret over a fixed test payload"},
+    {"hashed_secret": "7ce4aa373cef56462231efb7e59b0fa24b8355b3", "path": "tests/test_rails.py", "reason": "second half of the same test HMAC signature"},
+    {"hashed_secret": "8820d7416a0dccd6e63aaea54594009f53468519", "path": "tests/test_networks.py", "reason": "Keccak-256 of the empty string, a published test vector"},
+    {"hashed_secret": "f36e265808b889848f115c833cd77550842c8be9", "path": "tests/test_networks.py", "reason": "Keccak-256 of \"abc\", a published test vector"},
+    {"hashed_secret": "0daeb07734aee5e2e6ff90d162c5b261bc691a08", "path": "tests/test_networks.py", "reason": "a deliberately malformed variant of the EIP-55 sample address 0x5aAeb6...BeAed (a public test vector), used to test that bad addresses are refused"}
+  ]
+}
