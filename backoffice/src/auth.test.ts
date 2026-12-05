@@ -68,6 +68,29 @@ describe("a sign-in the API does not accept is explained, never a silent return"
   });
 });
 
+describe("the reason survives the sign-out round trip (D-15.30 rehearsal)", () => {
+  it("keeps why a sign-in was refused across the page reload of a Keycloak sign-out", async () => {
+    // a first sign-in that only set up the authenticator app has no second
+    // factor; the Office signs out through Keycloak, which reloads the page
+    const m = manager();
+    const refusedOnce = authProvider(m as unknown as UserManager, api(() => Promise.reject(new StepUpRequired("mfa_required", "staff sign in with a second factor"))));
+    await expect(refusedOnce.checkAuth({})).rejects.toThrow("sign-in not accepted");
+    expect(sessionStorage.getItem("pipridge.office.signInProblem")).toMatch(/no second factor.*set up the authenticator app/);
+    vi.resetModules();
+    const reloaded = await import("./auth");
+    expect(reloaded.signInProblem()).toMatch(/no second factor/);
+    await reloaded.authProvider(m as unknown as UserManager, api(() => Promise.resolve({}))).login({});
+    expect(reloaded.signInProblem()).toBeNull();
+    expect(sessionStorage.getItem("pipridge.office.signInProblem")).toBeNull();
+  });
+
+  it("explains a plain refusal that signs the Office out", async () => {
+    const provider = authProvider(manager() as unknown as UserManager, api(() => Promise.resolve({})));
+    await expect(provider.checkError(new ApiError(401, null, "invalid token"))).rejects.toThrow("signed out");
+    expect(signInProblem()).toMatch(/did not accept this sign-in \(invalid token\)/);
+  });
+});
+
 describe("a sign-in answer that cannot be redeemed", () => {
   it("explains a reused or old callback and keeps sign-ins open for 30 minutes", () => {
     expect(callbackProblemText(new Error("No matching state found in storage"))).toMatch(/reloaded or opened again.*30 minutes\. Sign in again\./);

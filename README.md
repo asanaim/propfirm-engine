@@ -49,6 +49,11 @@ also *Prop Firm Plan v4 (Audited)*.
 If only the Keycloak test fails to log in a test user, the Keycloak volume
 holds an older realm: remove it as `config/keycloak/README.md` describes.
 
+## Production
+
+One Linux server, `deploy/install.sh`: see `deploy/README.md` (server, DNS,
+install, first owners, update, backup, restore, rollback, the rehearsal).
+
 ## Run the platform locally (P2, synthetic prices)
 
 ```
@@ -981,3 +986,5 @@ or rules uses floating point.
     runtime image
   - [x] 7b: security audit trail: hash-chained, anchored, checked, shipped to a SIEM;
     back-office security log
+  - [x] 7c: production install, backup and restore scripts with a rehearsed run
+    (D-15.30; `deploy/README.md`); the drill on the real staging server remains

@@ -17,6 +17,7 @@ id triggers one refetch (Keycloak key rotation), at most every 30 seconds,
 so a stream of forged key ids cannot hammer Keycloak.
 """
 
+import asyncio
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -77,7 +78,10 @@ class StaticKeys:
 
 
 class JwksKeys:
-    """The realm's published keys, cached; refetched for an unknown key id."""
+    """The realm's published keys, cached; refetched for an unknown key id.
+
+    One fetch at a time: a request that arrives while a fetch is in flight
+    waits for it rather than refusing the token (D-15.30)."""
 
     def __init__(self, url: str, client: httpx.AsyncClient, min_refresh_s: float = 30) -> None:
         self._url = url
@@ -85,10 +89,16 @@ class JwksKeys:
         self._keys: dict[str, Any] = {}
         self._fetched_at = float("-inf")
         self._min_refresh_s = min_refresh_s
+        self._lock = asyncio.Lock()
 
     async def key(self, kid: str) -> Any:
-        if kid not in self._keys and time.monotonic() - self._fetched_at >= self._min_refresh_s:
-            await self._refresh()
+        if kid not in self._keys:
+            async with self._lock:
+                if (
+                    kid not in self._keys
+                    and time.monotonic() - self._fetched_at >= self._min_refresh_s
+                ):
+                    await self._refresh()
         found = self._keys.get(kid)
         if found is None:
             raise AuthError("unknown signing key")

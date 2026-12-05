@@ -1,0 +1,163 @@
+"""The production deployment (D-15.30): compose.prod.yaml over compose.yaml and
+compose.live.yaml, the edge's Caddyfile and the install, backup and restore
+scripts. The merged configuration is resolved by Docker Compose itself, as
+deploy/install.sh resolves it."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+FILES = ["compose.yaml", "compose.live.yaml", "compose.prod.yaml"]
+SETTINGS = {
+    "SITE_DOMAIN": "site.example.test",
+    "OFFICE_DOMAIN": "office.example.test",
+    "AUTH_DOMAIN": "auth.example.test",
+    "ACME_EMAIL": "ops@example.test",
+    "POSTGRES_PASSWORD": "pg-secret",
+    "KEYCLOAK_DB_PASSWORD": "kc-db-secret",
+    "KEYCLOAK_ADMIN_PASSWORD": "kc-admin-secret",
+    "STAFF_IDP_CLIENT_SECRET": "cutoff-secret",
+    "PROPFIRM_SECRETS_KEY": "secrets-key",
+    "TWELVE_DATA_API_KEY": "td-key",
+}
+compose_missing = shutil.which("docker") is None
+needs_compose = pytest.mark.skipif(compose_missing, reason="Docker Compose is not installed")
+
+
+def _config(env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    command = ["docker", "compose", "--project-directory", str(ROOT)]
+    for name in FILES:
+        command += ["-f", str(ROOT / name)]
+    command += ["--profile", "platform", "--profile", "setup", "config", "--format", "json"]
+    # only the given settings: nothing from the developer's own .env
+    clean = {"PATH": "/usr/bin:/bin:/usr/local/bin", "HOME": "/tmp", **env}
+    return subprocess.run(command, capture_output=True, text=True, env=clean, check=False)
+
+
+@pytest.fixture(scope="module")
+def services() -> dict[str, Any]:
+    if compose_missing:
+        pytest.skip("Docker Compose is not installed")
+    done = _config(SETTINGS)
+    assert done.returncode == 0, done.stderr
+    resolved: dict[str, Any] = json.loads(done.stdout)["services"]
+    return resolved
+
+
+@needs_compose
+def test_only_the_edge_listens_on_the_network(services: dict[str, Any]) -> None:
+    published = {name for name, s in services.items() if s.get("ports")}
+    assert published == {"edge"}
+    ports = {(p["target"], p.get("protocol", "tcp")) for p in services["edge"]["ports"]}
+    assert ports == {(80, "tcp"), (443, "tcp"), (443, "udp")}
+
+
+@needs_compose
+def test_every_long_running_service_restarts_after_a_reboot(services: dict[str, Any]) -> None:
+    one_shot = {"anchors-init", "keycloak-theme"}
+    for name, service in services.items():
+        if name not in one_shot:
+            assert service.get("restart") == "unless-stopped", name
+
+
+@needs_compose
+def test_no_synthetic_prices_and_no_sandbox(services: dict[str, Any]) -> None:
+    assert "feeder" not in services  # CLAUDE.md: synthetic prices never live
+    for name in ("engine", "api", "projector", "scheduler", "twelvedata"):
+        assert services[name]["environment"]["PROPFIRM_PRICE_SOURCE"] == "twelve_data"
+    assert services["api"]["environment"]["PROPFIRM_SANDBOX"] == "0"
+
+
+@needs_compose
+def test_the_public_addresses_reach_every_part(services: dict[str, Any]) -> None:
+    api = services["api"]["environment"]
+    assert api["OIDC_ISSUER"] == "https://auth.example.test/realms/propfirm"
+    assert api["PROPFIRM_PUBLIC_URL"] == "https://site.example.test"
+    keycloak = services["keycloak"]
+    assert keycloak["command"] == ["start", "--import-realm"]  # not start-dev
+    assert keycloak["environment"]["KC_HOSTNAME"] == "https://auth.example.test"
+    assert keycloak["environment"]["KC_DB"] == "postgres"
+    for web in ("portal", "backoffice"):
+        args = services[web]["build"]["args"]
+        assert args["VITE_OIDC_AUTHORITY"] == "https://auth.example.test/realms/propfirm"
+        assert services[web]["environment"]["OIDC_ORIGIN"] == "https://auth.example.test"
+    setup = services["keycloak-theme"]["environment"]
+    assert setup["PIPRIDGE_PRODUCTION"] == "1"
+    assert setup["SITE_URL"] == "https://site.example.test"
+    assert setup["OFFICE_URL"] == "https://office.example.test"
+
+
+@needs_compose
+def test_every_engine_service_uses_the_production_database_password(
+    services: dict[str, Any],
+) -> None:
+    for name, service in services.items():
+        url = (service.get("environment") or {}).get("DATABASE_URL")
+        if url is not None:
+            assert ":pg-secret@" in url, name
+            assert "propfirm-dev" not in url, name
+
+
+@needs_compose
+@pytest.mark.parametrize("missing", sorted(SETTINGS))
+def test_a_missing_setting_stops_the_start(missing: str) -> None:
+    done = _config({k: v for k, v in SETTINGS.items() if k != missing})
+    assert done.returncode != 0
+    assert missing in done.stderr
+
+
+def test_the_sign_in_servers_administration_is_not_public() -> None:
+    caddy = (ROOT / "deploy" / "Caddyfile").read_text("utf-8")
+    auth = caddy.split("{$AUTH_DOMAIN} {", 1)[1]
+    assert "@admin path /admin /admin/*" in auth
+    assert 'respond @admin "Not available here" 403' in auth
+    office = caddy.split("{$OFFICE_DOMAIN} {", 1)[1].split("\n}\n", 1)[0]
+    assert "not remote_ip {$OFFICE_ALLOW}" in office
+
+
+@pytest.mark.parametrize(
+    "name", ["install.sh", "backup.sh", "restore.sh", "owner-login.sh", "postgres-init.sh"]
+)
+def test_the_scripts_parse_and_stop_on_errors(name: str) -> None:
+    script = ROOT / "deploy" / name
+    assert script.stat().st_mode & 0o111, f"{name} is not executable"
+    text = script.read_text("utf-8")
+    assert "set -euo pipefail" in text or (text.startswith("#!/bin/sh") and "set -eu" in text)
+    done = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+
+
+def test_secrets_and_backups_stay_out_of_the_repository() -> None:
+    ignored = (ROOT / ".gitignore").read_text("utf-8").splitlines()
+    assert ".env.prod" in ignored
+    assert "backups/" in ignored
+    install = (ROOT / "deploy" / "install.sh").read_text("utf-8")
+    assert "umask 077" in install  # .env.prod readable by its owner only
+    assert "umask 077" in (ROOT / "deploy" / "backup.sh").read_text("utf-8")
+
+
+def test_a_restore_refuses_a_server_that_holds_data() -> None:
+    restore = (ROOT / "deploy" / "restore.sh").read_text("utf-8")
+    check = restore.index('if [[ "$tables" != "0" ]]')
+    assert check < restore.index("gunzip -c")
+    assert "sha256sum -c" in restore
+
+
+def test_backups_are_kept_30_days_at_most() -> None:
+    # licensed prices: kept at most 30 days after the subscription ends
+    backup = (ROOT / "deploy" / "backup.sh").read_text("utf-8")
+    assert "-mtime +30" in backup
+    assert "-name '20[0-9][0-9][01][0-9][0-3][0-9]T*Z'" in backup  # its own folders only
+
+
+def test_the_owners_reach_the_api() -> None:
+    prod = (ROOT / "compose.prod.yaml").read_text("utf-8")
+    assert "STAFF_OWNERS: ${STAFF_OWNERS:-}" in prod
+    owner = (ROOT / "deploy" / "owner-login.sh").read_text("utf-8")
+    assert '"UPDATE_PASSWORD","CONFIGURE_TOTP"' in owner  # their own password and app
+    assert "--temporary" in owner

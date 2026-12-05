@@ -121,3 +121,26 @@ def test_jwks_keys_refresh_on_rotation_but_not_on_every_unknown_kid() -> None:
         await client.aclose()
 
     asyncio.run(scenario())
+
+
+def test_jwks_keys_requests_arriving_together_wait_for_the_one_fetch() -> None:
+    # found in the deployment rehearsal (D-15.30): the first sign-in sends two
+    # API calls at once; the second saw a fetch already started, skipped its
+    # own and refused the token ("unknown signing key")
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(KEY.public_key()))
+    calls: list[int] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        await asyncio.sleep(0.05)  # the fetch is still in flight for the second
+        return httpx.Response(200, json={"keys": [{**jwk, "kid": KID, "alg": "RS256"}]})
+
+    async def scenario() -> None:
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        source = JwksKeys("http://kc/certs", client, min_refresh_s=30)
+        first, second = await asyncio.gather(source.key(KID), source.key(KID))
+        assert first is not None and second is not None
+        assert len(calls) == 1  # one fetch served both
+        await client.aclose()
+
+    asyncio.run(scenario())

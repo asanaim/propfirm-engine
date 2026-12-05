@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Install pipridge on an empty Linux server (D-15.30). Run from the
+# repository's folder, as a user who may run docker:
+#
+#   deploy/install.sh --site example.com --office office.example.com \
+#     --auth auth.example.com --email ops@example.com
+#
+# First run: writes .env.prod with new random secrets (mode 600; keep a copy
+# with the other production secrets: losing PROPFIRM_SECRETS_KEY makes the
+# stored payment secrets unreadable), asks for the Twelve Data key, builds
+# and starts the platform, sets up the sign-in server and checks every
+# service. A later run keeps .env.prod and updates to the code checked out.
+#
+# Environment: TWELVE_DATA_API_KEY (else asked), PIPRIDGE_COMPOSE_EXTRA.
+# --rehearsal: certificates from Caddy's own authority instead of Let's
+# Encrypt, a placeholder price key, for a run without public DNS.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+site="" office="" auth="" email="" rehearsal=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --site) site="$2"; shift 2 ;;
+    --office) office="$2"; shift 2 ;;
+    --auth) auth="$2"; shift 2 ;;
+    --email) email="$2"; shift 2 ;;
+    --rehearsal) rehearsal=1; shift ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+
+say() { printf '\n== %s\n' "$*"; }
+fail() { printf 'STOPPED: %s\n' "$*" >&2; exit 1; }
+started=$(date +%s)
+
+say "1/6 checks"
+command -v docker >/dev/null || fail "Docker is not installed (https://docs.docker.com/engine/install/)"
+docker compose version >/dev/null 2>&1 || fail "the Docker Compose plugin is missing"
+docker info >/dev/null 2>&1 || fail "Docker is not running, or this user may not use it"
+mem_kb=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+(( mem_kb >= 3800000 )) || echo "warning: $((mem_kb / 1024)) MB of memory; 4 GB or more is advised"
+free_kb=$(df -Pk . | awk 'NR==2 {print $4}')
+(( free_kb >= 10000000 )) || echo "warning: $((free_kb / 1024 / 1024)) GB free on disk; 20 GB or more is advised"
+
+say "2/6 settings (.env.prod)"
+secret() { head -c 32 /dev/urandom | base64 | tr -d '\n'; }
+word() { head -c 24 /dev/urandom | base64 | tr -d '\n/+='; }
+if [[ ! -f .env.prod ]]; then
+  [[ -n "$site" && -n "$office" && -n "$auth" && -n "$email" ]] \
+    || fail "first run: give --site, --office, --auth and --email"
+  key="${TWELVE_DATA_API_KEY:-}"
+  if [[ -z "$key" && $rehearsal == 1 ]]; then key="rehearsal-no-prices"; fi
+  if [[ -z "$key" ]]; then
+    read -r -s -p "Twelve Data API key (not shown): " key
+    echo
+  fi
+  [[ -n "$key" ]] || fail "a Twelve Data key is needed (prices; CLAUDE.md: no synthetic prices live)"
+  umask 077
+  {
+    echo "# pipridge production settings, written $(date -u +%FT%TZ) by deploy/install.sh"
+    echo "# Secrets: keep a copy with the firm's other production secrets."
+    echo "SITE_DOMAIN=$site"
+    echo "OFFICE_DOMAIN=$office"
+    echo "AUTH_DOMAIN=$auth"
+    echo "ACME_EMAIL=$email"
+    if [[ $rehearsal == 1 ]]; then echo "EDGE_TLS=internal"; fi
+    echo "POSTGRES_PASSWORD=$(word)"
+    echo "KEYCLOAK_DB_PASSWORD=$(word)"
+    echo "KEYCLOAK_ADMIN_PASSWORD=$(word)"
+    echo "STAFF_IDP_CLIENT_SECRET=$(word)"
+    echo "PROPFIRM_SECRETS_KEY=$(secret)"
+    echo "TWELVE_DATA_API_KEY=$key"
+    echo "PIPRIDGE_REVISION=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+  } > .env.prod
+  echo "written .env.prod (600)"
+else
+  sed -i "s/^PIPRIDGE_REVISION=.*/PIPRIDGE_REVISION=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)/" .env.prod
+  echo "kept .env.prod"
+fi
+compose=(docker compose --env-file .env.prod -f compose.yaml -f compose.live.yaml -f compose.prod.yaml)
+# PIPRIDGE_COMPOSE_EXTRA: one more compose file, last (this host's own
+# changes; the rehearsal's build settings)
+if [[ -n "${PIPRIDGE_COMPOSE_EXTRA:-}" ]]; then compose+=(-f "$PIPRIDGE_COMPOSE_EXTRA"); fi
+"${compose[@]}" --profile platform config --quiet || fail "the settings are incomplete (see above)"
+
+say "3/6 build and start (several minutes the first time)"
+"${compose[@]}" --profile platform up -d --build --wait --wait-timeout 600
+
+say "4/6 sign-in server"
+"${compose[@]}" --profile platform --profile setup run --rm keycloak-theme
+
+say "5/6 checks"
+# read, not sourced: a value may hold spaces (STAFF_OWNERS's names)
+val() { sed -n "s/^$1=//p" .env.prod | tail -n 1; }
+SITE_DOMAIN=$(val SITE_DOMAIN) OFFICE_DOMAIN=$(val OFFICE_DOMAIN)
+AUTH_DOMAIN=$(val AUTH_DOMAIN) EDGE_TLS=$(val EDGE_TLS)
+command -v curl >/dev/null || fail "curl is needed for the checks"
+# through the edge on this server, with each public name (a rehearsal's
+# certificates come from Caddy's own authority: not checked)
+insecure=(); [[ "${EDGE_TLS:-}" == internal ]] && insecure=(-k)
+ok=1
+check() { # name url
+  local host
+  host=$(printf '%s' "$2" | sed -E 's#https://([^/]+).*#\1#')
+  if curl -fsS --noproxy "*" "${insecure[@]}" --max-time 20 --resolve "$host:443:127.0.0.1" -o /dev/null "$2"; then
+    echo "ok    $1"
+  else
+    echo "FAIL  $1 ($2)"; ok=0
+  fi
+}
+check "site" "https://$SITE_DOMAIN/"
+check "API" "https://$SITE_DOMAIN/api/health"
+check "sign-in" "https://$AUTH_DOMAIN/realms/propfirm/.well-known/openid-configuration"
+check "Office" "https://$OFFICE_DOMAIN/"
+running=$("${compose[@]}" --profile platform ps --status running --format '{{.Service}}' | sort -u | tr '\n' ' ')
+echo "running: $running"
+for s in postgres valkey keycloak api engine projector scheduler router twelvedata auditor portal backoffice edge; do
+  [[ " $running " == *" $s "* ]] || { echo "FAIL  $s is not running"; ok=0; }
+done
+
+say "6/6 done in $(( $(date +%s) - started )) s"
+if [[ $ok == 1 ]]; then
+  echo "Site:    https://$SITE_DOMAIN"
+  echo "Office:  https://$OFFICE_DOMAIN"
+  echo "Sign-in: https://$AUTH_DOMAIN"
+  echo "Next: create the two owners' logins (deploy/README.md, \"First owners\")."
+else
+  fail "a check failed: '${compose[*]} logs <service>' shows why"
+fi

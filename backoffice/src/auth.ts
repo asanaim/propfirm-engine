@@ -44,11 +44,29 @@ export function refusedSignIn(): "not_staff" | "wrong_app" | null {
 }
 
 /** Why the last sign-in did not open the Office, in words, when it was
-not a trader's login: shown on the sign-in page, never a silent return. */
+not a trader's login: shown on the sign-in page, never a silent return.
+Kept in the tab's session storage too: signing out through Keycloak
+reloads the page, which would lose it (D-15.30). */
 let problem: string | null = null;
+const PROBLEM_KEY = "pipridge.office.signInProblem";
+
+function setProblem(text: string | null): void {
+  problem = text;
+  try {
+    if (text === null) sessionStorage.removeItem(PROBLEM_KEY);
+    else sessionStorage.setItem(PROBLEM_KEY, text);
+  } catch {
+    // storage unavailable: the reason stays for this page only
+  }
+}
 
 export function signInProblem(): string | null {
-  return problem;
+  if (problem !== null) return problem;
+  try {
+    return sessionStorage.getItem(PROBLEM_KEY);
+  } catch {
+    return null;
+  }
 }
 
 /** How old a sign-in may be when it comes back (Keycloak's login timeout). */
@@ -65,13 +83,13 @@ export function callbackProblemText(error: unknown): string {
 
 /** Remember why the callback failed, to show on the sign-in page. */
 export function noteCallbackProblem(error: unknown): void {
-  problem = callbackProblemText(error);
+  setProblem(callbackProblemText(error));
 }
 
 /** The words for a sign-in the API did not accept. */
 export function problemText(error: unknown): string {
   if (error instanceof StepUpRequired || (error instanceof ApiError && error.code === "mfa_required")) {
-    return "This sign-in had no second factor. Sign in again and enter the code from your authenticator app.";
+    return "This sign-in had no second factor (a first sign-in that only set up the authenticator app has none). Sign in again and enter the code from your authenticator app.";
   }
   if (error instanceof ApiError && error.status === 401) {
     return `The API did not accept this sign-in (${error.message}). Sign in again; if this repeats, the API's identity settings (OIDC_ISSUER, OIDC_JWKS_URL) do not match the sign-in server.`;
@@ -138,7 +156,7 @@ export function authProvider(manager: UserManager, api: Api): AuthProvider {
     async login() {
       const back = window.location.hash === "#/login" ? "" : window.location.hash;
       refused = null;
-      problem = null;
+      setProblem(null);
       // D-14.19: always ask for the password and second factor here; a
       // Keycloak session opened in the trader portal is never reused
       await manager.signinRedirect({ prompt: "login", state: { returnTo: back } });
@@ -167,7 +185,7 @@ export function authProvider(manager: UserManager, api: Api): AuthProvider {
         if (error instanceof ApiError && error.status === 403) return; // screening: its own screen
         // anything else would leave a blank Office or a silent return to the
         // sign-in page: sign out here and say why on the sign-in page
-        problem = problemText(error);
+        setProblem(problemText(error));
         current = null;
         staffMe.drop();
         await manager.removeUser();
@@ -176,7 +194,10 @@ export function authProvider(manager: UserManager, api: Api): AuthProvider {
     },
     checkError(error: unknown) {
       if (error instanceof StepUpRequired) return Promise.resolve(); // shown with its own button
-      if (error instanceof ApiError && error.status === 401) return Promise.reject(new Error("signed out"));
+      if (error instanceof ApiError && error.status === 401) {
+        setProblem(problemText(error));
+        return Promise.reject(new Error("signed out"));
+      }
       return Promise.resolve();
     },
     async getIdentity() {
