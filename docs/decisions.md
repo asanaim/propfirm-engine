@@ -1607,3 +1607,26 @@ copyleft packages rather than rely on their exceptions.
 - `uv export` for pip-audit and the licence list leaves out workspace
   packages (`--no-emit-workspace`): the stand-in is our code, not a
   dependency with advisories.
+
+D-15.22, start-up paths under test; the API creates the read model (5 Dec
+2026). Follows D-15.20's lowest covered modules.
+- The production start-up of the API (`propfirm.api.main.lifespan`, from
+  the environment alone, sandbox mode) and the auditor service and audit
+  check (`propfirm.audit.service`) now run in the integration tests:
+  every service built against PostgreSQL and Valkey, the background
+  rounds run with no logged failure, and a clean shutdown. `api/main.py`
+  rose from 22.6% to 67%, `audit/service.py` from 0% to 86%; the total
+  from 89.27% to 90.27%, and the floor from 89% to 90%.
+- Defect found by those tests and fixed: on a new database the API's
+  cluster, detector and cohort rounds failed every second until the
+  projector, a separate service with no start-up order against the API,
+  had created the read tables (`account_events`). The API now creates
+  them at start-up with the projector's own statements
+  (`ensure_read_model`, idempotent, serialised by a transaction lock so
+  both may run at once).
+- Not covered: after a licensed-data purge drops the read tables, those
+  rounds fail until the projector recreates them; the purge is a rare,
+  deliberate step (CLAUDE.md data licensing, D-15.4), and the errors are the signal that
+  replay is stopped.
+- The audit service's `_main` takes an optional stop event; production
+  still stops on SIGTERM or SIGINT.

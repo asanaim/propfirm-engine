@@ -25,12 +25,14 @@ from typing import Any, Self
 import asyncpg
 
 from propfirm.journal.machine import CODEC
+from propfirm.pgschema import Conn
 from propfirm.service._wait import wait_or_stop
 from propfirm.service.config import ServiceConfig
 from propfirm.service.jsonview import view
 
 _NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 _LOCK_CLASS = 0x70726F6A  # "proj"
+_DDL_LOCK_CLASS = 0x70646C6C  # "pdll": creating the tables, held for one transaction
 
 _DDL = """
 CREATE SCHEMA IF NOT EXISTS {r};
@@ -63,6 +65,17 @@ CREATE TABLE IF NOT EXISTS {r}.bars (
 """
 
 MINUTE_MS = 60_000
+
+
+async def ensure_read_model(conn: Conn, read_schema: str) -> None:
+    """Create the read schema's tables if missing. Idempotent and serialised
+    (a transaction lock), so the projector and the API, which reads these
+    tables, can both call it at start-up: the API's rounds then never meet
+    a new database before the projector has run."""
+    read = _check(read_schema)
+    async with conn.transaction():
+        await conn.execute("SELECT pg_advisory_xact_lock($1, hashtext($2))", _DDL_LOCK_CLASS, read)
+        await conn.execute(_DDL.format(r=read))
 
 
 class Bar:
@@ -105,7 +118,7 @@ class Projector:
                 "SELECT pg_try_advisory_lock($1, hashtext($2))", _LOCK_CLASS, read
             ):
                 raise ProjectorLockedError(f"read schema {read} has another projector")
-            await conn.execute(_DDL.format(r=read))
+            await ensure_read_model(conn, read)
         except BaseException:
             await conn.close()
             raise
