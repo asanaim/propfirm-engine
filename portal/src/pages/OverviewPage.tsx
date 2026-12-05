@@ -12,7 +12,8 @@ import { useReveal, useTilt } from "../lib/motion";
 import { Link } from "../router";
 import { RegisterForm } from "./RegisterForm";
 import { ClosedPage, useSiteStatus } from "../components/SiteStatus";
-import { useT } from "../components/Language";
+import { useSitePath, useT } from "../components/Language";
+import { tk } from "../lib/i18n";
 
 export function OverviewPage() {
   const t = useT();
@@ -59,11 +60,11 @@ type Step = { text: string; href: string; action: string };
 /** The one thing to do next, most urgent first. */
 export function nextStep(me: Me, live: Record<string, LiveAccount | undefined>): Step {
   const pending = me.orders.find((o) => o.status === "pending");
-  if (pending) return { text: `Your ${formatSize(pending.size_cents)} ${pending.product_id} order is waiting for payment.`, href: "/shop", action: "Complete payment" };
+  if (pending) return { text: `Your ${formatSize(pending.size_cents)} ${pending.product_id} order is waiting for payment.`, href: "/shop", action: tk("Complete payment") };
   const onboarding = me.onboardings.find((o) => ["verification", "verification_declined", "contract", "signature"].includes(o.status));
-  if (onboarding) return { text: "You passed. Finish your funded onboarding to get your funded account.", href: "/funded", action: "Continue onboarding" };
+  if (onboarding) return { text: tk("You passed. Finish your funded onboarding to get your funded account."), href: "/funded", action: tk("Continue onboarding") };
   const passed = me.accounts.find((a) => live[a.acc]?.status === "passed");
-  if (passed) return { text: `${passed.acc} passed its stage. Your next account is being prepared.`, href: "/accounts", action: "See accounts" };
+  if (passed) return { text: `${passed.acc} passed its stage. Your next account is being prepared.`, href: "/accounts", action: tk("See accounts") };
   const active = me.accounts.map((a) => live[a.acc]).find((l) => l?.status === "active");
   if (active) {
     const target = active.target_balance_cents;
@@ -71,12 +72,12 @@ export function nextStep(me: Me, live: Record<string, LiveAccount | undefined>):
       target === null
         ? `${active.account_id} is funded: trade within the loss limits and request a payout of your share.`
         : `${active.account_id}: ${formatCents(Math.max(0, target - active.balance_cents))} to the profit target.`;
-    return { text, href: `/accounts/${active.account_id}`, action: "Open the account" };
+    return { text, href: `/accounts/${active.account_id}`, action: tk("Open the account") };
   }
-  return { text: "Start with a challenge: pass the evaluation and trade a funded account.", href: "/shop", action: "Choose a challenge" };
+  return { text: "Start with a challenge: pass the evaluation and trade a funded account.", href: "/shop", action: tk("Choose a challenge") };
 }
 
-const STAGE_NAMES: Record<string, string> = { s1: "Stage 1", s2: "Stage 2", funded: "Funded" };
+const STAGE_NAMES: Record<string, string> = { s1: tk("Stage 1"), s2: tk("Stage 2"), funded: tk("Funded") };
 
 function AccountTile({ record, live }: { record: AccountRecord; live: LiveAccount | undefined }) {
   const t = useT();
@@ -102,7 +103,7 @@ function AccountTile({ record, live }: { record: AccountRecord; live: LiveAccoun
         <span className={`badge badge-${live.status}`}>{live.status}</span>
       </p>
       <p className="muted">
-        {formatSize(record.size_cents)} {record.product_id} · {STAGE_NAMES[live.rules.stage] ?? live.rules.stage}
+        {formatSize(record.size_cents)} {record.product_id} · {t(STAGE_NAMES[live.rules.stage] ?? live.rules.stage)}
       </p>
       <p className="acct-balance">{formatCents(live.equity_cents)}</p>
       <div className="acct-rings">
@@ -201,7 +202,7 @@ function Home({ me, mfa }: { me: Me; mfa: boolean }) {
     <div className="page home">
       <h1>{t("Hello, {first}", { first })}</h1>
       <section className="next-step" aria-label={t("Next step")}>
-        <p>{step.text}</p>
+        <p>{t(step.text)}</p>
         <Link className="button button-primary" href={step.href}>
           {step.action}
         </Link>
@@ -234,10 +235,10 @@ function Home({ me, mfa }: { me: Me; mfa: boolean }) {
 }
 
 const STEPS: { title: string; text: string }[] = [
-  { title: "Choose a challenge", text: "Pick the evaluation and account size that suit how you trade." },
-  { title: "Pass the evaluation", text: "Reach the profit target without breaking the daily or maximum loss." },
-  { title: "Trade a funded account", text: "Same rules, simulated capital, no evaluation target." },
-  { title: "Get paid", text: "Request a payout of your share of the profit." },
+  { title: tk("Choose a challenge"), text: tk("Pick the evaluation and account size that suit how you trade.") },
+  { title: tk("Pass the evaluation"), text: tk("Reach the profit target without breaking the daily or maximum loss.") },
+  { title: tk("Trade a funded account"), text: tk("Same rules, simulated capital, no evaluation target.") },
+  { title: tk("Get paid"), text: tk("Request a payout of your share of the profit.") },
 ];
 
 function cheapest(p: Product): number | undefined {
@@ -270,14 +271,15 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
   const api = useApi();
   const [products, setProducts] = useState<Product[] | null>(null);
   const [site, setSite] = useState<Site>({});
+  const sitePath = useSitePath();
   useEffect(() => {
     api.get<Product[]>("/catalogue").then(setProducts, () => {
       setProducts([]);
     });
-    api.get<Site>("/site").then(setSite, () => {
+    api.get<Site>(sitePath).then(setSite, () => {
       setSite({}); // the page's own words
     });
-  }, [api]);
+  }, [api, sitePath]);
   const hero = site.hero?.fields;
   const how = site.how;
   const steps = how !== undefined && how.items.length > 0 ? how.items.map((i) => ({ title: i.title ?? "", text: i.text ?? "" })) : STEPS;
@@ -375,8 +377,8 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
         <ol className="how-steps">
           {steps.map((s) => (
             <li key={s.title} data-reveal="">
-              <h3>{s.title}</h3>
-              <p className="muted">{s.text}</p>
+              <h3>{t(s.title)}</h3>
+              <p className="muted">{t(s.text)}</p>
             </li>
           ))}
         </ol>
@@ -449,27 +451,27 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
 challenge's own rules (rule AC08: no typed figures). */
 const FAQ: { q: string; a: string }[] = [
   {
-    q: "Is the trading real?",
+    q: tk("Is the trading real?"),
     a: "No. Every account here, in the evaluation and when funded, is simulated. You trade real market prices without risking your own money beyond the challenge fee.",
   },
   {
-    q: "How do I join?",
-    a: "Press Get started, create your account with your email and a password, and add an authenticator app. Then choose a challenge and pay for it.",
+    q: tk("How do I join?"),
+    a: tk("Press Get started, create your account with your email and a password, and add an authenticator app. Then choose a challenge and pay for it."),
   },
   {
-    q: "What are the rules?",
+    q: tk("What are the rules?"),
     a: "Each challenge shows its profit target, daily loss limit and maximum loss before you buy, and your account page shows them while you trade. The trading day resets at 17:00 New York time.",
   },
   {
-    q: "What happens when I pass?",
-    a: "We check your identity with our provider (a photo ID and a selfie), review the account, and you sign the funded agreement. Then your funded account opens.",
+    q: tk("What happens when I pass?"),
+    a: tk("We check your identity with our provider (a photo ID and a selfie), review the account, and you sign the funded agreement. Then your funded account opens."),
   },
   {
-    q: "How am I paid?",
-    a: "From a funded account you request a payout of your share of the profit. It is sent to your USDT wallet on the TRON network (TRC-20).",
+    q: tk("How am I paid?"),
+    a: tk("From a funded account you request a payout of your share of the profit. It is sent to your USDT wallet on the TRON network (TRC-20)."),
   },
   {
-    q: "Can I trade during news?",
-    a: "On funded accounts, trading around the restricted high-impact releases shown in the economic calendar is not allowed. Evaluations are not restricted.",
+    q: tk("Can I trade during news?"),
+    a: tk("On funded accounts, trading around the restricted high-impact releases shown in the economic calendar is not allowed. Evaluations are not restricted."),
   },
 ];

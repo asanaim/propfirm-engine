@@ -5,6 +5,7 @@ import { formatCents, formatLots, formatPrice } from "../lib/money";
 import { parsePoints, parsePrice } from "../lib/price";
 import { describeOutcome, type Outcome } from "./OrderTicket";
 import { useT } from "./Language";
+import { tk } from "../lib/i18n";
 
 function useAction(digits: number) {
   const [busy, setBusy] = useState(false);
@@ -15,7 +16,7 @@ function useAction(digits: number) {
     try {
       setMessage(describeOutcome(await act(), digits));
     } catch (error) {
-      setMessage({ tone: "error", text: error instanceof Error ? error.message : "Failed." });
+      setMessage({ tone: "error", text: error instanceof Error ? error.message : tk("Failed.") });
     } finally {
       setBusy(false);
     }
@@ -24,10 +25,11 @@ function useAction(digits: number) {
 }
 
 function Message({ message }: { message: { tone: string; text: string } | null }) {
+  const t = useT();
   if (message === null) return null;
   return (
     <span className={message.tone === "error" ? "loss" : "muted"} role={message.tone === "error" ? "alert" : "status"}>
-      {message.text}
+      {t(message.text)}
     </span>
   );
 }
@@ -62,7 +64,7 @@ export function PositionRow({
   const tpPoints = tp.trim() === "" ? null : parsePrice(tp, digits);
   const valid = (sl.trim() === "" || slPoints !== null) && (tp.trim() === "" || tpPoints !== null);
   const base = `/accounts/${acc}/positions/${encodeURIComponent(p.position_id)}`;
-  const label = `${p.side === "buy" ? "Buy" : "Sell"} ${formatLots(p.volume)} ${p.symbol}`;
+  const label = `${p.side === "buy" ? t("Buy") : t("Sell")} ${formatLots(p.volume)} ${p.symbol}`;
   return (
     <tr>
       <th scope="row">{p.symbol}</th>
@@ -206,7 +208,7 @@ export function PendingRow({ acc, order, digits, canTrade }: { acc: string; orde
   );
 }
 
-const TRAILING_KIND = { buy: "Trailing buy", sell: "Trailing sell" } as const;
+const TRAILING_KIND = { buy: tk("Trailing buy"), sell: tk("Trailing sell") } as const;
 
 /** A working trailing order: its current level and its last move, with the
 as-of time (M09), and its cancel button. */
@@ -216,15 +218,15 @@ export function TrailingRow({ acc, order: o, digits, canTrade }: { acc: string; 
   const { busy, message, run } = useAction(digits);
   const what =
     o.kind === "entry"
-      ? `${TRAILING_KIND[o.side]} ${formatLots(o.volume ?? 0)} ${o.symbol}`
-      : `trailing stop of ${o.side} ${o.symbol} position ${o.position_id ?? ""}`;
-  const moved = o.moved_at === o.placed_at ? "set when placed" : "last moved";
+      ? `${t(TRAILING_KIND[o.side])} ${formatLots(o.volume ?? 0)} ${o.symbol}`
+      : t("trailing stop of {side} {symbol} position {position}", { side: t(o.side === "buy" ? "buy" : "sell"), symbol: o.symbol, position: o.position_id ?? "" });
+  const moved = o.moved_at === o.placed_at ? t("set when placed") : t("last moved");
   const asOf = new Date(o.moved_at).toLocaleTimeString(undefined, { timeStyle: "medium" });
   return (
     <tr>
       <th scope="row">{o.symbol}</th>
-      <td>{o.kind === "entry" ? TRAILING_KIND[o.side] : `Trailing stop · ${o.side} position`}</td>
-      <td>{o.volume === null ? "whole position" : formatLots(o.volume)}</td>
+      <td>{o.kind === "entry" ? t(TRAILING_KIND[o.side]) : t("Trailing stop · {side} position", { side: t(o.side === "buy" ? "buy" : "sell") })}</td>
+      <td>{o.volume === null ? t("whole position") : formatLots(o.volume)}</td>
       <td>
         {o.distance} / {o.step}
       </td>

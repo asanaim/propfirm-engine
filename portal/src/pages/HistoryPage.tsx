@@ -8,6 +8,7 @@ import { formatCents, formatLots, formatPrice } from "../lib/money";
 import { Link } from "../router";
 import { AccountTabs } from "./AccountPage";
 import { useT } from "../components/Language";
+import { tk } from "../lib/i18n";
 
 /** One record of the account's journal history (GET /accounts/{acc}/history). */
 export interface HistoryEvent {
@@ -87,13 +88,13 @@ export function tradesCsv(trades: Trade[], digitsOf: (symbol: string) => number)
 }
 
 const REASONS: Record<string, string> = {
-  client: "You closed it",
-  stop_loss: "Stop loss",
-  take_profit: "Take profit",
-  trailing_stop: "Trailing stop",
-  breach: "Rule breach",
-  void: "Account closed",
-  market_break: "Closed before the market break",
+  client: tk("You closed it"),
+  stop_loss: tk("Stop loss"),
+  take_profit: tk("Take profit"),
+  trailing_stop: tk("Trailing stop"),
+  breach: tk("Rule breach"),
+  void: tk("Account closed"),
+  market_break: tk("Closed before the market break"),
 };
 
 export function HistoryPage({ acc }: { acc: string }) {
@@ -155,18 +156,18 @@ export function HistoryPage({ acc }: { acc: string }) {
               </tr>
             </thead>
             <tbody>
-              {trades.map((t) => {
-                const digits = digitsOf(t.symbol);
+              {trades.map((trade) => {
+                const digits = digitsOf(trade.symbol);
                 return (
-                  <tr key={`${t.position_id}-${t.ts}`}>
-                    <td>{new Date(t.ts).toLocaleString()}</td>
-                    <th scope="row">{t.symbol}</th>
-                    <td>{t.side === "buy" ? "Buy" : "Sell"}</td>
-                    <td>{formatLots(t.volume)}</td>
-                    <td>{formatPrice(t.open_price, digits)}</td>
-                    <td>{formatPrice(t.close_price, digits)}</td>
-                    <td className={t.pnl_cents < 0 ? "loss" : undefined}>{formatCents(t.pnl_cents)}</td>
-                    <td>{REASONS[t.reason] ?? t.reason}</td>
+                  <tr key={`${trade.position_id}-${trade.ts}`}>
+                    <td>{new Date(trade.ts).toLocaleString()}</td>
+                    <th scope="row">{trade.symbol}</th>
+                    <td>{trade.side === "buy" ? t("Buy") : t("Sell")}</td>
+                    <td>{formatLots(trade.volume)}</td>
+                    <td>{formatPrice(trade.open_price, digits)}</td>
+                    <td>{formatPrice(trade.close_price, digits)}</td>
+                    <td className={trade.pnl_cents < 0 ? "loss" : undefined}>{formatCents(trade.pnl_cents)}</td>
+                    <td>{t(REASONS[trade.reason] ?? trade.reason)}</td>
                   </tr>
                 );
               })}

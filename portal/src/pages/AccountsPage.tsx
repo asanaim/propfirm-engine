@@ -4,13 +4,14 @@ import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatCents, formatDate, formatSize } from "../lib/money";
 import { Link } from "../router";
 import { useT } from "../components/Language";
+import { tk } from "../lib/i18n";
 
-const STAGES: Record<string, string> = { s1: "Stage 1", s2: "Stage 2", funded: "Funded" };
+const STAGES: Record<string, string> = { s1: tk("Stage 1"), s2: tk("Stage 2"), funded: tk("Funded") };
 const ORDER_STATUS: Record<string, string> = {
-  pending: "Awaiting payment",
-  paid: "Paid",
-  provisioned: "Account open",
-  failed: "Failed",
+  pending: tk("Awaiting payment"),
+  paid: tk("Paid"),
+  provisioned: tk("Account open"),
+  failed: tk("Failed"),
 };
 
 export function AccountsPage() {
@@ -67,7 +68,7 @@ export function AccountsPage() {
                   </th>
                   <td>{a.product_id}</td>
                   <td>{formatSize(a.size_cents)}</td>
-                  <td>{STAGES[a.stage] ?? a.stage}</td>
+                  <td>{t(STAGES[a.stage] ?? a.stage)}</td>
                   <td>{formatDate(a.created_at)}</td>
                 </tr>
               ))}

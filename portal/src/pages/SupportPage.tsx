@@ -225,7 +225,7 @@ function SupportDesk() {
         </label>
         {isDispute ? (
           targets.length === 0 ? (
-            <Notice>{t("{value} A dispute is raised once, within the time the trading terms allow.", { value: category === "breach_dispute" ? t("No breach of yours can be disputed now.") : t("No denied payout of yours can be disputed now.") })}</Notice>
+            <Notice>{t("{reason} A dispute is raised once, within the time the trading terms allow.", { reason: category === "breach_dispute" ? t("No breach of yours can be disputed now.") : t("No denied payout of yours can be disputed now.") })}</Notice>
           ) : (
             <label className="field">
               <span>{category === "breach_dispute" ? t("Breached account") : t("Denied payout")}</span>

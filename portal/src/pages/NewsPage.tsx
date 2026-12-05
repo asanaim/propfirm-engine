@@ -4,6 +4,7 @@ import { useApi } from "../api/ApiProvider";
 import { Problem } from "../components/Problem";
 import { Card, Loading } from "../components/ui";
 import { useT } from "../components/Language";
+import { tk } from "../lib/i18n";
 
 export interface NewsEvent {
   event_id: string;
@@ -21,14 +22,15 @@ export interface NewsEvent {
 export type Impact = "high" | "medium" | "low";
 
 export const IMPACT_LABEL: Record<Impact, string> = {
-  high: "High impact",
-  medium: "Medium impact",
-  low: "Low impact",
+  high: tk("High impact"),
+  medium: tk("Medium impact"),
+  low: tk("Low impact"),
 };
 
 /** The impact dot and its words (colour is never the only cue). */
 export function ImpactMark({ impact = "high" }: { impact?: Impact | undefined }) {
-  return <span className={`impact impact-${impact}`} role="img" aria-label={IMPACT_LABEL[impact]} title={IMPACT_LABEL[impact]} />;
+  const t = useT();
+  return <span className={`impact impact-${impact}`} role="img" aria-label={t(IMPACT_LABEL[impact])} title={t(IMPACT_LABEL[impact])} />;
 }
 
 const UTC = "UTC";
@@ -182,13 +184,13 @@ export function NewsPage() {
       </div>
       {shown.length === 0 ? (
         <Card>
-          <p>{t("No restricted releases are scheduled{value}.", { value: symbol === null ? "" : ` for ${symbol}` })}</p>
+          <p>{symbol === null ? t("No restricted releases are scheduled.") : t("No restricted releases are scheduled for {symbol}.", { symbol })}</p>
         </Card>
       ) : (
         byDay(shown, zone).map((g) => (
-          <section key={g.day} className="news-day" aria-label={g.label}>
+          <section key={g.day} className="news-day" aria-label={t(g.label)}>
             <h2>
-              {g.label}
+              {t(g.label)}
               {g.day === today && <span className="day-tag">{t("Today")}</span>}
               {g.day === tomorrow && <span className="day-tag">{t("Tomorrow")}</span>}
             </h2>
@@ -208,17 +210,18 @@ export function NewsPage() {
                       <ImpactMark impact={e.impact} />
                       {e.title ?? e.event_id}
                       {e.currency && <span className="badge">{e.currency}</span>}
-                      <span className={`badge impact-label impact-${e.impact ?? "high"}`}>{IMPACT_LABEL[e.impact ?? "high"]}</span>
+                      <span className={`badge impact-label impact-${e.impact ?? "high"}`}>{t(IMPACT_LABEL[e.impact ?? "high"])}</span>
                       {e.restricted !== false && <span className="badge restricted-label">{t("Restricted")}</span>}
                     </p>
-                    <p className="news-meta">{t("{clock} Restricted {start_ts}–{end_ts}{value}", { clock: <Clock aria-hidden="true" className="inline-icon" />, start_ts: time.format(e.start_ts), end_ts: time.format(e.end_ts), value: e.source && (
+                    <p className="news-meta">{t("{clock} Restricted {start}–{end}", { clock: <Clock aria-hidden="true" className="inline-icon" />, start: time.format(e.start_ts), end: time.format(e.end_ts) })}
+                      {e.source ? (
                         <>
                           {" · "}
                           <a href={e.source} target="_blank" rel="noopener noreferrer">
-                            Publisher&apos;s schedule <ExternalLink aria-hidden="true" className="inline-icon" />
+                            {t("Publisher's schedule")} <ExternalLink aria-hidden="true" className="inline-icon" />
                           </a>
                         </>
-                      ) })}</p>
+                      ) : null}</p>
                     <ul className="symbol-chips" aria-label={t("Symbols")}>
                       {e.symbols.map((s) => (
                         <li key={s}>{s}</li>

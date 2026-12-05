@@ -19,8 +19,19 @@ export interface LanguageRow {
 
 export interface LanguagesView {
   default: string;
+  /** the portal's own texts */
   keys: string[];
+  /** the approved website words (rule AC07), where each is shown */
+  site_keys?: { where: string; text: string }[];
   languages: LanguageRow[];
+}
+
+/** Every text to translate: the website's approved words first (where they
+are shown), then the portal's, each once. */
+export function textsToTranslate(view: LanguagesView): { key: string; where: string | null }[] {
+  const site = (view.site_keys ?? []).map((w) => ({ key: w.text, where: w.where }));
+  const seen = new Set(site.map((w) => w.key));
+  return [...site, ...view.keys.filter((k) => !seen.has(k)).map((k) => ({ key: k, where: null }))];
 }
 
 interface Details {
@@ -86,7 +97,7 @@ export function LanguagesPage() {
     <Stack spacing={2.5} sx={{ mt: 2, mb: 4 }}>
       <Title title="Languages" />
       <Typography color="text.secondary">
-        The portal is written in English, which is always offered. Each language added here appears on the portal's picker once approved and switched on. A text not yet translated shows in English. A translation must keep the placeholders in braces and the same figures, and may not contain markup. Approved website sections and policy pages are not translated here.
+        The portal is written in English, which is always offered. Each language added here appears on the portal's picker once approved and switched on. A text not yet translated shows in English. A translation must keep the placeholders in braces and the same figures, and may not contain markup. The approved website sections are translated here too; when a section's English is changed, its old translation no longer applies until the new words are translated. Policy pages and emails stay in English, the version that binds.
       </Typography>
       {message === null ? null : <Alert severity={message.startsWith("Proposed") ? "success" : "error"}>{message}</Alert>}
       {result.state === "loading" ? <Typography color="text.secondary">Loading…</Typography> : null}
@@ -142,7 +153,7 @@ export function LanguagesPage() {
         </Card>
       ) : null}
       {editing === null ? null : <LanguageForm start={editing} isNew={editing.code === ""} onClose={() => { setEditing(null); }} onDone={proposed} />}
-      {translating === null || result.state !== "ready" ? null : <TranslateForm language={translating} keys={result.data.keys} canChange={canChange} onClose={() => { setTranslating(null); }} onDone={proposed} />}
+      {translating === null || result.state !== "ready" ? null : <TranslateForm language={translating} entries={textsToTranslate(result.data)} canChange={canChange} onClose={() => { setTranslating(null); }} onDone={proposed} />}
     </Stack>
   );
 }
@@ -200,8 +211,10 @@ function LanguageForm({ start, isNew, onClose, onDone }: { start: Details; isNew
 }
 
 /** Every text the portal shows, with its translation in this language. */
-function TranslateForm({ language, keys, canChange, onClose, onDone }: { language: Details; keys: string[]; canChange: boolean; onClose: () => void; onDone: () => void }) {
+function TranslateForm({ language, entries, canChange, onClose, onDone }: { language: Details; entries: { key: string; where: string | null }[]; canChange: boolean; onClose: () => void; onDone: () => void }) {
   const { api } = useBackOffice();
+  const keys = entries.map((e) => e.key);
+  const where = new Map(entries.map((e) => [e.key, e.where]));
   const [texts, setTexts] = useState<Record<string, string>>(() => Object.fromEntries(keys.map((k) => [k, language.texts[k] ?? ""])));
   const [missingOnly, setMissingOnly] = useState(false);
   const [reason, setReason] = useState("");
@@ -227,7 +240,7 @@ function TranslateForm({ language, keys, canChange, onClose, onDone }: { languag
             disabled={!canChange}
             multiline
             error={issue !== null}
-            helperText={issue ?? (placeholders(k).length > 0 ? `Keep ${placeholders(k).join(" ")}` : undefined)}
+            helperText={issue ?? ([where.get(k) === null || where.get(k) === undefined ? null : `Website: ${String(where.get(k))}`, placeholders(k).length > 0 ? `Keep ${placeholders(k).join(" ")}` : null].filter((x) => x !== null).join(". ") || undefined)}
             onChange={(e) => { setTexts({ ...texts, [k]: e.target.value }); }}
             slotProps={{ htmlInput: { lang: language.code, dir: language.direction, maxLength: 1000 } }}
           />

@@ -111,3 +111,10 @@ export function LanguagePicker() {
     </label>
   );
 }
+
+/** The path of the approved website sections in the language chosen
+(rule AC18): the server translates their words and fills the figures. */
+export function useSitePath(): string {
+  const { current } = useLanguage();
+  return current.code === ENGLISH.code ? "/site" : `/site?lang=${encodeURIComponent(current.code)}`;
+}

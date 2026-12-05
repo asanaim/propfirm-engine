@@ -6,6 +6,7 @@ import { parseLots, parsePoints, parsePrice, rejection } from "../lib/price";
 import { Problem } from "./Problem";
 import { Button, Card, Notice } from "./ui";
 import { useT } from "./Language";
+import { tk } from "../lib/i18n";
 
 export interface Outcome {
   status: "done" | "rejected" | "pending";
@@ -24,10 +25,10 @@ export function describeOutcome(outcome: Outcome, digits: number): { tone: "ok" 
   if (placed?.level !== undefined) return { tone: "ok", text: `Order placed at ${formatPrice(placed.level, digits)}.` };
   const trailing = events.find((e) => e.type === "TrailingPlaced");
   if (trailing?.level !== undefined) return { tone: "ok", text: `Trailing order working at ${formatPrice(trailing.level, digits)}.` };
-  if (events.some((e) => e.type === "PositionClosed")) return { tone: "ok", text: "Closed." };
-  if (events.some((e) => e.type === "StopsModified")) return { tone: "ok", text: "Stops changed." };
-  if (events.some((e) => e.type === "OrderCancelled")) return { tone: "ok", text: "Order cancelled." };
-  return { tone: "ok", text: "Done." };
+  if (events.some((e) => e.type === "PositionClosed")) return { tone: "ok", text: tk("Closed.") };
+  if (events.some((e) => e.type === "StopsModified")) return { tone: "ok", text: tk("Stops changed.") };
+  if (events.some((e) => e.type === "OrderCancelled")) return { tone: "ok", text: tk("Order cancelled.") };
+  return { tone: "ok", text: tk("Done.") };
 }
 
 type Kind = "market" | "limit" | "stop" | "trailing";
@@ -170,12 +171,14 @@ export function OrderTicket({
           )}
         </div>
         {trailing && (
-          <p className="muted">{t("A trailing buy follows the lowest ask and buys when the ask rises the distance above it; a trailing sell follows the highest bid and sells when the bid falls the distance below it. The level moves only by whole steps, and the engine keeps it working while you are offline.{value}{value2}{value3}{value4}", { value: distancePoints !== null && ` ${String(distancePoints)} points = ${formatPrice(distancePoints, digits)}.`, value2: distancePoints !== null && quote?.ask != null && ` A trailing buy starts at ${formatPrice(quote.ask + distancePoints, digits)}`, value3: distancePoints !== null && quote?.bid != null && quote.bid - distancePoints > 0 &&
-              `; a trailing sell at ${formatPrice(quote.bid - distancePoints, digits)}`, value4: distancePoints !== null && quote?.ask != null && "." })}</p>
+          <p className="muted">{t("A trailing buy follows the lowest ask and buys when the ask rises the distance above it; a trailing sell follows the highest bid and sells when the bid falls the distance below it. The level moves only by whole steps, and the engine keeps it working while you are offline.")}
+            {distancePoints !== null ? <> {t("{points} points = {distance}.", { points: String(distancePoints), distance: formatPrice(distancePoints, digits) })}</> : null}
+            {distancePoints !== null && quote?.ask != null ? <> {t("A trailing buy starts at {buy_level}.", { buy_level: formatPrice(quote.ask + distancePoints, digits) })}</> : null}
+            {distancePoints !== null && quote?.bid != null && quote.bid - distancePoints > 0 ? <> {t("A trailing sell starts at {sell_level}.", { sell_level: formatPrice(quote.bid - distancePoints, digits) })}</> : null}</p>
         )}
         <p className="muted">
           {quote?.bid != null && quote.ask != null
-            ? `Bid ${formatPrice(quote.bid, digits)} · Ask ${formatPrice(quote.ask, digits)}`
+            ? t("Bid {bid} · Ask {ask}", { bid: formatPrice(quote.bid, digits), ask: formatPrice(quote.ask, digits) })
             : t("No current price for this symbol.")}
         </p>
         {problems.length > 0 && (
@@ -189,7 +192,7 @@ export function OrderTicket({
           <Button type="button" className="button button-sell" busy={busy} disabled={disabled || problems.length > 0} onClick={(e) => void send("sell", e)}>{t("Sell {size} {symbol} {verb}", { size, symbol, verb })}</Button>
           <Button type="submit" className="button button-buy" busy={busy} disabled={disabled || problems.length > 0}>{t("Buy {size} {symbol} {verb}", { size, symbol, verb })}</Button>
         </div>
-        {result !== null && <Notice tone={result.tone}>{result.text}</Notice>}
+        {result !== null && <Notice tone={result.tone}>{t(result.text)}</Notice>}
         {error !== null && <Problem error={error} />}
       </form>
     </Card>

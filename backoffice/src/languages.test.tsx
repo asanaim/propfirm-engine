@@ -10,6 +10,7 @@ import { languageReady, LanguagesPage, type LanguagesView, placeholders, problem
 const VIEW: LanguagesView = {
   default: "en",
   keys: ["Sign in", "Sign out", "Trading conditions change from {when} UTC:"],
+  site_keys: [{ where: "hero.button", text: "Choose a challenge" }],
   languages: [{ code: "bn", name: "Bangla", native: "বাংলা", direction: "ltr", enabled: true, translated: 1, keys: 3 }],
 };
 const BANGLA = { code: "bn", name: "Bangla", native: "বাংলা", direction: "ltr", enabled: true, texts: { "Sign in": "সাইন ইন" } };
@@ -65,7 +66,8 @@ describe("languages (rule AC18)", () => {
     const put = renderPage(["settings.view", "settings.change"]);
     await userEvent.click(await screen.findByRole("button", { name: "Translate" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("1 of 3 texts translated");
+    expect(dialog).toHaveTextContent("1 of 4 texts translated");
+    expect(within(dialog).getByText("Website: hero.button")).toBeInTheDocument();
     const notice = within(dialog).getByLabelText("Trading conditions change from {when} UTC:");
     await userEvent.type(notice, "শর্ত বদলায়");
     expect(within(dialog).getByText("Keep {when}.")).toBeInTheDocument();
@@ -77,7 +79,7 @@ describe("languages (rule AC18)", () => {
     await waitFor(() => {
       expect(put).toHaveBeenCalledWith("/admin/languages/bn", {
         name: "Bangla", native: "বাংলা", direction: "ltr", enabled: true,
-        texts: { "Sign in": "সাইন ইন", "Sign out": "", "Trading conditions change from {when} UTC:": "" },
+        texts: { "Choose a challenge": "", "Sign in": "সাইন ইন", "Sign out": "", "Trading conditions change from {when} UTC:": "" },
         reason: "first pass",
       });
     });

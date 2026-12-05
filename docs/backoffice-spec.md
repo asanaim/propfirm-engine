@@ -274,12 +274,13 @@ text; a missing one shows the English. A translation keeps the
 placeholders and the figures of the English and holds no markup, checked
 by the engine. The portal offers a picker (only when a language besides
 English is on), remembers the choice, and sets the page's language and
-direction (right to left for Arabic, Urdu). Every portal page's texts go
-through `t()` (519 texts, D-15.24); a sentence with a value or a link is
-one text with placeholders. Not covered: about 80 English texts held in constants
-outside components (labels, chart and calculator names, the price
-library's words) still show in English; approved website sections,
-policy pages, emails and the third party notices have no translations.
+direction (right to left for Arabic, Urdu). Every portal text goes
+through `t()` (657 texts, D-15.24, D-15.25), a sentence with a value or a
+link as one text; the approved website sections are translated too, their
+figures filled after translation. The style sheet uses logical directions,
+so a right to left language lays out mirrored. Not covered: policy pages
+and emails stay in English, the binding version; certificate titles stay
+in English.
 
 AC30, brand customisation by tokens (4 Dec 2026, D-15.18). In place: name,
 three colours, font (seven open licence fonts) and logos, proposed and

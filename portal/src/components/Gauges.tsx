@@ -4,6 +4,7 @@ it is drawn. */
 
 import { useId } from "react";
 import { formatCents } from "../lib/money";
+import { useT } from "./Language";
 
 export type Tone = "ok" | "warn" | "danger" | "neutral";
 
@@ -65,6 +66,7 @@ export interface Level {
 /** The balance after each closed trade, from the starting balance, plus
 equity now; the profit target and the loss floors as lines. */
 export function BalanceCurve({ points, levels, now }: { points: CurvePoint[]; levels: Level[]; now: CurvePoint }) {
+  const t = useT();
   const id = useId().replace(/:/g, "");
   const all = [...points, now];
   const W = 640;
@@ -103,7 +105,7 @@ export function BalanceCurve({ points, levels, now }: { points: CurvePoint[]; le
       </svg>
       {levels.map((l) => (
         <span key={l.label} className={`curve-tag curve-tag-${l.kind}`} style={{ top: `${((y(l.cents) / H) * 100).toFixed(2)}%` }}>
-          {l.label} {formatCents(l.cents)}
+          {t(l.label)} {formatCents(l.cents)}
         </span>
       ))}
     </figure>

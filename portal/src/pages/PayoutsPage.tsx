@@ -10,25 +10,26 @@ import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatCents, formatDate, formatSize } from "../lib/money";
 import { Link } from "../router";
 import { useT } from "../components/Language";
+import { tk } from "../lib/i18n";
 
 /** Payouts (screens 4d): the payout wallet (USDT, TRC-20) and, for each
 funded account, what is payable now, the request, and the payouts made. */
 
 export const PAYOUT_TEXT: Record<PayoutStatus, string> = {
-  requested: "Being approved",
-  approved: "Approved",
-  debited: "Taken from the account",
-  sent: "Sent",
-  paid: "Paid",
-  denied: "Denied",
-  cancelled: "Cancelled",
-  failed: "Failed",
+  requested: tk("Being approved"),
+  approved: tk("Approved"),
+  debited: tk("Taken from the account"),
+  sent: tk("Sent"),
+  paid: tk("Paid"),
+  denied: tk("Denied"),
+  cancelled: tk("Cancelled"),
+  failed: tk("Failed"),
 };
 
 const CHECK_TEXT: Record<string, string> = {
-  pass: "Met",
-  fail: "Not met",
-  not_decided_here: "Checked on request",
+  pass: tk("Met"),
+  fail: tk("Not met"),
+  not_decided_here: tk("Checked on request"),
 };
 
 /** A TRON address shape (the API checks its Base58Check checksum). */
@@ -345,7 +346,7 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
       <ul className="checks" aria-label={t("Payout checks")}>
         {eligibility.checks.map((c) => (
           <li key={c.name} className={`check-${c.status}`}>
-            <strong>{CHECK_TEXT[c.status] ?? c.status}:</strong> {c.detail}
+            <strong>{CHECK_TEXT[c.status] ?? c.status}:</strong> {t(c.detail)}
           </li>
         ))}
       </ul>
@@ -368,7 +369,9 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
         </fieldset>
       )}
       {eligibility.eligible && !pending && !fits && (
-        <Notice>{t("{name} takes payouts from {min_cents}{value}.", { name: method.name, min_cents: formatCents(method.min_cents), value: method.max_cents > 0 ? ` to ${formatCents(method.max_cents)}` : "" })}</Notice>
+        <Notice>{method.max_cents > 0
+              ? t("{name} takes payouts from {min} to {max}.", { name: method.name, min: formatCents(method.min_cents), max: formatCents(method.max_cents) })
+              : t("{name} takes payouts from {min}.", { name: method.name, min: formatCents(method.min_cents) })}</Notice>
       )}
       {eligibility.eligible && !pending && (
         <Button
@@ -379,7 +382,7 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
               api.post<Payout>(`/accounts/${account.acc}/payouts`, method === null ? undefined : { method: method.method_id }),
             )
           }
-        >{t("Request payout of {value}", { value: formatCents(amount - charge) })}</Button>
+        >{t("Request payout of {amount}", { amount: formatCents(amount - charge) })}</Button>
       )}
       {pending && <Notice>{t("A payout of this account is in progress. New orders wait until it is taken out.")}</Notice>}
       {payouts.length > 0 && (
@@ -403,7 +406,7 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
                   <th scope="row">{p.po}</th>
                   <td>{formatCents(p.net_cents ?? p.trader_amount_cents)}</td>
                   <td>
-                    {PAYOUT_TEXT[p.status]}
+                    {t(PAYOUT_TEXT[p.status])}
                     {p.failure !== null && ` (${p.failure})`}
                   </td>
                   <td>{formatDate(p.requested_at)}</td>

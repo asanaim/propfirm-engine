@@ -170,7 +170,7 @@ it("places a trailing sell with distance and step in whole points", async () => 
   expect(screen.getByText("Step: whole points, at least 1.")).toBeInTheDocument();
   await user.clear(screen.getByLabelText("Step (points)"));
   await user.type(screen.getByLabelText("Step (points)"), "5");
-  expect(screen.getByText(/150 points = 0\.00150\. A trailing buy starts at 1\.10155; a trailing sell at 1\.09845\./)).toBeInTheDocument();
+  expect(screen.getByText(/150 points = 0\.00150\. A trailing buy starts at 1\.10155\. A trailing sell starts at 1\.09845\./)).toBeInTheDocument();
   await user.click(sell);
   expect(await screen.findByText("Trailing order working at 1.09845.")).toBeInTheDocument();
   expect(calls[0]).toEqual({

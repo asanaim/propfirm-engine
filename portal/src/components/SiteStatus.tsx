@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApi } from "../api/ApiProvider";
 import type { SiteSection } from "../pages/OverviewPage";
-import { useT } from "./Language";
+import { useSitePath, useT } from "./Language";
 import { tk } from "../lib/i18n";
 
 /** Maintenance and registration in force (rule AC17). */
@@ -34,6 +34,7 @@ While loading, or if the status cannot be read, the site counts as open:
 the engine refuses closed actions on its own. */
 export function useSiteStatus(): { status: SiteStatus; pages: Partial<Record<ClosedKind, SiteSection>>; contact: Record<string, string> } {
   const api = useApi();
+  const sitePath = useSitePath();
   const [status, setStatus] = useState<SiteStatus>(OPEN);
   const [pages, setPages] = useState<Partial<Record<ClosedKind, SiteSection>>>({});
   const [contact, setContact] = useState<Record<string, string>>({});
@@ -45,7 +46,7 @@ export function useSiteStatus(): { status: SiteStatus; pages: Partial<Record<Clo
       },
       () => undefined,
     );
-    api.get<Partial<Record<ClosedKind | "contact", SiteSection>>>("/site").then(
+    api.get<Partial<Record<ClosedKind | "contact", SiteSection>>>(sitePath).then(
       (s) => {
         if (!live) return;
         setContact(s.contact?.fields ?? {});
@@ -59,7 +60,7 @@ export function useSiteStatus(): { status: SiteStatus; pages: Partial<Record<Clo
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, sitePath]);
   return { status, pages, contact };
 }
 
@@ -154,10 +155,11 @@ export function payoutDelayText(since: number | null | undefined): string {
 /site cannot be read: callers fall back to their own words). */
 export function useSection(name: string): Record<string, string> {
   const api = useApi();
+  const sitePath = useSitePath();
   const [fields, setFields] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true;
-    api.get<Record<string, SiteSection | undefined>>("/site").then(
+    api.get<Record<string, SiteSection | undefined>>(sitePath).then(
       (s) => {
         if (live) setFields(s[name]?.fields ?? {});
       },
@@ -166,6 +168,6 @@ export function useSection(name: string): Record<string, string> {
     return () => {
       live = false;
     };
-  }, [api, name]);
+  }, [api, name, sitePath]);
   return fields;
 }

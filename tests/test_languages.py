@@ -146,3 +146,33 @@ def test_a_trader_cannot_propose_a_language() -> None:
     refused = api("PUT", "/admin/languages/bn", body, roles=("trader",), user="trader-1",
                   **_staffed())  # fmt: skip
     assert refused.status_code in (401, 403)
+
+
+def test_approved_website_words_are_translated_with_their_figures_filled() -> None:
+    """The approved English of a website section is a key too; its tokens
+    are placeholders the translation keeps, and the figures are filled
+    after translation, from the products (rules AC08, AC18)."""
+    from tests.test_settings import HERO
+
+    kw = _staffed()
+    put = api("PUT", "/admin/site/hero", HERO, **kw)
+    _approve(kw, put.json()["proposal"]["id"])
+    listed = api("GET", "/admin/languages", **kw).json()
+    words = {w["text"]: w["where"] for w in listed["site_keys"]}
+    assert words["Keep up to {max_split} of the profit."] == "hero.title_line_2"
+    body = {"name": "Bangla", "native": "বাংলা", "direction": "ltr", "enabled": True,
+            "texts": {"Keep up to {max_split} of the profit.": "লাভের {max_split} পর্যন্ত রাখুন।",
+                      "Sign in": "সাইন ইন"},
+            "reason": "website"}  # fmt: skip
+    lost = api("PUT", "/admin/languages/bn", body | {"texts": {
+        "Keep up to {max_split} of the profit.": "লাভের ৯০% পর্যন্ত রাখুন।"}}, **kw)  # fmt: skip
+    assert lost.status_code == 422 and "placeholders" in lost.text, lost.text
+    _approve(kw, api("PUT", "/admin/languages/bn", body, **kw).json()["proposal"]["id"])
+    english = api("GET", "/site", signed_in=False, **kw).json()["hero"]["fields"]
+    bangla = api("GET", "/site?lang=bn", signed_in=False, **kw).json()["hero"]["fields"]
+    split = english["title_line_2"].removeprefix("Keep up to ").removesuffix(" of the profit.")
+    assert bangla["title_line_2"] == f"লাভের {split} পর্যন্ত রাখুন।"
+    assert bangla["button"] == english["button"] == "Choose a challenge"  # untranslated: English
+    assert api("GET", "/site?lang=xx", signed_in=False, **kw).json()["hero"] == {
+        "fields": english, "items": []}  # fmt: skip
+    assert api("GET", "/admin/languages/bn", **kw).json()["translated"] == 2
