@@ -1752,3 +1752,30 @@ D-15.27, "Office" and sign-in failures explained (owner, 5 Dec 2026:
   error page is read as "the API did not answer" rather than failing to
   parse. The owner's failure itself was not reproduced here: the logs
   showed every service healthy, and its exact symptom was asked.
+
+D-15.28, fixes after the owner's test (5 Dec 2026: "Sign-in failed: No
+matching state found in storage"; "the drop down menu not working").
+- Portal menu: every group's list showed at all times. Cause: the rule
+  that lays a list out (`.topbar nav ul.dropdown-list { display: grid }`)
+  outranked the one that hides a closed list, so `hidden` had no effect;
+  the jsdom tests read the attribute, not the computed style. A list is
+  now in the page only while open, so no style can show it; checked in
+  Chrome (one list at a time; Escape, a click elsewhere and a link close
+  it).
+- Office sign-in: "No matching state" means the answer Keycloak sent back
+  to `/callback` had no sign-in waiting for it in this browser: the page
+  was reloaded or reopened from history after the sign-in was used, the
+  sign-in was started in another browser, or it took longer than the
+  library's 15 minutes (a first authenticator set-up can). The Office then
+  showed a dead page. Now: sign-ins stay valid for 30 minutes (Keycloak's
+  own login timeout), and a callback that cannot be redeemed returns to
+  the sign-in page with the reason and a fresh Sign in. The portal leaves
+  such a callback for its home page and signs in through the Keycloak
+  session when one is alive.
+- Documents key: nothing to set before going live. The API makes the key
+  once, at random, and keeps it in the customer database (migration 44,
+  `document_key`: one row, never changed, in the backups); a key given as
+  `PROPFIRM_DOCUMENTS_KEY` wins. The sandbox key of D-15.26 is gone, so
+  codes no longer depend on the mode.
+- The Office's trader file lists the trader's documents with their check
+  codes, so staff can confirm one a trader or a third party asks about.

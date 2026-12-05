@@ -45,6 +45,9 @@ export interface TraderFile {
   payouts: Row[];
   notifications: Row[];
   events: Row[];
+  /** what the trader holds: certificates with their check codes,
+  agreements, invoices (D-15.26) */
+  documents?: Row[];
 }
 
 /** The query path for a segment and a search (the API needs 2 to 80 characters). */
@@ -182,7 +185,7 @@ function TraderTable({ rows }: { rows: TraderRow[] }) {
 
 /** How each column of a file section is shown: money for *_cents, UTC
 time for epoch fields, text otherwise. */
-const TIMES = new Set(["created_at", "paid_at", "opened_at", "closed_at", "requested_at", "ts"]);
+const TIMES = new Set(["created_at", "paid_at", "opened_at", "closed_at", "requested_at", "ts", "at"]);
 export function cell(key: string, value: string | number | null): string {
   if (value === null) return "-";
   if (typeof value === "number" && key.endsWith("_cents")) return money(value);
@@ -269,6 +272,7 @@ export function TraderFileView({ file }: { file: TraderFile }) {
       <Section title="Payouts" rows={file.payouts} empty="No payouts." />
       <Section title="Emails sent" rows={file.notifications} empty="No emails sent." />
       <Section title="Registration events" rows={file.events} empty="No events." />
+      <Section title="Documents" rows={file.documents ?? []} empty="No documents yet." />
     </>
   );
 }

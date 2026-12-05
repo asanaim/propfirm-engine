@@ -24,11 +24,11 @@ def test_a_code_names_its_record_and_cannot_be_made_up() -> None:
         seal.code("ACC00000001")
 
 
-def test_the_key_comes_from_the_environment_or_the_sandbox() -> None:
+def test_a_key_given_in_the_environment_wins() -> None:
     key = base64.b64encode(b"z" * 32).decode()
-    assert Seal.from_env({"PROPFIRM_DOCUMENTS_KEY": key}, sandbox=False) == Seal(b"z" * 32)
-    assert Seal.from_env({}, sandbox=True) == Seal(SANDBOX_KEY)
-    assert Seal.from_env({}, sandbox=False) is None  # production: no key, no codes
+    assert Seal.from_env({"PROPFIRM_DOCUMENTS_KEY": key}) == Seal(b"z" * 32)
+    assert Seal.from_env({}) is None  # then the key kept in the database
+    assert Seal(SANDBOX_KEY).key == SANDBOX_KEY
     with pytest.raises(ValueError, match="32 bytes"):
         Seal(b"short")
 

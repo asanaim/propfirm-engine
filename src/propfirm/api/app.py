@@ -4323,11 +4323,15 @@ def create_app(
         deps: D, me: Viewer, cif: Annotated[str, Path(pattern=r"^CIF[0-9]{8}$")]
     ) -> dict[str, Any]:
         """One trader's file (rule AC19): accounts, purchases, identity checks,
-        cases, payouts, emails sent and registration events."""
+        cases, payouts, emails sent, registration events, and the documents
+        the trader holds with their check codes (D-15.26)."""
         found = await _traders(deps).trader(cif)
         if found is None:
             raise HTTPException(status_code=404, detail="unknown trader")
-        return found
+        record = await deps.customers.cif(cif)
+        docs = [] if record is None else await _documents_of(deps, record)
+        keep = ("kind", "ref", "acc", "at", "amount_cents", "code")
+        return found | {"documents": [{k: d[k] for k in keep} for d in docs]}
 
     @app.get("/staff/cases")
     async def list_cases(

@@ -29,10 +29,18 @@ function start(manager: UserManager): Promise<User | null> {
   if (started === undefined) {
     started = (async () => {
       if (window.location.pathname === "/callback") {
-        const user = await manager.signinRedirectCallback();
-        window.history.replaceState(null, "", returnPath(user));
-        window.dispatchEvent(new PopStateEvent("popstate"));
-        return user;
+        try {
+          const user = await manager.signinRedirectCallback();
+          window.history.replaceState(null, "", returnPath(user));
+          window.dispatchEvent(new PopStateEvent("popstate"));
+          return user;
+        } catch {
+          // a callback reloaded or reused (its sign-in already redeemed or
+          // too old): leave it for the home page and fall through to the
+          // Keycloak session, which signs the trader in when it is alive
+          window.history.replaceState(null, "", "/");
+          window.dispatchEvent(new PopStateEvent("popstate"));
+        }
       }
       const user = await manager.getUser();
       if (user !== null && !user.expired) return user;

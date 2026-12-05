@@ -1463,6 +1463,26 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        44,
+        """
+        -- D-15.26: the key certificates' check codes are made with, made once
+        -- by the first API to start (unless PROPFIRM_DOCUMENTS_KEY is set) and
+        -- never changed: a new key would void every code already printed
+        CREATE TABLE {s}.document_key (
+            id smallint PRIMARY KEY CHECK (id = 1),
+            key bytea NOT NULL CHECK (octet_length(key) >= 32),
+            created_at bigint NOT NULL
+        );
+        CREATE FUNCTION {s}.document_key_fixed() RETURNS trigger LANGUAGE plpgsql AS $fn$
+        BEGIN
+            RAISE EXCEPTION 'the documents key never changes (D-15.26)';
+        END $fn$;
+        CREATE TRIGGER document_key_fixed BEFORE UPDATE ON {s}.document_key
+            FOR EACH ROW EXECUTE FUNCTION {s}.document_key_fixed();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

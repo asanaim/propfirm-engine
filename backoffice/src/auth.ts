@@ -15,6 +15,9 @@ export function createManager(authority: string, clientId: string, origin: strin
     response_type: "code",
     scope: "openid",
     userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
+    // a sign-in may take as long as Keycloak's own login timeout (30
+    // minutes: a first authenticator set-up); the default is 15
+    staleStateAgeInSeconds: CALLBACK_MAX_AGE_S,
     automaticSilentRenew: true,
   });
 }
@@ -46,6 +49,23 @@ let problem: string | null = null;
 
 export function signInProblem(): string | null {
   return problem;
+}
+
+/** How old a sign-in may be when it comes back (Keycloak's login timeout). */
+export const CALLBACK_MAX_AGE_S = 30 * 60;
+
+/** The words for a sign-in whose answer could not be redeemed at /callback. */
+export function callbackProblemText(error: unknown): string {
+  const message = error instanceof Error ? error.message : "unknown error";
+  if (/no matching state/i.test(message)) {
+    return "That sign-in could not be finished here: its page was reloaded or opened again from the history, it was started in another browser, or it took longer than 30 minutes. Sign in again.";
+  }
+  return `The sign-in could not be finished (${message}). Sign in again.`;
+}
+
+/** Remember why the callback failed, to show on the sign-in page. */
+export function noteCallbackProblem(error: unknown): void {
+  problem = callbackProblemText(error);
 }
 
 /** The words for a sign-in the API did not accept. */
