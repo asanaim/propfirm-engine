@@ -28,6 +28,7 @@ dev = [
     "ruff==0.17.3",
     "mypy==2.4.1",
     "asyncpg-stubs==0.32.0",
+    "pytest-cov==7.1.0",
 ]
 
 [build-system]
@@ -43,6 +44,19 @@ addopts = "-ra --strict-markers"
 markers = [
     "integration: needs running services (Valkey, PostgreSQL); see README",
 ]
+
+# Coverage (sale readiness H1, D-15.20): lines and branches of the engine
+# package, measured in CI over the unit and integration tests. The floor
+# sits just under the figure measured on 5 Dec 2026 (89.27 %), so coverage
+# can only rise; raise it when it does.
+[tool.coverage.run]
+source = ["propfirm"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 89
+skip_covered = true
+show_missing = false
 
 [tool.ruff]
 line-length = 100

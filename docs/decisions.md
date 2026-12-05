@@ -1544,3 +1544,34 @@ D-15.19, the list screen layout (AC29; 5 Dec 2026). Completes D-15.17.
   trial balance, exposure, cohorts, clusters, scaling reviews, a ticket's
   thread) are not lists of records to create or find. A test names the
   list screens and fails if one stops using the parts.
+
+D-15.20, sale readiness evidence (strategic review v3, section H1; 5 Dec
+2026). What a buyer's technical diligence asks for first, now produced by
+the repository itself rather than stated.
+- Test coverage: measured by pytest-cov on every pull request, lines and
+  branches of `src/propfirm`. Measured 89.27% on 5 Dec 2026; the floor is
+  89% (`[tool.coverage.report] fail_under`), so coverage cannot fall
+  without a change to that line. Lowest modules then: `audit/service.py`
+  0%, `api/main.py` 22.6%, `demo/seed.py` 32.8%, `service/reference.py`
+  44.5%. Raise the floor as those are covered; never lower it.
+- Python licences: `scripts/licences.py` lists the runtime packages as
+  locked in `uv.lock`, licences read from each package's own metadata,
+  into `docs/licences-python.md`; CI fails on a licence that is unknown or
+  not on the accepted list. 26 packages on 5 Dec 2026: all permissive
+  except certifi (MPL-2.0, file-level copyleft) and pycountry
+  (LGPL-2.1-only), both used unmodified as separate packages, which those
+  licences allow in a proprietary product. No GPL, AGPL or SSPL package.
+  Replacing pycountry would remove the only LGPL package; not done, as the
+  obligation (ship it replaceable, unmodified) is already met.
+- Secrets in history: `scripts/history_secrets.py` writes every file
+  version ever committed (every branch and tag) to a temporary folder and
+  scans it with detect-secrets 1.5.0, the scanner CI already pins. On 5
+  Dec 2026: 2,627 file versions, 393 commits, no secret outside the
+  reviewed baseline; six values present only in older versions were
+  reviewed and listed with reasons in `security/history-accepted.json`
+  (the referral code alphabet, a test signature, two public Keccak test
+  vectors, a malformed sample address). CI runs it weekly and on demand
+  (full clone); pull requests are covered by the existing baseline scan.
+- gitleaks, the more common history scanner, was not used: its release
+  binary is a download outside the pinned toolchain. detect-secrets
+  scans the same content with the scanner already reviewed for CI.

@@ -16,3 +16,7 @@ build/
 
 # local Redis/Valkey snapshot
 dump.rdb
+
+# pytest-cov data (D-15.20)
+.coverage
+.coverage.*
