@@ -9,6 +9,7 @@ motion. */
 
 import { type RefObject, useRef } from "react";
 import { useTilt } from "../lib/motion";
+import { useT } from "./Language";
 
 const W = 1200;
 const H = 360;
@@ -63,12 +64,13 @@ export function Ridge({
   area?: RefObject<HTMLElement | null>;
   layers?: boolean;
 }) {
+  const t = useT();
   const scene = useRef<HTMLDivElement>(null);
   useTilt(scene, 5, area);
   const line = path(POINTS);
   const last = POINTS[POINTS.length - 1] ?? [W, TARGET];
   return (
-    <figure className="ridge" aria-label="An evaluation account climbing from its starting balance to the profit target, staying above the maximum loss">
+    <figure className="ridge" aria-label={t("An evaluation account climbing from its starting balance to the profit target, staying above the maximum loss")}>
       <div className="ridge-scene" ref={scene}>
         {layers ? <Range points={FAR} className="ridge-far" /> : null}
         {layers ? <Range points={NEAR} className="ridge-near" /> : null}
@@ -88,16 +90,9 @@ export function Ridge({
           <path className="ridge-area" d={`${line} L${last[0]},${H} L0,${H} Z`} fill="url(#ridge-fill)" />
           <path className="ridge-line" d={line} pathLength={1} stroke="url(#ridge-stroke)" />
         </svg>
-        <span className="ridge-label ridge-label-target" style={{ top: `${(TARGET / H) * 100}%` }}>
-          Profit target{target === undefined ? "" : ` +${target}`}
-        </span>
-        <span className="ridge-label ridge-label-floor" style={{ top: `${(FLOOR / H) * 100}%` }}>
-          Maximum loss{maxLoss === undefined ? "" : ` −${maxLoss}`}
-        </span>
-        <span className="ridge-summit" style={{ left: `${(last[0] / W) * 100}%`, top: `${(last[1] / H) * 100}%` }}>
-          <span className="ridge-dot" aria-hidden="true" />
-          Funded
-        </span>
+        <span className="ridge-label ridge-label-target" style={{ top: `${(TARGET / H) * 100}%` }}>{t("Profit target{value}", { value: target === undefined ? "" : ` +${target}` })}</span>
+        <span className="ridge-label ridge-label-floor" style={{ top: `${(FLOOR / H) * 100}%` }}>{t("Maximum loss{value}", { value: maxLoss === undefined ? "" : ` −${maxLoss}` })}</span>
+        <span className="ridge-summit" style={{ left: `${(last[0] / W) * 100}%`, top: `${(last[1] / H) * 100}%` }}>{t("{span}Funded", { span: <span className="ridge-dot" aria-hidden="true" /> })}</span>
       </div>
     </figure>
   );

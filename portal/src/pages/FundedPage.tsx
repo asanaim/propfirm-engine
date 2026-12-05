@@ -7,6 +7,7 @@ import { Problem } from "../components/Problem";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatDate, formatSize } from "../lib/money";
 import { Link } from "../router";
+import { useT } from "../components/Language";
 
 /** Funded onboarding (step 3b of the plan, screens 4d): the identity check,
 the firm's review, the funded agreement and its signature. */
@@ -42,24 +43,23 @@ export async function sha256Hex(text: string): Promise<string> {
 }
 
 export function FundedPage() {
+  const t = useT();
   const auth = useAuth();
   const me = useMe();
   if (me.status === "loading") return <Loading />;
   if (me.status === "anonymous") {
     return (
       <div className="page">
-        <h1>Funded</h1>
-        <Button onClick={() => void auth.signIn("/funded")}>Sign in to see your funded onboarding</Button>
+        <h1>{t("Funded")}</h1>
+        <Button onClick={() => void auth.signIn("/funded")}>{t("Sign in to see your funded onboarding")}</Button>
       </div>
     );
   }
   if (me.status === "unregistered") {
     return (
       <div className="page">
-        <h1>Funded</h1>
-        <Notice>
-          Create your trader profile first on the <Link href="/">overview</Link>.
-        </Notice>
+        <h1>{t("Funded")}</h1>
+        <Notice>{t("Create your trader profile first on the {link}.", { link: <Link href="/">{t("overview")}</Link> })}</Notice>
       </div>
     );
   }
@@ -67,24 +67,23 @@ export function FundedPage() {
   const onboardings = me.me.onboardings;
   return (
     <div className="page">
-      <h1>Funded</h1>
+      <h1>{t("Funded")}</h1>
       {onboardings.length === 0 ? (
         <Card>
           <p>
-            When you pass your evaluation (or buy an instant funded account), the steps to open your funded account
-            appear here: identity check, review, and the funded agreement.
+            {t("When you pass your evaluation (or buy an instant funded account), the steps to open your funded account appear here: identity check, review, and the funded agreement.")}
           </p>
         </Card>
       ) : (
         <div className="table-wrap">
           <table>
-            <caption className="visually-hidden">Your funded onboardings</caption>
+            <caption className="visually-hidden">{t("Your funded onboardings")}</caption>
             <thead>
               <tr>
-                <th scope="col">Onboarding</th>
-                <th scope="col">Account</th>
-                <th scope="col">Status</th>
-                <th scope="col">Started</th>
+                <th scope="col">{t("Onboarding")}</th>
+                <th scope="col">{t("Account")}</th>
+                <th scope="col">{t("Status")}</th>
+                <th scope="col">{t("Started")}</th>
               </tr>
             </thead>
             <tbody>
@@ -109,6 +108,7 @@ export function FundedPage() {
 }
 
 export function OnboardingPage({ onb }: { onb: string }) {
+  const t = useT();
   const api = useApi();
   const auth = useAuth();
   const [record, setRecord] = useState<Onboarding | null>(null);
@@ -137,8 +137,8 @@ export function OnboardingPage({ onb }: { onb: string }) {
   if (!signedIn) {
     return (
       <div className="page">
-        <h1>Funded onboarding</h1>
-        <Button onClick={() => void auth.signIn(`/funded/${onb}`)}>Sign in to continue</Button>
+        <h1>{t("Funded onboarding")}</h1>
+        <Button onClick={() => void auth.signIn(`/funded/${onb}`)}>{t("Sign in to continue")}</Button>
       </div>
     );
   }
@@ -148,12 +148,10 @@ export function OnboardingPage({ onb }: { onb: string }) {
   return (
     <div className="page narrow">
       <p>
-        <Link href="/funded">Funded</Link> / {record.onb}
+        <Link href="/funded">{t("Funded")}</Link> / {record.onb}
       </p>
-      <h1>
-        {formatSize(record.size_cents)} {record.product_id} funded account
-      </h1>
-      <ol className="steps" aria-label="Onboarding steps">
+      <h1>{t("{size_cents} {product_id} funded account", { size_cents: formatSize(record.size_cents), product_id: record.product_id })}</h1>
+      <ol className="steps" aria-label={t("Onboarding steps")}>
         {STEPS.map((step, i) => (
           <li
             key={step.key}
@@ -168,37 +166,34 @@ export function OnboardingPage({ onb }: { onb: string }) {
         <VerifyStep record={record} onChange={setRecord} kyc={kyc} />
       )}
       {(record.status === "checks" || record.status === "review") && (
-        <Card title={kyc.pending_title ?? "Checks and review"}>
+        <Card title={kyc.pending_title ?? t("Checks and review")}>
           <p>
             {kyc.pending_text ??
-              "Your identity check is done. We screen it and review your account; this usually takes up to one business day. You will see the agreement here when it is ready."}
+              t("Your identity check is done. We screen it and review your account; this usually takes up to one business day. You will see the agreement here when it is ready.")}
           </p>
           <Button variant="secondary" onClick={reload}>
-            Check again
+            {t("Check again")}
           </Button>
         </Card>
       )}
       {record.status === "contract" && (
-        <Card title="Agreement being prepared">
-          <p>Your funded agreement is being prepared.</p>
+        <Card title={t("Agreement being prepared")}>
+          <p>{t("Your funded agreement is being prepared.")}</p>
           <Button variant="secondary" onClick={reload}>
-            Check again
+            {t("Check again")}
           </Button>
         </Card>
       )}
       {record.status === "signature" && <SignStep record={record} onSigned={setRecord} />}
       {(record.status === "signed" || record.status === "provisioned") && (
-        <Card title={record.status === "provisioned" ? "Your funded account is open" : "Signed"}>
+        <Card title={record.status === "provisioned" ? t("Your funded account is open") : "Signed"}>
           {record.acc !== null ? (
-            <p>
-              Your funded account is <Link href={`/accounts/${record.acc}`}>{record.acc}</Link>. Set your payout wallet
-              on <Link href="/payouts">Payouts</Link>.
-            </p>
+            <p>{t("Your funded account is {link}. Set your payout wallet on {link2}.", { link: <Link href={`/accounts/${record.acc}`}>{record.acc}</Link>, link2: <Link href="/payouts">{t("Payouts")}</Link> })}</p>
           ) : (
             <>
-              <p>Thank you: your account is being opened.</p>
+              <p>{t("Thank you: your account is being opened.")}</p>
               <Button variant="secondary" onClick={reload}>
-                Check again
+                {t("Check again")}
               </Button>
             </>
           )}
@@ -207,7 +202,7 @@ export function OnboardingPage({ onb }: { onb: string }) {
       {(record.status === "rejected" || record.status === "failed") && (
         <Notice tone="error">
           {record.status === "rejected"
-            ? "We could not approve this funded account. Please contact support for the reason."
+            ? t("We could not approve this funded account. Please contact support for the reason.")
             : `This onboarding could not be completed${record.failure ? `: ${record.failure}` : ""}.`}
         </Notice>
       )}
@@ -218,6 +213,7 @@ export function OnboardingPage({ onb }: { onb: string }) {
 /** The identity check (rule AC15): run at the provider; the words are the
 approved `kyc` website section, else these built-in ones. */
 function VerifyStep({ record, onChange, kyc }: { record: Onboarding; onChange: (o: Onboarding) => void; kyc: Record<string, string> }) {
+  const t = useT();
   const api = useApi();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -248,29 +244,26 @@ function VerifyStep({ record, onChange, kyc }: { record: Onboarding; onChange: (
     }
   };
   return (
-    <Card title={kyc.required_title ?? "Verify your identity"}>
+    <Card title={kyc.required_title ?? t("Verify your identity")}>
       {record.status === "verification_declined" && (
         <Notice tone="error">
-          {kyc.declined_text ?? "The identity check was declined. Use a valid passport, ID card or driving licence in your own name."}
+          {kyc.declined_text ?? t("The identity check was declined. Use a valid passport, ID card or driving licence in your own name.")}
         </Notice>
       )}
-      <p>
-        {kyc.required_text ??
-          "We check your identity document and a selfie, as regulated firms must. Your name on the document must match your profile."}{" "}
-        Attempts used: {record.kyc_attempts} of 3.
-      </p>
+      <p>{t("{value} Attempts used: {kyc_attempts} of 3.", { value: kyc.required_text ??
+          t("We check your identity document and a selfie, as regulated firms must. Your name on the document must match your profile."), kyc_attempts: record.kyc_attempts })}</p>
       {error !== null && <Problem error={error} />}
       {url === null ? (
         <Button busy={busy} onClick={() => void start()}>
-          {record.status === "verification_declined" ? "Try again" : "Start identity check"}
+          {record.status === "verification_declined" ? t("Try again") : t("Start identity check")}
         </Button>
       ) : sandbox ? (
         <Button busy={busy} onClick={() => void completeSandbox()}>
-          Complete identity check (sandbox)
+          {t("Complete identity check (sandbox)")}
         </Button>
       ) : (
         <a className="button button-primary" href={url} target="_blank" rel="noopener noreferrer">
-          Continue identity check
+          {t("Continue identity check")}
         </a>
       )}
     </Card>
@@ -278,6 +271,7 @@ function VerifyStep({ record, onChange, kyc }: { record: Onboarding; onChange: (
 }
 
 function SignStep({ record, onSigned }: { record: Onboarding; onSigned: (o: Onboarding) => void }) {
+  const t = useT();
   const api = useApi();
   const [contract, setContract] = useState<Contract | null>(null);
   const [verified, setVerified] = useState<boolean | null>(null);
@@ -320,21 +314,19 @@ function SignStep({ record, onSigned }: { record: Onboarding; onSigned: (o: Onbo
       setBusy(false);
     }
   };
-  if (contract === null) return error !== null ? <Problem error={error} /> : <Loading label="Loading the agreement" />;
+  if (contract === null) return error !== null ? <Problem error={error} /> : <Loading label={t("Loading the agreement")} />;
   return (
-    <Card title="Sign the funded agreement">
+    <Card title={t("Sign the funded agreement")}>
       {contract.draft && (
-        <Notice tone="error">This agreement is a draft: the firm's legal details are not final yet.</Notice>
+        <Notice tone="error">{t("This agreement is a draft: the firm's legal details are not final yet.")}</Notice>
       )}
       {verified === false && (
-        <Notice tone="error">The agreement did not arrive intact. Reload the page before signing.</Notice>
+        <Notice tone="error">{t("The agreement did not arrive intact. Reload the page before signing.")}</Notice>
       )}
-      <div className="contract" tabIndex={0} role="region" aria-label="Funded agreement">
+      <div className="contract" tabIndex={0} role="region" aria-label={t("Funded agreement")}>
         <pre>{contract.body}</pre>
       </div>
-      <p className="muted">
-        Agreement {contract.contract} ({contract.template}), fingerprint SHA-256 <code>{contract.sha256}</code>
-      </p>
+      <p className="muted">{t("Agreement {contract} ({template}), fingerprint SHA-256 {code}", { contract: contract.contract, template: contract.template, code: <code>{contract.sha256}</code> })}</p>
       <form className="form" onSubmit={(e) => void submit(e)}>
         <label className="field check">
           <input
@@ -344,10 +336,10 @@ function SignStep({ record, onSigned }: { record: Onboarding; onSigned: (o: Onbo
               setRead(e.target.checked);
             }}
           />
-          <span>I have read the agreement and accept it</span>
+          <span>{t("I have read the agreement and accept it")}</span>
         </label>
         <label className="field">
-          <span>Your full name, as on your identity document</span>
+          <span>{t("Your full name, as on your identity document")}</span>
           <input
             type="text"
             autoComplete="name"
@@ -360,7 +352,7 @@ function SignStep({ record, onSigned }: { record: Onboarding; onSigned: (o: Onbo
         </label>
         {error !== null && <Problem error={error} />}
         <Button type="submit" busy={busy} disabled={!read || name.trim() === "" || verified !== true}>
-          Sign agreement
+          {t("Sign agreement")}
         </Button>
       </form>
     </Card>

@@ -5,6 +5,8 @@ when there is none, so a missing translation is never a blank.
 `scripts/i18n_keys.py` lists every `t("...")` text for the back office's
 translators, so the argument is always a plain string literal. */
 
+import { createElement, Fragment, type ReactNode } from "react";
+
 export interface LanguageChoice {
   code: string;
   native: string;
@@ -14,21 +16,47 @@ export interface LanguageChoice {
 export const ENGLISH: LanguageChoice = { code: "en", native: "English", direction: "ltr" };
 export const LANGUAGE_KEY = "portal-language";
 
-export type Translate = (key: string, vars?: Record<string, string | number>) => string;
+/** `t("Sign in")`; `t("{n} open", { n: 3 })` gives text; a placeholder
+filled with an element, `t("See {link} for more.", { link: <Link>…</Link> })`,
+gives the sentence as nodes, so a sentence with a link stays one text to
+translate, its words free to move around the link. */
+export interface Translate {
+  (key: string, vars?: Record<string, string | number>): string;
+  (key: string, vars: Record<string, ReactNode>): ReactNode;
+}
 
 const PLACEHOLDER = /\{([a-z_][a-z0-9_]*)\}/g;
 
 /** `t` over a language's translations: the translation or the English,
 with `{name}` filled from `vars` (left as written when not given). */
 export function translator(texts: Record<string, string>): Translate {
-  return (key, vars) => {
+  function t(key: string, vars?: Record<string, string | number>): string;
+  function t(key: string, vars: Record<string, ReactNode>): ReactNode;
+  function t(key: string, vars?: Record<string, ReactNode>): ReactNode {
     const found = Object.prototype.hasOwnProperty.call(texts, key) ? texts[key] : undefined;
     const text = found ?? key;
     if (vars === undefined) return text;
-    return text.replace(PLACEHOLDER, (whole, name: string) =>
-      Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : whole,
-    );
-  };
+    const has = (name: string) => Object.prototype.hasOwnProperty.call(vars, name);
+    const plain = new Map<string, string>();
+    for (const [name, value] of Object.entries(vars)) {
+      if (typeof value === "string" || typeof value === "number") plain.set(name, String(value));
+    }
+    if (plain.size === Object.keys(vars).length) {
+      return text.replace(PLACEHOLDER, (whole, name: string) => plain.get(name) ?? whole);
+    }
+    const out: ReactNode[] = [];
+    let last = 0;
+    for (const match of text.matchAll(PLACEHOLDER)) {
+      const name = match[1] ?? "";
+      if (!has(name)) continue;
+      if (match.index > last) out.push(text.slice(last, match.index));
+      out.push(createElement(Fragment, { key: out.length }, vars[name]));
+      last = match.index + match[0].length;
+    }
+    if (last < text.length) out.push(text.slice(last));
+    return out;
+  }
+  return t;
 }
 
 /** The language to show: the trader's earlier choice if still offered,

@@ -7,6 +7,7 @@ import { Card, Loading, ScrollRegion } from "../components/ui";
 import { formatCents, formatLots, formatPrice } from "../lib/money";
 import { Link } from "../router";
 import { AccountTabs } from "./AccountPage";
+import { useT } from "../components/Language";
 
 /** One record of the account's journal history (GET /accounts/{acc}/history). */
 export interface HistoryEvent {
@@ -96,6 +97,7 @@ const REASONS: Record<string, string> = {
 };
 
 export function HistoryPage({ acc }: { acc: string }) {
+  const t = useT();
   const api = useApi();
   const [events, setEvents] = useState<HistoryEvent[] | null>(null);
   const [market, setMarket] = useState<Market | null>(null);
@@ -124,37 +126,32 @@ export function HistoryPage({ acc }: { acc: string }) {
   return (
     <div className="page">
       <p className="crumbs">
-        <Link href="/accounts">Accounts</Link> / {acc}
+        <Link href="/accounts">{t("Accounts")}</Link> / {acc}
       </p>
       <AccountTabs acc={acc} current="history" />
-      <h1>History</h1>
+      <h1>{t("History")}</h1>
       <Card
-        title="Closed trades"
+        title={t("Closed trades")}
         actions={
-          <button type="button" className="button button-secondary" onClick={download} disabled={trades.length === 0}>
-            <Download aria-hidden="true" /> Export CSV
-          </button>
+          <button type="button" className="button button-secondary" onClick={download} disabled={trades.length === 0}>{t("{download} Export CSV", { download: <Download aria-hidden="true" /> })}</button>
         }
       >
-        <p>
-          {trades.length} trades: {formatCents(total)} profit, {formatCents(commission)} commission,{" "}
-          {formatCents(swaps)} overnight swaps.
-        </p>
+        <p>{t("{length} trades: {total} profit, {commission} commission, {swaps} overnight swaps.", { length: trades.length, total: formatCents(total), commission: formatCents(commission), swaps: formatCents(swaps) })}</p>
       </Card>
       {trades.length > 0 && (
-        <ScrollRegion label="Closed trades">
+        <ScrollRegion label={t("Closed trades")}>
           <table>
-            <caption className="visually-hidden">Closed trades</caption>
+            <caption className="visually-hidden">{t("Closed trades")}</caption>
             <thead>
               <tr>
-                <th scope="col">Closed</th>
-                <th scope="col">Symbol</th>
-                <th scope="col">Side</th>
-                <th scope="col">Lots</th>
-                <th scope="col">Open</th>
-                <th scope="col">Close</th>
-                <th scope="col">Profit</th>
-                <th scope="col">Why</th>
+                <th scope="col">{t("Closed")}</th>
+                <th scope="col">{t("Symbol")}</th>
+                <th scope="col">{t("Side")}</th>
+                <th scope="col">{t("Lots")}</th>
+                <th scope="col">{t("Open")}</th>
+                <th scope="col">{t("Close")}</th>
+                <th scope="col">{t("Profit")}</th>
+                <th scope="col">{t("Why")}</th>
               </tr>
             </thead>
             <tbody>
@@ -177,16 +174,16 @@ export function HistoryPage({ acc }: { acc: string }) {
           </table>
         </ScrollRegion>
       )}
-      <h2>Account record</h2>
-      <p className="muted">Every event of the account, newest first, as the engine recorded it.</p>
-      <ScrollRegion label="Account record">
+      <h2>{t("Account record")}</h2>
+      <p className="muted">{t("Every event of the account, newest first, as the engine recorded it.")}</p>
+      <ScrollRegion label={t("Account record")}>
         <table>
-          <caption className="visually-hidden">Account record</caption>
+          <caption className="visually-hidden">{t("Account record")}</caption>
           <thead>
             <tr>
-              <th scope="col">Time</th>
-              <th scope="col">Event</th>
-              <th scope="col">Record</th>
+              <th scope="col">{t("Time")}</th>
+              <th scope="col">{t("Event")}</th>
+              <th scope="col">{t("Record")}</th>
             </tr>
           </thead>
           <tbody>

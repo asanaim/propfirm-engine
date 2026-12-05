@@ -5,10 +5,12 @@ import { Problem } from "../components/Problem";
 import { Button, Card } from "../components/ui";
 import { countries } from "../lib/countries";
 import { clearRef, storedRef } from "../lib/referral";
+import { useT } from "../components/Language";
 
 /** The customer record (CIF): name as on the identity document, date of
 birth and country of residence. */
 export function RegisterForm({ onDone }: { onDone: (customer: Customer) => void }) {
+  const t = useT();
   const api = useApi();
   const list = useMemo(() => countries(), []);
   const [form, setForm] = useState<Registration>({ full_name: "", date_of_birth: "", residence_country: "" });
@@ -32,11 +34,11 @@ export function RegisterForm({ onDone }: { onDone: (customer: Customer) => void 
   };
 
   return (
-    <Card title="Create your trader profile">
-      <p className="muted">Use your name as it appears on your identity document.</p>
+    <Card title={t("Create your trader profile")}>
+      <p className="muted">{t("Use your name as it appears on your identity document.")}</p>
       <form className="form" onSubmit={(e) => void submit(e)}>
         <label className="field">
-          <span>Full name</span>
+          <span>{t("Full name")}</span>
           <input
             required
             maxLength={200}
@@ -48,7 +50,7 @@ export function RegisterForm({ onDone }: { onDone: (customer: Customer) => void 
           />
         </label>
         <label className="field">
-          <span>Date of birth</span>
+          <span>{t("Date of birth")}</span>
           <input
             required
             type="date"
@@ -60,7 +62,7 @@ export function RegisterForm({ onDone }: { onDone: (customer: Customer) => void 
           />
         </label>
         <label className="field">
-          <span>Country of residence</span>
+          <span>{t("Country of residence")}</span>
           <select
             required
             autoComplete="country"
@@ -69,7 +71,7 @@ export function RegisterForm({ onDone }: { onDone: (customer: Customer) => void 
               setForm({ ...form, residence_country: e.target.value });
             }}
           >
-            <option value="">Choose a country</option>
+            <option value="">{t("Choose a country")}</option>
             {list.map((c) => (
               <option key={c.code} value={c.code}>
                 {c.name}
@@ -80,7 +82,7 @@ export function RegisterForm({ onDone }: { onDone: (customer: Customer) => void 
         {error !== null && <Problem error={error} />}
         <div className="card-actions">
           <Button type="submit" busy={busy}>
-            Create profile
+            {t("Create profile")}
           </Button>
         </div>
       </form>

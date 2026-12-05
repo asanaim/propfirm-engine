@@ -3,6 +3,7 @@ import { useApi } from "../api/ApiProvider";
 import { Loading, Notice } from "../components/ui";
 import { ToolsNav } from "./ToolsExtra";
 import { margin, parse, pipValue, positionSize, profit, type ToolInstrument, usd, usdPerQuote } from "../lib/calculators";
+import { useT } from "../components/Language";
 
 type Tool = "size" | "pip" | "margin" | "profit";
 
@@ -24,10 +25,11 @@ function Field({ label, value, onChange, hint }: { label: string; value: string;
 }
 
 function Answer({ label, value }: { label: string; value: string | null }) {
+  const t = useT();
   return (
     <div className="tool-answer" aria-live="polite">
       <span className="muted">{label}</span>
-      <strong>{value ?? "Fill in the fields"}</strong>
+      <strong>{value ?? t("Fill in the fields")}</strong>
     </div>
   );
 }
@@ -36,6 +38,7 @@ function Answer({ label, value }: { label: string; value: string | null }) {
 public like FTMO's and FundedNext's. Prices are typed by the trader: the
 firm's licensed prices are for signed-in users only. */
 export function ToolsPage() {
+  const t = useT();
   const api = useApi();
   const [list, setList] = useState<ToolInstrument[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -48,10 +51,10 @@ export function ToolsPage() {
       setFailed(true);
     });
   }, [api]);
-  if (failed) return <Notice tone="error">The calculators could not load the symbols. Try again later.</Notice>;
+  if (failed) return <Notice tone="error">{t("The calculators could not load the symbols. Try again later.")}</Notice>;
   if (list === null) return <Loading />;
   const spec = list.find((i) => i.symbol === symbol) ?? list[0];
-  if (spec === undefined) return <Notice tone="error">No symbols are set up.</Notice>;
+  if (spec === undefined) return <Notice tone="error">{t("No symbols are set up.")}</Notice>;
   const set = (k: keyof typeof v) => (x: string) => {
     setV({ ...v, [k]: x });
   };
@@ -75,14 +78,14 @@ export function ToolsPage() {
   } else {
     const open = parse(v.open);
     const close = parse(v.close);
-    answer = { label: side === "buy" ? "Profit on the buy" : "Profit on the sell", value: lots !== null && open !== null && close !== null && usdRate !== null ? usd(profit(spec, side, lots, open, close, usdRate)) : null };
+    answer = { label: side === "buy" ? t("Profit on the buy") : t("Profit on the sell"), value: lots !== null && open !== null && close !== null && usdRate !== null ? usd(profit(spec, side, lots, open, close, usdRate)) : null };
   }
   return (
     <div className="page tools">
-      <h1>Trading calculators</h1>
+      <h1>{t("Trading calculators")}</h1>
       <p className="lead">Plan a trade before you place it. Account currency: US dollars. These are estimates; your account page shows the platform&apos;s own figures.</p>
       <ToolsNav />
-      <div className="tool-tabs tool-tabs-small" role="tablist" aria-label="Calculators">
+      <div className="tool-tabs tool-tabs-small" role="tablist" aria-label={t("Calculators")}>
         {TOOLS.map((t) => (
           <button key={t.key} type="button" role="tab" aria-selected={tool === t.key} className={tool === t.key ? "active" : undefined} onClick={() => { setTool(t.key); }}>
             {t.label}
@@ -92,36 +95,34 @@ export function ToolsPage() {
       <section className="card tool" aria-label={TOOLS.find((t) => t.key === tool)?.label}>
         <div className="tool-grid">
           <label className="field">
-            <span>Symbol</span>
+            <span>{t("Symbol")}</span>
             <select value={spec.symbol} onChange={(e) => { setSymbol(e.target.value); }}>
               {list.map((i) => (
                 <option key={i.symbol}>{i.symbol}</option>
               ))}
             </select>
-            <small className="muted">
-              1 lot = {spec.contract_size.toLocaleString("en-US")} units; 1 {spec.pip_name} = {spec.pip}; leverage 1:{spec.leverage.split("/")[0]}
-            </small>
+            <small className="muted">{t("1 lot = {to_locale_string} units; 1 {pip_name} = {pip}; leverage 1:{value}", { to_locale_string: spec.contract_size.toLocaleString("en-US"), pip_name: spec.pip_name, pip: spec.pip, value: spec.leverage.split("/")[0] })}</small>
           </label>
           {tool === "size" ? (
             <>
-              <Field label="Account balance (USD)" value={v.balance} onChange={set("balance")} />
-              <Field label="Risk per trade (%)" value={v.risk} onChange={set("risk")} />
+              <Field label={t("Account balance (USD)")} value={v.balance} onChange={set("balance")} />
+              <Field label={t("Risk per trade (%)")} value={v.risk} onChange={set("risk")} />
               <Field label={`Stop loss (${spec.pip_name}s)`} value={v.stop} onChange={set("stop")} />
             </>
           ) : (
-            <Field label="Lots" value={v.lots} onChange={set("lots")} />
+            <Field label={t("Lots")} value={v.lots} onChange={set("lots")} />
           )}
           {tool === "profit" ? (
             <>
               <label className="field">
-                <span>Direction</span>
+                <span>{t("Direction")}</span>
                 <select value={side} onChange={(e) => { setSide(e.target.value === "sell" ? "sell" : "buy"); }}>
-                  <option value="buy">Buy</option>
-                  <option value="sell">Sell</option>
+                  <option value="buy">{t("Buy")}</option>
+                  <option value="sell">{t("Sell")}</option>
                 </select>
               </label>
-              <Field label="Open price" value={v.open} onChange={set("open")} />
-              <Field label="Close price" value={v.close} onChange={set("close")} />
+              <Field label={t("Open price")} value={v.open} onChange={set("open")} />
+              <Field label={t("Close price")} value={v.close} onChange={set("close")} />
             </>
           ) : needsPrice ? (
             <Field label={`Current price of ${spec.symbol}`} value={v.price} onChange={set("price")} />

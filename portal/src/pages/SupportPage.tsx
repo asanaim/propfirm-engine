@@ -6,6 +6,8 @@ import { formatDate } from "../lib/money";
 import { encodeFile, MAX_FILE, saveFile } from "../lib/files";
 import { Link, navigate } from "../router";
 import { Gate } from "./TraderPages";
+import { useT } from "../components/Language";
+import { tk } from "../lib/i18n";
 
 /** Support (rule AC21; D-15.7): tickets with files and a reply thread, as
 FTMO's and FundedNext's client areas have; a breach or a denied payout is
@@ -43,16 +45,16 @@ export interface Disputable {
 
 /** Categories a trader picks; the two disputes need a breach or a denied payout. */
 export const CATEGORIES: [string, string][] = [
-  ["general", "General question"],
-  ["billing", "Billing and orders"],
-  ["technical", "Platform or technical"],
-  ["rules", "Trading rules"],
-  ["kyc", "Identity check"],
-  ["payout", "Payouts"],
-  ["access", "Sign-in and access"],
-  ["complaint", "Complaint"],
-  ["breach_dispute", "Dispute a breach"],
-  ["payout_dispute", "Dispute a denied payout"],
+  ["general", tk("General question")],
+  ["billing", tk("Billing and orders")],
+  ["technical", tk("Platform or technical")],
+  ["rules", tk("Trading rules")],
+  ["kyc", tk("Identity check")],
+  ["payout", tk("Payouts")],
+  ["access", tk("Sign-in and access")],
+  ["complaint", tk("Complaint")],
+  ["breach_dispute", tk("Dispute a breach")],
+  ["payout_dispute", tk("Dispute a denied payout")],
 ];
 
 export function categoryName(id: string): string {
@@ -61,11 +63,11 @@ export function categoryName(id: string): string {
 
 /** What the trader sees for a ticket's state, in words. */
 export function stateText(t: Pick<TicketRow, "status" | "dispute">): string {
-  if (t.dispute === "open") return "Being reviewed";
-  if (t.dispute === "decided") return "Decided";
-  if (t.dispute === "appealed") return "Appeal in review";
-  if (t.dispute === "final") return "Final decision";
-  return { pending: "Waiting for us", answered: "Answered", closed: "Closed" }[t.status];
+  if (t.dispute === "open") return tk("Being reviewed");
+  if (t.dispute === "decided") return tk("Decided");
+  if (t.dispute === "appealed") return tk("Appeal in review");
+  if (t.dispute === "final") return tk("Final decision");
+  return { pending: tk("Waiting for us"), answered: tk("Answered"), closed: tk("Closed") }[t.status];
 }
 
 /** A disputable item as a choice: its account, and its payout if one. */
@@ -75,14 +77,15 @@ export function targetLabel(d: Disputable): string {
 }
 
 function message(exc: unknown): string {
-  return exc instanceof ApiError ? exc.message : "Not sent. Try again.";
+  return exc instanceof ApiError ? exc.message : tk("Not sent. Try again.");
 }
 
 function FilePicker({ files, onChange }: { files: File[]; onChange: (f: File[]) => void }) {
+  const t = useT();
   const tooBig = files.some((f) => f.size > MAX_FILE);
   return (
     <label className="field">
-      <span>Files: PNG, JPEG or PDF, up to 3, 4 MB each</span>
+      <span>{t("Files: PNG, JPEG or PDF, up to 3, 4 MB each")}</span>
       <input
         type="file"
         multiple
@@ -91,21 +94,23 @@ function FilePicker({ files, onChange }: { files: File[]; onChange: (f: File[]) 
           onChange(Array.from(e.target.files ?? []).slice(0, 3));
         }}
       />
-      {tooBig ? <span className="muted">A file is larger than 4 MB.</span> : null}
+      {tooBig ? <span className="muted">{t("A file is larger than 4 MB.")}</span> : null}
     </label>
   );
 }
 
 export function SupportPage() {
+  const t = useT();
   const me = useMe();
   return (
-    <Gate title="Support" back="/support" me={me}>
+    <Gate title={t("Support")} back="/support" me={me}>
       {() => <SupportDesk />}
     </Gate>
   );
 }
 
 function SupportDesk() {
+  const t = useT();
   const api = useApi();
   const [tickets, setTickets] = useState<TicketRow[] | null>(null);
   const [disputable, setDisputable] = useState<Disputable[]>([]);
@@ -154,40 +159,40 @@ function SupportDesk() {
       });
       navigate(`/support/${made.tkt}`);
     } catch (exc) {
-      setError(message(exc));
+      setError(t(message(exc)));
     } finally {
       setBusy(false);
     }
   }
   return (
     <div className="page">
-      <h1>Support</h1>
-      <p className="muted">We answer in the ticket and email you when we do. A breach or a denied payout is disputed here, once, by the date shown.</p>
+      <h1>{t("Support")}</h1>
+      <p className="muted">{t("We answer in the ticket and email you when we do. A breach or a denied payout is disputed here, once, by the date shown.")}</p>
       {tickets === null ? <Loading /> : null}
       {tickets !== null && tickets.length > 0 ? (
         <div className="table-wrap">
           <table>
-            <caption className="visually-hidden">Your tickets</caption>
+            <caption className="visually-hidden">{t("Your tickets")}</caption>
             <thead>
               <tr>
-                <th scope="col">Ticket</th>
-                <th scope="col">Subject</th>
-                <th scope="col">Last message</th>
-                <th scope="col">State</th>
+                <th scope="col">{t("Ticket")}</th>
+                <th scope="col">{t("Subject")}</th>
+                <th scope="col">{t("Last message")}</th>
+                <th scope="col">{t("State")}</th>
               </tr>
             </thead>
             <tbody>
-              {tickets.map((t) => (
-                <tr key={t.tkt}>
+              {tickets.map((row) => (
+                <tr key={row.tkt}>
                   <th scope="row">
-                    <Link href={`/support/${t.tkt}`}>{t.tkt}</Link>
+                    <Link href={`/support/${row.tkt}`}>{row.tkt}</Link>
                   </th>
                   <td>
-                    {t.subject}
-                    <div className="muted">{categoryName(t.category)}</div>
+                    {row.subject}
+                    <div className="muted">{t(categoryName(row.category))}</div>
                   </td>
-                  <td>{formatDate(t.last_at)}</td>
-                  <td>{stateText(t)}</td>
+                  <td>{formatDate(row.last_at)}</td>
+                  <td>{t(stateText(row))}</td>
                 </tr>
               ))}
             </tbody>
@@ -195,15 +200,15 @@ function SupportDesk() {
         </div>
       ) : null}
       <Card
-        title="New ticket"
+        title={t("New ticket")}
         actions={
           <Button busy={busy} disabled={!ready} onClick={() => void send()}>
-            Send
+            {t("Send")}
           </Button>
         }
       >
         <label className="field">
-          <span>Category</span>
+          <span>{t("Category")}</span>
           <select
             value={category}
             onChange={(e) => {
@@ -213,19 +218,17 @@ function SupportDesk() {
           >
             {CATEGORIES.map(([k, label]) => (
               <option key={k} value={k}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </select>
         </label>
         {isDispute ? (
           targets.length === 0 ? (
-            <Notice>
-              {category === "breach_dispute" ? "No breach of yours can be disputed now." : "No denied payout of yours can be disputed now."} A dispute is raised once, within the time the trading terms allow.
-            </Notice>
+            <Notice>{t("{value} A dispute is raised once, within the time the trading terms allow.", { value: category === "breach_dispute" ? t("No breach of yours can be disputed now.") : t("No denied payout of yours can be disputed now.") })}</Notice>
           ) : (
             <label className="field">
-              <span>{category === "breach_dispute" ? "Breached account" : "Denied payout"}</span>
+              <span>{category === "breach_dispute" ? t("Breached account") : t("Denied payout")}</span>
               <select
                 value={target}
                 onChange={(e) => {
@@ -242,7 +245,7 @@ function SupportDesk() {
           )
         ) : null}
         <label className="field">
-          <span>Subject</span>
+          <span>{t("Subject")}</span>
           <input
             value={subject}
             maxLength={120}
@@ -252,7 +255,7 @@ function SupportDesk() {
           />
         </label>
         <label className="field">
-          <span>Message</span>
+          <span>{t("Message")}</span>
           <textarea
             rows={5}
             maxLength={5000}
@@ -270,15 +273,17 @@ function SupportDesk() {
 }
 
 export function TicketPage({ tkt }: { tkt: string }) {
+  const t = useT();
   const me = useMe();
   return (
-    <Gate title="Support" back={`/support/${tkt}`} me={me}>
+    <Gate title={t("Support")} back={`/support/${tkt}`} me={me}>
       {() => <TicketThread tkt={tkt} />}
     </Gate>
   );
 }
 
 function TicketThread({ tkt }: { tkt: string }) {
+  const t = useT();
   const api = useApi();
   const [ticket, setTicket] = useState<TicketDetail | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -295,14 +300,14 @@ function TicketThread({ tkt }: { tkt: string }) {
         if (live) setTicket(r);
       },
       (exc: unknown) => {
-        if (live) setFailed(message(exc));
+        if (live) setFailed(message(exc)); // translated where shown
       },
     );
     return () => {
       live = false;
     };
   }, [api, tkt, round]);
-  if (failed !== null) return <Notice tone="error">{failed}</Notice>;
+  if (failed !== null) return <Notice tone="error">{t(failed)}</Notice>;
   if (ticket === null) return <Loading />;
   const act = async (run: () => Promise<unknown>) => {
     setBusy(true);
@@ -314,7 +319,7 @@ function TicketThread({ tkt }: { tkt: string }) {
       setReason("");
       setRound((r) => r + 1);
     } catch (exc) {
-      setError(message(exc));
+      setError(t(message(exc)));
     } finally {
       setBusy(false);
     }
@@ -323,25 +328,25 @@ function TicketThread({ tkt }: { tkt: string }) {
     try {
       saveFile(await api.get<{ name: string; mime: string; data: string }>(`/me/tickets/${tkt}/files/${String(id)}`));
     } catch (exc) {
-      setError(message(exc));
+      setError(t(message(exc)));
     }
   };
   return (
     <div className="page narrow">
       <p>
-        <Link href="/support">Support</Link>
+        <Link href="/support">{t("Support")}</Link>
       </p>
       <h1>{ticket.subject}</h1>
       <p className="muted">
-        {ticket.tkt}, {categoryName(ticket.category)}
+        {ticket.tkt}, {t(categoryName(ticket.category))}
         {ticket.acc !== null ? `, ${ticket.acc}` : ""}
-        {ticket.po !== null ? `, ${ticket.po}` : ""}. {stateText(ticket)}.
+        {ticket.po !== null ? `, ${ticket.po}` : ""}. {t(stateText(ticket))}.
       </p>
       <ol className="thread">
         {ticket.messages.map((m) => (
           <li key={m.id} className={m.from === "staff" ? "thread-firm" : "thread-you"}>
             <div className="muted">
-              {m.from === "staff" ? "pipridge support" : "You"}, {formatDate(m.at)}
+              {m.from === "staff" ? "pipridge support" : t("You")}, {formatDate(m.at)}
             </div>
             <p className="thread-body">{m.body}</p>
             {m.files.map((f) => (
@@ -355,16 +360,16 @@ function TicketThread({ tkt }: { tkt: string }) {
       {error !== null ? <Notice tone="error">{error}</Notice> : null}
       {ticket.appealable && ticket.appeal_until !== null ? (
         <Card
-          title="Appeal the decision"
+          title={t("Appeal the decision")}
           actions={
             <Button busy={busy} disabled={reason.trim().length === 0} onClick={() => void act(() => api.post(`/me/tickets/${tkt}/appeal`, { reason: reason.trim() }))}>
-              Appeal
+              {t("Appeal")}
             </Button>
           }
         >
-          <p className="muted">Once, until {formatDate(ticket.appeal_until)}. A team lead who did not make the first decision reviews it, and that decision is final.</p>
+          <p className="muted">{t("Once, until {appeal_until}. A team lead who did not make the first decision reviews it, and that decision is final.", { appeal_until: formatDate(ticket.appeal_until) })}</p>
           <label className="field">
-            <span>Why the decision should change</span>
+            <span>{t("Why the decision should change")}</span>
             <textarea
               rows={4}
               maxLength={5000}
@@ -378,11 +383,11 @@ function TicketThread({ tkt }: { tkt: string }) {
       ) : null}
       {ticket.status !== "closed" ? (
         <Card
-          title="Reply"
+          title={t("Reply")}
           actions={
             <>
               <Button variant="secondary" disabled={busy} onClick={() => void act(() => api.post(`/me/tickets/${tkt}/close`))}>
-                Close ticket
+                {t("Close ticket")}
               </Button>
               <Button
                 busy={busy}
@@ -394,13 +399,13 @@ function TicketThread({ tkt }: { tkt: string }) {
                   })
                 }
               >
-                Send
+                {t("Send")}
               </Button>
             </>
           }
         >
           <label className="field">
-            <span>Message</span>
+            <span>{t("Message")}</span>
             <textarea
               rows={4}
               maxLength={5000}
@@ -413,7 +418,7 @@ function TicketThread({ tkt }: { tkt: string }) {
           <FilePicker files={files} onChange={setFiles} />
         </Card>
       ) : (
-        <Notice>This ticket is closed. Open a new one on the Support page if you need us again.</Notice>
+        <Notice>{t("This ticket is closed. Open a new one on the Support page if you need us again.")}</Notice>
       )}
     </div>
   );

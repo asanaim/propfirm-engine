@@ -9,6 +9,7 @@ import { Problem } from "../components/Problem";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatCents, formatDate, formatSize } from "../lib/money";
 import { Link } from "../router";
+import { useT } from "../components/Language";
 
 /** Payouts (screens 4d): the payout wallet (USDT, TRC-20) and, for each
 funded account, what is payable now, the request, and the payouts made. */
@@ -36,6 +37,7 @@ export function looksLikeTron(address: string): boolean {
 }
 
 export function PayoutsPage() {
+  const t = useT();
   const auth = useAuth();
   const me = useMe();
   const site = useSiteStatus();
@@ -44,18 +46,16 @@ export function PayoutsPage() {
   if (me.status === "anonymous") {
     return (
       <div className="page">
-        <h1>Payouts</h1>
-        <Button onClick={() => void auth.signIn("/payouts")}>Sign in to see your payouts</Button>
+        <h1>{t("Payouts")}</h1>
+        <Button onClick={() => void auth.signIn("/payouts")}>{t("Sign in to see your payouts")}</Button>
       </div>
     );
   }
   if (me.status === "unregistered") {
     return (
       <div className="page">
-        <h1>Payouts</h1>
-        <Notice>
-          Create your trader profile first on the <Link href="/">overview</Link>.
-        </Notice>
+        <h1>{t("Payouts")}</h1>
+        <Notice>{t("Create your trader profile first on the {link}.", { link: <Link href="/">{t("overview")}</Link> })}</Notice>
       </div>
     );
   }
@@ -66,14 +66,12 @@ export function PayoutsPage() {
   };
   return (
     <div className="page">
-      <h1>Payouts</h1>
+      <h1>{t("Payouts")}</h1>
       {site.status.payouts_delayed ? <Notice>{payoutDelayText(site.status.payouts_delayed_since)}</Notice> : null}
       <WalletCard onSaved={walletSaved} />
       {funded.length === 0 ? (
         <Card>
-          <p>
-            Payouts are made from funded accounts. See <Link href="/funded">Funded</Link> for your onboarding.
-          </p>
+          <p>{t("Payouts are made from funded accounts. See {link} for your onboarding.", { link: <Link href="/funded">{t("Funded")}</Link> })}</p>
         </Card>
       ) : (
         funded.map((a) => <AccountPayouts key={`${a.acc}-${String(round)}`} account={a} />)
@@ -105,6 +103,7 @@ export function looksLike(network: string, address: string): boolean {
 }
 
 function WalletCard({ onSaved }: { onSaved: () => void }) {
+  const t = useT();
   const api = useApi();
   const [networks, setNetworks] = useState<PayoutNetwork[]>([]);
   const [chosenNetwork, setChosenNetwork] = useState<string | null>(null);
@@ -153,12 +152,12 @@ function WalletCard({ onSaved }: { onSaved: () => void }) {
       setBusy(false);
     }
   };
-  if (wallet === undefined) return error !== null ? <Problem error={error} /> : <Loading label="Loading your wallet" />;
+  if (wallet === undefined) return error !== null ? <Problem error={error} /> : <Loading label={t("Loading your wallet")} />;
   const form = (
     <form className="form" onSubmit={(e) => void submit(e)}>
       {networks.length > 1 && (
         <label className="field">
-          <span>Network</span>
+          <span>{t("Network")}</span>
           <select
             value={network.code}
             onChange={(e) => {
@@ -174,7 +173,7 @@ function WalletCard({ onSaved }: { onSaved: () => void }) {
         </label>
       )}
       <label className="field">
-        <span>Wallet address ({network.name})</span>
+        <span>{t("Wallet address ({name})", { name: network.name })}</span>
         <input
           type="text"
           value={address}
@@ -187,36 +186,36 @@ function WalletCard({ onSaved }: { onSaved: () => void }) {
           aria-invalid={trimmed !== "" && !looksRight}
         />
       </label>
-      {trimmed !== "" && !looksRight && <p className="muted">An address on this network: {network.hint}.</p>}
+      {trimmed !== "" && !looksRight && <p className="muted">{t("An address on this network: {hint}.", { hint: network.hint })}</p>}
       {networks.length > 1 && (
-        <p className="muted">Choose the network your wallet receives on: money sent on another network is lost.</p>
+        <p className="muted">{t("Choose the network your wallet receives on: money sent on another network is lost.")}</p>
       )}
       <p className="muted">
-        Changing the wallet needs your authenticator code. We email you every change; payouts go only to this wallet.
+        {t("Changing the wallet needs your authenticator code. We email you every change; payouts go only to this wallet.")}
       </p>
       {error !== null && <Problem error={error} />}
       <Button type="submit" busy={busy} disabled={!looksRight}>
-        Save wallet
+        {t("Save wallet")}
       </Button>
     </form>
   );
   return (
-    <Card title="Payout wallet">
+    <Card title={t("Payout wallet")}>
       {wallet === null ? (
         <>
-          <p>Add the wallet your payouts are sent to.</p>
+          <p>{t("Add the wallet your payouts are sent to.")}</p>
           {form}
         </>
       ) : (
         <>
           <dl className="facts">
-            <dt>Address</dt>
+            <dt>{t("Address")}</dt>
             <dd>
               <code>{wallet.address}</code>
             </dd>
-            <dt>Network</dt>
+            <dt>{t("Network")}</dt>
             <dd>{NETWORK_NAMES[wallet.network] ?? wallet.network}</dd>
-            <dt>Added</dt>
+            <dt>{t("Added")}</dt>
             <dd>{formatDate(wallet.added_at)}</dd>
           </dl>
           {editing ? (
@@ -228,7 +227,7 @@ function WalletCard({ onSaved }: { onSaved: () => void }) {
                 setEditing(true);
               }}
             >
-              Change wallet
+              {t("Change wallet")}
             </Button>
           )}
         </>
@@ -256,6 +255,7 @@ export function methodAllows(m: PayMethod, amountCents: number): boolean {
 }
 
 function AccountPayouts({ account }: { account: AccountRecord }) {
+  const t = useT();
   const api = useApi();
   const [methods, setMethods] = useState<PayMethod[]>([]);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -315,34 +315,34 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
   return (
     <Card title={title}>
       <dl className="facts">
-        <dt>Payable profit</dt>
+        <dt>{t("Payable profit")}</dt>
         <dd>{formatCents(eligibility.payable_cents)}</dd>
-        <dt>Your share ({eligibility.split_percent} %)</dt>
+        <dt>{t("Your share ({split_percent} %)", { split_percent: eligibility.split_percent })}</dt>
         <dd>{formatCents(eligibility.trader_share_cents)}</dd>
         {eligibility.fee_refund_cents > 0 && (
           <>
-            <dt>Fee refund</dt>
+            <dt>{t("Fee refund")}</dt>
             <dd>{formatCents(eligibility.fee_refund_cents)}</dd>
           </>
         )}
         {method !== null && charge > 0 && (
           <>
-            <dt>{method.name} charge</dt>
+            <dt>{t("{name} charge", { name: method.name })}</dt>
             <dd>{formatCents(charge)}</dd>
           </>
         )}
-        <dt>You receive</dt>
+        <dt>{t("You receive")}</dt>
         <dd>
           <strong>{formatCents(amount - charge)}</strong>
         </dd>
         {eligibility.opens_at !== null && !eligibility.eligible && (
           <>
-            <dt>Next payout window</dt>
+            <dt>{t("Next payout window")}</dt>
             <dd>{formatDate(eligibility.opens_at)}</dd>
           </>
         )}
       </dl>
-      <ul className="checks" aria-label="Payout checks">
+      <ul className="checks" aria-label={t("Payout checks")}>
         {eligibility.checks.map((c) => (
           <li key={c.name} className={`check-${c.status}`}>
             <strong>{CHECK_TEXT[c.status] ?? c.status}:</strong> {c.detail}
@@ -351,7 +351,7 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
       </ul>
       {actionError !== null && <Problem error={actionError} />}
       {eligibility.eligible && !pending && methods.length > 1 && (
-        <fieldset className="segmented" aria-label="Withdrawal method">
+        <fieldset className="segmented" aria-label={t("Withdrawal method")}>
           {methods.map((m) => (
             <label key={m.method_id} className="segment">
               <input
@@ -368,10 +368,7 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
         </fieldset>
       )}
       {eligibility.eligible && !pending && !fits && (
-        <Notice>
-          {method.name} takes payouts from {formatCents(method.min_cents)}
-          {method.max_cents > 0 ? ` to ${formatCents(method.max_cents)}` : ""}.
-        </Notice>
+        <Notice>{t("{name} takes payouts from {min_cents}{value}.", { name: method.name, min_cents: formatCents(method.min_cents), value: method.max_cents > 0 ? ` to ${formatCents(method.max_cents)}` : "" })}</Notice>
       )}
       {eligibility.eligible && !pending && (
         <Button
@@ -382,23 +379,21 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
               api.post<Payout>(`/accounts/${account.acc}/payouts`, method === null ? undefined : { method: method.method_id }),
             )
           }
-        >
-          Request payout of {formatCents(amount - charge)}
-        </Button>
+        >{t("Request payout of {value}", { value: formatCents(amount - charge) })}</Button>
       )}
-      {pending && <Notice>A payout of this account is in progress. New orders wait until it is taken out.</Notice>}
+      {pending && <Notice>{t("A payout of this account is in progress. New orders wait until it is taken out.")}</Notice>}
       {payouts.length > 0 && (
         <div className="table-wrap">
           <table>
-            <caption>Payouts of {account.acc}</caption>
+            <caption>{t("Payouts of {acc}", { acc: account.acc })}</caption>
             <thead>
               <tr>
-                <th scope="col">Payout</th>
-                <th scope="col">Amount</th>
-                <th scope="col">Status</th>
-                <th scope="col">Requested</th>
+                <th scope="col">{t("Payout")}</th>
+                <th scope="col">{t("Amount")}</th>
+                <th scope="col">{t("Status")}</th>
+                <th scope="col">{t("Requested")}</th>
                 <th scope="col">
-                  <span className="visually-hidden">Actions</span>
+                  <span className="visually-hidden">{t("Actions")}</span>
                 </th>
               </tr>
             </thead>
@@ -419,7 +414,7 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
                         busy={busy}
                         onClick={() => void act(() => api.post<Payout>(`/me/payouts/${p.po}/cancel`))}
                       >
-                        Cancel
+                        {t("Cancel")}
                       </Button>
                     )}
                   </td>

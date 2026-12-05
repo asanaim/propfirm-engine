@@ -14,6 +14,7 @@ import { Button, Card, Loading, Notice, ScrollRegion } from "../components/ui";
 import { formatCents, formatDuration, formatPrice } from "../lib/money";
 import { Link } from "../router";
 import { loadHistory } from "./HistoryPage";
+import { useT } from "../components/Language";
 
 const STAGES: Record<string, string> = { s1: "Stage 1", s2: "Stage 2", funded: "Funded" };
 const STATUS: Record<LiveAccount["status"], string> = {
@@ -30,6 +31,7 @@ function clamp(x: number): number {
 
 /** Loss room left before a floor: tone by how much of the limit is used. */
 function LossCard({ title, equity, floor, limit }: { title: string; equity: number; floor: number; limit: number }) {
+  const t = useT();
   const left = equity - floor;
   const share = limit > 0 ? clamp(left / limit) : 0;
   const tone = share > 0.5 ? "ok" : share > 0.2 ? "warn" : "danger";
@@ -41,11 +43,11 @@ function LossCard({ title, equity, floor, limit }: { title: string; equity: numb
         </Ring>
         <div>
           <p className="figure">{formatCents(Math.max(0, left))}</p>
-          <p className="muted">left of {formatCents(limit)}</p>
+          <p className="muted">{t("left of {limit}", { limit: formatCents(limit) })}</p>
         </div>
       </div>
       <dl className="facts">
-        <dt>Floor (equity)</dt>
+        <dt>{t("Floor (equity)")}</dt>
         <dd>{formatCents(floor)}</dd>
       </dl>
     </Card>
@@ -53,13 +55,14 @@ function LossCard({ title, equity, floor, limit }: { title: string; equity: numb
 }
 
 export function AccountTabs({ acc, current }: { acc: string; current: "dashboard" | "history" | "rules" }) {
+  const t = useT();
   const tabs = [
     { key: "dashboard", href: `/accounts/${acc}`, label: "Dashboard" },
     { key: "history", href: `/accounts/${acc}/history`, label: "History" },
     { key: "rules", href: `/accounts/${acc}/rules`, label: "Rules" },
   ];
   return (
-    <nav className="tabs" aria-label="Account">
+    <nav className="tabs" aria-label={t("Account")}>
       {tabs.map((t) => (
         <Link key={t.key} href={t.href} aria-current={t.key === current ? "page" : undefined}>
           {t.label}
@@ -70,46 +73,44 @@ export function AccountTabs({ acc, current }: { acc: string; current: "dashboard
 }
 
 export function ResetCard({ account, now }: { account: LiveAccount; now: number }) {
+  const t = useT();
   const atRisk = account.equity_cents <= account.next_daily_floor_cents;
   return (
-    <Card title="Daily reset">
+    <Card title={t("Daily reset")}>
       <p className="figure">{formatDuration(account.next_reset_ts - now)}</p>
-      <p className="muted">until 17:00 New York</p>
+      <p className="muted">{t("until 17:00 New York")}</p>
       <dl className="facts">
-        <dt>Daily floor from then</dt>
+        <dt>{t("Daily floor from then")}</dt>
         <dd>{formatCents(account.next_daily_floor_cents)}</dd>
       </dl>
       {atRisk && account.status === "active" && (
-        <Notice tone="error">
-          <AlertTriangle aria-hidden="true" className="inline-icon" /> If equity is still at or below{" "}
-          {formatCents(account.next_daily_floor_cents)} at the reset, the daily loss limit is breached then: the new
-          day starts from the higher of balance and equity.
-        </Notice>
+        <Notice tone="error">{t("{alerttriangle} If equity is still at or below {next_daily_floor_cents} at the reset, the daily loss limit is breached then: the new day starts from the higher of balance and equity.", { alerttriangle: <AlertTriangle aria-hidden="true" className="inline-icon" />, next_daily_floor_cents: formatCents(account.next_daily_floor_cents) })}</Notice>
       )}
     </Card>
   );
 }
 
 function TargetCard({ account }: { account: LiveAccount }) {
+  const t = useT();
   const target = account.target_balance_cents;
   if (target === null) {
     return (
-      <Card title="Profit target">
-        <p>No target on a funded account.</p>
+      <Card title={t("Profit target")}>
+        <p>{t("No target on a funded account.")}</p>
       </Card>
     );
   }
   const initial = account.initial_balance_cents;
   const share = target > initial ? clamp((account.balance_cents - initial) / (target - initial)) : 0;
   return (
-    <Card title="Profit target">
+    <Card title={t("Profit target")}>
       <div className="gauge-row">
-        <Ring value={share} label="Profit target reached" tone="ok">
+        <Ring value={share} label={t("Profit target reached")} tone="ok">
           {Math.round(share * 100)}%
         </Ring>
         <div>
           <p className="figure">{formatCents(Math.max(0, target - account.balance_cents))}</p>
-          <p className="muted">to go, on the closed balance (target {formatCents(target)})</p>
+          <p className="muted">{t("to go, on the closed balance (target {target})", { target: formatCents(target) })}</p>
         </div>
       </div>
     </Card>
@@ -117,18 +118,19 @@ function TargetCard({ account }: { account: LiveAccount }) {
 }
 
 function Quotes({ quotes, attribution }: { quotes: Record<string, Quote>; attribution: AttributionSource | null }) {
+  const t = useT();
   const list = Object.values(quotes).sort((a, b) => a.symbol.localeCompare(b.symbol));
   return (
     <>
-      <ScrollRegion label="Prices">
+      <ScrollRegion label={t("Prices")}>
         <table>
-          <caption className="visually-hidden">Prices</caption>
+          <caption className="visually-hidden">{t("Prices")}</caption>
           <thead>
             <tr>
-              <th scope="col">Symbol</th>
-              <th scope="col">Bid</th>
-              <th scope="col">Ask</th>
-              <th scope="col">State</th>
+              <th scope="col">{t("Symbol")}</th>
+              <th scope="col">{t("Bid")}</th>
+              <th scope="col">{t("Ask")}</th>
+              <th scope="col">{t("State")}</th>
             </tr>
           </thead>
           <tbody>
@@ -137,7 +139,7 @@ function Quotes({ quotes, attribution }: { quotes: Record<string, Quote>; attrib
                 <th scope="row">{q.symbol}</th>
                 <td>{q.bid === null ? "—" : formatPrice(q.bid, q.digits)}</td>
                 <td>{q.ask === null ? "—" : formatPrice(q.ask, q.digits)}</td>
-                <td>{q.open === false ? "Market closed" : q.frozen ? "No price" : q.blocked ? "News window" : "Open"}</td>
+                <td>{q.open === false ? t("Market closed") : q.frozen ? t("No price") : q.blocked ? t("News window") : t("Open")}</td>
               </tr>
             ))}
           </tbody>
@@ -149,6 +151,7 @@ function Quotes({ quotes, attribution }: { quotes: Record<string, Quote>; attrib
 }
 
 function Chart({ market, quotes }: { market: Market; quotes: Record<string, Quote> }) {
+  const t = useT();
   const api = useApi();
   const [symbol, setSymbol] = useState(market.symbols[0]?.symbol ?? "EUR/USD");
   const [interval, setInterval] = useState("1m");
@@ -171,10 +174,10 @@ function Chart({ market, quotes }: { market: Market; quotes: Record<string, Quot
   }, [api, symbol, interval]);
   const digits = market.symbols.find((s) => s.symbol === symbol)?.digits ?? 5;
   return (
-    <Card title="Chart">
+    <Card title={t("Chart")}>
       <div className="row chart-controls">
         <label className="field inline">
-          <span>Symbol</span>
+          <span>{t("Symbol")}</span>
           <select
             value={symbol}
             onChange={(e) => {
@@ -187,7 +190,7 @@ function Chart({ market, quotes }: { market: Market; quotes: Record<string, Quot
           </select>
         </label>
         <label className="field inline">
-          <span>Bars</span>
+          <span>{t("Bars")}</span>
           <select
             value={interval}
             onChange={(e) => {
@@ -210,15 +213,11 @@ function Chart({ market, quotes }: { market: Market; quotes: Record<string, Quot
           label={`${symbol} ${interval} candles`}
         />
       ) : (
-        <Loading label="Loading chart" />
+        <Loading label={t("Loading chart")} />
       )}
-      <Attribution source={market.attribution}>
-        . Chart by{" "}
-        <a href="https://www.tradingview.com/" rel="noopener" target="_blank">
-          TradingView
-        </a>{" "}
-        Lightweight Charts (<Link href="/notices">notices</Link>).
-      </Attribution>
+      <Attribution source={market.attribution}>{t(". Chart by {link} Lightweight Charts ({link2}).", { link: <a href="https://www.tradingview.com/" rel="noopener" target="_blank">
+          {t("TradingView")}
+        </a>, link2: <Link href="/notices">{t("notices")}</Link> })}</Attribution>
     </Card>
   );
 }
@@ -267,14 +266,13 @@ export function objectives(account: LiveAccount): { label: string; detail: strin
 }
 
 function Objectives({ account }: { account: LiveAccount }) {
+  const t = useT();
   const items = objectives(account);
   const done = items.filter((i) => i.state === "done").length;
   const icon = { done: CheckCircle2, open: Circle, failed: XCircle };
   return (
-    <Card title={account.target_balance_cents === null ? "Account rules" : "To pass this stage"}>
-      <p className="muted">
-        {done} of {items.length} met{account.status === "passed" ? " · passed" : ""}
-      </p>
+    <Card title={account.target_balance_cents === null ? t("Account rules") : t("To pass this stage")}>
+      <p className="muted">{t("{done} of {length} met{value}", { done, length: items.length, value: account.status === "passed" ? " · passed" : "" })}</p>
       <ul className="objectives">
         {items.map((i) => {
           const Icon = icon[i.state];
@@ -295,6 +293,7 @@ function Objectives({ account }: { account: LiveAccount }) {
 }
 
 function Curve({ acc, account, now }: { acc: string; account: LiveAccount; now: number }) {
+  const t = useT();
   const api = useApi();
   const [points, setPoints] = useState<CurvePoint[] | null>(null);
   const balance = account.balance_cents;
@@ -319,13 +318,11 @@ function Curve({ acc, account, now }: { acc: string; account: LiveAccount; now: 
   }
   const start = points?.[0] ?? { ts: now - 60_000, cents: account.initial_balance_cents };
   return (
-    <Card title="Balance">
+    <Card title={t("Balance")}>
       <p className="figure">{formatCents(account.balance_cents)}</p>
-      <p className="muted">
-        started at {formatCents(account.initial_balance_cents)} · equity {formatCents(account.equity_cents)}
-      </p>
+      <p className="muted">{t("started at {initial_balance_cents} · equity {equity_cents}", { initial_balance_cents: formatCents(account.initial_balance_cents), equity_cents: formatCents(account.equity_cents) })}</p>
       {points === null ? (
-        <Loading label="Loading the curve" />
+        <Loading label={t("Loading the curve")} />
       ) : (
         <BalanceCurve
           points={points.length > 0 ? points : [start]}
@@ -351,6 +348,7 @@ function useNow(): number {
 }
 
 export function AccountPage({ acc }: { acc: string }) {
+  const t = useT();
   const auth = useAuth();
   const api = useApi();
   const live = useAccountStream(acc);
@@ -363,11 +361,11 @@ export function AccountPage({ acc }: { acc: string }) {
   }, [api]);
 
   if (auth.status !== "signed_in") {
-    return <Button onClick={() => void auth.signIn(`/accounts/${acc}`)}>Sign in to see this account</Button>;
+    return <Button onClick={() => void auth.signIn(`/accounts/${acc}`)}>{t("Sign in to see this account")}</Button>;
   }
   if (live.error !== null) return <Problem error={live.error} />;
   const account = live.account;
-  if (account === null) return <Loading label="Connecting" />;
+  if (account === null) return <Loading label={t("Connecting")} />;
   const floating = account.equity_cents - account.balance_cents;
   const canTrade = account.status === "active" && !account.locked;
   const digitsOf = (symbol: string) =>
@@ -375,17 +373,15 @@ export function AccountPage({ acc }: { acc: string }) {
   return (
     <div className="page">
       <p className="crumbs">
-        <Link href="/accounts">Accounts</Link> / {acc}
+        <Link href="/accounts">{t("Accounts")}</Link> / {acc}
       </p>
       <AccountTabs acc={acc} current="dashboard" />
       <div className="title-row">
         <h1>{acc}</h1>
         <span className={`badge badge-${account.status}`}>{STATUS[account.status]}</span>
-        <span className="muted">
-          {STAGES[account.rules.stage] ?? account.rules.stage} · rules {account.rsv_id}
-        </span>
+        <span className="muted">{t("{value} · rules {rsv_id}", { value: STAGES[account.rules.stage] ?? account.rules.stage, rsv_id: account.rsv_id })}</span>
         <span className={live.connected ? "live on" : "live"} role="status">
-          <Radio aria-hidden="true" className="inline-icon" /> {live.connected ? "Live" : "Reconnecting"}
+          <Radio aria-hidden="true" className="inline-icon" /> {live.connected ? t("Live") : t("Reconnecting")}
         </span>
       </div>
       <div className="dash-hero">
@@ -393,33 +389,30 @@ export function AccountPage({ acc }: { acc: string }) {
         <Objectives account={account} />
       </div>
       <div className="grid">
-        <Card title="Equity">
+        <Card title={t("Equity")}>
           <p className="figure">{formatCents(account.equity_cents)}</p>
           <p className={floating < 0 ? "loss" : "muted"}>
             {floating === 0 ? "no open profit or loss" : `${formatCents(floating)} open`}
           </p>
         </Card>
         <LossCard
-          title="Daily loss"
+          title={t("Daily loss")}
           equity={account.equity_cents}
           floor={account.daily_floor_cents}
           limit={account.daily_loss_limit_cents}
         />
         <LossCard
-          title="Maximum loss"
+          title={t("Maximum loss")}
           equity={account.equity_cents}
           floor={account.max_floor_cents}
           limit={account.max_loss_limit_cents}
         />
         <TargetCard account={account} />
-        <Card title="Trading days">
+        <Card title={t("Trading days")}>
           <p className="figure">{account.trading_days}</p>
-          <p className="muted">of {account.rules.min_trading_days} needed · no time limit</p>
+          <p className="muted">{t("of {min_trading_days} needed · no time limit", { min_trading_days: account.rules.min_trading_days })}</p>
           {account.rules.consistency_percent !== null && (
-            <p>
-              Consistency (best day at most {account.rules.consistency_percent} %):{" "}
-              {account.consistency_ok ? "met" : "not met yet"}
-            </p>
+            <p>{t("Consistency (best day at most {consistency_percent} %): {value}", { consistency_percent: account.rules.consistency_percent, value: account.consistency_ok ? "met" : "not met yet" })}</p>
           )}
         </Card>
         <ResetCard account={account} now={now} />
@@ -428,24 +421,24 @@ export function AccountPage({ acc }: { acc: string }) {
       {market !== null && (
         <OrderTicket acc={acc} market={market} quotes={live.quotes} disabled={!canTrade} />
       )}
-      <h2>Open positions</h2>
+      <h2>{t("Open positions")}</h2>
       {account.positions.length === 0 ? (
-        <p className="muted">No open positions.</p>
+        <p className="muted">{t("No open positions.")}</p>
       ) : (
         <div className="table-wrap">
           <table>
-            <caption className="visually-hidden">Open positions</caption>
+            <caption className="visually-hidden">{t("Open positions")}</caption>
             <thead>
               <tr>
-                <th scope="col">Symbol</th>
-                <th scope="col">Side</th>
-                <th scope="col">Lots</th>
-                <th scope="col">Open price</th>
-                <th scope="col">Current</th>
-                <th scope="col">Profit</th>
-                <th scope="col">Stop loss / take profit</th>
+                <th scope="col">{t("Symbol")}</th>
+                <th scope="col">{t("Side")}</th>
+                <th scope="col">{t("Lots")}</th>
+                <th scope="col">{t("Open price")}</th>
+                <th scope="col">{t("Current")}</th>
+                <th scope="col">{t("Profit")}</th>
+                <th scope="col">{t("Stop loss / take profit")}</th>
                 <th scope="col">
-                  <span className="visually-hidden">Actions</span>
+                  <span className="visually-hidden">{t("Actions")}</span>
                 </th>
               </tr>
             </thead>
@@ -466,19 +459,19 @@ export function AccountPage({ acc }: { acc: string }) {
       )}
       {account.pending_orders.length > 0 && (
         <>
-          <h2>Pending orders</h2>
+          <h2>{t("Pending orders")}</h2>
           <div className="table-wrap">
             <table>
-              <caption className="visually-hidden">Pending orders</caption>
+              <caption className="visually-hidden">{t("Pending orders")}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Symbol</th>
-                  <th scope="col">Type</th>
-                  <th scope="col">Side</th>
-                  <th scope="col">Lots</th>
-                  <th scope="col">Level</th>
+                  <th scope="col">{t("Symbol")}</th>
+                  <th scope="col">{t("Type")}</th>
+                  <th scope="col">{t("Side")}</th>
+                  <th scope="col">{t("Lots")}</th>
+                  <th scope="col">{t("Level")}</th>
                   <th scope="col">
-                    <span className="visually-hidden">Actions</span>
+                    <span className="visually-hidden">{t("Actions")}</span>
                   </th>
                 </tr>
               </thead>
@@ -493,20 +486,20 @@ export function AccountPage({ acc }: { acc: string }) {
       )}
       {account.trailing_orders.length > 0 && (
         <>
-          <h2>Trailing orders</h2>
+          <h2>{t("Trailing orders")}</h2>
           <div className="table-wrap">
             <table>
-              <caption className="visually-hidden">Trailing orders</caption>
+              <caption className="visually-hidden">{t("Trailing orders")}</caption>
               <thead>
                 <tr>
-                  <th scope="col">Symbol</th>
-                  <th scope="col">Type</th>
-                  <th scope="col">Lots</th>
-                  <th scope="col">Distance / step (points)</th>
-                  <th scope="col">Level</th>
-                  <th scope="col">Level as of</th>
+                  <th scope="col">{t("Symbol")}</th>
+                  <th scope="col">{t("Type")}</th>
+                  <th scope="col">{t("Lots")}</th>
+                  <th scope="col">{t("Distance / step (points)")}</th>
+                  <th scope="col">{t("Level")}</th>
+                  <th scope="col">{t("Level as of")}</th>
                   <th scope="col">
-                    <span className="visually-hidden">Actions</span>
+                    <span className="visually-hidden">{t("Actions")}</span>
                   </th>
                 </tr>
               </thead>
@@ -519,7 +512,7 @@ export function AccountPage({ acc }: { acc: string }) {
           </div>
         </>
       )}
-      <h2>Prices</h2>
+      <h2>{t("Prices")}</h2>
       <Quotes quotes={live.quotes} attribution={market?.attribution ?? null} />
     </div>
   );

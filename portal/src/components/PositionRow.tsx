@@ -4,6 +4,7 @@ import type { LivePendingOrder, LivePosition, LiveTrailingOrder } from "../api/t
 import { formatCents, formatLots, formatPrice } from "../lib/money";
 import { parsePoints, parsePrice } from "../lib/price";
 import { describeOutcome, type Outcome } from "./OrderTicket";
+import { useT } from "./Language";
 
 function useAction(digits: number) {
   const [busy, setBusy] = useState(false);
@@ -46,6 +47,7 @@ export function PositionRow({
   canTrade: boolean;
   trailing?: LiveTrailingOrder | undefined;
 }) {
+  const t = useT();
   const api = useApi();
   const { busy, message, run } = useAction(digits);
   const [editing, setEditing] = useState(false);
@@ -64,7 +66,7 @@ export function PositionRow({
   return (
     <tr>
       <th scope="row">{p.symbol}</th>
-      <td>{p.side === "buy" ? "Buy" : "Sell"}</td>
+      <td>{p.side === "buy" ? t("Buy") : t("Sell")}</td>
       <td>{formatLots(p.volume)}</td>
       <td>{formatPrice(p.open_price, digits)}</td>
       <td>{formatPrice(p.current_price, digits)}</td>
@@ -73,12 +75,12 @@ export function PositionRow({
         {editing ? (
           <span className="inline-form">
             <label>
-              <span className="visually-hidden">Stop loss for {label}</span>
-              <input inputMode="decimal" placeholder="Stop loss" value={sl} onChange={(e) => { setSl(e.target.value); }} />
+              <span className="visually-hidden">{t("Stop loss for {label}", { label })}</span>
+              <input inputMode="decimal" placeholder={t("Stop loss")} value={sl} onChange={(e) => { setSl(e.target.value); }} />
             </label>
             <label>
-              <span className="visually-hidden">Take profit for {label}</span>
-              <input inputMode="decimal" placeholder="Take profit" value={tp} onChange={(e) => { setTp(e.target.value); }} />
+              <span className="visually-hidden">{t("Take profit for {label}", { label })}</span>
+              <input inputMode="decimal" placeholder={t("Take profit")} value={tp} onChange={(e) => { setTp(e.target.value); }} />
             </label>
           </span>
         ) : (
@@ -90,17 +92,17 @@ export function PositionRow({
         {trailingForm ? (
           <span className="inline-form">
             <label>
-              <span className="visually-hidden">Trailing distance in points for {label}</span>
-              <input inputMode="numeric" placeholder="Distance (points)" value={distance} onChange={(e) => { setDistance(e.target.value); }} />
+              <span className="visually-hidden">{t("Trailing distance in points for {label}", { label })}</span>
+              <input inputMode="numeric" placeholder={t("Distance (points)")} value={distance} onChange={(e) => { setDistance(e.target.value); }} />
             </label>
             <label>
-              <span className="visually-hidden">Trailing step in points for {label}</span>
-              <input inputMode="numeric" placeholder="Step (points)" value={step} onChange={(e) => { setStep(e.target.value); }} />
+              <span className="visually-hidden">{t("Trailing step in points for {label}", { label })}</span>
+              <input inputMode="numeric" placeholder={t("Step (points)")} value={step} onChange={(e) => { setStep(e.target.value); }} />
             </label>
           </span>
         ) : (
           trailing !== undefined && (
-            <span className="muted block">Trailing stop {formatPrice(trailing.level, digits)}</span>
+            <span className="muted block">{t("Trailing stop {level}", { level: formatPrice(trailing.level, digits) })}</span>
           )
         )}
       </td>
@@ -119,10 +121,10 @@ export function PositionRow({
                 })
               }
             >
-              Save
+              {t("Save")}
             </button>
             <button type="button" className="button button-quiet small" onClick={() => { setEditing(false); }}>
-              Cancel
+              {t("Cancel")}
             </button>
           </>
         )}
@@ -140,20 +142,20 @@ export function PositionRow({
                 })
               }
             >
-              Set trailing stop
+              {t("Set trailing stop")}
             </button>
             <button type="button" className="button button-quiet small" onClick={() => { setTrailingForm(false); }}>
-              Cancel
+              {t("Cancel")}
             </button>
           </>
         )}
         {canTrade && !editing && !trailingForm && (
           <>
             <button type="button" className="button button-secondary small" aria-label={`Change stops of ${label}`} onClick={() => { setEditing(true); }}>
-              Stops
+              {t("Stops")}
             </button>
             <button type="button" className="button button-secondary small" aria-label={`Trailing stop of ${label}`} onClick={() => { setTrailingForm(true); }}>
-              Trail
+              {t("Trail")}
             </button>
             <button
               type="button"
@@ -162,7 +164,7 @@ export function PositionRow({
               disabled={busy}
               onClick={() => void run(() => api.post<Outcome>(`${base}/close`, {}))}
             >
-              Close
+              {t("Close")}
             </button>
           </>
         )}
@@ -174,6 +176,7 @@ export function PositionRow({
 
 /** A pending order and its cancel button. */
 export function PendingRow({ acc, order, digits, canTrade }: { acc: string; order: LivePendingOrder; digits: number; canTrade: boolean }) {
+  const t = useT();
   const api = useApi();
   const { busy, message, run } = useAction(digits);
   const o = order.request;
@@ -181,8 +184,8 @@ export function PendingRow({ acc, order, digits, canTrade }: { acc: string; orde
   return (
     <tr>
       <th scope="row">{o.symbol}</th>
-      <td>{o.order_type === "limit" ? "Limit" : o.order_type === "stop" ? "Stop" : "Market"}</td>
-      <td>{o.side === "buy" ? "Buy" : "Sell"}</td>
+      <td>{o.order_type === "limit" ? t("Limit") : o.order_type === "stop" ? t("Stop") : t("Market")}</td>
+      <td>{o.side === "buy" ? t("Buy") : t("Sell")}</td>
       <td>{formatLots(o.volume)}</td>
       <td>{o.level === null ? "—" : formatPrice(o.level, digits)}</td>
       <td className="actions">
@@ -194,7 +197,7 @@ export function PendingRow({ acc, order, digits, canTrade }: { acc: string; orde
             disabled={busy}
             onClick={() => void run(() => api.delete<Outcome>(`/accounts/${acc}/orders/${encodeURIComponent(o.order_id)}`))}
           >
-            Cancel
+            {t("Cancel")}
           </button>
         )}
         <Message message={message} />
@@ -208,6 +211,7 @@ const TRAILING_KIND = { buy: "Trailing buy", sell: "Trailing sell" } as const;
 /** A working trailing order: its current level and its last move, with the
 as-of time (M09), and its cancel button. */
 export function TrailingRow({ acc, order: o, digits, canTrade }: { acc: string; order: LiveTrailingOrder; digits: number; canTrade: boolean }) {
+  const t = useT();
   const api = useApi();
   const { busy, message, run } = useAction(digits);
   const what =
@@ -229,7 +233,7 @@ export function TrailingRow({ acc, order: o, digits, canTrade }: { acc: string; 
         <time dateTime={new Date(o.moved_at).toISOString()}>
           {moved} {asOf}
         </time>{" "}
-        <span className="muted">(price update {o.moved_seq})</span>
+        <span className="muted">{t("(price update {moved_seq})", { moved_seq: o.moved_seq })}</span>
       </td>
       <td className="actions">
         {canTrade && (
@@ -240,7 +244,7 @@ export function TrailingRow({ acc, order: o, digits, canTrade }: { acc: string; 
             disabled={busy}
             onClick={() => void run(() => api.delete<Outcome>(`/accounts/${acc}/orders/${encodeURIComponent(o.order_id)}`))}
           >
-            Cancel
+            {t("Cancel")}
           </button>
         )}
         <Message message={message} />

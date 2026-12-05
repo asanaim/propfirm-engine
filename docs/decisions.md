@@ -1660,3 +1660,26 @@ rule not started.
   (AC25). Right to left: the page direction is set, but the style sheet
   still uses left and right in places, so an rtl layout needs review
   before an rtl language is switched on.
+
+D-15.24, the portal's pages translatable (rule AC18; 5 Dec 2026).
+Follows D-15.23, which covered the portal's frame only.
+- Every page's visible texts now go through `t()`: 519 texts (from 43).
+  They were wrapped by a one-off transform over the source (not kept in
+  the repository), then reviewed: element text, display attributes
+  (aria-label, placeholder, title, alt, label and similar), strings shown
+  as children, and messages a component sets or returns.
+- A sentence holding a value or an element is one text with placeholders,
+  never fragments: `See {link} for your onboarding.`, the link filled in
+  as an element. Translators then order the words as their language
+  needs, which fragments cannot allow (the practice of ICU MessageFormat
+  and of gettext's guidance on not splitting sentences). `t` returns text
+  when every value is text, and nodes when one is an element.
+- A message kept in state is stored as its English and translated where
+  it is shown, so a later change of language applies to it too.
+- Not covered: about 80 texts held in module constants (chart and
+  calculator labels, the price library's words, some statuses) still
+  show in English; each is converted by marking it with `tk()` and
+  showing it through `t()`. Placeholder names made by the transform are
+  sometimes plain (`{value}`); the back office shows each key whole, so
+  the translator sees the sentence around it. The third party notices
+  page stays as written (licence text).

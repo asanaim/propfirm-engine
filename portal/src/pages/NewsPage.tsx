@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useApi } from "../api/ApiProvider";
 import { Problem } from "../components/Problem";
 import { Card, Loading } from "../components/ui";
+import { useT } from "../components/Language";
 
 export interface NewsEvent {
   event_id: string;
@@ -84,6 +85,7 @@ function useTick(ms: number): number {
 }
 
 function NextUp({ event, zone }: { event: NewsEvent; zone: string }) {
+  const t = useT();
   const now = useTick(1000);
   const at = event.release_ts ?? event.start_ts;
   const inWindow = now >= event.start_ts && now < event.end_ts;
@@ -91,7 +93,7 @@ function NextUp({ event, zone }: { event: NewsEvent; zone: string }) {
   return (
     <section className="next-up" aria-labelledby="next-up-title">
       <p className="next-up-kicker" id="next-up-title">
-        {inWindow ? "Restricted now" : "Next restricted release"}
+        {inWindow ? t("Restricted now") : t("Next restricted release")}
       </p>
       <p className="next-up-title">{event.title ?? event.event_id}</p>
       <p className="next-up-count" role="timer" aria-live="off">
@@ -108,6 +110,7 @@ function NextUp({ event, zone }: { event: NewsEvent; zone: string }) {
 open or close a trade on the listed symbols inside each window. Times in
 the viewer's own zone, or UTC. */
 export function NewsPage() {
+  const t = useT();
   const api = useApi();
   const [events, setEvents] = useState<NewsEvent[] | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -128,13 +131,12 @@ export function NewsPage() {
   const tomorrow = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit" }).format(now + 86_400_000);
   return (
     <div className="page news">
-      <h1>News calendar</h1>
+      <h1>{t("News calendar")}</h1>
       <p className="lead">
-        Restricted releases, each marked high, medium or low impact by our risk desk. On funded accounts no trade opens or closes on the listed symbols from 2 minutes before to 2
-        minutes after each one. Evaluations are not bound.
+        {t("Restricted releases, each marked high, medium or low impact by our risk desk. On funded accounts no trade opens or closes on the listed symbols from 2 minutes before to 2 minutes after each one. Evaluations are not bound.")}
       </p>
       <details className="explain">
-        <summary>Which releases are on it</summary>
+        <summary>{t("Which releases are on it")}</summary>
         <p className="muted">
           Central bank rate decisions (Federal Reserve, ECB, Bank of England, Bank of Canada, RBA, RBNZ, SNB), FOMC minutes,
           and jobs, inflation and GDP releases for the US, UK, Canada, Australia and New Zealand, plus the weekly US crude
@@ -143,8 +145,8 @@ export function NewsPage() {
       </details>
       {next !== undefined && <NextUp event={next} zone={zone} />}
       <div className="news-controls">
-        <fieldset className="segmented" aria-label="Time zone">
-          <legend className="visually-hidden">Time zone</legend>
+        <fieldset className="segmented" aria-label={t("Time zone")}>
+          <legend className="visually-hidden">{t("Time zone")}</legend>
           {[...new Set([mine, UTC])].map((z) => (
             <label key={z} className="segment">
               <input
@@ -161,14 +163,14 @@ export function NewsPage() {
         </fieldset>
         {symbols.length > 1 && (
           <label className="field symbol-filter">
-            <span>Symbol</span>
+            <span>{t("Symbol")}</span>
             <select
               value={symbol ?? ""}
               onChange={(e) => {
                 setSymbol(e.target.value === "" ? null : e.target.value);
               }}
             >
-              <option value="">All symbols</option>
+              <option value="">{t("All symbols")}</option>
               {symbols.map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -180,15 +182,15 @@ export function NewsPage() {
       </div>
       {shown.length === 0 ? (
         <Card>
-          <p>No restricted releases are scheduled{symbol === null ? "" : ` for ${symbol}`}.</p>
+          <p>{t("No restricted releases are scheduled{value}.", { value: symbol === null ? "" : ` for ${symbol}` })}</p>
         </Card>
       ) : (
         byDay(shown, zone).map((g) => (
           <section key={g.day} className="news-day" aria-label={g.label}>
             <h2>
               {g.label}
-              {g.day === today && <span className="day-tag">Today</span>}
-              {g.day === tomorrow && <span className="day-tag">Tomorrow</span>}
+              {g.day === today && <span className="day-tag">{t("Today")}</span>}
+              {g.day === tomorrow && <span className="day-tag">{t("Tomorrow")}</span>}
             </h2>
             <ul className="news-list">
               {g.events.map((e) => (
@@ -207,21 +209,17 @@ export function NewsPage() {
                       {e.title ?? e.event_id}
                       {e.currency && <span className="badge">{e.currency}</span>}
                       <span className={`badge impact-label impact-${e.impact ?? "high"}`}>{IMPACT_LABEL[e.impact ?? "high"]}</span>
-                      {e.restricted !== false && <span className="badge restricted-label">Restricted</span>}
+                      {e.restricted !== false && <span className="badge restricted-label">{t("Restricted")}</span>}
                     </p>
-                    <p className="news-meta">
-                      <Clock aria-hidden="true" className="inline-icon" /> Restricted {time.format(e.start_ts)}–
-                      {time.format(e.end_ts)}
-                      {e.source && (
+                    <p className="news-meta">{t("{clock} Restricted {start_ts}–{end_ts}{value}", { clock: <Clock aria-hidden="true" className="inline-icon" />, start_ts: time.format(e.start_ts), end_ts: time.format(e.end_ts), value: e.source && (
                         <>
                           {" · "}
                           <a href={e.source} target="_blank" rel="noopener noreferrer">
                             Publisher&apos;s schedule <ExternalLink aria-hidden="true" className="inline-icon" />
                           </a>
                         </>
-                      )}
-                    </p>
-                    <ul className="symbol-chips" aria-label="Symbols">
+                      ) })}</p>
+                    <ul className="symbol-chips" aria-label={t("Symbols")}>
                       {e.symbols.map((s) => (
                         <li key={s}>{s}</li>
                       ))}

@@ -6,6 +6,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatCents, formatDate, formatSize } from "../lib/money";
 import { Link } from "../router";
+import { useT } from "../components/Language";
 
 /** Pages a trader keeps, as FTMO's client area: profile, billing with
 printable invoices, certificates for each stage passed and each payout,
@@ -35,13 +36,14 @@ export function gainText(bp: number): string {
 
 /** Signed in and registered, or the page's own message. */
 export function Gate({ title, back, me, children }: { title: string; back: string; me: ReturnType<typeof useMe>; children: (me: Me) => React.ReactNode }) {
+  const t = useT();
   const auth = useAuth();
   if (me.status === "loading") return <Loading />;
   if (me.status === "anonymous") {
     return (
       <div className="page">
         <h1>{title}</h1>
-        <Button onClick={() => void auth.signIn(back)}>Sign in</Button>
+        <Button onClick={() => void auth.signIn(back)}>{t("Sign in")}</Button>
       </div>
     );
   }
@@ -49,9 +51,7 @@ export function Gate({ title, back, me, children }: { title: string; back: strin
     return (
       <div className="page">
         <h1>{title}</h1>
-        <Notice>
-          Create your trader profile first on the <Link href="/">overview</Link>.
-        </Notice>
+        <Notice>{t("Create your trader profile first on the {link}.", { link: <Link href="/">{t("overview")}</Link> })}</Notice>
       </div>
     );
   }
@@ -92,6 +92,7 @@ interface MyTestimonial {
 /** Write a testimonial with consent, or withdraw it (rule AC09). The editors
 choose which are shown; a withdrawn one leaves the site at once. */
 export function TestimonialCard() {
+  const t = useT();
   const api = useApi();
   const [mine, setMine] = useState<MyTestimonial[] | null>(null);
   const [consent, setConsent] = useState<{ wording: string; version: string } | null>(null);
@@ -129,7 +130,7 @@ export function TestimonialCard() {
       setAgreed(false);
       setRound((r) => r + 1);
     } catch (exc) {
-      setError(exc instanceof ApiError ? exc.message : "Not saved. Try again.");
+      setError(exc instanceof ApiError ? exc.message : t("Not saved. Try again."));
     } finally {
       setBusy(false);
     }
@@ -137,17 +138,15 @@ export function TestimonialCard() {
   if (current !== undefined) {
     return (
       <Card
-        title="Your testimonial"
+        title={t("Your testimonial")}
         actions={
           <Button variant="secondary" disabled={busy} onClick={() => void act(() => api.post(`/me/testimonials/${String(current.id)}/withdraw`))}>
-            Withdraw
+            {t("Withdraw")}
           </Button>
         }
       >
         <blockquote className="testimonial-own">{current.quote}</blockquote>
-        <p className="muted">
-          Shown as {current.name}, {countryName(current.country)}, if the editors choose it. Withdrawing takes it off the site at once.
-        </p>
+        <p className="muted">{t("Shown as {name}, {country_name}, if the editors choose it. Withdrawing takes it off the site at once.", { name: current.name, country_name: countryName(current.country) })}</p>
         {error !== null ? <Notice tone="error">{error}</Notice> : null}
       </Card>
     );
@@ -155,15 +154,15 @@ export function TestimonialCard() {
   const length = quote.trim().length;
   return (
     <Card
-      title="Write a testimonial"
+      title={t("Write a testimonial")}
       actions={
         <Button disabled={busy || !agreed || length < 20} onClick={() => void act(() => api.post("/me/testimonials", { quote, consent: consent.version }))}>
-          Send
+          {t("Send")}
         </Button>
       }
     >
       <label className="field">
-        <span>In your own words, without amounts or percentages</span>
+        <span>{t("In your own words, without amounts or percentages")}</span>
         <textarea
           rows={4}
           maxLength={500}
@@ -172,7 +171,7 @@ export function TestimonialCard() {
             setQuote(e.target.value);
           }}
         />
-        <span className="muted">{length} of 500 characters (at least 20)</span>
+        <span className="muted">{t("{length} of 500 characters (at least 20)", { length })}</span>
       </label>
       <label className="addon">
         <input
@@ -191,6 +190,7 @@ export function TestimonialCard() {
 
 /** The weekly account statement by email (D-15.10): on until turned off. */
 export function StatementSwitch() {
+  const t = useT();
   const api = useApi();
   const [wanted, setWanted] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -215,24 +215,24 @@ export function StatementSwitch() {
       const r = await api.put<{ wanted: boolean }>("/me/statements", { wanted: !wanted });
       setWanted(r.wanted);
     } catch {
-      setError("The change was not saved. Try again.");
+      setError(t("The change was not saved. Try again."));
     } finally {
       setBusy(false);
     }
   };
   return (
     <Card
-      title="Weekly statement"
+      title={t("Weekly statement")}
       actions={
         <Button variant="secondary" disabled={busy} onClick={() => void change()}>
-          {wanted ? "Turn off" : "Turn on"}
+          {wanted ? t("Turn off") : t("Turn on")}
         </Button>
       }
     >
       <p>
         {wanted
-          ? "Every Saturday we email you an analysis of each open account: the week's result, the room to your loss limits and the target still to make."
-          : "You do not receive the weekly statement."}
+          ? t("Every Saturday we email you an analysis of each open account: the week's result, the room to your loss limits and the target still to make.")
+          : t("You do not receive the weekly statement.")}
       </p>
       {error === null ? null : <Notice tone="error">{error}</Notice>}
     </Card>
@@ -240,6 +240,7 @@ export function StatementSwitch() {
 }
 
 function LeaderboardSwitch() {
+  const t = useT();
   const api = useApi();
   const [visible, setVisible] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -264,24 +265,24 @@ function LeaderboardSwitch() {
       const r = await api.put<{ visible: boolean }>("/me/leaderboard", { visible: !visible });
       setVisible(r.visible);
     } catch {
-      setError("The change was not saved. Try again.");
+      setError(t("The change was not saved. Try again."));
     } finally {
       setBusy(false);
     }
   };
   return (
     <Card
-      title="Leaderboard"
+      title={t("Leaderboard")}
       actions={
         <Button variant="secondary" disabled={busy} onClick={() => void change()}>
-          {visible ? "Hide me" : "Show me"}
+          {visible ? t("Hide me") : t("Show me")}
         </Button>
       }
     >
       <p>
         {visible
-          ? "Your funded accounts can appear on the public leaderboard, as your first name, the initial of your last name and your country."
-          : "You are hidden from the public leaderboard."}
+          ? t("Your funded accounts can appear on the public leaderboard, as your first name, the initial of your last name and your country.")
+          : t("You are hidden from the public leaderboard.")}
       </p>
       {error === null ? null : <Notice tone="error">{error}</Notice>}
     </Card>
@@ -290,6 +291,7 @@ function LeaderboardSwitch() {
 
 /** The trader's referral link and what it has earned (D-14.15). */
 export function ReferralsCard() {
+  const t = useT();
   const api = useApi();
   const [r, setR] = useState<Referrals | null>(null);
   const [copied, setCopied] = useState(false);
@@ -301,11 +303,8 @@ export function ReferralsCard() {
   if (r === null || !r.on || r.code === null) return null;
   const link = `${window.location.origin}/?ref=${r.code}`;
   return (
-    <Card title="Refer a trader">
-      <p>
-        Share your link. When a new trader signs up with it, you earn {r.commission_percent} % of what they pay for their first
-        account, available {r.holdback_days} days after they pay.
-      </p>
+    <Card title={t("Refer a trader")}>
+      <p>{t("Share your link. When a new trader signs up with it, you earn {commission_percent} % of what they pay for their first account, available {holdback_days} days after they pay.", { commission_percent: r.commission_percent, holdback_days: r.holdback_days })}</p>
       <p className="referral-link">
         <code>{link}</code>{" "}
         <Button
@@ -321,15 +320,15 @@ export function ReferralsCard() {
             );
           }}
         >
-          {copied ? "Copied" : "Copy link"}
+          {copied ? t("Copied") : t("Copy link")}
         </Button>
       </p>
       <dl className="facts">
-        <dt>Traders referred</dt>
+        <dt>{t("Traders referred")}</dt>
         <dd>{r.referred}</dd>
-        <dt>Earned</dt>
+        <dt>{t("Earned")}</dt>
         <dd>{formatCents(r.accrued_cents)}</dd>
-        <dt>Available</dt>
+        <dt>{t("Available")}</dt>
         <dd>{formatCents(r.available_cents)}</dd>
       </dl>
     </Card>
@@ -337,49 +336,46 @@ export function ReferralsCard() {
 }
 
 export function ProfilePage() {
+  const t = useT();
   const me = useMe();
   return (
-    <Gate title="Profile" back="/profile" me={me}>
+    <Gate title={t("Profile")} back="/profile" me={me}>
       {(m) => (
         <div className="page narrow">
-          <h1>Profile</h1>
-          <Card title="Personal details">
+          <h1>{t("Profile")}</h1>
+          <Card title={t("Personal details")}>
             <dl className="facts">
-              <dt>Name</dt>
+              <dt>{t("Name")}</dt>
               <dd>{m.full_name}</dd>
-              <dt>Email</dt>
+              <dt>{t("Email")}</dt>
               <dd>{m.email}</dd>
-              <dt>Date of birth</dt>
+              <dt>{t("Date of birth")}</dt>
               <dd>{m.date_of_birth}</dd>
-              <dt>Country of residence</dt>
+              <dt>{t("Country of residence")}</dt>
               <dd>{countryName(m.residence_country)}</dd>
-              <dt>Client number</dt>
+              <dt>{t("Client number")}</dt>
               <dd>{m.cif}</dd>
-              <dt>Member since</dt>
+              <dt>{t("Member since")}</dt>
               <dd>{formatDate(m.created_at)}</dd>
-              <dt>Identity check</dt>
+              <dt>{t("Identity check")}</dt>
               <dd>{identityState(m)}</dd>
             </dl>
             <p className="muted">
-              Your name, date of birth and country must match your identity documents, so they are not changed here. To
-              correct one, write to support.
+              {t("Your name, date of birth and country must match your identity documents, so they are not changed here. To correct one, write to support.")}
             </p>
           </Card>
-          <Card title="Sign-in and security">
-            <p>Password, email for sign-in and the authenticator app are managed on the security page.</p>
+          <Card title={t("Sign-in and security")}>
+            <p>{t("Password, email for sign-in and the authenticator app are managed on the security page.")}</p>
             <Link className="button button-secondary" href="/security">
-              Security
+              {t("Security")}
             </Link>
           </Card>
           <LeaderboardSwitch />
           {m.accounts.length > 0 ? <StatementSwitch /> : null}
           {m.accounts.length > 0 ? <TestimonialCard /> : null}
           <ReferralsCard />
-          <Card title="Billing and certificates">
-            <p>
-              <Link href="/billing">Billing</Link>: your orders and invoices. <Link href="/certificates">Certificates</Link>: one
-              for each stage you pass and each payout.
-            </p>
+          <Card title={t("Billing and certificates")}>
+            <p>{t("{link}: your orders and invoices. {link2}: one for each stage you pass and each payout.", { link: <Link href="/billing">{t("Billing")}</Link>, link2: <Link href="/certificates">{t("Certificates")}</Link> })}</p>
           </Card>
         </div>
       )}
@@ -396,38 +392,36 @@ export function isInvoiced(o: Pick<Order, "paid_at">): boolean {
 }
 
 export function BillingPage() {
+  const t = useT();
   const me = useMe();
   return (
-    <Gate title="Billing" back="/billing" me={me}>
+    <Gate title={t("Billing")} back="/billing" me={me}>
       {(m) => {
         const paid = m.orders.filter(isInvoiced);
         const total = paid.reduce((sum, o) => sum + o.price_cents, 0);
         return (
           <div className="page">
-            <h1>Billing</h1>
-            <p className="muted">
-              {paid.length.toString()} paid {paid.length === 1 ? "order" : "orders"}, {formatCents(total)} in all. Open an
-              invoice to print it or save it as a PDF.
-            </p>
+            <h1>{t("Billing")}</h1>
+            <p className="muted">{t("{to_string} paid {value}, {total} in all. Open an invoice to print it or save it as a PDF.", { to_string: paid.length.toString(), value: paid.length === 1 ? "order" : "orders", total: formatCents(total) })}</p>
             {m.orders.length === 0 ? (
               <Card>
-                <p>No orders yet.</p>
+                <p>{t("No orders yet.")}</p>
                 <Link className="button button-primary" href="/shop">
-                  Choose a challenge
+                  {t("Choose a challenge")}
                 </Link>
               </Card>
             ) : (
               <div className="table-wrap">
                 <table>
-                  <caption className="visually-hidden">Your orders</caption>
+                  <caption className="visually-hidden">{t("Your orders")}</caption>
                   <thead>
                     <tr>
-                      <th scope="col">Order</th>
-                      <th scope="col">Date</th>
-                      <th scope="col">Item</th>
-                      <th scope="col">Price</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Invoice</th>
+                      <th scope="col">{t("Order")}</th>
+                      <th scope="col">{t("Date")}</th>
+                      <th scope="col">{t("Item")}</th>
+                      <th scope="col">{t("Price")}</th>
+                      <th scope="col">{t("Status")}</th>
+                      <th scope="col">{t("Invoice")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -440,7 +434,7 @@ export function BillingPage() {
                         </td>
                         <td>{formatCents(o.price_cents)}</td>
                         <td>{ORDER_STATUS[o.status] ?? o.status}</td>
-                        <td>{isInvoiced(o) ? <Link href={`/billing/${o.ord}`}>Invoice</Link> : "—"}</td>
+                        <td>{isInvoiced(o) ? <Link href={`/billing/${o.ord}`}>{t("Invoice")}</Link> : "—"}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -474,71 +468,70 @@ function useContact(): Record<string, string> {
 }
 
 export function InvoicePage({ ord }: { ord: string }) {
+  const t = useT();
   const me = useMe();
   const contact = useContact();
   return (
-    <Gate title="Invoice" back={`/billing/${ord}`} me={me}>
+    <Gate title={t("Invoice")} back={`/billing/${ord}`} me={me}>
       {(m) => {
         const o = m.orders.find((x) => x.ord === ord);
-        if (o === undefined || !isInvoiced(o)) return <Notice tone="error">No invoice for this order.</Notice>;
+        if (o === undefined || !isInvoiced(o)) return <Notice tone="error">{t("No invoice for this order.")}</Notice>;
         const discount = o.list_price_cents - o.price_cents;
         return (
           <div className="page narrow printable">
             <div className="print-actions">
-              <Link href="/billing">Back to billing</Link>
+              <Link href="/billing">{t("Back to billing")}</Link>
               <Button variant="secondary" onClick={() => { window.print(); }}>
-                Print or save as PDF
+                {t("Print or save as PDF")}
               </Button>
             </div>
             <article className="invoice" aria-labelledby="invoice-title">
               <header>
-                <h1 id="invoice-title">Invoice {o.ord}</h1>
-                <p>Paid {formatDate(o.paid_at ?? o.created_at)}</p>
+                <h1 id="invoice-title">{t("Invoice {ord}", { ord: o.ord })}</h1>
+                <p>{t("Paid {value}", { value: formatDate(o.paid_at ?? o.created_at) })}</p>
               </header>
               <div className="invoice-parties">
                 <div>
-                  <h2>From</h2>
+                  <h2>{t("From")}</h2>
                   <p>{contact.company_name ?? "pipridge"}</p>
                   {contact.address ? <p>{contact.address}</p> : null}
                   {contact.support_email ? <p>{contact.support_email}</p> : null}
                 </div>
                 <div>
-                  <h2>To</h2>
+                  <h2>{t("To")}</h2>
                   <p>{m.full_name}</p>
                   <p>{m.email}</p>
                   <p>{countryName(m.residence_country)}</p>
-                  <p>Client {m.cif}</p>
+                  <p>{t("Client {cif}", { cif: m.cif })}</p>
                 </div>
               </div>
               <table>
                 <thead>
                   <tr>
-                    <th scope="col">Item</th>
-                    <th scope="col">Amount</th>
+                    <th scope="col">{t("Item")}</th>
+                    <th scope="col">{t("Amount")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <td>
-                      {productName(o.product_id)} challenge, {formatSize(o.size_cents)} account
-                    </td>
+                    <td>{t("{product_name} challenge, {size_cents} account", { product_name: productName(o.product_id), size_cents: formatSize(o.size_cents) })}</td>
                     <td>{formatCents(o.list_price_cents)}</td>
                   </tr>
                   {discount > 0 ? (
                     <tr>
-                      <td>Discount{o.discount_code ? ` (code ${o.discount_code})` : ""}</td>
+                      <td>{t("Discount{value}", { value: o.discount_code ? ` (code ${o.discount_code})` : "" })}</td>
                       <td>-{formatCents(discount)}</td>
                     </tr>
                   ) : null}
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th scope="row">Total paid (USD)</th>
+                    <th scope="row">{t("Total paid (USD)")}</th>
                     <td>{formatCents(o.price_cents)}</td>
                   </tr>
                 </tfoot>
               </table>
-              <p className="muted">A fee for a trading evaluation on simulated accounts. Not a deposit; no investment.</p>
+              <p className="muted">{t("A fee for a trading evaluation on simulated accounts. Not a deposit; no investment.")}</p>
             </article>
           </div>
         );
@@ -595,21 +588,22 @@ function usePayouts(me: Me | null): Payout[] | null {
 }
 
 function CertificateList({ me }: { me: Me }) {
+  const t = useT();
   const payouts = usePayouts(me);
   if (payouts === null) return <Loading />;
   const list = certificates(me, payouts);
   return (
     <div className="page">
-      <h1>Certificates</h1>
+      <h1>{t("Certificates")}</h1>
       {list.length === 0 ? (
         <Card>
-          <p>Pass a stage or receive a payout and its certificate appears here.</p>
+          <p>{t("Pass a stage or receive a payout and its certificate appears here.")}</p>
         </Card>
       ) : (
         <div className="cert-grid">
           {list.map((c) => (
             <Link key={c.id} className="cert-tile" href={`/certificates/${c.id}`}>
-              <span className="cert-kind">{c.kind === "pass" ? "Stage passed" : "Payout"}</span>
+              <span className="cert-kind">{c.kind === "pass" ? t("Stage passed") : t("Payout")}</span>
               <strong>{c.title}</strong>
               <span>
                 {c.detail} · {c.acc}
@@ -624,54 +618,51 @@ function CertificateList({ me }: { me: Me }) {
 }
 
 export function CertificatesPage() {
+  const t = useT();
   const me = useMe();
   return (
-    <Gate title="Certificates" back="/certificates" me={me}>
+    <Gate title={t("Certificates")} back="/certificates" me={me}>
       {(m) => <CertificateList me={m} />}
     </Gate>
   );
 }
 
 function CertificateView({ me, id }: { me: Me; id: string }) {
+  const t = useT();
   const payouts = usePayouts(me);
   if (payouts === null) return <Loading />;
   const c = certificates(me, payouts).find((x) => x.id === id);
-  if (c === undefined) return <Notice tone="error">No such certificate.</Notice>;
+  if (c === undefined) return <Notice tone="error">{t("No such certificate.")}</Notice>;
   return (
     <div className="page printable">
       <div className="print-actions">
-        <Link href="/certificates">All certificates</Link>
+        <Link href="/certificates">{t("All certificates")}</Link>
         <Button variant="secondary" onClick={() => { window.print(); }}>
-          Print or save as PDF
+          {t("Print or save as PDF")}
         </Button>
       </div>
       <article className="certificate" aria-labelledby="cert-title">
         <img src="/brand/logo.svg" alt="" className="certificate-logo" />
-        <p className="certificate-kicker">{c.kind === "pass" ? "Certificate of achievement" : "Certificate of payout"}</p>
+        <p className="certificate-kicker">{c.kind === "pass" ? t("Certificate of achievement") : t("Certificate of payout")}</p>
         <h1 id="cert-title">{me.full_name}</h1>
         <p className="certificate-line">
           {c.kind === "pass" ? (
-            <>
-              passed <strong>{c.title.replace(" passed", "")}</strong> of the {c.detail} evaluation
-            </>
+            <>{t("passed {strong} of the {detail} evaluation", { strong: <strong>{c.title.replace(" passed", "")}</strong>, detail: c.detail })}</>
           ) : (
-            <>
-              received a payout of <strong>{c.detail}</strong>
-            </>
+            <>{t("received a payout of {strong}", { strong: <strong>{c.detail}</strong> })}</>
           )}
         </p>
-        <p className="certificate-meta">
-          Account {c.acc} · {formatDate(c.at)} · Reference {c.id}
-        </p>
+        <p className="certificate-meta">{t("Account {acc} · {at} · Reference {id}", { acc: c.acc, at: formatDate(c.at), id: c.id })}</p>
       </article>
     </div>
   );
 }
 
 export function CertificatePage({ id }: { id: string }) {
+  const t = useT();
   const me = useMe();
   return (
-    <Gate title="Certificate" back={`/certificates/${id}`} me={me}>
+    <Gate title={t("Certificate")} back={`/certificates/${id}`} me={me}>
       {(m) => <CertificateView me={m} id={id} />}
     </Gate>
   );
@@ -680,6 +671,7 @@ export function CertificatePage({ id }: { id: string }) {
 // --- leaderboard ------------------------------------------------------------------
 
 export function LeaderboardPage() {
+  const t = useT();
   const api = useApi();
   const [rows, setRows] = useState<LeaderboardRow[] | null>(null);
   const [error, setError] = useState(false);
@@ -699,30 +691,29 @@ export function LeaderboardPage() {
   }, [api]);
   return (
     <div className="page">
-      <h1>Leaderboard</h1>
+      <h1>{t("Leaderboard")}</h1>
       <p className="muted">
-        Funded traders ranked by their gain on the starting balance, updated every minute. Names show the first name and an
-        initial; traders can hide themselves in their profile.
+        {t("Funded traders ranked by their gain on the starting balance, updated every minute. Names show the first name and an initial; traders can hide themselves in their profile.")}
       </p>
-      {error ? <Notice tone="error">The leaderboard could not be loaded.</Notice> : null}
+      {error ? <Notice tone="error">{t("The leaderboard could not be loaded.")}</Notice> : null}
       {rows === null && !error ? <Loading /> : null}
       {rows !== null && rows.length === 0 ? (
         <Card>
-          <p>No funded traders on the board yet.</p>
+          <p>{t("No funded traders on the board yet.")}</p>
         </Card>
       ) : null}
       {rows !== null && rows.length > 0 ? (
         <div className="table-wrap">
           <table>
-            <caption className="visually-hidden">Leaderboard</caption>
+            <caption className="visually-hidden">{t("Leaderboard")}</caption>
             <thead>
               <tr>
                 <th scope="col">#</th>
-                <th scope="col">Trader</th>
-                <th scope="col">Country</th>
-                <th scope="col">Account</th>
-                <th scope="col">Gain</th>
-                <th scope="col">Profit</th>
+                <th scope="col">{t("Trader")}</th>
+                <th scope="col">{t("Country")}</th>
+                <th scope="col">{t("Account")}</th>
+                <th scope="col">{t("Gain")}</th>
+                <th scope="col">{t("Profit")}</th>
               </tr>
             </thead>
             <tbody>
