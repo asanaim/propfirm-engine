@@ -1873,3 +1873,12 @@ extension after an outage the firm caused (M11), no re-encryption of the
 Office's stored secrets under a new `PROPFIRM_SECRETS_KEY` (each is entered
 again). The documents key is not rotated: every issued certificate is
 checked with it. Data room: 9 done, 7 partial, 10 open.
+
+D-15.34, the Office manual (6 Dec 2026; data room item 13).
+`docs/office-manual.md`: signing in, the six tiers, the eight desks, all
+23 permissions with tier, desk and whether each is an approval, every menu
+page and settings card with who sees it and what it is for, and the daily
+work of each desk. Written from the Office's own page list
+(`backoffice/src/places.ts`, `screens.ts`) and the staff model;
+`tests/test_office_manual.py` fails when a page, card, permission, tier or
+desk is added without the manual. Data room: 10 done, 7 partial, 9 open.
