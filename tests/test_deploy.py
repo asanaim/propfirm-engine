@@ -161,3 +161,25 @@ def test_the_owners_reach_the_api() -> None:
     owner = (ROOT / "deploy" / "owner-login.sh").read_text("utf-8")
     assert '"UPDATE_PASSWORD","CONFIGURE_TOTP"' in owner  # their own password and app
     assert "--temporary" in owner
+
+
+@needs_compose
+def test_the_development_database_ports_are_settings() -> None:
+    """A Windows host may reserve 5432 or 6379: `.env` moves them without
+    editing compose.yaml, so pulling the code never meets a local change."""
+
+    def ports(env: dict[str, str]) -> dict[str, list[str]]:
+        command = ["docker", "compose", "--project-directory", str(ROOT), "-f"]
+        command += [str(ROOT / "compose.yaml"), "config", "--format", "json"]
+        clean = {"PATH": "/usr/bin:/bin:/usr/local/bin", "HOME": "/tmp", **env}
+        done = subprocess.run(command, capture_output=True, text=True, env=clean, check=False)
+        assert done.returncode == 0, done.stderr
+        services = json.loads(done.stdout)["services"]
+        return {
+            name: [p["published"] for p in services[name]["ports"]]
+            for name in ("postgres", "valkey")
+        }
+
+    assert ports({}) == {"postgres": ["5432"], "valkey": ["6379"]}
+    moved = ports({"POSTGRES_HOST_PORT": "55432", "VALKEY_HOST_PORT": "56379"})
+    assert moved == {"postgres": ["55432"], "valkey": ["56379"]}
