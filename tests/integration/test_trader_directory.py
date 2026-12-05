@@ -62,6 +62,11 @@ def test_traders_by_status_and_one_traders_file(
             assert file["orders"][0]["status"] == "provisioned"
             assert file["cases"][0]["status"] == "open"
             assert {e["kind"] for e in file["events"]} >= {"registered"}
+            # the documents the trader holds (D-15.26): here the paid order's invoice
+            assert [(d["kind"], d["ref"]) for d in file["documents"]] == [
+                ("invoice", file["orders"][0]["ord"])
+            ]
+            assert set(file["documents"][0]) == {"kind", "ref", "acc", "at", "amount_cents", "code"}
 
             assert (await staff(p, "GET", "/staff/traders/CIF00000099")).status_code == 404
             assert (await p.call("GET", "/staff/traders")).status_code == 403  # traders never

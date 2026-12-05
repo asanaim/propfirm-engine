@@ -338,6 +338,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await migrate_audit(conn, config.audit_schema)
             # the read model the rounds below query, before the projector has run
             await ensure_read_model(conn, config.read_schema)
+            # certificates' check codes (D-15.26): the given key, else the one kept
+            seal = Seal.from_env(os.environ) or await Seal.kept(
+                conn, config.customer_schema, now_ms()
+            )
         settings_store = await SettingsStore.open(pool, config.settings_schema)
         settings = Settings(
             policy, settings_store, gateway, proposals=settings_store, acceptances=settings_store
@@ -636,7 +640,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             if checkout is None
             else Receipts(pool, config.customer_schema, checkout, rails),
             vault=vault,
-            seal=Seal.from_env(os.environ, config.sandbox),  # D-15.26
+            seal=seal,  # D-15.26
             reconciliations=Reconciliations(pool, config.customer_schema),
             disputes=Disputes(
                 pool, config.customer_schema, gateway, live, cases, referrals, notices=settings

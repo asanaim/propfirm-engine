@@ -41,6 +41,8 @@ export function createManager(authority: string, clientId: string, origin: strin
     userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
     automaticSilentRenew: true,
     silentRequestTimeoutInSeconds: 5,
+    // a sign-in may take as long as Keycloak's own login timeout (30 minutes)
+    staleStateAgeInSeconds: 30 * 60,
     // keep amr and auth_time in the profile (the library drops them by
     // default): the portal shows whether this sign-in used a second factor
     filterProtocolClaims: ["nbf", "jti", "nonce", "azp", "at_hash"],

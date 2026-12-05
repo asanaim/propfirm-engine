@@ -12,8 +12,11 @@ Documents are drawn from the records, never stored apart from them:
 
 Each certificate carries a verification code: its record id and a tag,
 `PRG00000012-K7Q2M9X4ZP3A`. The tag is an HMAC of the id under the firm's
-documents key (`PROPFIRM_DOCUMENTS_KEY`, 32 bytes or more, base64), so a
-code cannot be made up or altered, and checking one needs no stored copy:
+documents key, so a code cannot be made up or altered. The key is made
+once, at random, by the first API to start, and kept in the customer
+database (`document_key`, never changed, in its backups); or it is given
+as `PROPFIRM_DOCUMENTS_KEY` (32 bytes or more, base64), which wins. Nothing
+needs setting before going live, and checking one needs no stored copy:
 the public check recomputes the tag and reads the record as it is now, so
 a payout later reversed or a pass later denied no longer verifies. The
 check shows the holder's first name and the initial of the last (as the
@@ -23,22 +26,20 @@ leaderboard does), never more.
 import base64
 import hashlib
 import hmac
+import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+
+from propfirm.pgschema import Conn, check_schema
 
 DOMAIN = b"pipridge document seal v1:"
 TAG_CHARS = 12  # base32: 60 bits
 REF = re.compile(r"(PRG|ONB|PO)[0-9]{8}")
 CODE = re.compile(r"((?:PRG|ONB|PO)[0-9]{8})-([A-Z2-7]{12})")
 KIND_OF = {"PRG": "pass", "ONB": "funded", "PO": "payout"}
-# development only: the sandbox (no real money, no real traders) seals
-# with a fixed key, so local certificates verify across restarts
+# a fixed key for tests only
 SANDBOX_KEY = hashlib.sha256(b"pipridge sandbox documents key").digest()
-
-
-class SealUnavailable(Exception):
-    """No documents key: certificates are shown without a code."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,11 +51,24 @@ class Seal:
             raise ValueError("the documents key is at least 32 bytes")
 
     @classmethod
-    def from_env(cls, env: Mapping[str, str], sandbox: bool) -> Seal | None:
+    def from_env(cls, env: Mapping[str, str]) -> Seal | None:
+        """The key given as PROPFIRM_DOCUMENTS_KEY, if any."""
         raw = env.get("PROPFIRM_DOCUMENTS_KEY", "")
-        if raw:
-            return cls(base64.b64decode(raw, validate=True))
-        return cls(SANDBOX_KEY) if sandbox else None
+        return cls(base64.b64decode(raw, validate=True)) if raw else None
+
+    @classmethod
+    async def kept(cls, conn: Conn, schema: str, now_ms: int) -> Seal:
+        """The key kept in the customer database, made at random the first
+        time (APIs starting at once all keep the first one's)."""
+        s = check_schema(schema)
+        await conn.execute(
+            f"INSERT INTO {s}.document_key (id, key, created_at) VALUES (1, $1, $2) "
+            "ON CONFLICT (id) DO NOTHING",
+            os.urandom(32),
+            now_ms,
+        )
+        key: bytes = await conn.fetchval(f"SELECT key FROM {s}.document_key WHERE id = 1")
+        return cls(bytes(key))
 
     def _tag(self, ref: str) -> str:
         digest = hmac.new(self.key, DOMAIN + ref.encode(), hashlib.sha256).digest()

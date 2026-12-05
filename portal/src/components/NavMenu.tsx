@@ -110,7 +110,7 @@ export function Dropdown({ label, current, children, className }: { label: React
         type="button"
         className="dropdown-button"
         aria-expanded={open}
-        aria-controls={id}
+        aria-controls={open ? id : undefined}
         data-current={current ? "true" : undefined}
         onClick={() => {
           setOpen(!open);
@@ -119,9 +119,13 @@ export function Dropdown({ label, current, children, className }: { label: React
         {label}
         <ChevronDown aria-hidden="true" />
       </button>
-      <ul id={id} className="dropdown-list" hidden={!open}>
-        {children}
-      </ul>
+      {/* rendered only while open: a closed list is not in the page at all,
+          so no style can show it (a display rule once overrode `hidden`) */}
+      {open ? (
+        <ul id={id} className="dropdown-list">
+          {children}
+        </ul>
+      ) : null}
     </div>
   );
 }
