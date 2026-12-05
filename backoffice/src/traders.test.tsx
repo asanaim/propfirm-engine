@@ -32,6 +32,7 @@ const FILE: TraderFile = {
   payouts: [],
   notifications: [],
   events: [{ kind: "registered", ts: Date.UTC(2026, 10, 1) }],
+  documents: [{ kind: "payout", ref: "PO00000001", acc: "ACC00000001", at: Date.UTC(2026, 10, 20), amount_cents: 120000, code: "PO00000001-ABCDEFGHIJKL" }],
 };
 
 function mount(entry: string, asked: string[]) {
@@ -87,11 +88,12 @@ describe("the trader lists (rule AC19)", () => {
     mount("/traders?cif=CIF00000001", asked);
     expect(await screen.findByText("Ada Trader · CIF00000001")).toBeInTheDocument();
     expect(asked).toEqual(["/staff/traders/CIF00000001"]);
-    for (const title of ["Accounts (1)", "Purchases (0)", "Cases (1)", "Emails sent (0)", "Registration events (1)"]) {
+    for (const title of ["Accounts (1)", "Purchases (0)", "Cases (1)", "Emails sent (0)", "Registration events (1)", "Documents (1)"]) {
       expect(screen.getByRole("heading", { name: title })).toBeInTheDocument();
     }
     expect(screen.getByText("10,000.00 USD")).toBeInTheDocument();
     expect(screen.getByText("Nothing bought.")).toBeInTheDocument();
+    expect(screen.getByText("PO00000001-ABCDEFGHIJKL")).toBeInTheDocument(); // staff can read a check code out
   });
 
   it("does not ask the engine for a malformed CIF", async () => {

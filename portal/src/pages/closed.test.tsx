@@ -105,8 +105,8 @@ describe("the top bar", () => {
     unmount();
     renderWith(<Layout>x</Layout>, fakeAuth(), fakeFetch([["GET", "/site/status", 200, OPEN], ["GET", "/site", 200, {}]]));
     const dash = screen.getByRole("navigation", { name: "Main" });
-    expect(dash).toHaveTextContent("Accounts");
-    expect(dash).toHaveTextContent("Payouts");
+    expect(dash).toHaveTextContent("Trading"); // Accounts and the rest open from its list
+    expect(dash).toHaveTextContent("Payments");
     expect(dash).not.toHaveTextContent("FAQ");
   });
 });

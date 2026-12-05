@@ -1,7 +1,7 @@
 import type { UserManager } from "oidc-client-ts";
 import { describe, expect, it, vi } from "vitest";
 import { ApiError, createApi, StepUpRequired, type Api } from "./api";
-import { authProvider, problemText, refusedSignIn, signInProblem } from "./auth";
+import { authProvider, CALLBACK_MAX_AGE_S, callbackProblemText, createManager, noteCallbackProblem, problemText, refusedSignIn, signInProblem } from "./auth";
 
 function manager() {
   return {
@@ -65,5 +65,17 @@ describe("a sign-in the API does not accept is explained, never a silent return"
     const fetcher = vi.fn<typeof fetch>(() => Promise.resolve(new Response("Bad Gateway", { status: 502, statusText: "Bad Gateway" })));
     const failing = createApi("/api", () => Promise.resolve("t"), fetcher);
     await expect(failing.get("/staff/me")).rejects.toMatchObject({ status: 502, code: "unreachable" });
+  });
+});
+
+describe("a sign-in answer that cannot be redeemed", () => {
+  it("explains a reused or old callback and keeps sign-ins open for 30 minutes", () => {
+    expect(callbackProblemText(new Error("No matching state found in storage"))).toMatch(/reloaded or opened again.*30 minutes\. Sign in again\./);
+    expect(callbackProblemText(new Error("invalid_grant"))).toBe("The sign-in could not be finished (invalid_grant). Sign in again.");
+    noteCallbackProblem(new Error("No matching state found in storage"));
+    expect(signInProblem()).toMatch(/could not be finished here/);
+    expect(CALLBACK_MAX_AGE_S).toBe(1800);
+    const settings = createManager("http://kc/realms/propfirm", "backoffice", "http://office").settings;
+    expect(settings.staleStateAgeInSeconds).toBe(1800);
   });
 });
