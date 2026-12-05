@@ -31,7 +31,9 @@ from propfirm.service.feeder import now_ms
 from propfirm.service.scheduler import _interval
 
 
-async def _main(verify: bool) -> int:
+async def _main(verify: bool, stop: asyncio.Event | None = None) -> int:
+    """The check (`verify`) or the service; the service runs until `stop` is
+    set, by default on SIGTERM or SIGINT."""
     logging.basicConfig(level=logging.INFO, stream=sys.stderr)
     url = os.environ.get("DATABASE_URL")
     if not url:
@@ -57,10 +59,11 @@ async def _main(verify: bool) -> int:
             store, anchors, sinks, now_ms, _interval("PROPFIRM_AUDIT_ANCHOR_MS", 300_000)
         )
         pass_s = _interval("PROPFIRM_AUDIT_PASS_MS", 60_000) / 1000
-        stop = asyncio.Event()
-        loop = asyncio.get_running_loop()
-        for sig in (signal.SIGTERM, signal.SIGINT):
-            loop.add_signal_handler(sig, stop.set)
+        if stop is None:
+            stop = asyncio.Event()
+            loop = asyncio.get_running_loop()
+            for sig in (signal.SIGTERM, signal.SIGINT):
+                loop.add_signal_handler(sig, stop.set)
         while not stop.is_set():
             await auditor.run_once()
             await wait_or_stop(stop, pass_s)

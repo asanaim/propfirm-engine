@@ -107,7 +107,7 @@ from propfirm.service.config import ConfigError, ServiceConfig
 from propfirm.service.feeder import now_ms
 from propfirm.service.gateway import Gateway
 from propfirm.service.live import LiveReader
-from propfirm.service.projector import HistoryReader
+from propfirm.service.projector import HistoryReader, ensure_read_model
 from propfirm.service.reference import ReferenceReader
 from propfirm.service.router import FeedEventStore, FeedReader
 from propfirm.settings.methods import Vault
@@ -335,6 +335,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             log.warning("cached status differed from the history and was rebuilt: %s", fixed)
         async with pool.acquire() as conn:
             await migrate_audit(conn, config.audit_schema)
+            # the read model the rounds below query, before the projector has run
+            await ensure_read_model(conn, config.read_schema)
         settings_store = await SettingsStore.open(pool, config.settings_schema)
         settings = Settings(
             policy, settings_store, gateway, proposals=settings_store, acceptances=settings_store
