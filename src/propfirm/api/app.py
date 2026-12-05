@@ -94,6 +94,7 @@ from propfirm.customers.cohorts import Cohorts
 from propfirm.customers.cohorts import alarmed as cohort_alarmed
 from propfirm.customers.cohorts import percent as cohort_percent
 from propfirm.customers.corrections import CorrectionRefused, Corrections
+from propfirm.customers.countries import alpha2
 from propfirm.customers.directory import (
     SEGMENTS,
     TX_STATUSES,
@@ -107,7 +108,7 @@ from propfirm.customers.exposure import CLASSES_CUT, Exposure
 from propfirm.customers.exposure import percent_text as ratio_text
 from propfirm.customers.four_eyes import open_proposal, proposal_json
 from propfirm.customers.funding import Onboarding, Signature
-from propfirm.customers.kyc import KycDecision, KycError, SandboxKyc, alpha2, didit_webhook_valid
+from propfirm.customers.kyc import KycDecision, KycError, SandboxKyc, didit_webhook_valid
 from propfirm.customers.leaderboard import TTL_MS as LEADERBOARD_TTL_MS
 from propfirm.customers.leaderboard import Leaderboard
 from propfirm.customers.liability import Claim, Liabilities

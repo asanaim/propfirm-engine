@@ -29,11 +29,9 @@ ACCEPTED: dict[str, str] = {
     "Apache-2.0": "permissive; keep its NOTICE files",
     "ISC": "permissive",
     "PSF-2.0": "permissive",
-    "MPL-2.0": "file-level copyleft: changes to its own files must be published; used unmodified",
-    "LGPL-2.1-only": "library copyleft: used unmodified as a separate, replaceable package",
-    "LGPL-2.1-or-later": "library copyleft: used unmodified as a separate, replaceable package",
-    "LGPL-2.0-or-later": "library copyleft: used unmodified as a separate, replaceable package",
 }
+# No copyleft licence is accepted, weak or strong (D-15.21): certifi (MPL-2.0)
+# is replaced by packages/certifi and pycountry (LGPL) by an in-repo table.
 
 # trove classifier and free text forms -> SPDX
 CLASSIFIERS = {
@@ -45,6 +43,7 @@ CLASSIFIERS = {
     "Mozilla Public License 2.0 (MPL 2.0)": "MPL-2.0",
     "GNU Lesser General Public License v2 (LGPLv2)": "LGPL-2.0-or-later",
     "GNU Lesser General Public License v2 or later (LGPLv2+)": "LGPL-2.0-or-later",
+    "GNU General Public License v3 (GPLv3)": "GPL-3.0-only",
 }
 SPDX_WORD = re.compile(r"[A-Za-z0-9.+-]+")
 
@@ -52,7 +51,7 @@ SPDX_WORD = re.compile(r"[A-Za-z0-9.+-]+")
 def runtime_packages() -> list[str]:
     """The runtime dependencies as uv locked them (no development group)."""
     out = subprocess.run(  # nosec B603 B607: uv with fixed arguments
-        ["uv", "export", "--frozen", "--no-dev", "--no-hashes", "--no-emit-project",
+        ["uv", "export", "--frozen", "--no-dev", "--no-hashes", "--no-emit-workspace",
          "--format", "requirements-txt"],
         check=True, capture_output=True, text=True,
     ).stdout  # fmt: skip
@@ -106,7 +105,10 @@ def main() -> int:
         "`scripts/licences.py` (sale readiness H1, D-15.20); CI fails when a",
         "licence is unknown or not accepted. Development tools are not shipped",
         "and are not listed. The web apps' notices are generated with their",
-        "builds. Reasons are for the buyer's counsel to confirm.",
+        "builds. Reasons are for the buyer's counsel to confirm. No copyleft",
+        "licence is accepted (D-15.21). `certifi` is Pipridge's own stand-in",
+        "(`packages/certifi`, proprietary, part of this repository), which",
+        "answers with the operating system's certificate list; it is not listed.",
         "",
         "| Package | Version | Licence | Read from | Why accepted |",
         "| --- | --- | --- | --- | --- |",
