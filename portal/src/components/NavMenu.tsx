@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { tk } from "../lib/i18n";
 import { Link, usePath } from "../router";
 import { useT } from "./Language";
@@ -65,6 +65,12 @@ export const ACCOUNT_NAV: NavLink[] = [
   { href: "/profile", label: tk("Profile") },
   { href: "/security", label: tk("Security") },
 ];
+
+/** Numbers a menu item (--i) for the staggered entrance, as the back
+office numbers its menu: each item starts a little after the one before. */
+export function stagger(i: number): CSSProperties {
+  return { "--i": i } as CSSProperties;
+}
 
 /** Whether `path` is this link's page (an account's pages count as Accounts). */
 export function isCurrent(href: string, path: string): boolean {
@@ -137,12 +143,12 @@ export function MainNav({ entries }: { entries: NavEntry[] }) {
   return (
     <nav aria-label={t("Main")}>
       <ul>
-        {entries.map((entry) =>
+        {entries.map((entry, n) =>
           isGroup(entry) ? (
-            <li key={entry.label}>
+            <li key={entry.label} style={stagger(n)}>
               <Dropdown label={t(entry.label)} current={entry.items.some((i) => isCurrent(i.href, path))}>
-                {entry.items.map((item) => (
-                  <li key={item.href}>
+                {entry.items.map((item, i) => (
+                  <li key={item.href} style={stagger(i)}>
                     <Link href={item.href} aria-current={isCurrent(item.href, path) ? "page" : undefined}>
                       {t(item.label)}
                     </Link>
@@ -151,7 +157,7 @@ export function MainNav({ entries }: { entries: NavEntry[] }) {
               </Dropdown>
             </li>
           ) : (
-            <li key={entry.href}>
+            <li key={entry.href} style={stagger(n)}>
               {entry.href.startsWith("/#") ? (
                 <a href={entry.href}>{t(entry.label)}</a>
               ) : (

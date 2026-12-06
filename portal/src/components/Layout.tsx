@@ -6,7 +6,7 @@ import { Link, usePath } from "../router";
 import { NewsletterForm } from "./Newsletter";
 import { useBrand } from "./Brand";
 import { LanguagePicker, useT } from "./Language";
-import { ACCOUNT_NAV, Dropdown, isCurrent, MainNav, NAV, PUBLIC_NAV } from "./NavMenu";
+import { ACCOUNT_NAV, Dropdown, isCurrent, MainNav, NAV, PUBLIC_NAV, stagger } from "./NavMenu";
 import { FooterContact, MaintenanceBanner, TradingNoticeBanner, useSiteStatus } from "./SiteStatus";
 
 type Theme = "light" | "dark";
@@ -69,14 +69,14 @@ export function Layout({ children }: { children: ReactNode }) {
           </button>
           {auth.status === "signed_in" ? (
             <Dropdown className="account-menu" label={<><UserRound aria-hidden="true" /> {t("Account")}</>} current={ACCOUNT_NAV.some((i) => isCurrent(i.href, path))}>
-              {ACCOUNT_NAV.map((item) => (
-                <li key={item.href}>
+              {ACCOUNT_NAV.map((item, i) => (
+                <li key={item.href} style={stagger(i)}>
                   <Link href={item.href} aria-current={isCurrent(item.href, path) ? "page" : undefined}>
                     {t(item.label)}
                   </Link>
                 </li>
               ))}
-              <li>
+              <li style={stagger(ACCOUNT_NAV.length)}>
                 <button type="button" onClick={() => void auth.signOut()}>
                   <LogOut aria-hidden="true" /> {t("Sign out")}
                 </button>
