@@ -1,5 +1,5 @@
 """A bad price end to end (build plan step 1, line 7; D-14.4): a spike
-breaches a funded account; one person flags it, a second approves; the
+breaches a funded account; one person flags it, an admin approves; the
 loss comes back and the account trades again."""
 
 import asyncio
@@ -13,6 +13,8 @@ from tests.integration.test_customers import Platform, eventually, platform
 from tests.integration.test_progression import STAFF, Market
 
 pytestmark = pytest.mark.integration
+
+ADMIN = ("admin",)
 
 
 async def project(p: Platform, database_url: str) -> None:
@@ -80,10 +82,15 @@ def test_a_breach_from_a_bad_price_is_reversed_by_two_people(
             assert cor == "COR00000001" and proposed.json()["status"] == "proposed"
             again = await p.call("POST", "/staff/corrections", "staff-2", body, STAFF)
             assert again.json()["detail"]["code"] == "duplicate"
-            own = await p.call("POST", f"/staff/corrections/{cor}/approve", "staff-1", None, STAFF)
-            assert own.json()["detail"]["code"] == "same_person"
+            url = f"/staff/corrections/{cor}/approve"
+            # a correction credits balances: only an admin approves, with a
+            # recent second factor (no amount is approved below admin)
+            staff = await p.call("POST", url, "staff-2", None, STAFF)
+            assert (staff.status_code, staff.json()["detail"]["code"]) == (403, "forbidden")
+            stale = await p.call("POST", url, "admin-1", None, ADMIN, login_age_s=3_600)
+            assert stale.json()["detail"]["code"] == "reauth_required"
 
-            done = await p.call("POST", f"/staff/corrections/{cor}/approve", "staff-2", None, STAFF)
+            done = await p.call("POST", url, "admin-1", None, ADMIN)
             assert done.status_code == 200, done.text
             assert done.json()["status"] == "applied"
             assert [o["status"] for o in done.json()["outcome"]] == ["done", "done"]

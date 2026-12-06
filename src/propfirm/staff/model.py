@@ -76,6 +76,9 @@ PERMISSIONS: dict[str, Permission] = {
         _P("case.pass", Tier.SPECIALIST, "integrity", False, "propose a void or profit removal"),
         _P("case.confirm", Tier.SPECIALIST, "integrity", True, "confirm a customer block"),
         _P("case.authorise", Tier.ADMIN, None, True, "authorise a void or profit removal"),
+        # a bad-price correction credits balances: approved by an admin with a
+        # second factor (no amount is approved below admin, decided 31 Oct 2026)
+        _P("correction.approve", Tier.ADMIN, None, True, "approve a bad-price correction"),
         _P("payout.pass", Tier.SPECIALIST, "payouts", True, "check and pass a payout"),
         _P("payout.deny", Tier.SPECIALIST, "payouts", False, "deny a payout"),
         _P("payout.authorise", Tier.ADMIN, None, True, "authorise a passed payout"),

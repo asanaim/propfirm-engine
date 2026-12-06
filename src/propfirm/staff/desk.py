@@ -22,12 +22,14 @@ part of the record's file. Never sent outside the platform.
 import json
 import re
 import tomllib
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import asyncpg
 
+from propfirm.pglock import APPRENTICE_PROPOSAL, exclusive
 from propfirm.pgschema import check_schema
 from propfirm.staff.model import PERMISSIONS, ROLES, Access, Tier
 
@@ -370,6 +372,11 @@ class ApprenticeDesk:
     def __init__(self, pool: asyncpg.Pool, schema: str) -> None:
         self._pool = pool
         self._s = check_schema(schema)
+
+    def exclusive(self, pid: int) -> AbstractAsyncContextManager[None]:
+        """Held while a proposal is decided and carried out, so two decisions
+        (a double click, an approve racing a reject) never both act."""
+        return exclusive(self._pool, APPRENTICE_PROPOSAL, f"{self._s}:{pid}")
 
     def _sql(self, where: str) -> str:
         return (

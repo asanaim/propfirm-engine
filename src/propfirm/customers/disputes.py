@@ -232,7 +232,20 @@ class Disputes:
                 raise DisputeRefused("decided", "this refund was decided already")
             if row["proposed_by"] == by:
                 raise DisputeRefused("same_person", "a refund is decided by someone else")
-            order = await self._paid_order(conn, row["ord"])
+            order = await self._paid_order(conn, row["ord"])  # locks the order
+            if approve:
+                # a chargeback may have been recorded since the proposal
+                # (a chargeback is not ours to refuse): check again
+                if await conn.fetchval(
+                    f"SELECT 1 FROM {s}.chargebacks WHERE ord = $1 AND status = 'open'",
+                    row["ord"],
+                ):
+                    raise DisputeRefused("disputed", "a chargeback on this order is open")
+                room = await self.room(conn, row["ord"], int(order["price_cents"]))
+                if room.left_cents < 0:  # this proposal is among the proposed
+                    raise DisputeRefused(
+                        "too_much", "approving it would return more than the price paid"
+                    )
             await conn.execute(
                 f"UPDATE {s}.refunds SET status = $2, decided_by = $3, decided_at = $4, "
                 f"decision_reason = $5 WHERE rfd = $1",

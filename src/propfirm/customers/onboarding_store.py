@@ -11,6 +11,7 @@ them, and they carry no trigger so they stay erasable on a lawful request.
 
 import json
 from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -26,6 +27,7 @@ from propfirm.customers.onboarding import (
 )
 from propfirm.customers.store import OrderRecord
 from propfirm.customers.terms import Terms, terms_from_json
+from propfirm.pglock import ONBOARDING_KYC, exclusive
 from propfirm.pgschema import Conn, check_schema
 from propfirm.rules.addons import addons_of, with_addons
 
@@ -97,6 +99,11 @@ class OnboardingStore:
         """The customers schema must be migrated (CustomerStore.open)."""
         self._pool = pool
         self._s = check_schema(schema)
+
+    def verifying(self, onb: str) -> AbstractAsyncContextManager[None]:
+        """Held while an identity check is opened for `onb`, so two requests
+        at once open one provider session and use one attempt."""
+        return exclusive(self._pool, ONBOARDING_KYC, f"{self._s}:{onb}")
 
     # --- creating ---------------------------------------------------------------------
 
