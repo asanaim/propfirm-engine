@@ -19,6 +19,7 @@ import hashlib
 import hmac
 import html
 import json
+import os
 import re
 import secrets
 import struct
@@ -28,7 +29,8 @@ import urllib.parse
 import urllib.request
 from http.cookiejar import CookieJar
 
-ISSUER = "http://localhost:8080/realms/propfirm"
+# the port compose.yaml publishes Keycloak on (KEYCLOAK_HOST_PORT, D-15.35)
+ISSUER = f"http://localhost:{os.environ.get('KEYCLOAK_HOST_PORT', '8080')}/realms/propfirm"
 CLIENT = "dev-cli"
 REDIRECT = "http://localhost/dev-cli/callback"
 

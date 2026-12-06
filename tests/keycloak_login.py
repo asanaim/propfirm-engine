@@ -7,6 +7,7 @@ import hashlib
 import hmac
 import html
 import json
+import os
 import re
 import secrets
 import struct
@@ -17,7 +18,8 @@ from urllib.parse import parse_qs, urlencode, urlparse
 import httpx
 
 REDIRECT = "http://localhost:5173/callback"  # the portal client's redirect address
-FRONT = "http://localhost:8080"  # Keycloak's public address (KC_HOSTNAME)
+# Keycloak's public address (KC_HOSTNAME): its port is KEYCLOAK_HOST_PORT (D-15.35)
+FRONT = f"http://localhost:{os.environ.get('KEYCLOAK_HOST_PORT', '8080')}"
 
 
 def totp(secret: bytes, at: float) -> str:

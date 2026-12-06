@@ -1892,3 +1892,17 @@ redirect addresses name them. On the owner's PC: `.env` sets 55432, the
 local edit is undone, and the start script keeps any local edit of a
 tracked file aside (a named `git stash`) before pulling, instead of
 stopping.
+
+D-15.35, the sign in server's and the API's host ports are settings too
+(6 Dec 2026). After D-15.32 the owner's start failed on 8080, also reserved
+by Windows on that PC. `KEYCLOAK_HOST_PORT` (default 8080) moves the
+published port and every address that names it: the issuer Keycloak writes
+into tokens, the API's issuer check, the set up job's issuer, both web
+apps' content security policy and the sign in address built into them;
+inside Docker every service still uses keycloak:8080. `API_HOST_PORT`
+(default 8000) moves the API's host port. The portal and Office ports stay
+fixed (the realm's redirect addresses). `scripts/dev_token.py` and the
+Keycloak test login read the same setting. A test resolves the compose
+file with and without the settings. On the owner's PC the start script
+checks Windows' reserved ranges before starting and moves a movable port
+into `.env` by itself.
