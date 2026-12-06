@@ -102,6 +102,7 @@ from propfirm.customers.directory import (
     TX_TYPES,
     TxFilter,
     export_rows,
+    safe_cell,
 )
 from propfirm.customers.disputes import DisputeRefused, Disputes
 from propfirm.customers.documents import Seal, holder_name, kind_of
@@ -1764,6 +1765,7 @@ Employee = Annotated[Principal, Depends(_employee)]
 Approver = Annotated[Principal, Depends(_can("progression.decide"))]
 IdentityReviewer = Annotated[Principal, Depends(_can("onboarding.decide"))]
 CaseWorker = Annotated[Principal, Depends(_can("case.work"))]
+CorrectionApprover = Annotated[Principal, Depends(_can("correction.approve"))]
 PayoutDenier = Annotated[Principal, Depends(_can("payout.deny"))]
 NewsDesker = Annotated[Principal, Depends(_can("news.desk"))]
 NewsCanceller = Annotated[Principal, Depends(_can("news.cancel"))]
@@ -2006,9 +2008,18 @@ async def _cif(deps: Deps, me: Principal) -> CifRecord:
     return cif
 
 
+def _office_token(deps: Deps, me: Principal) -> bool:
+    """Whether the login may be read as staff: an Office token, or any token
+    when no binding is configured (D-14.19). A portal token never is, so a
+    trader is checked as a trader instead of refused as `wrong_app`."""
+    clients = deps.app_clients
+    return clients is None or me.client in clients.office
+
+
 async def _may_read(deps: Deps, me: Principal, account_id: str) -> None:
-    if (await _staff_access(deps, me)).has("staff.view"):
+    if _office_token(deps, me) and (await _staff_access(deps, me)).has("staff.view"):
         return
+    _bound(deps, me, "portal")
     _role(me, TRADER_ROLES)
     await _owns(deps, me, account_id)
 
@@ -3110,7 +3121,7 @@ def create_app(
         return found
 
     @app.post("/staff/corrections/{cor}/approve")
-    async def approve_correction(deps: D, me: CaseWorker, cor: CorId) -> dict[str, Any]:
+    async def approve_correction(deps: D, me: CorrectionApprover, cor: CorId) -> dict[str, Any]:
         """The second person: the balances are corrected and the accounts the
         bad price breached reinstated."""
         try:
@@ -3915,7 +3926,8 @@ def create_app(
         result = await deps.gateway.outcome(entry_id, 0)
         accounts = {e.get("account_id") for e in result.events if isinstance(e, dict)}
         accounts.discard(None)
-        if not (await _staff_access(deps, me)).has("staff.view"):
+        if not (_office_token(deps, me) and (await _staff_access(deps, me)).has("staff.view")):
+            _bound(deps, me, "portal")
             _role(me, TRADER_ROLES)
             if not accounts:
                 raise HTTPException(status_code=404, detail="unknown input")
@@ -5158,12 +5170,12 @@ def create_app(
         for c in await _subscribers(deps).consents("confirmed"):
             w.writerow(
                 [
-                    c.email,
+                    safe_cell(c.email),  # an address may start with = + - @
                     c.subscribed_at,
                     c.confirmed_at,
-                    c.source,
-                    c.wording_version,
-                    c.country or "",
+                    safe_cell(c.source),
+                    safe_cell(c.wording_version),
+                    safe_cell(c.country or ""),  # from a proxy header
                 ]
             )
         return Response(
@@ -6591,25 +6603,32 @@ def create_app(
         deps: D, me: Me, pid: Annotated[int, Path(ge=1)], body: DecisionBody
     ) -> dict[str, Any]:
         """The mentor approves: the action is carried out in the mentor's
-        name (who must be allowed to do it), naming the apprentice."""
-        _, prop = await mentor_of(deps, me, pid)
-        b, now, tag = prop.body, deps.clock(), f"[proposed by {prop.sid}]"
-        try:
-            if prop.action == "case.note":
-                await _need(deps, me, "case.work")
-                await _cases(deps).note(prop.target, me.subject, f"{tag} {b['text']}", now)
-            else:
-                actions = list(b.get("actions", []))
-                await _need(deps, me, "case.pass" if needs_authorisation(actions) else "case.work")
-                await _cases(deps).decide(
-                    prop.target, me.subject, b["outcome"], actions, f"{tag} {b['reason']}", now
+        name (who must be allowed to do it), naming the apprentice. The
+        proposal is held throughout: a second decision waits, then finds it
+        decided (409) and carries out nothing."""
+        async with apprentices(deps).exclusive(pid):
+            _, prop = await mentor_of(deps, me, pid)
+            b, now, tag = prop.body, deps.clock(), f"[proposed by {prop.sid}]"
+            try:
+                if prop.action == "case.note":
+                    await _need(deps, me, "case.work")
+                    await _cases(deps).note(prop.target, me.subject, f"{tag} {b['text']}", now)
+                else:
+                    actions = list(b.get("actions", []))
+                    await _need(
+                        deps, me, "case.pass" if needs_authorisation(actions) else "case.work"
+                    )
+                    await _cases(deps).decide(
+                        prop.target, me.subject, b["outcome"], actions, f"{tag} {b['reason']}", now
+                    )
+            except CaseRefused as exc:
+                raise _case_refused(exc) from exc
+            try:
+                await apprentices(deps).decide(
+                    pid, "approved", me.subject, body.reason, "done", now
                 )
-        except CaseRefused as exc:
-            raise _case_refused(exc) from exc
-        try:
-            await apprentices(deps).decide(pid, "approved", me.subject, body.reason, "done", now)
-        except DeskError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except DeskError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
         found = await apprentices(deps).proposal(pid)
         assert found is not None
         return apprentice_proposal_view(found)
@@ -6618,12 +6637,13 @@ def create_app(
     async def reject_apprentice(
         deps: D, me: Me, pid: Annotated[int, Path(ge=1)], body: DecisionBody
     ) -> dict[str, Any]:
-        await mentor_of(deps, me, pid)
-        try:
-            await apprentices(deps).decide(pid, "rejected", me.subject, body.reason, None,
-                                           deps.clock())  # fmt: skip
-        except DeskError as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        async with apprentices(deps).exclusive(pid):
+            await mentor_of(deps, me, pid)
+            try:
+                await apprentices(deps).decide(pid, "rejected", me.subject, body.reason, None,
+                                               deps.clock())  # fmt: skip
+            except DeskError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
         found = await apprentices(deps).proposal(pid)
         assert found is not None
         return apprentice_proposal_view(found)

@@ -277,7 +277,9 @@ def apply_changes(base: Policy, changes: Iterable[SettingChange]) -> Policy:
             # a product or size the file no longer has: switch off what still exists
             ids = {p.id for p in base.products}
             sizes = set(all_sizes(base))
-            offering = Offering(offering.products_off & ids, offering.sizes_off & sizes)
+            offering = Offering(
+                offering.products_off & ids, offering.sizes_off & sizes, offering.addons_off
+            )
         catalogue = replace(
             catalogue, products_off=offering.products_off, sizes_off=offering.sizes_off
         )

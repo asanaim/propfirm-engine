@@ -155,7 +155,13 @@ class Onboarding:
 
     async def start_verification(self, onb: str, cif: CifRecord, ts: int) -> OnboardingRecord:
         """Open (or return) the customer's identity check. A customer with an
-        approved check already reuses it and goes straight to the checks."""
+        approved check already reuses it and goes straight to the checks.
+        One request at a time per onboarding: a second one waits, then finds
+        the open session and returns its link."""
+        async with self._store.verifying(onb):
+            return await self._start_verification(onb, cif, ts)
+
+    async def _start_verification(self, onb: str, cif: CifRecord, ts: int) -> OnboardingRecord:
         record = await self._owned(onb, cif)
         if cif.status != "registered":
             raise OnboardingStateError("blocked", "this customer cannot continue")

@@ -31,6 +31,7 @@ import asyncpg
 
 from propfirm.journal.inputs import CorrectBalance, Input, ReinstateAccount
 from propfirm.market.types import PriceUpdate
+from propfirm.pglock import CORRECTION, exclusive
 from propfirm.pgschema import check_schema
 from propfirm.service.gateway import Outcome
 
@@ -308,14 +309,24 @@ class Corrections:
         return [_view(r) for r in rows]
 
     async def reject(self, cor: str, by: str, ts: int) -> dict[str, Any]:
-        await self._decide(cor, by, ts, "rejected", None)
+        async with exclusive(self._pool, CORRECTION, cor):
+            await self._decide(cor, by, ts, "rejected", None)
         found = await self.get(cor)
         assert found is not None
         return found
 
     async def approve(self, cor: str, by: str, ts: int) -> dict[str, Any]:
         """A second person approves: the engine inputs go in, each outcome is
-        recorded with the correction."""
+        recorded with the correction. The correction is held for the whole
+        approval, so a reject (or a second approve) waits and then finds it
+        decided: the engine never gets the inputs of a rejected correction."""
+        async with exclusive(self._pool, CORRECTION, cor):
+            await self._approve(cor, by, ts)
+        done = await self.get(cor)
+        assert done is not None
+        return done
+
+    async def _approve(self, cor: str, by: str, ts: int) -> None:
         found = await self.get(cor)
         if found is None:
             raise CorrectionRefused("unknown", f"no correction {cor}")
@@ -336,9 +347,6 @@ class Corrections:
                 }
             )
         await self._decide(cor, by, ts, "applied", outcomes)
-        done = await self.get(cor)
-        assert done is not None
-        return done
 
     @staticmethod
     def _check_decider(found: Mapping[str, Any], by: str) -> None:

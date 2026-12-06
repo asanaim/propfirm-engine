@@ -9456,7 +9456,7 @@
   },
   "/staff/apprentice/proposals/{pid}/approve": {
    "post": {
-    "description": "The mentor approves: the action is carried out in the mentor's\nname (who must be allowed to do it), naming the apprentice.",
+    "description": "The mentor approves: the action is carried out in the mentor's\nname (who must be allowed to do it), naming the apprentice. The\nproposal is held throughout: a second decision waits, then finds it\ndecided (409) and carries out nothing.",
     "operationId": "approve_apprentice_staff_apprentice_proposals__pid__approve_post",
     "parameters": [
      {

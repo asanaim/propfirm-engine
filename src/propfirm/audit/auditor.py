@@ -67,19 +67,36 @@ class Auditor:
                 p.broken = Break(p.seq, "checked earlier, now missing (records removed)")
             elif seen.hash != p.hash:
                 p.broken = Break(p.seq, "checked earlier, now different (the log was replaced)")
+        # walk the new records without trusting them yet: they count as
+        # verified (and are shipped) only once the head also agrees with the
+        # external anchor, so a replaced log never reaches the SIEM
+        seq, head = p.seq, p.hash
         while p.broken is None:
-            batch = await self._store.records(after=p.seq, limit=BATCH)
+            batch = await self._store.records(after=seq, limit=BATCH)
             if not batch:
                 break
-            found = check(batch, p.seq, p.hash)
+            found = check(batch, seq, head)
             if found is not None:
                 p.broken = found
                 break
-            p.seq, p.hash = batch[-1].seq, batch[-1].hash
+            seq, head = batch[-1].seq, batch[-1].hash
         if p.broken is None and self._anchors is not None:
-            p.broken = await self._check_anchor()
+            p.broken, trusted = await self._check_anchor(seq)
+            if not trusted:
+                return
+        p.seq, p.hash = seq, head  # up to the last record that checked out
 
-    async def _check_anchor(self) -> Break | None:
+    async def _check_anchor(self, seq: int) -> tuple[Break | None, bool]:
+        """The anchor check of the log up to `seq`: (break, whether the
+        records up to `seq` may be trusted). An unreadable anchor store is a
+        break but leaves the chain-checked records trusted (an anchor outage
+        never stops the trail); a mismatch or rollback does not."""
+        found = await self._anchor_break(seq)
+        if found is None:
+            return None, True
+        return found, found.seq == 0
+
+    async def _anchor_break(self, seq: int) -> Break | None:
         assert self._anchors is not None
         try:
             anchored = await self._anchors.anchors(CHAIN_ID)
@@ -89,7 +106,7 @@ class Auditor:
             return None
         last = anchored[-1]
         self._p.anchored_seq = max(self._p.anchored_seq, last.seq)
-        if last.seq > self._p.seq:
+        if last.seq > seq:
             return Break(last.seq, "anchored, but no longer in the log (rolled back)")
         record = await self._store.record(last.seq)
         if record is None or record.hash != last.hash:

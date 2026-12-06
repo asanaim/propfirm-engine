@@ -99,6 +99,17 @@ def owed(book: Book, equity: Fraction) -> Fraction:
     return book.split * max(Fraction(0), equity - book.threshold_cents)
 
 
+MIN_FACTOR = Fraction(1, 10_000)  # a price falls at most to 1 bp of itself
+
+
+def moved_by(move: Fraction) -> Fraction:
+    """The factor a price is multiplied by for a fractional `move`, floored
+    at MIN_FACTOR (named rounding): a move of -100 % or more (a wide sigma,
+    a large stress or bloc setting) would make the price zero or negative,
+    flip the sign of P&L and divide by zero in a conversion."""
+    return max(1 + move, MIN_FACTOR)
+
+
 def scenario_equity(
     book: Book,
     moves: Mapping[str, Fraction],
@@ -107,12 +118,12 @@ def scenario_equity(
 ) -> Fraction:
     """The account's equity (cents) after every symbol in `moves` moved by
     its fraction, floored where the loss limit would close it."""
-    moved = {s: r * (1 + moves.get(s, Fraction(0))) for s, r in rates.items()}
+    moved = {s: r * moved_by(moves.get(s, Fraction(0))) for s, r in rates.items()}
     change = Fraction(0)
     for p in book.positions:
         m = moves.get(p.symbol, Fraction(0))
         before = pnl_usd(p, Fraction(p.exit_price), specs, rates)
-        after = pnl_usd(p, p.exit_price * (1 + m), specs, moved)
+        after = pnl_usd(p, p.exit_price * moved_by(m), specs, moved)
         change += (after - before) * 100
     return max(Fraction(book.floor_cents), book.equity_cents + change)
 

@@ -55,6 +55,7 @@ need two admins or one owner.
 | `case.pass` | T2 | integrity | no | propose a void or a profit removal |
 | `case.confirm` | T2 | integrity | yes | confirm a customer block |
 | `case.authorise` | T4 | | yes | authorise a void or a profit removal |
+| `correction.approve` | T4 | | yes | approve a bad-price correction |
 | `payout.pass` | T2 | payouts | yes | check and pass a payout |
 | `payout.deny` | T2 | payouts | no | deny a payout |
 | `payout.authorise` | T4 | | yes | authorise a passed payout |
@@ -135,7 +136,7 @@ granted.
 | Identity clusters | staff.view | Customers who are, or act as, one person; a cluster counts as one trader for the reserve's largest claim |
 | Trader classes | staff.view | The daily classes of funded accounts; a class set by a person stands until a newer fact. C and D: every payout reviewed, no scaling, no Instant purchase |
 | Cohort alarm | staff.view | Pass rates against the zero edge bound; an alarm holds the cohort's payouts (and pauses an affiliate's commission) until cleared here |
-| Price corrections | staff.view | One person flags a bad applied price and sees what reversing it does to each account; a second approves, and the engine corrects each balance and reinstates each account the bad price breached |
+| Price corrections | staff.view | One person flags a bad applied price and sees what reversing it does to each account; an admin approves with a second factor, and the engine corrects each balance and reinstates each account the bad price breached |
 | Anomaly report | settings view | The weekly anomaly report |
 | Data erasure | settings view | An owner proposes erasing a customer's personal data, the other owner approves, and it runs at once. Refused while the data must be kept (five years after the relationship ends, open money, an open case). Records stay; only personal data is overwritten |
 | Security log | settings view | The security audit trail, newest first. A red banner here means the audit chain is broken: `docs/runbooks.md`, section 1 |
