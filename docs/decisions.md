@@ -1865,6 +1865,23 @@ section H; 6 Dec 2026).
   this repository nor the project's documents; the owner places it in the
   room.
 
+D-15.33, runbooks for incident, price feed outage, keys and secrets
+(6 Dec 2026; data room item 12). `docs/runbooks.md`, written against what
+the platform does today and naming what it lacks rather than assuming it:
+no monitoring stack, no incident record (outline M30), no automatic time
+extension after an outage the firm caused (M11), no re-encryption of the
+Office's stored secrets under a new `PROPFIRM_SECRETS_KEY` (each is entered
+again). The documents key is not rotated: every issued certificate is
+checked with it. Data room: 9 done, 7 partial, 10 open.
+
+D-15.34, the Office manual (6 Dec 2026; data room item 13).
+`docs/office-manual.md`: signing in, the six tiers, the eight desks, all
+23 permissions with tier, desk and whether each is an approval, every menu
+page and settings card with who sees it and what it is for, and the daily
+work of each desk. Written from the Office's own page list
+(`backoffice/src/places.ts`, `screens.ts`) and the staff model;
+`tests/test_office_manual.py` fails when a page, card, permission, tier or
+desk is added without the manual. Data room: 10 done, 7 partial, 9 open.
 D-15.32, host ports of the development databases are settings (6 Dec
 2026). The owner's start script stopped: `git pull` refused to overwrite a
 local edit of `compose.yaml` that had moved PostgreSQL to host port 55432,

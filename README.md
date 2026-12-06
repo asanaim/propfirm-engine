@@ -58,7 +58,9 @@ the local change. Only tools on the host use these ports.
 ## Production
 
 One Linux server, `deploy/install.sh`: see `deploy/README.md` (server, DNS,
-install, first owners, update, backup, restore, rollback, the rehearsal).
+install, first owners, update, backup, restore, rollback, the rehearsal)
+and `docs/runbooks.md` (incident, price feed outage, keys and secrets).
+Staff: `docs/office-manual.md`.
 Sale readiness: `docs/data-room.md` (the 26 diligence items, their
 evidence and gaps), `docs/data-dictionary.md`, `docs/api-reference.md`.
 
