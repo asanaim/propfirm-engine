@@ -22,6 +22,9 @@ const QUOTES = {
 
 type Call = { url: string; method: string; body: unknown };
 
+// every order carries its own id (the engine refuses one it has seen)
+const ORDER_ID: unknown = expect.stringMatching(/^[0-9a-f-]{36}$/);
+
 function recorder(answer: (call: Call) => [number, unknown]) {
   const calls: Call[] = [];
   const fetcher = vi.fn<typeof fetch>((input, init) => {
@@ -51,7 +54,7 @@ it("sends a market order in integer lots and points, and says how it went", asyn
   expect(calls[0]).toEqual({
     url: "/api/accounts/ACC00000001/orders",
     method: "POST",
-    body: { symbol: "EUR/USD", side: "buy", type: "market", volume: 150, stop_loss: 109_500 },
+    body: { order_id: ORDER_ID, symbol: "EUR/USD", side: "buy", type: "market", volume: 150, stop_loss: 109_500 },
   });
 });
 
@@ -68,7 +71,7 @@ it("places a limit order with its price, and explains a refusal", async () => {
   await user.type(screen.getByLabelText("Price"), "150.25");
   await user.click(sell);
   expect(await screen.findByText("Not enough free margin for this order.")).toBeInTheDocument();
-  expect(calls[0]?.body).toEqual({ symbol: "USD/JPY", side: "sell", type: "limit", volume: 10, level: 150_250 });
+  expect(calls[0]?.body).toEqual({ order_id: ORDER_ID, symbol: "USD/JPY", side: "sell", type: "limit", volume: 10, level: 150_250 });
 });
 
 it("refuses to send what it cannot read exactly", async () => {
@@ -176,7 +179,7 @@ it("places a trailing sell with distance and step in whole points", async () => 
   expect(calls[0]).toEqual({
     url: "/api/accounts/ACC00000001/trailing-orders",
     method: "POST",
-    body: { symbol: "EUR/USD", side: "sell", volume: 10, distance: 150, step: 5 },
+    body: { order_id: ORDER_ID, symbol: "EUR/USD", side: "sell", volume: 10, distance: 150, step: 5 },
   });
 });
 

@@ -7,6 +7,7 @@ import { preloadScreens } from "./lazyPage";
 import { Menu } from "./Menu";
 import { NotificationBell } from "./NotificationBell";
 import { StaffUserMenu } from "./StaffProfile";
+import { StepUpPrompt } from "./StepUpPrompt";
 
 /** The top bar: the pipridge logo (the reverse logo: the bar is ink in both
 themes), "Office", the page's title, the Ctrl+K search (AC06), then
@@ -68,6 +69,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <div key={pathname} className="page-fade">
         <Suspense fallback={<PageWait />}>{children}</Suspense>
       </div>
+      <StepUpPrompt />
     </RaLayout>
   );
 }

@@ -1,5 +1,6 @@
-import { useState, type SyntheticEvent } from "react";
+import { useRef, useState, type SyntheticEvent } from "react";
 import { useApi } from "../api/ApiProvider";
+import { ApiError } from "../api/client";
 import type { Market, Quote } from "../api/types";
 import { formatLots, formatPrice } from "../lib/money";
 import { parseLots, parsePoints, parsePrice, rejection } from "../lib/price";
@@ -31,6 +32,10 @@ export function describeOutcome(outcome: Outcome, digits: number): { tone: "ok" 
   return { tone: "ok", text: tk("Done.") };
 }
 
+function newOrderId(): string {
+  return crypto.randomUUID(); // 36 characters of [0-9a-f-]: the API's id pattern
+}
+
 type Kind = "market" | "limit" | "stop" | "trailing";
 
 const VERBS: Record<Kind, string> = { market: "at market", limit: "limit", stop: "stop", trailing: "trailing" };
@@ -60,6 +65,10 @@ export function OrderTicket({
   const [distance, setDistance] = useState("");
   const [step, setStep] = useState("1");
   const [busy, setBusy] = useState(false);
+  const flying = useRef(false); // a second click in the same tick
+  // one id per order: the engine refuses an id it has seen, so an order
+  // sent again after a lost answer is never placed twice
+  const orderId = useRef(newOrderId());
   const [result, setResult] = useState<{ tone: "ok" | "error" | "info"; text: string } | null>(null);
   const [error, setError] = useState<unknown>(null);
   const digits = market.symbols.find((s) => s.symbol === symbol)?.digits ?? 5;
@@ -81,15 +90,25 @@ export function OrderTicket({
     trailing && stepPoints === null && "Step: whole points, at least 1.",
   ].filter((p): p is string => typeof p === "string");
 
+  const pick = (next: string) => {
+    // prices are in the symbol's own scale: never carry them to another one
+    setSymbol(next);
+    setLevel("");
+    setStopLoss("");
+    setTakeProfit("");
+  };
+
   const send = async (side: "buy" | "sell", event: SyntheticEvent) => {
     event.preventDefault();
-    if (problems.length || volume === null) return;
+    if (problems.length || volume === null || flying.current) return;
+    flying.current = true;
     setBusy(true);
     setResult(null);
     setError(null);
     try {
       const outcome = trailing
         ? await api.post<Outcome>(`/accounts/${acc}/trailing-orders`, {
+            order_id: orderId.current,
             symbol,
             side,
             volume,
@@ -97,6 +116,7 @@ export function OrderTicket({
             step: stepPoints,
           })
         : await api.post<Outcome>(`/accounts/${acc}/orders`, {
+            order_id: orderId.current,
             symbol,
             side,
             type,
@@ -105,10 +125,15 @@ export function OrderTicket({
             ...(sl === null ? {} : { stop_loss: sl }),
             ...(tp === null ? {} : { take_profit: tp }),
           });
+      orderId.current = newOrderId();
       setResult(describeOutcome(outcome, digits));
     } catch (reason) {
+      // an answer (refused): the next order is a new one; no answer (the
+      // network): keep the id, so sending again cannot place it twice
+      if (reason instanceof ApiError) orderId.current = newOrderId();
       setError(reason);
     } finally {
+      flying.current = false;
       setBusy(false);
     }
   };
@@ -117,11 +142,16 @@ export function OrderTicket({
   const size = volume === null ? lots : formatLots(volume);
   return (
     <Card title={t("New order")}>
-      <form className="form ticket" onSubmit={(e) => void send("buy", e)}>
+      <form
+        className="form ticket"
+        onSubmit={(e) => {
+          e.preventDefault(); // Enter in a field never places an order: the trader picks a side
+        }}
+      >
         <div className="ticket-row">
           <label className="field">
             <span>{t("Symbol")}</span>
-            <select value={symbol} onChange={(e) => { setSymbol(e.target.value); }}>
+            <select value={symbol} onChange={(e) => { pick(e.target.value); }}>
               {market.symbols.map((s) => (
                 <option key={s.symbol}>{s.symbol}</option>
               ))}
@@ -190,7 +220,7 @@ export function OrderTicket({
         )}
         <div className="card-actions">
           <Button type="button" className="button button-sell" busy={busy} disabled={disabled || problems.length > 0} onClick={(e) => void send("sell", e)}>{t("Sell {size} {symbol} {verb}", { size, symbol, verb })}</Button>
-          <Button type="submit" className="button button-buy" busy={busy} disabled={disabled || problems.length > 0}>{t("Buy {size} {symbol} {verb}", { size, symbol, verb })}</Button>
+          <Button type="button" className="button button-buy" busy={busy} disabled={disabled || problems.length > 0} onClick={(e) => void send("buy", e)}>{t("Buy {size} {symbol} {verb}", { size, symbol, verb })}</Button>
         </div>
         {result !== null && <Notice tone={result.tone}>{t(result.text)}</Notice>}
         {error !== null && <Problem error={error} />}

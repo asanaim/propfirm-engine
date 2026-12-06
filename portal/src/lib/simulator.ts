@@ -49,7 +49,8 @@ export function simulate(input: SimInput): SimResult {
     let peak = equity;
     const curve = [equity];
     for (let t = 0; t < trades; t++) {
-      const stake = input.risk.kind === "percent" ? (equity * input.risk.value) / 100 : input.risk.value;
+      // a blown account (no equity left) trades no more: it stays at 0
+      const stake = equity <= 0 ? 0 : input.risk.kind === "percent" ? (equity * input.risk.value) / 100 : input.risk.value;
       equity += next() < p ? stake * input.rrr : -stake;
       if (equity < 0) equity = 0;
       peak = Math.max(peak, equity);

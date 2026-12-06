@@ -5,6 +5,7 @@ import { ApiError } from "./api";
 import { useBackOffice } from "./context";
 import { when } from "./format";
 import { useGet } from "./useGet";
+import { useInFlight } from "./useInFlight";
 
 interface CohortRow {
   kind: "product" | "affiliate";
@@ -58,7 +59,12 @@ export function CohortsPage() {
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
+  const { busy, once } = useInFlight();
   async function clear(id: number) {
+    await once(() => clearNow(id));
+  }
+
+  async function clearNow(id: number) {
     setMessage(null);
     try {
       const done = await api.post<{ status: "requested" | "cleared" }>(`/staff/cohorts/${String(id)}/clear`, { reason });
@@ -128,7 +134,7 @@ export function CohortsPage() {
                                 <Button
                                   size="small"
                                   variant="outlined"
-                                  disabled={reason.trim().length < 3}
+                                  disabled={busy || reason.trim().length < 3}
                                   onClick={() => {
                                     void clear(a.id);
                                   }}

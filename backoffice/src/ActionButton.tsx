@@ -1,7 +1,7 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, TextField } from "@mui/material";
 import { useState } from "react";
 import { useNotify, useRefresh } from "react-admin";
-import { ApiError, StepUpRequired } from "./api";
+import { ApiError, handledStepUp, StepUpRequired } from "./api";
 import { stepUp } from "./auth";
 import { useBackOffice } from "./context";
 
@@ -47,6 +47,7 @@ export function ActionButton({
       onDone?.();
     } catch (e) {
       if (e instanceof StepUpRequired) {
+        handledStepUp(e); // this dialog offers it, not the app-wide prompt
         setNeedsStepUp(true);
         setOpen(true);
       } else {

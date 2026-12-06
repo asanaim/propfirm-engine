@@ -274,6 +274,8 @@ class NowPaymentsRail:
             raise RailUnavailable(f"{self.name}: the invoice was not created") from exc
         if "id" not in data or "invoice_url" not in data:
             raise RailUnavailable(f"{self.name}: an answer without an invoice")
+        if not str(data["invoice_url"]).startswith("https://"):  # the portal opens it as a link
+            raise RailUnavailable(f"{self.name}: an invoice link that is not https")
         return Invoice(self.name, str(data["id"]), str(data["invoice_url"]))
 
     def parse(self, headers: Mapping[str, str], body: bytes) -> RailEvent:

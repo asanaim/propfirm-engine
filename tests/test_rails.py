@@ -153,7 +153,14 @@ def test_an_invoice_the_provider_did_not_make_is_unavailable() -> None:
         async with httpx.AsyncClient(transport=transport) as http:
             return await rail(http, **kw).create_invoice("ORD00000001", 100)
 
-    for response in (httpx.Response(500), httpx.Response(200, json={"id": 1})):
+    for response in (
+        httpx.Response(500),
+        httpx.Response(200, json={"id": 1}),
+        # a link the portal would open that is not https (audit pass 2, D04)
+        httpx.Response(200, json={"id": 1, "invoice_url": "javascript:alert(1)"}),
+        httpx.Response(200, json={"id": 1, "invoice_url": "/dev/payments/x/complete"}),
+        httpx.Response(200, json={"id": 1, "invoice_url": "http://pay/iid=1"}),
+    ):
         with pytest.raises(RailUnavailable):
             asyncio.run(go(response))
     with pytest.raises(RailUnavailable, match="api_key"):

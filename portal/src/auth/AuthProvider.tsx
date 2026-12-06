@@ -108,6 +108,14 @@ export function AuthProvider({ manager, children }: { manager: UserManager; chil
     [manager],
   );
 
+  // one function for the provider's life: it reads the current token each
+  // call, so a new user (sign-in settling, a silent renewal) changes
+  // nothing that depends on it (the API client, every screen's effects)
+  const accessToken = useCallback(async () => {
+    const current = await manager.getUser();
+    return current === null || current.expired ? null : current.access_token;
+  }, [manager]);
+
   const value = useMemo<Auth>(
     () => ({
       status,
@@ -118,12 +126,9 @@ export function AuthProvider({ manager, children }: { manager: UserManager; chil
       signOut: () => manager.signoutRedirect(),
       stepUp: (returnTo) => redirect(returnTo, { max_age: 0 }),
       setUpAuthenticator: (returnTo) => redirect(returnTo, { kc_action: "CONFIGURE_TOTP" }),
-      accessToken: async () => {
-        const current = await manager.getUser();
-        return current === null || current.expired ? null : current.access_token;
-      },
+      accessToken,
     }),
-    [status, user, error, redirect, manager],
+    [status, user, error, redirect, manager, accessToken],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

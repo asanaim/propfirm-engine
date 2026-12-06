@@ -9,6 +9,7 @@ import { formatDate, formatSize } from "../lib/money";
 import { Link } from "../router";
 import { useT } from "../components/Language";
 import { tk } from "../lib/i18n";
+import { outsideLink, SANDBOX_KYC } from "../lib/links";
 
 /** Funded onboarding (step 3b of the plan, screens 4d): the identity check,
 the firm's review, the funded agreement and its signature. */
@@ -219,7 +220,7 @@ function VerifyStep({ record, onChange, kyc }: { record: Onboarding; onChange: (
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const url = record.verification_url ?? null;
-  const sandbox = url !== null && url.startsWith("/dev/kyc/");
+  const sandbox = url !== null && SANDBOX_KYC.test(url);
   const start = async () => {
     setBusy(true);
     setError(null);
@@ -262,6 +263,8 @@ function VerifyStep({ record, onChange, kyc }: { record: Onboarding; onChange: (
         <Button busy={busy} onClick={() => void completeSandbox()}>
           {t("Complete identity check (sandbox)")}
         </Button>
+      ) : outsideLink(url) === null ? (
+        <Notice tone="error">{t("The identity check link could not be used. Please contact support.")}</Notice>
       ) : (
         <a className="button button-primary" href={url} target="_blank" rel="noopener noreferrer">
           {t("Continue identity check")}

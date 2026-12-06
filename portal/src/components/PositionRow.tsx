@@ -153,10 +153,19 @@ export function PositionRow({
         )}
         {canTrade && !editing && !trailingForm && (
           <>
-            <button type="button" className="button button-secondary small" aria-label={`Change stops of ${label}`} onClick={() => { setEditing(true); }}>
+            <button type="button" className="button button-secondary small" aria-label={`Change stops of ${label}`} onClick={() => {
+                // the live stops, not an earlier draft: a trailing stop moves the stop loss on the server
+                setSl(p.stop_loss === null ? "" : formatPrice(p.stop_loss, digits));
+                setTp(p.take_profit === null ? "" : formatPrice(p.take_profit, digits));
+                setEditing(true);
+              }}>
               {t("Stops")}
             </button>
-            <button type="button" className="button button-secondary small" aria-label={`Trailing stop of ${label}`} onClick={() => { setTrailingForm(true); }}>
+            <button type="button" className="button button-secondary small" aria-label={`Trailing stop of ${label}`} onClick={() => {
+                setDistance(trailing === undefined ? "" : String(trailing.distance));
+                setStep(trailing === undefined ? "1" : String(trailing.step));
+                setTrailingForm(true);
+              }}>
               {t("Trail")}
             </button>
             <button

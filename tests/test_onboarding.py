@@ -340,6 +340,13 @@ def test_the_didit_client() -> None:
                 "https://v/abc",
             )
             assert (await didit.decision("abc")).result is None
+            # a session link that is not https is refused (audit pass 2, D04)
+            plain = httpx.MockTransport(
+                lambda _: httpx.Response(201, json={"session_id": "x", "url": "/me/trial"})
+            )
+            async with httpx.AsyncClient(transport=plain) as other:
+                with pytest.raises(KycError, match="https"):
+                    await DiditKyc(other, "key-1", "wf-1", "https://didit.test").start("ONB1", None)
             with pytest.raises(KycError):
                 await didit.decision("broken")
 

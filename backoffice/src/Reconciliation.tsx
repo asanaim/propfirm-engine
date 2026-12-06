@@ -190,7 +190,7 @@ export function ReconciliationPage() {
   const [open, setOpen] = useState<string | null>(null);
   const from = dayMs(form.from);
   const to = dayMs(form.to);
-  const ready = form.provider.trim() !== "" && from !== null && to !== null && to > from && file !== null && !busy;
+  const ready = form.provider.trim() !== "" && from !== null && to !== null && to >= from && file !== null && !busy;
   const upload = async () => {
     if (!ready) return;
     setBusy(true);
