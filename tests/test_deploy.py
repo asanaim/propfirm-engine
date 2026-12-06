@@ -183,3 +183,41 @@ def test_the_development_database_ports_are_settings() -> None:
     assert ports({}) == {"postgres": ["5432"], "valkey": ["6379"]}
     moved = ports({"POSTGRES_HOST_PORT": "55432", "VALKEY_HOST_PORT": "56379"})
     assert moved == {"postgres": ["55432"], "valkey": ["56379"]}
+
+
+@needs_compose
+def test_the_sign_in_port_moves_every_address_that_names_it() -> None:
+    """Windows reserved 8080 on the owner's PC (D-15.35): KEYCLOAK_HOST_PORT
+    moves the published port and every address a browser or token carries."""
+
+    def resolved(env: dict[str, str]) -> dict[str, Any]:
+        command = ["docker", "compose", "--project-directory", str(ROOT), "-f"]
+        command += [str(ROOT / "compose.yaml"), "--profile", "platform", "--profile", "test"]
+        command += ["config", "--format", "json"]
+        clean = {"PATH": "/usr/bin:/bin:/usr/local/bin", "HOME": "/tmp", **env}
+        done = subprocess.run(command, capture_output=True, text=True, env=clean, check=False)
+        assert done.returncode == 0, done.stderr
+        found: dict[str, Any] = json.loads(done.stdout)["services"]
+        return found
+
+    for port in ("8080", "18080"):
+        s = resolved(
+            {} if port == "8080" else {"KEYCLOAK_HOST_PORT": port, "API_HOST_PORT": "18000"}
+        )
+        origin = f"http://localhost:{port}"
+        assert [p["published"] for p in s["keycloak"]["ports"]] == [port]
+        assert s["keycloak"]["environment"]["KC_HOSTNAME"] == origin
+        assert s["api"]["environment"]["OIDC_ISSUER"] == f"{origin}/realms/propfirm"
+        for web in ("portal", "backoffice"):
+            assert s[web]["environment"]["OIDC_ORIGIN"] == origin
+            assert s[web]["build"]["args"]["VITE_OIDC_AUTHORITY"] == f"{origin}/realms/propfirm"
+        issuers = [
+            v["environment"]["KEYCLOAK_ISSUER"]
+            for v in s.values()
+            if "KEYCLOAK_ISSUER" in (v.get("environment") or {})
+        ]
+        assert issuers and set(issuers) == {f"{origin}/realms/propfirm"}
+        api_port = "8000" if port == "8080" else "18000"
+        assert [p["published"] for p in s["api"]["ports"]] == [api_port]
+        # inside Docker everything still reaches Keycloak on its own port
+        assert s["api"]["environment"]["OIDC_JWKS_URL"].startswith("http://keycloak:8080/")

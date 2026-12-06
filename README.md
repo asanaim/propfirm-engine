@@ -49,11 +49,16 @@ also *Prop Firm Plan v4 (Audited)*.
 If only the Keycloak test fails to log in a test user, the Keycloak volume
 holds an older realm: remove it as `config/keycloak/README.md` describes.
 
-If a start fails with "forbidden by its access permissions" on 5432 or
-6379, Windows has reserved the port (Hyper-V, WinNAT). Set
-`POSTGRES_HOST_PORT` or `VALKEY_HOST_PORT` in `.env` to a free port (see
-`.env.example`); never edit `compose.yaml` for it, or `git pull` stops on
-the local change. Only tools on the host use these ports.
+If a start fails with "forbidden by its access permissions", Windows has
+reserved the port (Hyper-V, WinNAT). Set `POSTGRES_HOST_PORT`,
+`VALKEY_HOST_PORT`, `KEYCLOAK_HOST_PORT` or `API_HOST_PORT` in `.env` to a
+free port (see `.env.example`); never edit `compose.yaml` for it, or `git
+pull` stops on the local change. The portal and Office ports (5173, 5174)
+are fixed: the sign in server's redirect addresses name them; if Windows
+reserves one, free it as an administrator (`net stop winnat`, then `net
+start winnat`). The lasting fix moves Windows' dynamic range above them:
+`netsh int ipv4 set dynamic tcp start=49152 num=16384`, as an
+administrator, then restart.
 
 ## Production
 

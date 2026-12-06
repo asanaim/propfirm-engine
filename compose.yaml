@@ -42,7 +42,7 @@ services:
       VALKEY_URL: redis://valkey:6379/0
       DATABASE_URL: postgresql://${POSTGRES_USER:-propfirm}:${POSTGRES_PASSWORD:-propfirm-dev}@postgres:5432/${POSTGRES_DB:-propfirm}
       KEYCLOAK_URL: http://keycloak:8080
-      KEYCLOAK_ISSUER: http://localhost:8080/realms/propfirm
+      KEYCLOAK_ISSUER: http://localhost:${KEYCLOAK_HOST_PORT:-8080}/realms/propfirm
     volumes:
       - ./src:/app/src
       - ./tests:/app/tests
@@ -99,7 +99,7 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin-dev}
-      KC_HOSTNAME: http://localhost:8080  # the issuer in every token
+      KC_HOSTNAME: http://localhost:${KEYCLOAK_HOST_PORT:-8080}  # the issuer in every token
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"  # the API fetches keys from keycloak:8080
       KC_HEALTH_ENABLED: "true"
     volumes:
@@ -107,7 +107,7 @@ services:
       - ./config/keycloak:/opt/keycloak/data/import:ro
       - ./config/keycloak/themes:/opt/keycloak/themes:ro  # pipridge sign-in pages
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${KEYCLOAK_HOST_PORT:-8080}:8080"
     healthcheck:
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
       interval: 5s
@@ -146,7 +146,7 @@ services:
         condition: service_healthy
     environment:
       <<: *platform-env
-      OIDC_ISSUER: http://localhost:8080/realms/propfirm
+      OIDC_ISSUER: http://localhost:${KEYCLOAK_HOST_PORT:-8080}/realms/propfirm
       OIDC_JWKS_URL: http://keycloak:8080/realms/propfirm/protocol/openid-connect/certs
       PROPFIRM_SANDBOX: "1"  # sandbox payments and screening: development only
       # payment method secrets (rule AC14): a 32-byte key, base64; set it in .env
@@ -161,7 +161,7 @@ services:
     volumes:
       - ./config:/app/config:ro
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${API_HOST_PORT:-8000}:8000"
     command: ["/opt/venv/bin/uvicorn", "propfirm.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
 
   # Development only: synthetic prices, never real ones (CLAUDE.md).
@@ -224,13 +224,15 @@ services:
       dockerfile: ../web/Dockerfile
       additional_contexts:
         web: ./web
+      args:  # the sign in server's address, built into the app
+        VITE_OIDC_AUTHORITY: http://localhost:${KEYCLOAK_HOST_PORT:-8080}/realms/propfirm
     depends_on:
       api:
         condition: service_started
     environment: &web-env
       PORT: "5173"
       API_UPSTREAM: api:8000
-      OIDC_ORIGIN: http://localhost:8080
+      OIDC_ORIGIN: http://localhost:${KEYCLOAK_HOST_PORT:-8080}
       PUBLIC_SITE: "true"  # search engines may index it (review D10)
     ports:
       - "127.0.0.1:5173:5173"
@@ -244,6 +246,8 @@ services:
       dockerfile: ../web/Dockerfile
       additional_contexts:
         web: ./web
+      args:  # the sign in server's address, built into the app
+        VITE_OIDC_AUTHORITY: http://localhost:${KEYCLOAK_HOST_PORT:-8080}/realms/propfirm
     depends_on:
       api:
         condition: service_started
