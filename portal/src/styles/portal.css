@@ -291,6 +291,20 @@ a {
   }
 }
 
+/* the menu rises in item by item when the portal opens, as the back office's
+   menu does; the top bar stays mounted, so later page changes leave it still */
+.topbar nav > ul > li {
+  animation: nav-rise 520ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+@keyframes nav-rise {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+}
+
 /* grouped menu (the back office's pattern, rule AC28): a group is a pill
    like a link that opens a short list below it */
 .dropdown {
@@ -379,6 +393,40 @@ a {
 .account-menu .dropdown-list {
   inset-inline-start: auto;
   inset-inline-end: 0;
+}
+
+/* an opened list unfolds from its button and its rows follow one by one */
+.dropdown-list {
+  transform-origin: top left;
+  animation: list-open 220ms var(--ease-out) backwards;
+}
+
+.account-menu .dropdown-list,
+[dir="rtl"] .dropdown-list {
+  transform-origin: top right;
+}
+
+[dir="rtl"] .account-menu .dropdown-list {
+  transform-origin: top left;
+}
+
+.dropdown-list > li {
+  animation: row-in 260ms var(--ease-out) backwards;
+  animation-delay: calc(60ms + var(--i, 0) * 35ms);
+}
+
+@keyframes list-open {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 
 .topbar nav .dropdown-list a,

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { isCurrent, isGroup, NAV } from "./NavMenu";
@@ -43,5 +45,36 @@ describe("the grouped menu", () => {
     fireEvent.mouseDown(document.body);
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
     window.history.pushState({}, "", "/");
+  });
+
+  it("numbers the menu and an opened list for the staggered entrance", async () => {
+    window.matchMedia = vi.fn(() => ({ matches: false }) as MediaQueryList);
+    window.history.pushState({}, "", "/");
+    const { Layout } = await import("./Layout");
+    renderWith(<Layout>x</Layout>, fakeAuth(), fakeFetch([["GET", "/site/status", 200, OPEN], ["GET", "/site", 200, {}]]));
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    const top = Array.from(nav.querySelectorAll(":scope > ul > li"));
+    expect(top.map((li) => (li as HTMLElement).style.getPropertyValue("--i"))).toEqual(["0", "1", "2", "3", "4"]);
+    fireEvent.click(within(nav).getByRole("button", { name: "Insights" }));
+    const rows = Array.from(nav.querySelectorAll(".dropdown-list > li"));
+    expect(rows.map((li) => (li as HTMLElement).style.getPropertyValue("--i"))).toEqual(["0", "1", "2", "3"]);
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    const account = Array.from(document.querySelectorAll(".account-menu .dropdown-list > li"));
+    expect(account.map((li) => (li as HTMLElement).style.getPropertyValue("--i"))).toEqual(["0", "1", "2"]);
+  });
+});
+
+describe("the menu's motion in the style sheet", () => {
+  const css = readFileSync(resolve(__dirname, "../styles/portal.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+
+  it("staggers the menu items and an opened list's rows by their number", () => {
+    expect(css).toMatch(/\.topbar nav > ul > li \{[^}]*animation: nav-rise[^}]*animation-delay: calc\(var\(--i, 0\)/);
+    expect(css).toMatch(/\.dropdown-list \{[^}]*animation: list-open/);
+    expect(css).toMatch(/\.dropdown-list > li \{[^}]*animation: row-in[^}]*var\(--i, 0\)/);
+    for (const name of ["nav-rise", "list-open", "row-in"]) expect(css).toContain(`@keyframes ${name}`);
+  });
+
+  it("stops every animation when the reader asks for reduced motion", () => {
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\* \{[^}]*animation: none !important/);
   });
 });
