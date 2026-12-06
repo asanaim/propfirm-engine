@@ -1882,3 +1882,13 @@ work of each desk. Written from the Office's own page list
 (`backoffice/src/places.ts`, `screens.ts`) and the staff model;
 `tests/test_office_manual.py` fails when a page, card, permission, tier or
 desk is added without the manual. Data room: 10 done, 7 partial, 9 open.
+D-15.32, host ports of the development databases are settings (6 Dec
+2026). The owner's start script stopped: `git pull` refused to overwrite a
+local edit of `compose.yaml` that had moved PostgreSQL to host port 55432,
+because Windows reserves 5432 on that PC (28 Nov). `POSTGRES_HOST_PORT`
+and `VALKEY_HOST_PORT` (defaults 5432 and 6379) now move them from `.env`,
+which git ignores. The web and sign in ports stay fixed: the sign in
+redirect addresses name them. On the owner's PC: `.env` sets 55432, the
+local edit is undone, and the start script keeps any local edit of a
+tracked file aside (a named `git stash`) before pulling, instead of
+stopping.
