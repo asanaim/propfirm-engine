@@ -193,11 +193,13 @@ def test_ci_runs_for_packages_deploy_compose_and_the_web_server() -> None:
 
 def test_the_history_check_allows_reviewed_non_secrets_only(tmp_path: Path) -> None:
     baseline = tmp_path / "baseline.json"
-    baseline.write_text(json.dumps({"results": {"a.py": [
-        {"type": "Secret Keyword", "hashed_secret": "leak", "is_secret": True},
-        {"type": "Secret Keyword", "hashed_secret": "unreviewed"},
-        {"type": "Secret Keyword", "hashed_secret": "fine", "is_secret": False},
-    ]}}))  # fmt: skip
+    kind = "Secret Keyword"
+    findings = [  # test values, not secrets
+        {"type": kind, "hashed_secret": "leak", "is_secret": True},  # pragma: allowlist secret
+        {"type": kind, "hashed_secret": "unreviewed"},  # pragma: allowlist secret
+        {"type": kind, "hashed_secret": "fine", "is_secret": False},  # pragma: allowlist secret
+    ]
+    baseline.write_text(json.dumps({"results": {"a.py": findings}}))
     allowed, _ = history_secrets.accepted(baseline, tmp_path / "none.json")
     assert allowed == {("Secret Keyword", "fine")}
 
