@@ -36,5 +36,6 @@ def where() -> str:
 
 
 def contents() -> str:
-    """The certificate authority file's text."""
-    return Path(where()).read_text(encoding="ascii")
+    """The certificate authority file's text (UTF-8: some systems' bundles
+    name their authorities in comments, e.g. "Főtanúsítvány")."""
+    return Path(where()).read_text(encoding="utf-8")

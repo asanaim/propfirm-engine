@@ -21,26 +21,45 @@ import asyncio
 import json
 import os
 import sys
+from pathlib import Path
 from typing import Any
 
-from propfirm.journal.machine import PricesUnavailableError
+from propfirm.journal.anchor import FileAnchorStore
+from propfirm.journal.codec import digest
+from propfirm.journal.machine import JournalIntegrityError, PricesUnavailableError
 from propfirm.journal.postgres import PostgresJournal
-from propfirm.journal.runner import rebuild, verify_chain
+from propfirm.journal.runner import check_anchors, rebuild, verify_chain
 
 PURGED = "not possible: licensed prices purged"
 
 
-async def verify(database_url: str, schema: str) -> dict[str, Any]:
-    """The checks' result; raises on a broken chain or a replay that differs."""
+async def verify(database_url: str, schema: str, anchor_path: Path | None = None) -> dict[str, Any]:
+    """The checks' result; raises on a broken chain, a record that differs
+    from its external anchor (or an anchored one missing: rolled back), or a
+    replay that differs. A restore runs it with the restored anchors (audit
+    pass 4, D10)."""
     store = await PostgresJournal.connect(database_url, schema)
     try:
         records, head = await verify_chain(store)
+        anchored = "not checked (no anchor file)"
+        if anchor_path is not None:
+            text = await store.setup()
+            if text is None:
+                raise JournalIntegrityError("no setup: an empty journal cannot match anchors")
+            await check_anchors(store, digest(text), records, FileAnchorStore(anchor_path))
+            anchored = "match"
         try:
             await rebuild(store, full=True)
             replay = "identical"
         except PricesUnavailableError:
             replay = PURGED
-        return {"records": records, "head": head, "chain": "intact", "replay": replay}
+        return {
+            "records": records,
+            "head": head,
+            "chain": "intact",
+            "anchors": anchored,
+            "replay": replay,
+        }
     finally:
         await store.close()
 
@@ -51,8 +70,9 @@ def main() -> int:
         print("DATABASE_URL is not set", file=sys.stderr)
         return 2
     schema = os.environ.get("PROPFIRM_SCHEMA", "engine")
+    anchors = os.environ.get("PROPFIRM_ANCHOR_PATH") or None
     try:
-        result = asyncio.run(verify(database_url, schema))
+        result = asyncio.run(verify(database_url, schema, Path(anchors) if anchors else None))
     except Exception as error:  # the error is the result: reported, exit 1
         print(json.dumps({"chain_or_replay": "FAILED", "error": repr(error)}))
         return 1

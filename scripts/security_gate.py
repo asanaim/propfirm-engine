@@ -42,9 +42,21 @@ def npm_gate(
     report: dict[str, Any], app: str, accepted: list[dict[str, str]], today: date
 ) -> list[str]:
     problems = []
+    if "error" in report or not isinstance(report.get("vulnerabilities"), dict):
+        # npm audit failed (the registry down, a broken lock file): no report
+        # is never a pass (audit pass 4, D07)
+        error = report.get("error")
+        why = error.get("summary") or error.get("code") if isinstance(error, dict) else None
+        return [f"{app}: npm audit gave no report ({why or 'no vulnerabilities list'})"]
     waivers = {a["id"]: a for a in accepted if a.get("app") == app}
-    for gid, (package, severity) in sorted(advisories(report).items()):
-        if severity not in LEVELS or LEVELS.index(severity) < FAIL_FROM:
+    for gid, (package, raw) in sorted(advisories(report).items()):
+        severity = raw.lower()
+        if severity not in LEVELS:
+            problems.append(
+                f"{app}: {gid} ({package}) has a severity this gate does not know: {raw!r}"
+            )
+            continue
+        if LEVELS.index(severity) < FAIL_FROM:
             continue
         waiver = waivers.get(gid)
         if waiver is None:

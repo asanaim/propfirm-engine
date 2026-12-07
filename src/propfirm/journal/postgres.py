@@ -30,7 +30,7 @@ migrations come with the first change to it.
 """
 
 import re
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Iterable, Sequence
 from typing import Self
 
 import asyncpg
@@ -39,6 +39,7 @@ from propfirm.journal.codec import digest
 from propfirm.journal.machine import Record, Snapshot, StoredRecord
 from propfirm.ledger import Entry, Posting
 from propfirm.market.types import PriceUpdate
+from propfirm.pgschema import check_schema
 
 _SCHEMA = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 _LOCK_CLASS = 0x70726F70  # "prop": first key of the two-key advisory lock
@@ -94,6 +95,9 @@ CREATE TABLE IF NOT EXISTS {s}.prices (
 -- that sends one price and for every row written before
 ALTER TABLE {s}.prices ADD COLUMN IF NOT EXISTS bid bigint;
 ALTER TABLE {s}.prices ADD COLUMN IF NOT EXISTS ask bigint;
+-- each symbol's last sequence number, read by the price router at start
+-- (audit pass 4, D01): a sequence survives a lost Valkey
+CREATE INDEX IF NOT EXISTS prices_symbol_seq ON {s}.prices (symbol, seq);
 
 CREATE TABLE IF NOT EXISTS {s}.price_keys (
     key_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -345,3 +349,23 @@ def _record(row: asyncpg.Record, entries: list[Entry]) -> Record:
         prev_hash=row["prev_hash"],
         hash=row["hash"],
     )
+
+
+async def last_price_seqs(
+    pool: asyncpg.Pool, schema: str, symbols: Iterable[str]
+) -> dict[str, int]:
+    """Each symbol's last sequence number on the engine's input, from the
+    journal's prices (the engine's own record, which outlives Valkey: a feed
+    restarted on an empty Valkey continues from here, never from 1, which
+    the engine would drop as a duplicate). Empty before the engine's first
+    start made the table."""
+    s = check_schema(schema)
+    found: dict[str, int] = {}
+    try:
+        for symbol in symbols:
+            seq = await pool.fetchval(f"SELECT max(seq) FROM {s}.prices WHERE symbol = $1", symbol)
+            if seq is not None:
+                found[symbol] = int(seq)
+    except asyncpg.UndefinedTableError, asyncpg.InvalidSchemaNameError:
+        return {}
+    return found

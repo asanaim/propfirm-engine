@@ -62,7 +62,14 @@ def accepted(baseline: Path, reviewed: Path) -> tuple[set[tuple[str, str]], set[
     """The baseline's secrets (type and hash), and the hashes reviewed for
     history only (`security/history-accepted.json`, each with its reason)."""
     data = json.loads(baseline.read_text())
-    current = {(s["type"], s["hashed_secret"]) for items in data["results"].values() for s in items}
+    # only findings reviewed as not secret: a real or unreviewed one is
+    # never allowed (the secrets gate refuses them too; audit pass 4, D08)
+    current = {
+        (s["type"], s["hashed_secret"])
+        for items in data["results"].values()
+        for s in items
+        if s.get("is_secret") is False
+    }
     past = json.loads(reviewed.read_text())["accepted"] if reviewed.exists() else []
     if any(not str(a.get("reason", "")).strip() for a in past):
         raise SystemExit(f"{reviewed}: every accepted value needs a reason")

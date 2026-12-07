@@ -1602,6 +1602,17 @@ def _bound(deps: Deps, me: Principal, side: str) -> None:
         raise _wrong_app("Office")
     if side == "office" and me.client not in clients.office:
         raise _wrong_app("trader portal")
+    if side == "office" and me.idp is not None:
+        # staff sign in with their pipridge account only, never Google: the
+        # sign-in page hides the button, this refuses the login however it
+        # was reached (kc_idp_hint, the broker link; audit pass 4, D06)
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "pipridge_login_only",
+                "message": "the Office takes a pipridge sign-in only, not Google",
+            },
+        )
 
 
 async def _trader(request: Request, deps: D, me: Me) -> Principal:

@@ -59,6 +59,13 @@ services:
       SITE_URL: https://${SITE_DOMAIN:?set SITE_DOMAIN}
       OFFICE_URL: https://${OFFICE_DOMAIN:?set OFFICE_DOMAIN}
       STAFF_IDP_CLIENT_SECRET: ${STAFF_IDP_CLIENT_SECRET:?set STAFF_IDP_CLIENT_SECRET}
+      # Keycloak's own email (sign-up verification; audit pass 4, D04)
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TLS: ${SMTP_TLS:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
 
   engine: &prod-service
     restart: unless-stopped
@@ -82,6 +89,23 @@ services:
       STAFF_IDP_CLIENT_SECRET: ${STAFF_IDP_CLIENT_SECRET:?set STAFF_IDP_CLIENT_SECRET}
       # the two owners, recorded once (deploy/owner-login.sh; README, staff)
       STAFF_OWNERS: ${STAFF_OWNERS:-}
+      # tokens only from the two web apps: never the development client
+      # (the defaults also take dev-cli)
+      OIDC_PORTAL_CLIENTS: portal
+      OIDC_OFFICE_CLIENTS: backoffice
+      # from .env.prod (audit pass 4, D03): without SMTP no email goes out;
+      # without Didit (and with the sandbox off) there is no identity check,
+      # so no checkout, onboarding or payout. Empty: that part stays off.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TLS: ${SMTP_TLS:-starttls}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      NEWS_ALERT_EMAILS: ${NEWS_ALERT_EMAILS:-}
+      DIDIT_API_KEY: ${DIDIT_API_KEY:-}
+      DIDIT_WORKFLOW_ID: ${DIDIT_WORKFLOW_ID:-}
+      DIDIT_WEBHOOK_SECRET: ${DIDIT_WEBHOOK_SECRET:-}
 
   portal:
     ports: !reset []

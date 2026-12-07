@@ -37,6 +37,7 @@ from propfirm.policy import (
     parse_countries,
     parse_percent,
     percent_text,
+    unswept,
 )
 from propfirm.rules.products import MaxLossKind, RuleSet, Stage
 from propfirm.settings.brand import BRAND, Brand, brand_from_json, brand_json
@@ -274,12 +275,15 @@ def apply_changes(base: Policy, changes: Iterable[SettingChange]) -> Policy:
         try:
             check_catalogue(base, offering.products_off, offering.sizes_off)
         except PolicyError:
-            # a product or size the file no longer has: switch off what still exists
+            # a product or size the file no longer has: switch off what still
+            # exists; a product without a reserve sweep share stays off (the
+            # reserve would leave it out; audit pass 4, D11)
             ids = {p.id for p in base.products}
             sizes = set(all_sizes(base))
-            offering = Offering(
-                offering.products_off & ids, offering.sizes_off & sizes, offering.addons_off
-            )
+            products_off = offering.products_off & ids
+            sizes_off = offering.sizes_off & sizes
+            products_off |= frozenset(unswept(base, products_off, sizes_off))
+            offering = Offering(products_off, sizes_off, offering.addons_off)
         catalogue = replace(
             catalogue, products_off=offering.products_off, sizes_off=offering.sizes_off
         )

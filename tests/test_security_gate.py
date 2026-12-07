@@ -52,7 +52,7 @@ def test_an_acceptance_past_its_review_date_fails() -> None:
 
 def test_the_accepted_file_is_complete() -> None:
     with (ROOT / "security" / "accepted-advisories.toml").open("rb") as f:
-        entries = tomllib.load(f)["advisory"]
+        entries = tomllib.load(f).get("advisory", [])  # none at present
     for e in entries:
         assert set(e) == {"id", "package", "app", "review_by", "reason"}
         assert date.fromisoformat(e["review_by"])

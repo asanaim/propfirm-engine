@@ -71,6 +71,18 @@ if [[ ! -f .env.prod ]]; then
     echo "PROPFIRM_SECRETS_KEY=$(secret)"
     echo "TWELVE_DATA_API_KEY=$key"
     echo "PIPRIDGE_REVISION=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    echo "# Email (SMTP) and the identity check (Didit): needed to sell, to"
+    echo "# verify traders and to pay out. Fill in, then run deploy/install.sh again."
+    echo "# SMTP_HOST="
+    echo "# SMTP_PORT=587"
+    echo "# SMTP_TLS=starttls"
+    echo "# SMTP_USERNAME="
+    echo "# SMTP_PASSWORD="
+    echo "# MAIL_FROM="
+    echo "# NEWS_ALERT_EMAILS="
+    echo "# DIDIT_API_KEY="
+    echo "# DIDIT_WORKFLOW_ID="
+    echo "# DIDIT_WEBHOOK_SECRET="
   } > .env.prod
   echo "written .env.prod (600)"
 else
@@ -84,10 +96,16 @@ if [[ -n "${PIPRIDGE_COMPOSE_EXTRA:-}" ]]; then compose+=(-f "$PIPRIDGE_COMPOSE_
 "${compose[@]}" --profile platform config --quiet || fail "the settings are incomplete (see above)"
 
 say "3/6 build and start (several minutes the first time)"
-"${compose[@]}" --profile platform up -d --build --wait --wait-timeout 600
+# everything but the edge: the sign-in server imports the development realm
+# (demo logins, the dev-cli client), and nothing is public until step 4 has
+# removed them (audit pass 4, D02). A failed step 4 stops here, edge closed.
+inside=$("${compose[@]}" --profile platform config --services | grep -vx edge)
+# shellcheck disable=SC2086  # one service name per word
+"${compose[@]}" --profile platform up -d --build --wait --wait-timeout 600 $inside
 
 say "4/6 sign-in server"
 "${compose[@]}" --profile platform --profile setup run --rm keycloak-theme
+"${compose[@]}" --profile platform up -d --build --wait --wait-timeout 600 edge
 
 say "5/6 checks"
 # read, not sourced: a value may hold spaces (STAFF_OWNERS's names)
@@ -111,7 +129,15 @@ check() { # name url
 check "site" "https://$SITE_DOMAIN/"
 check "API" "https://$SITE_DOMAIN/api/health"
 check "sign-in" "https://$AUTH_DOMAIN/realms/propfirm/.well-known/openid-configuration"
-check "Office" "https://$OFFICE_DOMAIN/"
+# the Office answers 403 to addresses outside OFFICE_ALLOW, this server's own
+# included once the list is narrowed to the staff's: answering is enough here
+office=$(curl -sS --noproxy "*" "${insecure[@]}" --max-time 20 \
+  --resolve "$OFFICE_DOMAIN:443:127.0.0.1" -o /dev/null -w '%{http_code}' "https://$OFFICE_DOMAIN/" || true)
+case "$office" in
+  200) echo "ok    Office" ;;
+  403) echo "ok    Office (answering; this server is outside OFFICE_ALLOW)" ;;
+  *) echo "FAIL  Office (https://$OFFICE_DOMAIN/: ${office:-no answer})"; ok=0 ;;
+esac
 running=$("${compose[@]}" --profile platform ps --status running --format '{{.Service}}' | sort -u | tr '\n' ' ')
 echo "running: $running"
 for s in postgres valkey keycloak api engine projector scheduler router twelvedata auditor portal backoffice edge; do

@@ -16,19 +16,22 @@ admin=$(sed -n 's/^KEYCLOAK_ADMIN_PASSWORD=//p' .env.prod)
 first="${name%% *}"
 last="${name#* }"
 once="$(head -c 18 /dev/urandom | base64 | tr -d '\n/+=')Aa1!"
-# the script goes in on stdin: no secret on a command line
-id=$("${compose[@]}" exec -T -e ADMIN="$admin" -e EMAIL="$email" -e FIRST="$first" \
-  -e LAST="$last" -e ONCE="$once" keycloak bash -s <<'IN'
+# the script goes in on stdin and the values by name from this script's
+# environment (`-e NAME`): no secret on this server's command lines (audit
+# pass 4, D12). Inside the container kcadm.sh takes them as arguments: that
+# container's own processes only.
+export ADMIN="$admin" EMAIL="$email" FIRST="$first" LAST="$last" ONCE="$once"
+id=$("${compose[@]}" exec -T -e ADMIN -e EMAIL -e FIRST -e LAST -e ONCE keycloak bash -s <<'IN'
 set -euo pipefail
 k=/opt/keycloak/bin/kcadm.sh
 c=(--config /tmp/owner-login.config)
+trap 'rm -f /tmp/owner-login.config' EXIT  # the admin token, even on a failure
 $k config credentials "${c[@]}" --server http://localhost:8080 --realm master \
   --user admin --password "$ADMIN" >/dev/null 2>&1
 id=$($k create users "${c[@]}" -r propfirm -i -s "username=$EMAIL" -s "email=$EMAIL" \
   -s emailVerified=true -s enabled=true -s "firstName=$FIRST" -s "lastName=$LAST" \
   -s 'requiredActions=["UPDATE_PASSWORD","CONFIGURE_TOTP"]')
 $k set-password "${c[@]}" -r propfirm --userid "$id" --new-password "$ONCE" --temporary
-rm -f /tmp/owner-login.config
 echo "$id"
 IN
 )

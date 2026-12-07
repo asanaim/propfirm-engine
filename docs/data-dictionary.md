@@ -114,6 +114,10 @@ Constraints:
 - primary key: `PRIMARY KEY (journal_seq)`
 - foreign key: `FOREIGN KEY (journal_seq) REFERENCES engine.journal(seq)`
 
+Indexes:
+
+- `INDEX ON engine.prices USING btree (symbol, seq)`
+
 Triggers: `prices_append_only`, `prices_no_truncate`.
 
 ### `engine.setup`
