@@ -8,7 +8,8 @@ export function Button({
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "quiet"; busy?: boolean }) {
   return (
-    <button className={`button button-${variant}`} aria-busy={busy || undefined} disabled={busy || rest.disabled} {...rest}>
+    // `disabled` after the rest: a caller's disabled={false} never re-enables a busy button
+    <button className={`button button-${variant}`} aria-busy={busy || undefined} {...rest} disabled={busy || rest.disabled}>
       {children}
     </button>
   );

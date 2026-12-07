@@ -23,11 +23,14 @@ const COLOUR: Record<Status, "success" | "warning" | "default"> = { confirmed: "
 
 /** The confirmed list as CSV, with each consent's record (rule AC25). */
 export function toCsv(rows: Consent[]): string {
-  const quote = (v: string) => (/[",\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
+  // a cell a spreadsheet will not run as a formula (CSV injection): text
+  // starting with = + - @ tab or CR gets a leading ' (as the API's safe_cell)
+  const safe = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+  const quote = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);
   const head = "email,subscribed_at,confirmed_at,source,wording_version,country";
   const body = rows
     .filter((r) => r.status === "confirmed")
-    .map((r) => [r.email, String(r.subscribed_at), String(r.confirmed_at ?? ""), r.source, r.wording_version, r.country ?? ""].map(quote).join(","));
+    .map((r) => [r.email, String(r.subscribed_at), String(r.confirmed_at ?? ""), r.source, r.wording_version, r.country ?? ""].map((v) => quote(safe(v))).join(","));
   return [head, ...body].join("\n") + "\n";
 }
 

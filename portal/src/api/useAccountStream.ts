@@ -15,21 +15,27 @@ const REOPEN_MS = 500;
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener("abort", () => {
+    const stop = () => {
       clearTimeout(timer);
       resolve();
-    });
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop); // one listener per pause, removed after it
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", stop, { once: true });
   });
 }
 
 /** The account's live state and the quotes, kept up to date by the API's
 event stream; the stream is opened again when the server ends it (every
-few minutes, so the token is fresh) or the connection drops. */
-export function useAccountStream(acc: string): Live {
+few minutes, so the token is fresh) or the connection drops. Only while
+`enabled` (signed in). */
+export function useAccountStream(acc: string, enabled = true): Live {
   const api = useApi();
   const [live, setLive] = useState<Live>({ account: null, quotes: {}, connected: false, error: null });
   useEffect(() => {
+    if (!enabled) return; // not signed in: no stream (it would retry a 401 for ever)
     const abort = new AbortController();
     let failures = 0;
     const onEvent = (name: string, data: unknown) => {
@@ -59,6 +65,6 @@ export function useAccountStream(acc: string): Live {
     return () => {
       abort.abort();
     };
-  }, [api, acc]);
+  }, [api, acc, enabled]);
   return live;
 }

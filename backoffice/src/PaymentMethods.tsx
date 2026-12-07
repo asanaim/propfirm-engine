@@ -148,9 +148,11 @@ function MethodForm({ page, start, onDone }: { page: MethodsPage; start: Method 
   );
 }
 
-function SecretForm({ methods }: { methods: Method[] }) {
+export function SecretForm({ methods }: { methods: Method[] }) {
   const { api } = useBackOffice();
-  const [method, setMethod] = useState(methods[0]?.method_id ?? "");
+  const [picked, setMethod] = useState(methods[0]?.method_id ?? "");
+  // the list can change after the form is shown (the first method attached)
+  const method = methods.some((m) => m.method_id === picked) ? picked : (methods[0]?.method_id ?? "");
   const [name, setName] = useState("api_key");
   const [value, setValue] = useState("");
   const [reason, setReason] = useState("");
@@ -188,7 +190,7 @@ function SecretForm({ methods }: { methods: Method[] }) {
           <TextField label="Reason (kept with the record)" value={reason} onChange={(e) => { setReason(e.target.value); }} />
           {shown}
           <div>
-            <Button variant="contained" disabled={busy || value === "" || reason.trim() === "" || !NAME.test(name)} onClick={() => void propose()}>Seal and propose</Button>
+            <Button variant="contained" disabled={busy || method === "" || value === "" || reason.trim() === "" || !NAME.test(name)} onClick={() => void propose()}>Seal and propose</Button>
           </div>
         </Stack>
       </CardContent>

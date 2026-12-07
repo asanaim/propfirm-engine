@@ -17,8 +17,13 @@ interface Step {
   measures: { checks: { name: string; ok: boolean; detail: string }[] };
 }
 
+/** Whole cents as dollars, exact (integer arithmetic): "-$1,234.56". */
 export function usd(cents: number): string {
-  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const abs = Math.abs(Math.trunc(cents));
+  const rest = abs % 100;
+  const dollars = (abs - rest) / 100;
+  const sign = cents < 0 && abs !== 0 ? "-" : "";
+  return `${sign}$${dollars.toLocaleString("en-US")}.${rest.toString().padStart(2, "0")}`;
 }
 
 const NAMES: Record<string, string> = {

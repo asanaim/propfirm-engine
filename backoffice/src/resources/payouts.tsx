@@ -29,13 +29,23 @@ export function PayoutList() {
         <TextField source="cif" />
         <MoneyField source="trader_amount_cents" label="To the trader" />
         <TextField source="status" />
-        <FunctionField label="Approvals" render={(r: RaRecord) => ((r.approvals as string[] | undefined) ?? []).length} />
-        <ClassControl />
-        <FunctionField label="Short holds this period" render={(r: RaRecord) => shortHoldText(r.short_hold as ShortHoldView | null | undefined)} />
+        <FunctionField label="Approvals" render={(r: RaRecord) => approvalCount(r)} />
         <TimeField source="requested_at" label="Requested" />
       </Datagrid>
     </List>
   );
+}
+
+/** The API's `approvals` is a count (the list and the record alike). */
+export function approvalCount(r: RaRecord): number {
+  return typeof r.approvals === "number" ? r.approvals : 0;
+}
+
+/** Who approved, in order: the record's history ("approved" steps, each
+with `by`). Only the single record has a history. */
+export function approvers(r: RaRecord): string[] {
+  const history = Array.isArray(r.history) ? (r.history as { kind?: unknown; detail?: { by?: unknown } }[]) : [];
+  return history.filter((e) => e.kind === "approved" && typeof e.detail?.by === "string").map((e) => String(e.detail?.by));
 }
 
 /** Pass (T2+, payouts), then authorise (an admin, another person): the API
@@ -81,7 +91,9 @@ export function PayoutShow() {
         <TextField source="status" />
         <MoneyField source="trader_amount_cents" label="To the trader" />
         <MoneyField source="debit_cents" label="Debited from the account" />
-        <FunctionField label="Approved by" render={(r: RaRecord) => ((r.approvals as string[] | undefined) ?? []).join(", ") || "-"} />
+        <FunctionField label="Approved by" render={(r: RaRecord) => approvers(r).join(", ") || "-"} />
+        <ClassControl />
+        <FunctionField label="Short holds this period" render={(r: RaRecord) => shortHoldText(r.short_hold as ShortHoldView | null | undefined)} />
         <FunctionField
           label="Wallet"
           render={(r: RaRecord) => {

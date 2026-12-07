@@ -7,6 +7,7 @@ import { ApiError } from "./api";
 import { useBackOffice } from "./context";
 import { when } from "./format";
 import { useGet } from "./useGet";
+import { useInFlight } from "./useInFlight";
 
 export interface ErasureRow {
   id: number;
@@ -45,17 +46,21 @@ export function ErasuresPage() {
   const [adding, setAdding] = useState(false);
   const search = useSearch(result.state === "ready" ? result.data : null, erasureText);
 
+  const { busy, once } = useInFlight();
   async function send(path: string, body: unknown, done: string): Promise<boolean> {
-    setMessage(null);
-    try {
-      await api.post(path, body);
-      setMessage({ ok: true, text: done });
-      reload();
-      return true;
-    } catch (exc) {
-      setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The request failed." });
-      return false;
-    }
+    const sent = await once(async () => {
+      setMessage(null);
+      try {
+        await api.post(path, body);
+        setMessage({ ok: true, text: done });
+        reload();
+        return true;
+      } catch (exc) {
+        setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The request failed." });
+        return false;
+      }
+    });
+    return sent ?? false;
   }
 
   async function decide(row: ErasureRow, decision: "approve" | "reject" | "cancel") {
@@ -132,13 +137,13 @@ export function ErasuresPage() {
                   <TableCell>
                     {row.status === "proposed" ? (
                       <Stack direction="row" spacing={1}>
-                        <Button size="small" color="error" onClick={() => void decide(row, "approve")}>
+                        <Button size="small" color="error" disabled={busy} onClick={() => void decide(row, "approve")}>
                           Approve and erase
                         </Button>
-                        <Button size="small" onClick={() => void decide(row, "reject")}>
+                        <Button size="small" disabled={busy} onClick={() => void decide(row, "reject")}>
                           Reject
                         </Button>
-                        <Button size="small" color="inherit" onClick={() => void decide(row, "cancel")}>
+                        <Button size="small" color="inherit" disabled={busy} onClick={() => void decide(row, "cancel")}>
                           Cancel
                         </Button>
                       </Stack>

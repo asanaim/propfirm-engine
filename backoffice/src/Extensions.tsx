@@ -5,6 +5,7 @@ import { Title } from "react-admin";
 import { ApiError } from "./api";
 import { useBackOffice } from "./context";
 import { useGet } from "./useGet";
+import { useInFlight } from "./useInFlight";
 
 export interface SlotState {
   provider: string;
@@ -59,16 +60,19 @@ function SlotCard({ slot, state, done }: { slot: string; state: SlotState; done:
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const changed = enabled !== state.enabled || publicId.trim() !== state.public_id;
 
+  const { busy, once } = useInFlight();
   async function put(path: string, body: unknown, after: () => void, approver: string) {
-    setMessage(null);
-    try {
-      await api.put(path, body);
-      setMessage({ ok: true, text: `Proposed: ${approver} approves it on Proposals.` });
-      after();
-      done();
-    } catch (exc) {
-      setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The request failed." });
-    }
+    await once(async () => {
+      setMessage(null);
+      try {
+        await api.put(path, body);
+        setMessage({ ok: true, text: `Proposed: ${approver} approves it on Proposals.` });
+        after();
+        done();
+      } catch (exc) {
+        setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The request failed." });
+      }
+    });
   }
 
   const warn = warning(state);
@@ -122,7 +126,7 @@ function SlotCard({ slot, state, done }: { slot: string; state: SlotState; done:
           <Stack direction="row" spacing={1}>
             <Button
               variant="contained"
-              disabled={!changed || reason.trim() === "" || (enabled && (publicId.trim() === "" || state.secret === false))}
+              disabled={busy || !changed || reason.trim() === "" || (enabled && (publicId.trim() === "" || state.secret === false))}
               onClick={() => {
                 void put(`/admin/extensions/${slot}`, { enabled, public_id: publicId.trim(), reason: reason.trim() }, () => {
                   setReason("");
@@ -134,7 +138,7 @@ function SlotCard({ slot, state, done }: { slot: string; state: SlotState; done:
             {state.secret !== null ? (
               <Button
                 variant="outlined"
-                disabled={secret === "" || reason.trim() === ""}
+                disabled={busy || secret === "" || reason.trim() === ""}
                 onClick={() => {
                   void put(`/admin/extensions/${slot}/secret`, { value: secret, reason: reason.trim() }, () => {
                     setSecret("");

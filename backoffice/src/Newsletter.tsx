@@ -7,6 +7,7 @@ import { ApiError } from "./api";
 import { useBackOffice } from "./context";
 import { when } from "./format";
 import { useGet } from "./useGet";
+import { useInFlight } from "./useInFlight";
 
 type State = "proposed" | "approved" | "rejected" | "cancelled";
 
@@ -47,17 +48,21 @@ export function NewsletterPage() {
   const [adding, setAdding] = useState(false);
   const search = useSearch(result.state === "ready" ? result.data : null, campaignText);
 
-  async function act(path: string, payload: unknown, done: string) {
-    setMessage(null);
-    try {
-      await api.post(path, payload);
-      setMessage({ ok: true, text: done });
-      reload();
-      return true;
-    } catch (exc) {
-      setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The request failed." });
-      return false;
-    }
+  const { busy, once } = useInFlight();
+  async function act(path: string, payload: unknown, done: string): Promise<boolean> {
+    const sent = await once(async () => {
+      setMessage(null);
+      try {
+        await api.post(path, payload);
+        setMessage({ ok: true, text: done });
+        reload();
+        return true;
+      } catch (exc) {
+        setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The request failed." });
+        return false;
+      }
+    });
+    return sent ?? false;
   }
 
   async function draft(kind: "news" | "market") {
@@ -109,7 +114,7 @@ export function NewsletterPage() {
         <div>
           <Button
             variant="contained"
-            disabled={subject.trim().length < 3 || body.trim().length < 10 || body.includes("[[")}
+            disabled={busy || subject.trim().length < 3 || body.trim().length < 10 || body.includes("[[")}
             onClick={() => {
               void act("/staff/campaigns", { subject, body }, "Proposed: a second person approves it.").then((ok) => {
                 if (ok) {
@@ -158,6 +163,7 @@ export function NewsletterPage() {
                       {c.state === "proposed" ? (
                         <Stack direction="row" spacing={1}>
                           <Button
+                            disabled={busy}
                             size="small"
                             onClick={() => {
                               void act(`/staff/campaigns/${String(c.id)}/decision`, { decision: "approve" }, "Approved: sending starts within a minute.");
@@ -166,6 +172,7 @@ export function NewsletterPage() {
                             Approve
                           </Button>
                           <Button
+                            disabled={busy}
                             size="small"
                             color="error"
                             onClick={() => {
@@ -175,6 +182,7 @@ export function NewsletterPage() {
                             Reject
                           </Button>
                           <Button
+                            disabled={busy}
                             size="small"
                             color="inherit"
                             onClick={() => {

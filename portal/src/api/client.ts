@@ -38,7 +38,8 @@ export interface Api {
 /** Split a server-sent event stream into (event, data) pairs; returns the
 unfinished rest of the buffer. Comments (":") are keep-alives. */
 export function parseEvents(buffer: string, onEvent: (name: string, data: unknown) => void): string {
-  const blocks = buffer.split("\n\n");
+  // the stream may end lines with CRLF or CR (an intermediary): one form
+  const blocks = buffer.replace(/\r\n?/g, "\n").split("\n\n");
   const rest = blocks.pop() ?? "";
   for (const block of blocks) {
     let name = "message";
@@ -103,6 +104,17 @@ function safeStorage(): Storage | null {
   }
 }
 
+const NOT_JSON = Symbol("not JSON");
+
+function readJson(text: string): unknown {
+  if (!text) return null;
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return NOT_JSON;
+  }
+}
+
 export function createApi(base: string, token: TokenSource, fetcher: typeof fetch = fetch): Api {
   async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
     const headers: Record<string, string> = { Accept: "application/json" };
@@ -117,7 +129,12 @@ export function createApi(base: string, token: TokenSource, fetcher: typeof fetc
     }
     const response = await fetcher(`${base}${path}`, init);
     const text = await response.text();
-    const parsed: unknown = text ? JSON.parse(text) : null;
+    const parsed = readJson(text);
+    if (parsed === NOT_JSON) {
+      // a proxy's own error page (the API down) or a broken answer
+      if (response.ok) throw new ApiError(response.status, "bad_answer", "the API's answer could not be read");
+      throw new ApiError(response.status, "unreachable", `the API did not answer (${String(response.status)})`);
+    }
     if (!response.ok) {
       const { code, message } = detailOf(parsed);
       const stepUp = response.status === 401 ? parseStepUp(response.headers.get("WWW-Authenticate")) : null;
@@ -136,8 +153,8 @@ export function createApi(base: string, token: TokenSource, fetcher: typeof fetc
     if (bearer !== null) headers.Authorization = `Bearer ${bearer}`;
     const response = await fetcher(`${base}${path}`, { headers, signal });
     if (!response.ok || response.body === null) {
-      const text = await response.text();
-      const { code, message } = detailOf(text ? (JSON.parse(text) as unknown) : null);
+      const parsed = readJson(await response.text());
+      const { code, message } = detailOf(parsed === NOT_JSON ? null : parsed);
       throw new ApiError(response.status, code, message);
     }
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();

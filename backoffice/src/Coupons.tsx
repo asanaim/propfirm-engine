@@ -24,12 +24,23 @@ export interface Code {
 
 /** What to send for a new code; null fields left out. `ends` is a local
 date (YYYY-MM-DD): the code ends at the start of that day, local time. */
+/** Max uses as typed: empty (no cap) or a whole number 1 to 1,000,000 in
+plain digits. Anything else ("1,000", "10.5") is refused, never sent as
+no cap. */
+export function maxUsesValid(text: string): boolean {
+  const t = text.trim();
+  if (t === "") return true;
+  if (!/^[0-9]{1,7}$/.test(t)) return false;
+  const n = Number(t);
+  return n >= 1 && n <= 1_000_000;
+}
+
 export function newCode(code: string, percent: string, ends: string, maxUses: string, reason: string) {
   return {
     code: code.trim().toUpperCase(),
     discount_percent: percent.trim(),
     ...(ends === "" ? {} : { expires_at: new Date(`${ends}T00:00:00`).getTime() }),
-    ...(maxUses.trim() === "" ? {} : { max_uses: Number(maxUses) }),
+    ...(maxUses.trim() === "" ? {} : { max_uses: Number(maxUses.trim()) }),
     reason: reason.trim(),
   };
 }
@@ -69,7 +80,7 @@ export function CouponsPage() {
       setBusy(false);
     }
   };
-  const ready = /^[A-Za-z0-9-]{3,32}$/.test(form.code.trim()) && form.percent.trim() !== "" && form.reason.trim() !== "";
+  const ready = /^[A-Za-z0-9-]{3,32}$/.test(form.code.trim()) && form.percent.trim() !== "" && form.reason.trim() !== "" && maxUsesValid(form.maxUses);
   const field = (key: keyof typeof form) => (e: { target: { value: string } }) => {
     setForm({ ...form, [key]: e.target.value });
   };
@@ -81,7 +92,7 @@ export function CouponsPage() {
         <TextField label="Code" value={form.code} onChange={field("code")} />
         <Stack direction="row" spacing={1.5}>
           <TextField label="Discount %" value={form.percent} onChange={field("percent")} sx={{ flex: 1 }} />
-          <TextField label="Max uses" value={form.maxUses} onChange={field("maxUses")} sx={{ flex: 1 }} />
+          <TextField label="Max uses" value={form.maxUses} onChange={field("maxUses")} error={!maxUsesValid(form.maxUses)} helperText={maxUsesValid(form.maxUses) ? "Empty: no cap" : "Whole number, digits only (1 to 1000000)"} sx={{ flex: 1 }} />
         </Stack>
         <TextField label="Ends" type="date" value={form.ends} onChange={field("ends")} slotProps={{ inputLabel: { shrink: true } }} />
         <TextField label="Reason" value={form.reason} onChange={field("reason")} />

@@ -227,7 +227,10 @@ type Check = "done" | "open" | "failed";
 
 /** What is left to pass this stage, item by item. */
 export function objectives(account: LiveAccount): { label: string; detail: string; state: Check }[] {
-  const failed = account.status === "breached" || account.status === "voided" || account.status === "expired";
+  // only a breach breaks a loss limit: an expired trial ran out of time, a
+  // voided account was ended by staff
+  const failed = account.status === "breached";
+  const ended = account.status === "expired" ? "not broken · the trial ended" : account.status === "voided" ? "not broken · the account was voided" : null;
   const out: { label: string; detail: string; state: Check }[] = [];
   const target = account.target_balance_cents;
   if (target !== null) {
@@ -248,12 +251,12 @@ export function objectives(account: LiveAccount): { label: string; detail: strin
   }
   out.push({
     label: tk("Daily loss limit"),
-    detail: failed ? "breached" : `kept · ${formatCents(Math.max(0, account.equity_cents - account.daily_floor_cents))} room today`,
+    detail: failed ? "breached" : (ended ?? `kept · ${formatCents(Math.max(0, account.equity_cents - account.daily_floor_cents))} room today`),
     state: failed ? "failed" : "done",
   });
   out.push({
     label: tk("Maximum loss"),
-    detail: failed ? "breached" : `kept · ${formatCents(Math.max(0, account.equity_cents - account.max_floor_cents))} room`,
+    detail: failed ? "breached" : (ended ?? `kept · ${formatCents(Math.max(0, account.equity_cents - account.max_floor_cents))} room`),
     state: failed ? "failed" : "done",
   });
   if (account.rules.consistency_percent !== null) {
@@ -352,7 +355,7 @@ export function AccountPage({ acc }: { acc: string }) {
   const t = useT();
   const auth = useAuth();
   const api = useApi();
-  const live = useAccountStream(acc);
+  const live = useAccountStream(acc, auth.status === "signed_in");
   const [market, setMarket] = useState<Market | null>(null);
   const now = useNow();
   useEffect(() => {

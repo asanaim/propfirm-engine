@@ -22,6 +22,33 @@ export class StepUpRequired extends ApiError {
   }
 }
 
+/** Step-up challenges no screen handled itself: the app-wide prompt
+(`StepUpPrompt`) offers the second factor for them. A screen that shows
+its own (ActionButton) calls `handledStepUp` in its catch, which runs
+before the announcement (a later task). */
+type StepUpListener = (err: StepUpRequired) => void;
+const stepUpListeners = new Set<StepUpListener>();
+const handled = new WeakSet<StepUpRequired>();
+
+export function onStepUp(listener: StepUpListener): () => void {
+  stepUpListeners.add(listener);
+  return () => {
+    stepUpListeners.delete(listener);
+  };
+}
+
+export function handledStepUp(err: StepUpRequired): void {
+  handled.add(err);
+}
+
+function announced(err: StepUpRequired): StepUpRequired {
+  setTimeout(() => {
+    if (handled.has(err)) return;
+    for (const listener of stepUpListeners) listener(err);
+  }, 0);
+  return err;
+}
+
 export type TokenSource = () => Promise<string | null>;
 
 function detailOf(body: unknown): { code: string | null; message: string; permission: string | null } {
@@ -75,7 +102,7 @@ export function createApi(base: string, token: TokenSource, fetcher: typeof fetc
     if (!response.ok) {
       const { code, message, permission } = detailOf(parsed);
       if (response.status === 401 && isStepUp(response.headers.get("WWW-Authenticate"))) {
-        throw new StepUpRequired(code, message);
+        throw announced(new StepUpRequired(code, message));
       }
       throw new ApiError(response.status, code, message, permission);
     }

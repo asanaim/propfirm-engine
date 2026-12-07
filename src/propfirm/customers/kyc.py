@@ -161,9 +161,12 @@ class DiditKyc:
             body["callback"] = callback_url
         data = await self._call("POST", "/v3/session/", body)
         try:
-            return KycSession(self.name, str(data["session_id"]), str(data["url"]))
+            session = KycSession(self.name, str(data["session_id"]), str(data["url"]))
         except KeyError as exc:
             raise KycError(f"Didit session answer without {exc}") from exc
+        if not session.url.startswith("https://"):  # the portal opens it as a link
+            raise KycError("Didit session answer with a link that is not https")
+        return session
 
     async def decision(self, session_id: str) -> KycDecision:
         return didit_decision(await self._call("GET", f"/v3/session/{session_id}/decision/"))

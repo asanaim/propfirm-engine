@@ -12,6 +12,7 @@ import {
 } from "lightweight-charts";
 import { useEffect, useRef } from "react";
 import type { Bar, Quote } from "../api/types";
+import { tradingDayStart } from "../lib/tradingDay";
 
 const INTERVAL_MS: Record<string, number> = {
   "1m": 60_000,
@@ -111,7 +112,8 @@ export function PriceChart({
     const price = mid / scale;
     const length = INTERVAL_MS[interval] ?? 60_000;
     const current = last.current;
-    const start = interval === "1d" && current !== null ? Number(current.time) * 1000 : at - (at % length);
+    // daily bars start at 17:00 New York (as the API makes them), not at midnight UTC
+    const start = interval === "1d" ? tradingDayStart(at) : at - (at % length);
     let next: CandlestickData;
     if (current !== null && Number(current.time) * 1000 === start) {
       next = { ...current, high: Math.max(current.high, price), low: Math.min(current.low, price), close: price };

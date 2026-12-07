@@ -1,7 +1,8 @@
 import type { Stage } from "../api/types";
 import { useAccountStream } from "../api/useAccountStream";
 import { Problem } from "../components/Problem";
-import { Card, Loading } from "../components/ui";
+import { useAuth } from "../auth/AuthProvider";
+import { Button, Card, Loading } from "../components/ui";
 import { lossFloorText, lossKindLabel } from "../lib/lossLimit";
 import { formatCents, formatPercent } from "../lib/money";
 import { Link } from "../router";
@@ -19,7 +20,11 @@ const STAGES: Record<Stage["stage"], string> = {
 open), with each limit in dollars, and how the engine applies them. */
 export function RulesPage({ acc }: { acc: string }) {
   const t = useT();
-  const live = useAccountStream(acc);
+  const auth = useAuth();
+  const live = useAccountStream(acc, auth.status === "signed_in");
+  if (auth.status !== "signed_in") {
+    return <Button onClick={() => void auth.signIn(`/accounts/${acc}/rules`)}>{t("Sign in to see this account")}</Button>;
+  }
   if (live.error !== null) return <Problem error={live.error} />;
   const a = live.account;
   if (a === null) return <Loading />;

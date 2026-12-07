@@ -118,18 +118,23 @@ interface BalanceEvent {
   [field: string]: unknown;
 }
 
+/** Events that state the balance after them: a payout, a bad-price
+correction, a scaling step (which also raises the initial balance). */
+const STATES_BALANCE = new Set(["PayoutDebited", "BalanceCorrected", "AccountScaled"]);
+
 /** The balance over time from the account's journal history: the opening
-balance, then each closed trade's profit, each commission, each overnight
-swap and each payout (which states the balance after it). */
+balance (as opened: a scaling step changes the account's initial balance
+later), then each closed trade's profit, each commission, each overnight
+swap, and each event that states the balance after it. */
 export function balancePoints(events: BalanceEvent[], initial: number): CurvePoint[] {
   const opened = events.find((e) => e.type === "AccountOpened");
-  let cents = initial;
+  let cents = typeof opened?.initial_balance_cents === "number" ? opened.initial_balance_cents : initial;
   const out: CurvePoint[] = [{ ts: opened?.ts ?? events[0]?.ts ?? 0, cents }];
   for (const e of events) {
     if (e.type === "PositionClosed") cents += Number(e.pnl_cents);
     else if (e.type === "CommissionCharged") cents -= Number(e.commission_cents);
     else if (e.type === "SwapCharged") cents -= Number(e.swap_cents);
-    else if (e.type === "PayoutDebited") cents = Number(e.balance_cents);
+    else if (STATES_BALANCE.has(e.type)) cents = Number(e.balance_cents);
     else continue;
     out.push({ ts: e.ts, cents });
   }

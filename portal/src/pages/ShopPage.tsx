@@ -9,6 +9,7 @@ import { formatCents, formatPercent, formatSize } from "../lib/money";
 import { navigate } from "../router";
 import { useT } from "../components/Language";
 import { tk } from "../lib/i18n";
+import { outsideLink, SANDBOX_PAYMENT } from "../lib/links";
 
 
 /** The split ladder in a line, or null for a product without one (Instant). */
@@ -261,6 +262,7 @@ export function ShopPage() {
 
   const pay = async (placed: PlacedOrder) => {
     setError(null);
+    if (!SANDBOX_PAYMENT.test(placed.pay_url)) return; // only the API's own sandbox route
     try {
       await api.post(placed.pay_url); // sandbox: completes the payment
       setPaid(true);
@@ -300,10 +302,12 @@ export function ShopPage() {
           </p>
           {paid ? (
             <Notice tone="ok">{t("Payment received. Your account opens in a moment under Accounts.")}</Notice>
-          ) : order.pay_url.startsWith("/dev/") ? (
+          ) : SANDBOX_PAYMENT.test(order.pay_url) ? (
             <Button onClick={() => void pay(order)}>{t("Complete payment (sandbox)")}</Button>
           ) : order.pay_url === "" ? (
             <ManualPayment order={order} />
+          ) : outsideLink(order.pay_url) === null ? (
+            <Notice tone="error">{t("The payment link could not be used. Please contact support.")}</Notice>
           ) : (
             <a className="button button-primary" href={order.pay_url} rel="noopener noreferrer">
               {t("Go to payment")}
