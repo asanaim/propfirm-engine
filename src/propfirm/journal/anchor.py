@@ -31,6 +31,12 @@ class AnchorError(Exception):
     """The anchor store is unreadable or holds an invalid entry."""
 
 
+class AnchorCorrupt(AnchorError):
+    """The anchor store reads, but holds what no anchor writer writes (an
+    invalid line, two hashes for one record): a sign of tampering, unlike an
+    outage (audit pass 3, D02)."""
+
+
 @dataclass(frozen=True, slots=True)
 class Anchor:
     journal: str  # setup fingerprint
@@ -74,16 +80,24 @@ class FileAnchorStore:
         if not self._path.exists():
             return []
         found: dict[int, Anchor] = {}
-        for number, line in enumerate(self._path.read_text("ascii").splitlines(), start=1):
+        try:
+            raw = self._path.read_bytes()
+        except OSError as exc:  # an outage (permissions, a disk): not the content
+            raise AnchorError(f"{self._path}: cannot be read: {exc}") from exc
+        try:
+            text = raw.decode("ascii")
+        except UnicodeDecodeError as exc:
+            raise AnchorCorrupt(f"{self._path}: not ASCII") from exc
+        for number, line in enumerate(text.splitlines(), start=1):
             try:
                 data = json.loads(line)
                 if not isinstance(data, dict) or set(data) != {"journal", "seq", "hash"}:
                     raise ValueError("fields")
                 anchor = Anchor(data["journal"], data["seq"], data["hash"])
             except (ValueError, TypeError) as exc:
-                raise AnchorError(f"{self._path}:{number}: invalid anchor") from exc
+                raise AnchorCorrupt(f"{self._path}:{number}: invalid anchor") from exc
             if anchor.journal != journal:
                 continue
             if found.setdefault(anchor.seq, anchor) != anchor:
-                raise AnchorError(f"{self._path}:{number}: two hashes for record {anchor.seq}")
+                raise AnchorCorrupt(f"{self._path}:{number}: two hashes for record {anchor.seq}")
         return [found[seq] for seq in sorted(found)]

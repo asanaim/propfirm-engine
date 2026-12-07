@@ -108,7 +108,19 @@ def test_withdrawal_methods_and_manual_payouts(
             assert sent.status_code == 200, sent.text
             twice = await p.call("POST", f"/staff/payouts/{po}/transfer", "admin-1", body, ADMIN)
             assert (twice.status_code, twice.json()["detail"]["code"]) == (409, "recorded")
+            # recorded is not paid: a second person confirms (audit pass 3, D03)
             await p.payouts.advance(clock() + 4)
+            assert (await p.payouts.store.payout(po)).status == "sent"  # type: ignore[union-attr]
+            (row,) = (await p.call("GET", "/staff/transfers", "admin-1", None, ADMIN)).json()
+            assert (row["tx_ref"], row["recorded_by"]) == ("a1b2c3", "admin-1")
+            check = f"/staff/payouts/{po}/transfer/confirm"
+            own = await p.call("POST", check, "admin-1", None, ADMIN)
+            assert (own.status_code, own.json()["detail"]["code"]) == (403, "same_person")
+            done = await p.call("POST", check, "admin-2", None, ADMIN)
+            assert done.status_code == 200 and done.json()["confirmed_by"] == "admin-2"
+            again = await p.call("POST", check, "admin-3", None, ADMIN)
+            assert (again.status_code, again.json()["detail"]["code"]) == (409, "confirmed")
+            await p.payouts.advance(clock() + 5)
             paid = await p.payouts.store.payout(po)
             assert paid is not None and paid.status == "paid"
             assert (await p.call("GET", "/staff/transfers", "admin-1", None, ADMIN)).json() == []

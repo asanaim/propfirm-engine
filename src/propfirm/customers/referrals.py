@@ -8,7 +8,9 @@
   their first paid account (not a free trial; repeat accounts earn none,
   CONFIRMED), rounded down to the cent, accrued once per referred customer
   and available after the holdback. The ledger is append-only: a
-  clawback is a new negative entry linked to the same order.
+  clawback is a new negative entry linked to the same order, made when a
+  second person approves the proposal (audit pass 3, D03: one proposes,
+  another decides).
 - Paying commission out is not built here; it comes with the affiliate
   programme (KYC or KYB first, M27).
 """
@@ -19,6 +21,7 @@ from typing import Any
 
 import asyncpg
 
+from propfirm.pgschema import Conn
 from propfirm.policy import PolicySource
 
 DAY_MS = 86_400_000
@@ -171,8 +174,11 @@ class Referrals:
         return made
 
     async def claw_back(self, ord_id: str, by: str, reason: str, now: int) -> dict[str, Any]:
-        """Take back the commission on `ord_id` (refund, fraud): a new
-        negative entry. ReferralRefused if there is none or it was taken."""
+        """Take back the commission on `ord_id` at once: only as the effect of
+        an approved full refund (two people) or a recorded chargeback (the
+        processor's, not ours to refuse). A clawback a member of staff asks
+        for is proposed instead (`propose_clawback`). ReferralRefused if there
+        is none or it was taken; an open proposal is then decided as taken."""
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
             accrued = await conn.fetchrow(
@@ -199,6 +205,119 @@ class Referrals:
             if row is None:
                 raise ReferralRefused("taken", "the commission was taken back already")
             return dict(row)
+
+    async def propose_clawback(self, ord_id: str, by: str, reason: str, now: int) -> dict[str, Any]:
+        """Propose taking back the commission on `ord_id` (fraud, a staff
+        finding); nothing is taken until a second person approves (`decide`,
+        audit pass 3, D03). ReferralRefused if there is none, it was taken, or
+        a proposal is open."""
+        s = self._s
+        async with self._pool.acquire() as conn, conn.transaction():
+            await self._clawable(conn, ord_id)
+            row = await conn.fetchrow(
+                f"INSERT INTO {s}.referral_clawbacks (ord, proposed_by, reason, proposed_at) "
+                f"VALUES ($1, $2, $3, $4) RETURNING *",
+                ord_id,
+                by,
+                reason,
+                now,
+            )
+            assert row is not None
+            return {**dict(row), "status": "proposed"}
+
+    async def _clawable(self, conn: Conn, ord_id: str) -> asyncpg.Record:
+        """The accrued entry (locked); refused if taken or a proposal is open."""
+        s = self._s
+        accrued = await conn.fetchrow(
+            f"SELECT * FROM {s}.referral_entries WHERE ord = $1 AND kind = 'accrued' FOR UPDATE",
+            ord_id,
+        )
+        if accrued is None:
+            raise ReferralRefused("unknown", "no commission on this order")
+        if await conn.fetchval(
+            f"SELECT 1 FROM {s}.referral_entries WHERE ord = $1 AND kind = 'clawback'", ord_id
+        ):
+            raise ReferralRefused("taken", "the commission was taken back already")
+        if await conn.fetchval(
+            f"SELECT 1 FROM {s}.referral_clawbacks c WHERE c.ord = $1 AND NOT EXISTS "
+            f"(SELECT 1 FROM {s}.referral_clawback_decisions d WHERE d.id = c.id)",
+            ord_id,
+        ):
+            raise ReferralRefused("proposed", "a clawback of this commission awaits a decision")
+        return accrued
+
+    async def decide(
+        self, ord_id: str, approve: bool, by: str, reason: str, now: int
+    ) -> dict[str, Any]:
+        """A second person decides the open proposal on `ord_id`: approved,
+        the negative entry is made (by the approver, with the proposal's
+        reason); rejected, nothing is taken."""
+        s = self._s
+        async with self._pool.acquire() as conn, conn.transaction():
+            accrued = await conn.fetchrow(
+                f"SELECT * FROM {s}.referral_entries WHERE ord = $1 AND kind = 'accrued' "
+                f"FOR UPDATE",
+                ord_id,
+            )
+            proposal = await conn.fetchrow(
+                f"SELECT c.* FROM {s}.referral_clawbacks c WHERE c.ord = $1 AND NOT EXISTS "
+                f"(SELECT 1 FROM {s}.referral_clawback_decisions d WHERE d.id = c.id)",
+                ord_id,
+            )
+            if accrued is None or proposal is None:
+                raise ReferralRefused("unknown", "no clawback proposed on this order")
+            if proposal["proposed_by"] == by:
+                raise ReferralRefused(
+                    "same_person", "a second person decides, not who proposed the clawback"
+                )
+            await conn.execute(
+                f"INSERT INTO {s}.referral_clawback_decisions (id, approved, decided_by, "
+                f"reason, decided_at) VALUES ($1, $2, $3, $4, $5)",
+                proposal["id"],
+                approve,
+                by,
+                reason,
+                now,
+            )
+            decided: dict[str, Any] = {
+                "id": proposal["id"],
+                "ord": ord_id,
+                "proposed_by": proposal["proposed_by"],
+                "status": "approved" if approve else "rejected",
+                "decided_by": by,
+            }
+            if not approve:
+                return decided
+            row = await conn.fetchrow(
+                f"INSERT INTO {s}.referral_entries (referrer_cif, referred_cif, ord, kind, "
+                f"amount_cents, available_at, by_login, reason, ts) "
+                f"VALUES ($1, $2, $3, 'clawback', $4, $5, $6, $7, $8) "
+                f"ON CONFLICT (ord, kind) DO NOTHING RETURNING *",
+                accrued["referrer_cif"],
+                accrued["referred_cif"],
+                ord_id,
+                -accrued["amount_cents"],
+                now,
+                by,
+                proposal["reason"],
+                now,
+            )
+            if row is None:
+                raise ReferralRefused("taken", "the commission was taken back already")
+            return {**decided, "entry": dict(row)}
+
+    async def proposals(self) -> list[dict[str, Any]]:
+        """Clawbacks proposed, not yet decided and not taken since (a refund or
+        chargeback takes at once), oldest first."""
+        s = self._s
+        rows = await self._pool.fetch(
+            f"SELECT c.*, e.amount_cents, e.referrer_cif FROM {s}.referral_clawbacks c "
+            f"JOIN {s}.referral_entries e ON e.ord = c.ord AND e.kind = 'accrued' "
+            f"WHERE NOT EXISTS (SELECT 1 FROM {s}.referral_clawback_decisions d "
+            f"WHERE d.id = c.id) AND NOT EXISTS (SELECT 1 FROM {s}.referral_entries t "
+            f"WHERE t.ord = c.ord AND t.kind = 'clawback') ORDER BY c.id"
+        )
+        return [dict(r) for r in rows]
 
     async def balance(self, cif: str, now: int) -> Balance:
         s = self._s

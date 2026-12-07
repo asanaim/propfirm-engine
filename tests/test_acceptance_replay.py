@@ -99,9 +99,10 @@ def edit_journal(store: MemoryJournal, edit: str) -> None:
     elif edit == "records swapped":
         rows[opened], rows[opened + 1] = rows[opened + 1], rows[opened]
     elif edit == "records swapped, chain rewritten":
-        a, b = rows[opened].record, rows[opened + 1].record
-        rows[opened] = replace(rows[opened + 1], record=replace(b, seq=a.seq))
-        rows[opened + 1] = replace(rows[opened], record=replace(a, seq=b.seq))
+        first, second = rows[opened], rows[opened + 1]  # both read before either is written
+        a, b = first.record, second.record
+        rows[opened] = replace(second, record=replace(b, seq=a.seq))
+        rows[opened + 1] = replace(first, record=replace(a, seq=b.seq))
         rechain(rows, opened)
     elif edit == "price changed":
         p = next(i for i, r in enumerate(rows) if r.price is not None)

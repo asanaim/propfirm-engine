@@ -18,11 +18,14 @@ interface Waiting {
   currency: string;
   network: string;
   address: string;
+  tx_ref: string | null; // recorded, waiting for a second person to confirm
+  recorded_by: string | null;
 }
 
 /** Payouts to send by hand (D-14.25): approved and debited payouts of a
 manual withdrawal method. Send the net amount from the firm's wallet, then
-record the transaction; the payout is paid at the next round. */
+record the transaction; a second person checks it and confirms, and the
+payout is paid at the next round (audit pass 3, D03). */
 const waitingText = (w: Waiting) => searchText(w.po, w.acc, w.cif, w.method_id, w.currency, w.network);
 
 export function TransfersPage() {
@@ -37,7 +40,20 @@ export function TransfersPage() {
     setMessage(null);
     try {
       await api.post(`/staff/payouts/${po}/transfer`, { tx_ref: ref });
-      setMessage({ ok: true, text: `${po}: transfer recorded; it shows as paid within a minute.` });
+      setMessage({ ok: true, text: `${po}: transfer recorded; a second person confirms it.` });
+      waiting.reload();
+    } catch (exc) {
+      setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The request failed." });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const confirm = async (po: string) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await api.post(`/staff/payouts/${po}/transfer/confirm`, {});
+      setMessage({ ok: true, text: `${po}: transfer confirmed; it shows as paid within a minute.` });
       waiting.reload();
     } catch (exc) {
       setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The request failed." });
@@ -90,21 +106,39 @@ export function TransfersPage() {
                           {w.network}
                         </Typography>
                       </TableCell>
-                      <TableCell>
-                        <TextField
-                          size="small"
-                          label={`Transaction for ${w.po}`}
-                          value={tx[w.po] ?? ""}
-                          onChange={(e) => {
-                            setTx({ ...tx, [w.po]: e.target.value });
-                          }}
-                        />
-                      </TableCell>
-                      <TableCell>
-                        <Button size="small" variant="contained" disabled={busy || ref === ""} onClick={() => void record(w.po, ref)}>
-                          Record
-                        </Button>
-                      </TableCell>
+                      {w.tx_ref ? (
+                        <>
+                          <TableCell sx={{ fontFamily: "monospace" }}>
+                            {w.tx_ref}
+                            <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                              recorded by {w.recorded_by}; check it, then confirm
+                            </Typography>
+                          </TableCell>
+                          <TableCell>
+                            <Button size="small" variant="contained" disabled={busy} onClick={() => void confirm(w.po)}>
+                              Confirm
+                            </Button>
+                          </TableCell>
+                        </>
+                      ) : (
+                        <>
+                          <TableCell>
+                            <TextField
+                              size="small"
+                              label={`Transaction for ${w.po}`}
+                              value={tx[w.po] ?? ""}
+                              onChange={(e) => {
+                                setTx({ ...tx, [w.po]: e.target.value });
+                              }}
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Button size="small" variant="contained" disabled={busy || ref === ""} onClick={() => void record(w.po, ref)}>
+                              Record
+                            </Button>
+                          </TableCell>
+                        </>
+                      )}
                     </TableRow>
                   );
                 })}

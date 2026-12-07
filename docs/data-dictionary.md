@@ -11,7 +11,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | --- | --- | --- |
 | `engine` | 7 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
-| `customers` | 72 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
+| `customers` | 75 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
 | `settings` | 10 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 21 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
@@ -1134,6 +1134,21 @@ Indexes:
 
 Triggers: `payout_events_append_only`, `payout_events_no_truncate`.
 
+### `customers.payout_transfer_checks`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `po` | text | no |  |
+| `confirmed_by` | text | no |  |
+| `confirmed_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (po)`
+- foreign key: `FOREIGN KEY (po) REFERENCES customers.payout_transfers(po)`
+
+Triggers: `payout_transfer_checks_append_only`, `payout_transfer_checks_no_truncate`.
+
 ### `customers.payout_transfers`
 
 | Column | Type | Null | Default |
@@ -1355,6 +1370,44 @@ Constraints:
 - check: `CHECK ((period_to > period_from))`
 
 Triggers: `recon_runs_append_only`, `recon_runs_no_truncate`.
+
+### `customers.referral_clawback_decisions`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `approved` | boolean | no |  |
+| `decided_by` | text | no |  |
+| `reason` | text | no |  |
+| `decided_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- foreign key: `FOREIGN KEY (id) REFERENCES customers.referral_clawbacks(id)`
+
+Triggers: `referral_clawback_decisions_append_only`, `referral_clawback_decisions_no_truncate`.
+
+### `customers.referral_clawbacks`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no | `nextval('customers.referral_clawbacks_id_seq'::regclass)` |
+| `ord` | text | no |  |
+| `proposed_by` | text | no |  |
+| `reason` | text | no |  |
+| `proposed_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- foreign key: `FOREIGN KEY (ord) REFERENCES customers.orders(ord)`
+
+Indexes:
+
+- `INDEX ON customers.referral_clawbacks USING btree (ord)`
+
+Triggers: `referral_clawbacks_append_only`, `referral_clawbacks_no_truncate`.
 
 ### `customers.referral_codes`
 

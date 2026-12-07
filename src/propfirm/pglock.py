@@ -14,6 +14,7 @@ import asyncpg
 CORRECTION = 1  # a bad-price correction's approve or reject
 APPRENTICE_PROPOSAL = 2  # an apprentice proposal's approve or reject
 ONBOARDING_KYC = 3  # opening an identity check for an onboarding
+INSTANT_CAP = 4  # the Amber Instant cap check and the order it allows
 
 
 @asynccontextmanager

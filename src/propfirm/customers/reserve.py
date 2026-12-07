@@ -23,6 +23,7 @@ red (below red_below), breach (below breach_below). This module only
 reads and classifies; the automatic responses of each state come later.
 """
 
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, Protocol
@@ -30,6 +31,7 @@ from typing import Any, Protocol
 import asyncpg
 
 from propfirm.customers.liability import Desk
+from propfirm.pglock import INSTANT_CAP, exclusive
 from propfirm.policy import ReservePolicy
 
 NORMAL, AMBER, RED, BREACH = "normal", "amber", "red", "breach"
@@ -339,20 +341,33 @@ class Reserve:
                 best = (str(r["product_id"]), pct)
         return best
 
-    async def instant_sold(self, product_id: str, now: int) -> tuple[int, int]:
-        """(sold today, sold in the 30 UTC days before today) of a product."""
+    async def instant_sold(
+        self, product_id: str, now: int, hold_since: int | None = None
+    ) -> tuple[int, int]:
+        """(sold today, sold in the 30 UTC days before today) of a product.
+        With `hold_since`, today also counts orders placed since then and not
+        yet paid: each may still be paid, so the cap holds them a place
+        (audit pass 3, D10)."""
         today = now - now % DAY_MS
         row = await self._pool.fetchrow(
-            f"SELECT count(*) FILTER (WHERE paid_at >= $2) AS today, "
-            f"count(*) FILTER (WHERE paid_at < $2 AND paid_at >= $3) AS before "
-            f"FROM {self._s}.orders WHERE product_id = $1 AND status IN ('paid', 'provisioned') "
-            f"AND price_cents > 0",
+            f"SELECT count(*) FILTER (WHERE status IN ('paid', 'provisioned') "
+            f"AND paid_at >= $2) + count(*) FILTER (WHERE status = 'pending' "
+            f"AND created_at >= $4) AS today, "
+            f"count(*) FILTER (WHERE status IN ('paid', 'provisioned') AND paid_at < $2 "
+            f"AND paid_at >= $3) AS before "
+            f"FROM {self._s}.orders WHERE product_id = $1 AND price_cents > 0",
             product_id,
             today,
             today - 30 * DAY_MS,
+            now + 1 if hold_since is None else hold_since,
         )
         assert row is not None
         return int(row["today"]), int(row["before"])
+
+    def instant_lock(self, product_id: str) -> AbstractAsyncContextManager[None]:
+        """Held from the cap check to the order's insert, so orders placed at
+        the same moment are counted one after the other (audit pass 3, D10)."""
+        return exclusive(self._pool, INSTANT_CAP, f"{self._s}:{product_id}")
 
     # --- top-ups and releases, two people ---------------------------------------------
 

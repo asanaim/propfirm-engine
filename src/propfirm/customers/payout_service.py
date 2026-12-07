@@ -153,6 +153,7 @@ class Payouts:
             pending_orders=len(live["pending_orders"]),
             trading_day_ids=live.get("trading_day_ids", []),
             day_pnl=[(d, c) for d, c in live.get("day_pnl", [])],
+            payout_day_pnl=(d[0], d[1]) if (d := live.get("payout_day_pnl")) else None,
             cif_status=cif.status,
             tier2_approved=tier2 is not None,
             residence_country=cif.residence_country,

@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from propfirm.audit.chain import CHAIN_ID, GENESIS, AuditEvent, AuditRecord, Break, check
 from propfirm.audit.sinks import Sink, SinkError
 from propfirm.audit.store import AuditStore, Status
-from propfirm.journal.anchor import Anchor, AnchorError, AnchorStore
+from propfirm.journal.anchor import Anchor, AnchorCorrupt, AnchorError, AnchorStore
 
 log = logging.getLogger("propfirm.audit")
 
@@ -88,20 +88,23 @@ class Auditor:
 
     async def _check_anchor(self, seq: int) -> tuple[Break | None, bool]:
         """The anchor check of the log up to `seq`: (break, whether the
-        records up to `seq` may be trusted). An unreadable anchor store is a
-        break but leaves the chain-checked records trusted (an anchor outage
-        never stops the trail); a mismatch or rollback does not."""
-        found = await self._anchor_break(seq)
-        if found is None:
-            return None, True
-        return found, found.seq == 0
-
-    async def _anchor_break(self, seq: int) -> Break | None:
+        records up to `seq` may be trusted). An anchor store that cannot be
+        read is a break but leaves the chain-checked records trusted (an
+        outage never stops the trail); a corrupt one, a mismatch or a
+        rollback does not."""
         assert self._anchors is not None
         try:
             anchored = await self._anchors.anchors(CHAIN_ID)
+        except AnchorCorrupt as exc:
+            # content no anchor writer writes: tampering, so nothing new is
+            # trusted (audit pass 3, D02)
+            return Break(0, f"the anchor store is corrupt: {exc}"), False
         except AnchorError as exc:
-            return Break(0, f"the anchor store is unreadable: {exc}")
+            return Break(0, f"the anchor store is unreadable: {exc}"), True
+        found = await self._anchor_break(seq, anchored)
+        return found, found is None
+
+    async def _anchor_break(self, seq: int, anchored: list[Anchor]) -> Break | None:
         if not anchored:
             return None
         last = anchored[-1]

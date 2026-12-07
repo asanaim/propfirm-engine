@@ -13,8 +13,9 @@ Each run (at API start, then every `PROPFIRM_COLLECT_HOURS`, default 6):
    (`propfirm.newsfeed.alerts`), so they add its events by hand;
 5. when the engine already holds an event under the same id at another
    time (the publisher moved it), add a window at the new time as
-   `<id>-at<HHMM>`, keep the old one (more restriction, never less) and log
-   a warning: an admin decides whether to cancel the old one.
+   `<id>-at<HHMM>`, keep the old one (more restriction, never less), log a
+   warning and alert the risk desk and admins (email and an urgent Office
+   notification): an admin decides whether to cancel the old one.
 
 Requests identify the firm (`PROPFIRM_COLLECTOR_AGENT`); the schedule pages
 read are allowed by each site's robots.txt (checked 31 Oct 2026). No
@@ -188,6 +189,8 @@ class Collector:
                 if revised in handled or revised in engine:
                     continue
                 item = replace(item, event=replace(ev, event_id=revised))
+                if self._alerts is not None:  # once: the revised window is new
+                    await self._alerts.moved(ev.event_id, held, start, revised, now)
             elif ev.event_id in handled or ev.event_id in engine:
                 continue
             who = Author(SYSTEM_COLLECTOR, None, f"official schedule: {item.source}")

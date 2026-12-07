@@ -138,7 +138,7 @@ def test_a_replaced_log_while_running_ships_nothing_new(tmp_path: Path) -> None:
 def test_an_unreadable_anchor_store_still_ships_the_checked_records(tmp_path: Path) -> None:
     store = FakeStore(chain(3))
     anchors = FileAnchorStore(tmp_path / "anchors.jsonl")
-    (tmp_path / "anchors.jsonl").write_text("not json\n")
+    (tmp_path / "anchors.jsonl").mkdir()  # cannot be read as a file: an outage
     sink = ListSink()
     status = asyncio.run(auditor(store, anchors, [sink], [T0]).run_once())
     assert status.broken_seq == 0 and status.verified_seq == 3

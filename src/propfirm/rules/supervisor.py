@@ -39,6 +39,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 
 from propfirm._checks import require_text
+from propfirm.journal.codec import added_field
 from propfirm.market.guards import GuardConfig
 from propfirm.market.spread import NewsWindow
 from propfirm.market.types import PriceUpdate
@@ -96,6 +97,9 @@ class _State:
     high_water: int
     trading_days: set[int] = field(default_factory=set)  # day ids with an opening fill
     day_pnl: dict[int, int] = field(default_factory=dict)  # realized cents per day id
+    # the last payout's day and that day's realized P&L before it: the next
+    # payout period counts only what came after (audit pass 3, D06)
+    last_payout: tuple[int, int] | None = None
     # fixed by the rule set and the size, so worked out once (review D3)
     daily_limit: int = field(init=False)
     max_loss: int = field(init=False)
@@ -120,6 +124,9 @@ class AccountState:
     high_water: int
     trading_days: tuple[int, ...]  # sorted day ids
     day_pnl: tuple[tuple[int, int], ...]  # (day id, realized cents), sorted
+    # (day id, realized cents that day before the payout) of the last payout;
+    # absent from states taken before it was kept (audit pass 3, D06)
+    last_payout: tuple[int, int] | None = added_field(None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -273,6 +280,7 @@ class RuleSupervisor:
                     s.high_water,
                     tuple(sorted(s.trading_days)),
                     tuple(sorted(s.day_pnl.items())),
+                    s.last_payout,
                 )
                 for s in self._accounts.values()
             ),
@@ -293,6 +301,7 @@ class RuleSupervisor:
                 high_water=a.high_water,
                 trading_days=set(a.trading_days),
                 day_pnl=dict(a.day_pnl),
+                last_payout=a.last_payout,
             )
             for a in state.accounts
         }
@@ -378,6 +387,9 @@ class RuleSupervisor:
             raise ValueError(refusal)
         state = self._state(account_id)
         events = self._roll(ts)
+        assert self._day is not None  # set by the roll
+        # the day's P&L so far belongs to the period this payout closes
+        state.last_payout = (self._day, state.day_pnl.get(self._day, 0))
         self._engine.debit_payout(account_id, amount_cents, payout, ts)
         state.day_base -= amount_cents
         if state.rules.floor_restarts_after_payout:
@@ -524,6 +536,10 @@ class RuleSupervisor:
         """The trading days (their 17:00 New York start, ms UTC) with an
         opening fill, oldest first."""
         return tuple(sorted(self._state(account_id).trading_days))
+
+    def last_payout(self, account_id: str) -> tuple[int, int] | None:
+        """(day id, realized cents that day before it) of the last payout."""
+        return self._state(account_id).last_payout
 
     def day_pnl(self, account_id: str) -> tuple[tuple[int, int], ...]:
         """Realized P&L per trading day, net of commission: (day id, cents),

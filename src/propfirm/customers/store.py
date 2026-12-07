@@ -1483,6 +1483,43 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        45,
+        """
+        -- audit pass 3, D03: two people for money that leaves or comes back
+        -- (owner, 8 Nov 2026: every decision has a proposer and an approver).
+        -- A payout sent by hand is paid once a second person confirms the
+        -- recorded transfer.
+        CREATE TABLE {s}.payout_transfer_checks (
+            po text PRIMARY KEY REFERENCES {s}.payout_transfers (po),
+            confirmed_by text NOT NULL,
+            confirmed_at bigint NOT NULL
+        );
+        CREATE TRIGGER payout_transfer_checks_append_only BEFORE UPDATE OR DELETE
+            ON {s}.payout_transfer_checks FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        -- a commission clawback: one proposes, another decides
+        CREATE TABLE {s}.referral_clawbacks (
+            id bigserial PRIMARY KEY,
+            ord text NOT NULL REFERENCES {s}.orders (ord),
+            proposed_by text NOT NULL,
+            reason text NOT NULL,
+            proposed_at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.referral_clawbacks (ord);
+        CREATE TABLE {s}.referral_clawback_decisions (
+            id bigint PRIMARY KEY REFERENCES {s}.referral_clawbacks (id),
+            approved boolean NOT NULL,
+            decided_by text NOT NULL,
+            reason text NOT NULL,
+            decided_at bigint NOT NULL
+        );
+        CREATE TRIGGER referral_clawbacks_append_only BEFORE UPDATE OR DELETE
+            ON {s}.referral_clawbacks FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER referral_clawback_decisions_append_only BEFORE UPDATE OR DELETE
+            ON {s}.referral_clawback_decisions FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

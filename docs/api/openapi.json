@@ -416,6 +416,27 @@
     "title": "ClawbackBody",
     "type": "object"
    },
+   "ClawbackDecisionBody": {
+    "additionalProperties": false,
+    "properties": {
+     "approve": {
+      "title": "Approve",
+      "type": "boolean"
+     },
+     "reason": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "approve",
+     "reason"
+    ],
+    "title": "ClawbackDecisionBody",
+    "type": "object"
+   },
    "ClearBody": {
     "additionalProperties": false,
     "properties": {
@@ -15129,7 +15150,7 @@
   },
   "/staff/payouts/{po}/transfer": {
    "post": {
-    "description": "Record the transaction that sent a payout by hand; it is paid at\nthe next round.",
+    "description": "Record the transaction that sent a payout by hand; it is paid\nonce a second person confirms it (`/transfer/confirm`).",
     "operationId": "record_transfer_staff_payouts__po__transfer_post",
     "parameters": [
      {
@@ -15194,6 +15215,65 @@
      }
     },
     "summary": "Record Transfer"
+   }
+  },
+  "/staff/payouts/{po}/transfer/confirm": {
+   "post": {
+    "description": "A second person confirms the recorded transfer (audit pass 3,\nD03); it is paid at the next round. Never who recorded it.",
+    "operationId": "confirm_transfer_staff_payouts__po__transfer_confirm_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "po",
+      "required": true,
+      "schema": {
+       "pattern": "^PO[0-9]{8}$",
+       "title": "Po",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Confirm Transfer Staff Payouts  Po  Transfer Confirm Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Confirm Transfer"
    }
   },
   "/staff/progressions": {
@@ -15811,9 +15891,61 @@
     "summary": "Staff Referrals"
    }
   },
+  "/staff/referrals/clawbacks": {
+   "get": {
+    "description": "Clawbacks proposed and waiting for a second person.",
+    "operationId": "clawbacks_open_staff_referrals_clawbacks_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Clawbacks Open Staff Referrals Clawbacks Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Clawbacks Open"
+   }
+  },
   "/staff/referrals/{ord_id}/clawback": {
    "post": {
-    "description": "Take back the commission on an order (refund, self-referral):\na new negative entry, kept with who and why.",
+    "description": "Propose taking back the commission on an order (refund,\nself-referral); a second person decides (audit pass 3, D03).",
     "operationId": "claw_back_staff_referrals__ord_id__clawback_post",
     "parameters": [
      {
@@ -15854,7 +15986,7 @@
      "required": true
     },
     "responses": {
-     "200": {
+     "201": {
       "content": {
        "application/json": {
         "schema": {
@@ -15878,6 +16010,75 @@
      }
     },
     "summary": "Claw Back"
+   }
+  },
+  "/staff/referrals/{ord_id}/clawback/decision": {
+   "post": {
+    "description": "Approve (the commission is taken back) or reject a proposed\nclawback; never by who proposed it.",
+    "operationId": "decide_clawback_staff_referrals__ord_id__clawback_decision_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "ord_id",
+      "required": true,
+      "schema": {
+       "pattern": "^ORD[0-9]{8}$",
+       "title": "Ord Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClawbackDecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Decide Clawback Staff Referrals  Ord Id  Clawback Decision Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Decide Clawback"
    }
   },
   "/staff/refunds": {
