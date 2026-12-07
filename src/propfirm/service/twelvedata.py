@@ -42,12 +42,15 @@ from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlencode
 
+import asyncpg
 import httpx
 import valkey.asyncio as avalkey
 from websockets.asyncio.client import connect as ws_connect
 
+from propfirm.journal.postgres import last_price_seqs
 from propfirm.journal.stream import encode_input
 from propfirm.market.router import Candidate, encode_candidate
+from propfirm.market.sequence import SeqFloor
 from propfirm.market.symbols import SYMBOLS, AssetClass
 from propfirm.market.twelvedata import (
     HEARTBEAT_SECONDS,
@@ -205,12 +208,14 @@ class Connector:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         routed: bool = False,
         fill: RestFill | None = None,
+        floor: SeqFloor | None = None,
     ) -> None:
         """`routed`: offer prices to the price router (rule AC24) instead of
         writing them to the engine's input. `fill`: REST prices for symbols
         the websocket is silent on (D-15.16)."""
         self._routed = routed
         self._fill = fill
+        self._floor = floor  # the journal's last sequences (audit pass 4, D01)
         self._seen: dict[str, int] = {}  # websocket receive time per symbol
         self._started = clock()
         self.filled = 0
@@ -238,6 +243,9 @@ class Connector:
             raw: Mapping[bytes, bytes] = await self._client.hgetall(key)  # type: ignore[misc]
             for k, v in raw.items():
                 self._seq[k.decode()] = max(self._seq.get(k.decode(), 0), int(v))
+        if self._floor is not None:
+            for symbol, seq in (await self._floor()).items():
+                self._seq[symbol] = max(self._seq.get(symbol, 0), seq)
 
     def convert(self, p: Price, receive_ms: int) -> Converted | None:
         """None: not one of ours (ignored)."""
@@ -501,6 +509,7 @@ async def _main() -> None:
     policy = load_policy(config.policy_path).feeds.rest_fill
     hours: dict[str, TradingHours | None] = {}
     client = avalkey.Valkey.from_url(config.valkey_url)
+    pool = await asyncpg.create_pool(config.database_url, min_size=1, max_size=1)
     http = httpx.AsyncClient(
         base_url=os.environ.get("TWELVE_DATA_REST_URL", "") or REST_URL,
         headers={"Authorization": f"apikey {key}"},
@@ -517,8 +526,15 @@ async def _main() -> None:
         fill = RestFill(
             policy.subset(tuple(symbols.to_source)), fetch, lambda n, ts: open_now(hours, n, ts)
         )
+        names = tuple(symbols.to_source)
         connector = Connector(
-            client, config.stream, symbols, websocket(url), routed=routed, fill=fill
+            client,
+            config.stream,
+            symbols,
+            websocket(url),
+            routed=routed,
+            fill=fill,
+            floor=lambda: last_price_seqs(pool, config.schema, names),
         )
         log.info(
             "Twelve Data: %d symbols, REST fill for %s",
@@ -532,6 +548,7 @@ async def _main() -> None:
             await follower
         await http.aclose()
         await client.aclose()
+        await pool.close()
 
 
 def open_now(hours: Mapping[str, TradingHours | None], name: str, ts: int) -> bool:

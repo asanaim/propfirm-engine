@@ -37,6 +37,7 @@ def token(
     amr: tuple[str, ...] = ("pwd", "otp"),
     auth_time: int | None = None,  # seconds; default now
     azp: str | None = None,  # the client the token was issued to; None: no claim
+    idp: str | None = None,  # the outside sign-in used (Google); None: no claim
 ) -> str:
     now = int(time.time())
     claims: dict[str, Any] = {
@@ -52,6 +53,8 @@ def token(
     }
     if azp is not None:
         claims["azp"] = azp
+    if idp is not None:
+        claims["idp"] = idp
     for name in drop:
         claims.pop(name, None)
     return jwt.encode(claims, key, algorithm=algorithm, headers={"kid": kid})
@@ -64,9 +67,12 @@ def bearer(
     mfa: bool = True,
     auth_time: int | None = None,
     azp: str | None = None,
+    idp: str | None = None,
 ) -> dict[str, str]:
     amr = ("pwd", "otp") if mfa else ("pwd",)
-    raw = token(subject, roles, f"{subject}@example.com", amr=amr, auth_time=auth_time, azp=azp)
+    raw = token(
+        subject, roles, f"{subject}@example.com", amr=amr, auth_time=auth_time, azp=azp, idp=idp
+    )
     return {"Authorization": f"Bearer {raw}"}
 
 

@@ -96,7 +96,9 @@ def write(path: Path, data: object) -> Path:
 
 def test_history_accepts_baseline_and_reviewed_hashes(tmp_path: Path) -> None:
     baseline = write(
-        tmp_path / "baseline", {"results": {"a.py": [{"type": "Secret Keyword", HASHED: "h1"}]}}
+        tmp_path / "baseline",
+        # a finding reviewed as not secret (only those count; audit pass 4, D08)
+        {"results": {"a.py": [{"type": "Secret Keyword", HASHED: "h1", "is_secret": False}]}},
     )
     reviewed = write(tmp_path / "reviewed", {"accepted": [{HASHED: "h2", "reason": "test vector"}]})
     current, past = history.accepted(baseline, reviewed)

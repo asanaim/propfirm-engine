@@ -42,7 +42,8 @@ def test_sizes_off_leave_the_rest_on_sale() -> None:
 
 
 def test_only_existing_products_and_sizes_can_be_switched() -> None:
-    check_catalogue(POLICY, frozenset({"lite"}), frozenset({1_000_000}))
+    # Classic stays off: it has no reserve sweep share (audit pass 4, D11)
+    check_catalogue(POLICY, frozenset({"lite", "classic"}), frozenset({1_000_000}))
     with pytest.raises(PolicyError, match="unknown products"):
         check_catalogue(POLICY, frozenset({"futures"}), frozenset())
     with pytest.raises(PolicyError, match="no product has the sizes"):
@@ -58,12 +59,14 @@ def test_the_setting_round_trips_and_replaces_the_files_lists() -> None:
         offering_from_json({"products_off": ["lite", "lite"], "sizes_off": []})
     change = SettingChange(1, setting, "admin-1", None, "r", 0, "admin-2")
     policy = apply_changes(POLICY, [change])
-    assert policy.catalogue.products_off == {"instant"}  # Classic back on sale
+    # Classic stays off: without a reserve sweep share it cannot go on sale
+    # (audit pass 4, D11); the change applies otherwise
+    assert policy.catalogue.products_off == {"instant", "classic"}
     assert policy.catalogue.sizes_off == {500_000}
     assert policy.catalogue.one_instant_funding_per_trader  # the file's rules stay
     # a product the file no longer has is ignored, not an error
     gone = SettingChange(2, Offering(frozenset({"retired"}), frozenset()), "a", None, "r", 0, "b")
-    assert apply_changes(POLICY, [gone]).catalogue.products_off == frozenset()
+    assert apply_changes(POLICY, [gone]).catalogue.products_off == {"classic"}
 
 
 def test_admins_propose_and_a_second_admin_or_owner_approves() -> None:

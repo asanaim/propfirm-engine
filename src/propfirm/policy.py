@@ -1190,12 +1190,29 @@ def all_sizes(policy: Policy) -> tuple[int, ...]:
 def check_catalogue(
     policy: Policy, products_off: frozenset[str], sizes_off: frozenset[int]
 ) -> None:
-    """PolicyError unless every product and size switched off exists."""
+    """PolicyError unless every product and size switched off exists, and,
+    with the reserve on, every product it leaves on sale has a sweep share
+    (the reserve would leave it out; audit pass 4, D11)."""
     ids = {p.id for p in policy.products}
     if unknown := sorted(products_off - ids):
         raise PolicyError(f"catalogue: unknown products {unknown}")
     if unknown_sizes := sorted(sizes_off - set(all_sizes(policy))):
         raise PolicyError(f"catalogue: no product has the sizes {unknown_sizes} (cents)")
+    if missing := unswept(policy, products_off, sizes_off):
+        raise PolicyError(
+            f"reserve.sweep_percent: no share for products on sale {missing}: give it "
+            f"one in the policy file before putting it on sale"
+        )
+
+
+def unswept(policy: Policy, products_off: frozenset[str], sizes_off: frozenset[int]) -> list[str]:
+    """Products these switches leave on sale without a reserve sweep share
+    (none while the reserve is off)."""
+    if not policy.reserve.on:
+        return []
+    catalogue = replace(policy.catalogue, products_off=products_off, sizes_off=sizes_off)
+    on_sale = {p.id for p in policy.products if catalogue.on_sale(p)}
+    return sorted(on_sale - set(policy.reserve.sweep))
 
 
 @dataclass(frozen=True, slots=True)

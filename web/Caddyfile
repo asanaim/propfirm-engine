@@ -5,13 +5,37 @@
 	admin off
 	auto_https off
 	persist_config off
+	servers {
+		# in production the edge is in front (private network, the only way
+		# in: no public port): its X-Forwarded-For is kept, so {client_ip} is
+		# the visitor's address, not the edge's (audit pass 4, D05)
+		trusted_proxies static private_ranges
+		client_ip_headers X-Forwarded-For
+	}
+}
+
+# the portal: the fixed hosts of the three extension slots (rule AC22;
+# D-15.3): Crisp chat, Cloudflare Turnstile, Cloudflare Web Analytics;
+# their scripts load only when a slot is switched on
+(csp_portal) {
+	Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://client.crisp.chat https://settings.crisp.chat https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://client.crisp.chat; img-src 'self' data: https://client.crisp.chat https://image.crisp.chat https://storage.crisp.chat; font-src 'self' data: https://client.crisp.chat; media-src 'self' https://client.crisp.chat; connect-src 'self' {$OIDC_ORIGIN} https://client.crisp.chat https://storage.crisp.chat wss://client.relay.crisp.chat wss://stream.relay.crisp.chat https://cloudflareinsights.com; frame-src 'self' {$OIDC_ORIGIN} https://challenges.cloudflare.com; form-action 'self' {$OIDC_ORIGIN}; frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+}
+
+# the Office (CSP_PROFILE=office): no third-party host at all; it sets the
+# extensions up but never runs them (audit pass 4, D12)
+(csp_office) {
+	Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' {$OIDC_ORIGIN}; frame-src 'self' {$OIDC_ORIGIN}; form-action 'self' {$OIDC_ORIGIN}; frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
 }
 
 :{$PORT} {
 	encode zstd gzip
 
 	handle_path /api/* {
-		reverse_proxy {$API_UPSTREAM}
+		reverse_proxy {$API_UPSTREAM} {
+			# the visitor's address, alone: the API takes the last entry
+			# (audit trail, captcha); without this it would be the edge's
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 
 	# review D10: the public site's sitemap and robots.txt come from the API;
@@ -52,10 +76,7 @@ Disallow: /
 	}
 
 	header {
-		# the fixed hosts of the three extension slots (rule AC22; D-15.3):
-		# Crisp chat, Cloudflare Turnstile, Cloudflare Web Analytics; their
-		# scripts load only when a slot is switched on
-		Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com https://client.crisp.chat https://settings.crisp.chat https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://client.crisp.chat; img-src 'self' data: https://client.crisp.chat https://image.crisp.chat https://storage.crisp.chat; font-src 'self' data: https://client.crisp.chat; media-src 'self' https://client.crisp.chat; connect-src 'self' {$OIDC_ORIGIN} https://client.crisp.chat https://storage.crisp.chat wss://client.relay.crisp.chat wss://stream.relay.crisp.chat https://cloudflareinsights.com; frame-src 'self' {$OIDC_ORIGIN} https://challenges.cloudflare.com; form-action 'self' {$OIDC_ORIGIN}; frame-ancestors 'self'; base-uri 'self'; object-src 'none'"
+		import csp_{$CSP_PROFILE:portal}
 		# rule AC16: browsers keep to HTTPS once they have seen the site over it
 		# (ignored over plain HTTP, so local development is unaffected)
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"

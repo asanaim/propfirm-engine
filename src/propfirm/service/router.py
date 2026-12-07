@@ -35,6 +35,7 @@ from typing import Any, Protocol
 import asyncpg
 import valkey.asyncio as avalkey
 
+from propfirm.journal.postgres import last_price_seqs
 from propfirm.journal.stream import encode_input
 from propfirm.market.router import (
     Candidate,
@@ -43,6 +44,7 @@ from propfirm.market.router import (
     Router,
     decode_candidate,
 )
+from propfirm.market.sequence import SeqFloor
 from propfirm.market.symbols import SYMBOLS
 from propfirm.market.types import PriceUpdate
 from propfirm.pgschema import check_schema
@@ -195,7 +197,11 @@ class RouterService:
         clock: Callable[[], int] = now_ms,
         symbols: Sequence[str] = tuple(SYMBOLS),
         name: str | None = None,
+        floor: SeqFloor | None = None,
     ) -> None:
+        """`floor`: each symbol's last sequence on the engine's own record
+        (the journal), for when Valkey lost the routers' (audit pass 4, D01)."""
+        self._floor = floor
         self.name = name or uuid.uuid4().hex
         self.leader = False
         self._held_at: int | None = None
@@ -222,6 +228,9 @@ class RouterService:
             raw: Mapping[bytes, bytes] = await self._client.hgetall(key)  # type: ignore[misc]
             for k, v in raw.items():
                 found[k.decode()] = max(found.get(k.decode(), 0), int(v))
+        if self._floor is not None:
+            for symbol, seq in (await self._floor()).items():
+                found[symbol] = max(found.get(symbol, 0), seq)
         return found
 
     async def load_seq(self) -> None:
@@ -378,7 +387,15 @@ async def _main() -> None:
     try:
         desk = StaffDesk(pool, config.staff_schema, load_duties())
         sink = FeedEventStore(pool, config.settings_schema, desk)
-        service = RouterService(client, config.stream, await feeds(), sink)
+        names = tuple(SYMBOLS)
+        service = RouterService(
+            client,
+            config.stream,
+            await feeds(),
+            sink,
+            symbols=names,
+            floor=lambda: last_price_seqs(pool, config.schema, names),
+        )
         log.info("router: main %s, backup %s", service.router.main, service.router.backup)
         await service.run(stop, feeds)
     finally:

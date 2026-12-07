@@ -416,6 +416,7 @@ def test_the_restore_check_reports_an_intact_chain_and_an_identical_replay(
         "records": last.seq,
         "head": last.hash,
         "chain": "intact",
+        "anchors": "not checked (no anchor file)",
         "replay": "identical",
     }
     assert after == {**before, "replay": verify.PURGED}

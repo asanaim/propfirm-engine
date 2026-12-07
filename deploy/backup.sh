@@ -21,8 +21,25 @@ if [[ -n "${PIPRIDGE_COMPOSE_EXTRA:-}" ]]; then compose+=(-f "$PIPRIDGE_COMPOSE_
 dir="backups/$(date -u +%Y%m%dT%H%M%SZ)"
 umask 077
 mkdir -p "$dir"
-"${compose[@]}" exec -T engine tar -czf - -C /var/lib/propfirm . > "$dir/anchors.tar.gz"
-"${compose[@]}" exec -T postgres pg_dumpall -U "${POSTGRES_USER:-propfirm}" | gzip > "$dir/databases.sql.gz"
+# the anchor files grow while they are read (the engine and the auditor
+# append whole lines): each is copied up to its last complete line, then the
+# copies archived, so tar never reads a file that changes and no half line is
+# kept (audit pass 4, D10)
+"${compose[@]}" exec -T engine /opt/venv/bin/python -c '
+import io, pathlib, sys, tarfile
+out = tarfile.open(fileobj=sys.stdout.buffer, mode="w|gz")
+for p in sorted(pathlib.Path("/var/lib/propfirm").iterdir()):
+    if p.is_file():
+        data = p.read_bytes()
+        data = data[: data.rfind(b"\n") + 1]
+        info = tarfile.TarInfo(p.name)
+        info.size, info.mode, info.mtime = len(data), 0o600, int(p.stat().st_mtime)
+        out.addfile(info, io.BytesIO(data))
+out.close()
+' > "$dir/anchors.tar.gz"
+# the database login .env.prod names, as compose uses it (else propfirm)
+user=$(sed -n 's/^POSTGRES_USER=//p' .env.prod | tail -n 1)
+"${compose[@]}" exec -T postgres pg_dumpall -U "${user:-propfirm}" | gzip > "$dir/databases.sql.gz"
 git rev-parse --short HEAD > "$dir/revision" 2>/dev/null || echo unknown > "$dir/revision"
 (cd "$dir" && sha256sum anchors.tar.gz databases.sql.gz revision > SHA256SUMS)
 du -sh "$dir"

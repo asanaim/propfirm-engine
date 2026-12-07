@@ -28,6 +28,19 @@ bo=$($k get clients "${c[@]}" -r $R -q clientId=backoffice --fields id --format 
 $k update "clients/$bo" "${c[@]}" -r $R -s attributes.login_theme=pipridge-staff
 echo "pipridge sign-in themes set"
 
+# the outside sign-in used (Google) in the Office's tokens, claim `idp`: the
+# API refuses an Office login that has one (audit pass 4, D06). Realms made
+# before the realm file had the mapper get it here.
+has_idp=$($k get "clients/$bo/protocol-mappers/models" "${c[@]}" -r $R --fields name --format csv --noquotes | grep -cx idp || true)
+if [[ "$has_idp" == 0 ]]; then
+  $k create "clients/$bo/protocol-mappers/models" "${c[@]}" -r $R -s name=idp \
+    -s protocol=openid-connect -s protocolMapper=oidc-usersessionmodel-note-mapper \
+    -s 'config."user.session.note"=identity_provider' -s 'config."claim.name"=idp' \
+    -s 'config."jsonType.label"=String' -s 'config."access.token.claim"=true' \
+    -s 'config."id.token.claim"=false' -s 'config."introspection.token.claim"=true'
+  echo "Office tokens name the outside sign-in"
+fi
+
 # 2. production (compose.prod.yaml, D-15.30): the two web apps' real
 # addresses, no development client, no demo logins, the leavers' service
 # account's own secret. Development leaves all of it as the realm file has it.
@@ -52,6 +65,30 @@ if [[ "${PIPRIDGE_PRODUCTION:-0}" == "1" ]]; then
   cut=$($k get clients "${c[@]}" -r $R -q clientId=staff-cutoff --fields id --format csv --noquotes)
   $k update "clients/$cut" "${c[@]}" -r $R -s "secret=$STAFF_IDP_CLIENT_SECRET"
   echo "production: addresses set, development client and demo logins removed"
+  # sign-up only with a verified email (audit pass 4, D04): else anyone can
+  # take a victim's address first and share the account once its owner
+  # links Google. Verifying needs Keycloak to send email: without SMTP,
+  # sign-up stays closed.
+  if [[ -n "${SMTP_HOST:-}" && -n "${MAIL_FROM:-}" ]]; then
+    # Keycloak keeps these as text: quoted, so kcadm sends strings
+    smtp=(-s "smtpServer.host=$SMTP_HOST" -s "smtpServer.port=\"${SMTP_PORT:-587}\""
+      -s "smtpServer.from=$MAIL_FROM" -s "smtpServer.fromDisplayName=pipridge")
+    if [[ "${SMTP_TLS:-starttls}" == implicit ]]; then
+      smtp+=(-s 'smtpServer.ssl="true"' -s 'smtpServer.starttls="false"')
+    else
+      smtp+=(-s 'smtpServer.ssl="false"' -s 'smtpServer.starttls="true"')
+    fi
+    if [[ -n "${SMTP_USERNAME:-}" ]]; then
+      smtp+=(-s 'smtpServer.auth="true"' -s "smtpServer.user=$SMTP_USERNAME" -s "smtpServer.password=${SMTP_PASSWORD:-}")
+    else
+      smtp+=(-s 'smtpServer.auth="false"')
+    fi
+    $k update "realms/$R" "${c[@]}" "${smtp[@]}" -s verifyEmail=true -s registrationAllowed=true
+    echo "production: sign-up open, email verified first"
+  else
+    $k update "realms/$R" "${c[@]}" -s verifyEmail=true -s registrationAllowed=false
+    echo "production: sign-up CLOSED until SMTP_HOST and MAIL_FROM are set (.env.prod)" >&2
+  fi
 fi
 
 # 3. Google

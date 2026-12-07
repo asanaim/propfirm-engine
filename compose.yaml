@@ -255,6 +255,7 @@ services:
       <<: *web-env
       PORT: "5174"
       PUBLIC_SITE: "false"  # staff only: robots.txt disallows everything
+      CSP_PROFILE: office  # no third-party scripts (web/Caddyfile)
     ports:
       - "127.0.0.1:5174:5174"
     read_only: true

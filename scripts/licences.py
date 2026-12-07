@@ -69,10 +69,12 @@ def licence_of(name: str) -> tuple[str, str]:
     expression = meta.get("License-Expression")
     if expression:
         return expression.strip(), "License-Expression"
-    found = sorted(
-        {CLASSIFIERS[c.split(" :: ")[-1]] for c in meta.get_all("Classifier") or []
-         if c.startswith("License ::") and c.split(" :: ")[-1] in CLASSIFIERS}
-    )  # fmt: skip
+    # every licence classifier counts: one this table does not know (AGPLv3,
+    # GPLv2...) is unknown, never dropped (audit pass 4, D09); "OSI
+    # Approved" alone is a category, not a licence
+    named = [c.split(" :: ")[-1] for c in meta.get_all("Classifier") or []
+             if c.startswith("License ::") and c != "License :: OSI Approved"]  # fmt: skip
+    found = sorted({CLASSIFIERS.get(n, "LicenseRef-unknown-classifier") for n in named})
     if found:
         return " OR ".join(found), "classifier"
     text = (meta.get("License") or "").strip().splitlines()

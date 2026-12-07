@@ -55,6 +55,9 @@ class Principal:
     mfa: bool = False  # the login used a second factor (token claim `amr`)
     auth_time: int | None = None  # ms UTC: when the user last authenticated (`auth_time`)
     client: str | None = None  # the app the token was issued to (`azp`, OIDC authorized party)
+    # the outside sign-in used (Google), or None for a pipridge password:
+    # Keycloak's `identity_provider` session note, as the `idp` claim
+    idp: str | None = None
 
     def has(self, role: str) -> bool:
         return role in self.roles
@@ -160,6 +163,7 @@ class TokenVerifier:
             mfa=bool(methods & SECOND_FACTORS),
             auth_time=auth_time,
             client=azp if isinstance(azp := claims.get("azp"), str) and azp else None,
+            idp=idp if isinstance(idp := claims.get("idp"), str) and idp else None,
         )
 
 

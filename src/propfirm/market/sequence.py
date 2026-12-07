@@ -1,6 +1,6 @@
 """Detects lost and repeated updates from per-symbol sequence numbers."""
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -25,6 +25,11 @@ class SeqResult:
     def apply(self) -> bool:
         """Whether the update should be applied."""
         return self.status is not SeqStatus.DUPLICATE
+
+
+# each symbol's last sequence on the engine's input, as its own record keeps
+# it (the journal): where a feed continues when Valkey lost its numbers
+SeqFloor = Callable[[], Awaitable[Mapping[str, int]]]
 
 
 class SequenceTracker:

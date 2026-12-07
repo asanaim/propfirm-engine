@@ -14,6 +14,11 @@ on:
       - "pyproject.toml"
       - "uv.lock"
       - "Dockerfile"
+      # what tests/test_deploy.py and test_certifi_standin.py check (audit pass 4, D08)
+      - "packages/**"
+      - "deploy/**"
+      - "compose*.yaml"
+      - "web/Caddyfile"
       - ".secrets.baseline"
       - "portal/package-lock.json"  # the security job audits shipped npm packages
       - "backoffice/package-lock.json"
