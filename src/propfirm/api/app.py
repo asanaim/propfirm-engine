@@ -59,8 +59,8 @@ import os
 import re
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
-from contextlib import AbstractAsyncContextManager
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -514,6 +514,17 @@ ATTRIBUTION: dict[str, dict[str, str | None]] = {
 # --- request bodies -----------------------------------------------------------------
 
 
+def header_country(headers: Mapping[str, str], name: str | None) -> str | None:
+    """The visitor's country from the proxy's GeoIP header, when one is
+    named: two letters (ISO 3166-1 alpha-2, upper case), else None. Never
+    a free text (audit pass 3, D05): the proxy must set or remove the
+    header itself, or a client could choose its own."""
+    if name is None:
+        return None
+    raw = (headers.get(name) or "").strip().upper()
+    return raw if re.fullmatch(r"[A-Z]{2}", raw) else None
+
+
 class _Body(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -800,6 +811,11 @@ class ExpenseDecision(_Body):
 
 
 class ClawbackBody(_Body):
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class ClawbackDecisionBody(_Body):
+    approve: bool
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 
 
@@ -1645,7 +1661,7 @@ async def _note_sign_in(request: Request, deps: Deps, me: Principal) -> None:
             me.subject,
             me.auth_time,
             device_hash(headers.get("x-device-id"), headers.get("user-agent")),
-            headers.get(deps.country_header) if deps.country_header else None,
+            header_country(headers, deps.country_header),
             tenths(headers.get(deps.latitude_header), 90) if deps.latitude_header else None,
             tenths(headers.get(deps.longitude_header), 180) if deps.longitude_header else None,
             deps.clock(),
@@ -2514,7 +2530,9 @@ def create_app(
             return  # refused later as unknown
         if not instant_funding(product):
             return
-        sold_today, sold_before = await deps.reserve.instant_sold(product_id, deps.clock())
+        now = deps.clock()
+        hold = (await deps.policy.current()).catalogue.unpaid_hold_hours * 3_600_000
+        sold_today, sold_before = await deps.reserve.instant_sold(product_id, now, now - hold)
         if held.instant == "stopped" or sold_today >= instant_cap(sold_before):
             raise HTTPException(
                 status_code=409,
@@ -2664,12 +2682,28 @@ def create_app(
         po: Annotated[str, Path(pattern=r"^PO[0-9]{8}$")],
         body: TransferBody,
     ) -> dict[str, Any]:
-        """Record the transaction that sent a payout by hand; it is paid at
-        the next round."""
+        """Record the transaction that sent a payout by hand; it is paid
+        once a second person confirms it (`/transfer/confirm`)."""
         try:
             return await _transfers(deps).record(po, body.tx_ref, me.subject, deps.clock())
         except TransferRefused as exc:
             status = {"unknown": 404}.get(exc.code, 409)
+            raise HTTPException(
+                status_code=status, detail={"code": exc.code, "message": str(exc)}
+            ) from exc
+
+    @app.post("/staff/payouts/{po}/transfer/confirm")
+    async def confirm_transfer(
+        deps: D,
+        me: SettingsChanger,
+        po: Annotated[str, Path(pattern=r"^PO[0-9]{8}$")],
+    ) -> dict[str, Any]:
+        """A second person confirms the recorded transfer (audit pass 3,
+        D03); it is paid at the next round. Never who recorded it."""
+        try:
+            return await _transfers(deps).confirm(po, me.subject, deps.clock())
+        except TransferRefused as exc:
+            status = {"unknown": 404, "same_person": 403}.get(exc.code, 409)
             raise HTTPException(
                 status_code=status, detail={"code": exc.code, "message": str(exc)}
             ) from exc
@@ -2945,22 +2979,46 @@ def create_app(
         """The referral ledger, newest first."""
         return await _referrals(deps).entries()
 
-    @app.post("/staff/referrals/{ord_id}/clawback")
+    def _referral_refused(exc: ReferralRefused) -> HTTPException:
+        status = {"unknown": 404, "same_person": 403}.get(exc.code, 409)
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    @app.post("/staff/referrals/{ord_id}/clawback", status_code=201)
     async def claw_back(
         deps: D,
         me: CaseWorker,
         ord_id: Annotated[str, Path(pattern=r"^ORD[0-9]{8}$")],
         body: ClawbackBody,
     ) -> dict[str, Any]:
-        """Take back the commission on an order (refund, self-referral):
-        a new negative entry, kept with who and why."""
+        """Propose taking back the commission on an order (refund,
+        self-referral); a second person decides (audit pass 3, D03)."""
         try:
-            return await _referrals(deps).claw_back(ord_id, me.subject, body.reason, deps.clock())
+            return await _referrals(deps).propose_clawback(
+                ord_id, me.subject, body.reason, deps.clock()
+            )
         except ReferralRefused as exc:
-            status = 404 if exc.code == "unknown" else 409
-            raise HTTPException(
-                status_code=status, detail={"code": exc.code, "message": str(exc)}
-            ) from exc
+            raise _referral_refused(exc) from exc
+
+    @app.get("/staff/referrals/clawbacks")
+    async def clawbacks_open(deps: D, me: CaseWorker) -> list[dict[str, Any]]:
+        """Clawbacks proposed and waiting for a second person."""
+        return await _referrals(deps).proposals()
+
+    @app.post("/staff/referrals/{ord_id}/clawback/decision")
+    async def decide_clawback(
+        deps: D,
+        me: CaseWorker,
+        ord_id: Annotated[str, Path(pattern=r"^ORD[0-9]{8}$")],
+        body: ClawbackDecisionBody,
+    ) -> dict[str, Any]:
+        """Approve (the commission is taken back) or reject a proposed
+        clawback; never by who proposed it."""
+        try:
+            return await _referrals(deps).decide(
+                ord_id, body.approve, me.subject, body.reason, deps.clock()
+            )
+        except ReferralRefused as exc:
+            raise _referral_refused(exc) from exc
 
     def _codes(deps: Deps) -> CodeStore:
         if deps.codes is None:
@@ -3549,9 +3607,7 @@ def create_app(
             dob = date.fromisoformat(body.date_of_birth)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="date_of_birth is not a date") from exc
-        ip_country = request.headers.get(deps.country_header) if deps.country_header else None
-        if ip_country is not None and not (len(ip_country) == 2 and ip_country.isupper()):
-            ip_country = None  # unknown or malformed: no signal
+        ip_country = header_country(request.headers, deps.country_header)  # None: no signal
         mode = await _mode(deps)
         if mode.maintenance:
             raise _closed("maintenance", "the site is under maintenance; try again later")
@@ -3586,42 +3642,52 @@ def create_app(
                 detail={"code": "policies_pending", "message": "accept the updated policies"},
             )
         await check_method(deps, body)
-        if deps.reserve is not None:
-            await _reserve_allows(deps, body.product_id, body.code)
-        if deps.daily_classes is not None and await deps.daily_classes.watched(cif.cif):
-            await _no_instant_when_watched(deps, body.product_id)
-        if deps.disputes is not None and await deps.disputes.blocks_purchase(cif.cif):
-            raise HTTPException(  # D-14.22: a chargeback open or lost
-                status_code=403,
-                detail={
-                    "code": "purchases_held",
-                    "message": "purchases are held on this account; contact support",
-                },
-            )
-        rail = None
-        instructions = None
-        if deps.rails is not None and body.method is not None:
-            try:  # D-14.24: the method's own rail
-                rail = await deps.rails.for_method(body.method)
-                if rail.adapter == "manual":
-                    instructions = (await deps.rails.method(body.method)).instructions
-            except RailUnavailable as exc:
-                raise HTTPException(
-                    status_code=503,
-                    detail={"code": "payment_unavailable", "message": "payment is not available"},
-                ) from exc
-        try:
-            order, pay_url = await _checkout(deps).place_order(
-                cif,
-                body.product_id,
-                body.size_cents,
-                body.code,
-                deps.clock(),
-                tuple(body.addons),
-                rail=rail,
-            )
-        except CheckoutError as exc:
-            raise _refused(exc) from exc
+        # one order at a time per product from the cap check to the insert
+        cap = (
+            deps.reserve.instant_lock(body.product_id)
+            if deps.reserve is not None
+            else nullcontext()
+        )
+        async with cap:
+            if deps.reserve is not None:
+                await _reserve_allows(deps, body.product_id, body.code)
+            if deps.daily_classes is not None and await deps.daily_classes.watched(cif.cif):
+                await _no_instant_when_watched(deps, body.product_id)
+            if deps.disputes is not None and await deps.disputes.blocks_purchase(cif.cif):
+                raise HTTPException(  # D-14.22: a chargeback open or lost
+                    status_code=403,
+                    detail={
+                        "code": "purchases_held",
+                        "message": "purchases are held on this account; contact support",
+                    },
+                )
+            rail = None
+            instructions = None
+            if deps.rails is not None and body.method is not None:
+                try:  # D-14.24: the method's own rail
+                    rail = await deps.rails.for_method(body.method)
+                    if rail.adapter == "manual":
+                        instructions = (await deps.rails.method(body.method)).instructions
+                except RailUnavailable as exc:
+                    raise HTTPException(
+                        status_code=503,
+                        detail={
+                            "code": "payment_unavailable",
+                            "message": "payment is not available",
+                        },
+                    ) from exc
+            try:
+                order, pay_url = await _checkout(deps).place_order(
+                    cif,
+                    body.product_id,
+                    body.size_cents,
+                    body.code,
+                    deps.clock(),
+                    tuple(body.addons),
+                    rail=rail,
+                )
+            except CheckoutError as exc:
+                raise _refused(exc) from exc
         placed = {**order_view(order), "pay_url": pay_url}
         if instructions is not None:  # a manual method: pay by hand, quoting the order
             placed["pay_instructions"] = instructions
@@ -5136,7 +5202,7 @@ def create_app(
         """Ask for the newsletter (public): a confirmation email follows.
         The answer is the same whether or not the address is known."""
         await _captcha(deps, request, body.captcha)
-        country = request.headers.get(deps.country_header) if deps.country_header else None
+        country = header_country(request.headers, deps.country_header)
         try:
             await _subscribers(deps).subscribe(
                 body.email, body.source, body.version, country, deps.clock()

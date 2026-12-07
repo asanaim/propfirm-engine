@@ -166,7 +166,7 @@ def test_the_subscriber_csv_neutralises_formulas(
             csv = await p.call("GET", "/staff/subscribers.csv", "admin-1", None, ADMIN)
             row = csv.text.strip().splitlines()[1]
             assert row.startswith("'=hyperlink(") or row.startswith("\"'=hyperlink("), row
-            assert row.endswith(",'=1+2")  # the country, from a proxy header
+            assert row.endswith(",")  # a country header that is no country is dropped (pass 3, D05)
 
     asyncio.run(scenario())
 

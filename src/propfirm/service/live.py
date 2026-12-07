@@ -70,6 +70,9 @@ def account_view(machine: Machine, account_id: str) -> dict[str, Any]:
         "trading_days": sup.trading_days(account_id),
         "trading_day_ids": list(sup.trading_day_ids(account_id)),
         "day_pnl": [[day, cents] for day, cents in sup.day_pnl(account_id)],
+        # the last payout's day and that day's P&L before it (D06): None
+        # before the first payout
+        "payout_day_pnl": list(last) if (last := sup.last_payout(account_id)) else None,
         "positions": _positions(machine, account_id),
         "pending_orders": view(engine.pending_orders(account_id)),
         "trailing_orders": _trailing(machine, account_id),

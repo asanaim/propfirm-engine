@@ -2,10 +2,10 @@
 
 The `manual` payout rail sends nothing itself: after the engine has
 debited the account, a member of staff sends the money from the firm's
-own wallet or exchange account and records the transaction id. The
-payout is paid when the transfer is recorded. The payout was already
-approved under the payout policy; recording what was sent is one act,
-kept append-only with who did it.
+own wallet or exchange account and records the transaction id; a second
+person checks it and confirms (audit pass 3, D03: two people for money
+that leaves, as for money received by hand). The payout is paid once the
+transfer is confirmed. Both acts are kept append-only with who did them.
 """
 
 from collections.abc import Mapping
@@ -43,13 +43,20 @@ class ManualPayouts:
     async def status(self, ref: str) -> PayoutStatus:
         po = ref.removeprefix(f"{self.name}-")
         row = await self._pool.fetchrow(
-            f"SELECT tx_ref, recorded_by, recorded_at FROM {self._s}.payout_transfers "
-            f"WHERE po = $1",
+            f"SELECT t.tx_ref, t.recorded_by, c.confirmed_by FROM {self._s}.payout_transfers t "
+            f"JOIN {self._s}.payout_transfer_checks c ON c.po = t.po WHERE t.po = $1",
             po,
         )
-        if row is None:
+        if row is None:  # not recorded, or not yet confirmed by a second person
             return PayoutStatus("pending", {})
-        return PayoutStatus("paid", {"tx": row["tx_ref"], "recorded_by": row["recorded_by"]})
+        return PayoutStatus(
+            "paid",
+            {
+                "tx": row["tx_ref"],
+                "recorded_by": row["recorded_by"],
+                "confirmed_by": row["confirmed_by"],
+            },
+        )
 
 
 class Transfers:
@@ -58,13 +65,17 @@ class Transfers:
         self._s = schema
 
     async def waiting(self, limit: int = 200) -> list[dict[str, Any]]:
-        """Payouts sent through a manual method with no transfer recorded."""
+        """Payouts sent through a manual method with no confirmed transfer:
+        to send and record (`tx_ref` None), or recorded and waiting for a
+        second person to confirm."""
+        s = self._s
         rows = await self._pool.fetch(
             f"SELECT p.po, p.acc, p.cif, p.method_id, p.trader_amount_cents, p.charge_cents, "
-            f"p.currency, p.provider_ref, w.network, w.address FROM {self._s}.payouts p "
-            f"JOIN {self._s}.wallets w ON w.wal = p.wal WHERE p.status = 'sent' "
+            f"p.currency, p.provider_ref, w.network, w.address, t.tx_ref, t.recorded_by, "
+            f"t.recorded_at FROM {s}.payouts p JOIN {s}.wallets w ON w.wal = p.wal "
+            f"LEFT JOIN {s}.payout_transfers t ON t.po = p.po WHERE p.status = 'sent' "
             f"AND p.provider_ref = p.method_id || '-' || p.po AND NOT EXISTS "
-            f"(SELECT 1 FROM {self._s}.payout_transfers t WHERE t.po = p.po) "
+            f"(SELECT 1 FROM {s}.payout_transfer_checks c WHERE c.po = p.po) "
             f"ORDER BY p.po LIMIT $1",
             limit,
         )
@@ -101,6 +112,40 @@ class Transfers:
                 now,
             )
         return {"po": po, "tx_ref": tx_ref, "recorded_by": by, "recorded_at": now}
+
+    async def confirm(self, po: str, by: str, now: int) -> dict[str, Any]:
+        """A second person confirms the recorded transfer (checked against
+        the wallet or exchange): the payout is paid at the next round."""
+        s = self._s
+        async with self._pool.acquire() as conn, conn.transaction():
+            row = await conn.fetchrow(
+                f"SELECT t.tx_ref, t.recorded_by, t.recorded_at FROM {s}.payout_transfers t "
+                f"JOIN {s}.payouts p ON p.po = t.po WHERE t.po = $1 FOR UPDATE OF p",
+                po,
+            )
+            if row is None:
+                raise TransferRefused("unknown", f"no transfer recorded for {po}")
+            if row["recorded_by"] == by:
+                raise TransferRefused(
+                    "same_person", "a second person confirms the transfer, not who recorded it"
+                )
+            if await conn.fetchval(f"SELECT 1 FROM {s}.payout_transfer_checks WHERE po = $1", po):
+                raise TransferRefused("confirmed", "this transfer is confirmed already")
+            await conn.execute(
+                f"INSERT INTO {s}.payout_transfer_checks (po, confirmed_by, confirmed_at) "
+                f"VALUES ($1, $2, $3)",
+                po,
+                by,
+                now,
+            )
+        return {
+            "po": po,
+            "tx_ref": row["tx_ref"],
+            "recorded_by": row["recorded_by"],
+            "recorded_at": row["recorded_at"],
+            "confirmed_by": by,
+            "confirmed_at": now,
+        }
 
 
 class NoPayoutRail:

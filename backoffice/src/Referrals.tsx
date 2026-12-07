@@ -20,19 +20,33 @@ export interface Entry {
   ts: number;
 }
 
-/** Orders whose commission can still be taken back. */
-export function clawable(entries: Entry[]): Set<string> {
-  const taken = new Set(entries.filter((e) => e.kind === "clawback").map((e) => e.ord));
+export interface Proposal {
+  id: number;
+  ord: string;
+  proposed_by: string;
+  reason: string;
+  proposed_at: number;
+  amount_cents: number;
+  referrer_cif: string;
+}
+
+/** Orders whose commission can still be taken back: not taken, and no
+clawback already waiting for a decision. */
+export function clawable(entries: Entry[], proposed: Proposal[] = []): Set<string> {
+  const taken = new Set([...entries.filter((e) => e.kind === "clawback").map((e) => e.ord), ...proposed.map((p) => p.ord)]);
   return new Set(entries.filter((e) => e.kind === "accrued" && !taken.has(e.ord)).map((e) => e.ord));
 }
 
 /** The referral ledger (D-14.15): 10 % of a referred trader's first paid
-account, available after the holdback; a clawback is a new entry. */
+account, available after the holdback; a clawback is a new entry, made when
+a second person approves the proposal (audit pass 3, D03). */
 const entryText = (e: Entry) => searchText(e.referrer_cif, e.referred_cif, e.ord, e.kind, e.reason);
 
 export function ReferralsPage() {
   const { api } = useBackOffice();
   const { result, reload } = useGet<Entry[]>("/staff/referrals");
+  const proposals = useGet<Proposal[]>("/staff/referrals/clawbacks");
+  const [verdict, setVerdict] = useState("");
   const search = useSearch(result.state === "ready" ? result.data : null, entryText);
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,20 +56,87 @@ export function ReferralsPage() {
     setMessage(null);
     try {
       await api.post(`/staff/referrals/${ord}/clawback`, { reason: why.trim() });
-      setMessage({ ok: true, text: `Commission on ${ord} taken back.` });
+      setMessage({ ok: true, text: `Clawback on ${ord} proposed; a second person decides.` });
       setWhy("");
       reload();
+      proposals.reload();
     } catch (exc) {
       setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The request failed." });
     } finally {
       setBusy(false);
     }
   };
-  const open = result.state === "ready" ? clawable(result.data) : new Set<string>();
+  const decide = async (ord: string, approve: boolean) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await api.post(`/staff/referrals/${ord}/clawback/decision`, { approve, reason: verdict.trim() });
+      setMessage({ ok: true, text: approve ? `Commission on ${ord} taken back.` : `Clawback on ${ord} rejected.` });
+      setVerdict("");
+      reload();
+      proposals.reload();
+    } catch (exc) {
+      setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The request failed." });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const waiting = proposals.result.state === "ready" ? proposals.result.data : [];
+  const open = result.state === "ready" ? clawable(result.data, waiting) : new Set<string>();
   return (
     <Stack spacing={2.5} sx={{ mt: 2, mb: 4 }}>
       <Title title="Referrals" />
       {message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
+      {waiting.length > 0 ? (
+        <Card>
+          <CardHeader title="Clawbacks to decide" subheader="Proposed by one person; a second approves or rejects. Never the proposer." />
+          <CardContent>
+            <TextField
+              label="Reason for the decision"
+              value={verdict}
+              onChange={(e) => {
+                setVerdict(e.target.value);
+              }}
+              size="small"
+              fullWidth
+              sx={{ mb: 1.5 }}
+            />
+            <Table size="small" aria-label="Clawbacks to decide">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Order</TableCell>
+                  <TableCell>Referrer</TableCell>
+                  <TableCell align="right">Amount</TableCell>
+                  <TableCell>Proposed</TableCell>
+                  <TableCell />
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {waiting.map((p) => (
+                  <TableRow key={p.id}>
+                    <TableCell sx={{ fontFamily: "monospace" }}>{p.ord}</TableCell>
+                    <TableCell sx={{ fontFamily: "monospace" }}>{p.referrer_cif}</TableCell>
+                    <TableCell align="right">{usd(p.amount_cents)}</TableCell>
+                    <TableCell>
+                      {p.proposed_by}: {p.reason}
+                    </TableCell>
+                    <TableCell>
+                      <Stack direction="row" spacing={1}>
+                        <Button size="small" variant="contained" disabled={busy || verdict.trim() === ""} onClick={() => void decide(p.ord, true)}>
+                          Approve
+                        </Button>
+                        <Button size="small" disabled={busy || verdict.trim() === ""} onClick={() => void decide(p.ord, false)}>
+                          Reject
+                        </Button>
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+      ) : null}
       <Card>
         <CardHeader title="Referral ledger" subheader="Commission accrues on a referred trader's first paid account; it is paid out with the affiliate programme." action={<ListActions label="referral ledger" query={search.query} onQuery={search.setQuery} />} />
         <CardContent>
@@ -106,7 +187,7 @@ export function ReferralsPage() {
                             void back(e.ord);
                           }}
                         >
-                          Claw back
+                          Propose clawback
                         </Button>
                       ) : null}
                     </TableCell>

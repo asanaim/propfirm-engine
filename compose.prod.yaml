@@ -89,6 +89,10 @@ services:
       STAFF_IDP_CLIENT_SECRET: ${STAFF_IDP_CLIENT_SECRET:?set STAFF_IDP_CLIENT_SECRET}
       # the two owners, recorded once (deploy/owner-login.sh; README, staff)
       STAFF_OWNERS: ${STAFF_OWNERS:-}
+      # Office access from the staff directory only (screening, training,
+      # dormancy, sections), never from a bare Keycloak admin or staff role;
+      # the owners above are seeded into the directory (audit pass 3, D04)
+      STAFF_LEGACY_ROLES: "0"
       # tokens only from the two web apps: never the development client
       # (the defaults also take dev-cli)
       OIDC_PORTAL_CLIENTS: portal

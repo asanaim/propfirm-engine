@@ -142,6 +142,9 @@ class FundedAccount:
     # trading days joined by a re-entry across the boundary (D-14.30):
     # the consistency check adds their results together
     day_links: Sequence[tuple[int, int]] = ()
+    # the last payout's day and that day's realized P&L before it: not this
+    # period's (audit pass 3, D06); None before the first payout
+    payout_day_pnl: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,7 +269,13 @@ def eligibility(policy: Policy, account: FundedAccount, now: int) -> Eligibility
     if share is None:
         check("consistency", True, "no consistency rule on this rule set")
     else:
-        merged = merged_day_pnl(account.day_pnl, account.day_links)
+        # the payout day counts only what came after the payout (D06)
+        before = account.payout_day_pnl
+        own = [
+            (day, pnl - before[1]) if before is not None and day == before[0] else (day, pnl)
+            for day, pnl in account.day_pnl
+        ]
+        merged = merged_day_pnl(own, account.day_links)
         period = [pnl for day, pnl in merged if day >= first_day]
         total, best = sum(period), max(period, default=0)
         check(

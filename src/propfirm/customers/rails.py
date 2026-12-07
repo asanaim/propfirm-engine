@@ -211,6 +211,11 @@ def _ipn(headers: Mapping[str, str], body: bytes, secret: str, header: str) -> R
     ref = data.get("invoice_id")
     if ref is None:
         return RailEvent("nothing", "", None, {"reason": "no invoice"})
+    currency = data.get("price_currency")
+    if currency is not None and str(currency).lower() != "usd":
+        # invoices are made in USD: an amount in any other currency is never
+        # read as US cents (audit pass 3, D01)
+        raise RailRejected(f"an invoice priced in {currency!r}, not usd")
     status = str(data.get("payment_status", ""))
     detail = {
         k: data[k]

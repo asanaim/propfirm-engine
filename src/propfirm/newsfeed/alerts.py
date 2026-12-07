@@ -108,6 +108,7 @@ class Notices(Protocol):
 
 
 NOTICE_KIND = "news_source"
+MOVED_KIND = "news_moved"  # a release the publisher moved (audit pass 3, D08)
 AUDIENCE = "news.desk"  # the risk desk and admins
 
 
@@ -253,6 +254,34 @@ class SourceAlerts:
             await self._log.record(event)
             log.warning("news source %s: %s (%s)", event.source, event.kind, event.error)
         return out
+
+    async def moved(self, event_id: str, held: int, start: int, revised: str, now: int) -> None:
+        """A publisher moved a release the engine holds at another time: the
+        collector added `revised` at the new time and kept the old window
+        (more restriction, never less). An admin decides whether the old one
+        goes (`POST /admin/news/events/{id}/cancel`): until then it binds funded
+        accounts at a time with no release (audit pass 3, D08)."""
+        subject = f"News release moved: {event_id}"
+        body = "\n".join(
+            [
+                f"The publisher now lists {event_id} with its window from {_utc(start)};",
+                f"the engine still holds it from {_utc(held)}.",
+                "",
+                f"Added: {revised} at the new time. The old window is kept until an",
+                "admin cancels it (Office, News; POST /admin/news/events/<id>/cancel).",
+                "Check the publisher's page first: if the new time is right, cancel the",
+                "old window, or funded accounts are bound by it with no release.",
+            ]
+        )
+        await self._email(subject, body, now)
+        if self._notices is None:
+            return
+        try:
+            await self._notices.notify(
+                AUDIENCE, MOVED_KIND, f"news-moved:{revised}", subject, body, now, urgent=True
+            )
+        except Exception:
+            log.exception("news event %s moved: notification not recorded", event_id)
 
     async def _notice(self, source: str, title: str, body: str, now: int) -> None:
         if self._notices is None:

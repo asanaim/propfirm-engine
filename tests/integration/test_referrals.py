@@ -74,13 +74,31 @@ def test_a_referral_earns_once_on_the_first_paid_account(
             assert later.available_cents == 550  # after the holdback
             assert 29 * DAY < entry["available_at"] - entry["ts"] <= 30 * DAY
 
-            # clawback: a new negative entry, once
+            # clawback: one proposes, another decides (audit pass 3, D03); a new
+            # negative entry, once
             url = f"/staff/referrals/{first['ord']}/clawback"
             back = await p.call("POST", url, "staff-1", {"reason": "refunded"}, ("admin",))
-            assert back.status_code == 200, back.text
-            assert back.json()["amount_cents"] == -550
+            assert (back.status_code, back.json()["status"]) == (201, "proposed"), back.text
+            assert (await p.call("GET", "/me/referrals", "ref")).json()["accrued_cents"] == 550
+            twice = await p.call("POST", url, "staff-2", {"reason": "again"}, ("admin",))
+            assert (twice.status_code, twice.json()["detail"]["code"]) == (409, "proposed")
+            (open_one,) = (
+                await p.call("GET", "/staff/referrals/clawbacks", "staff-2", None, ("admin",))
+            ).json()
+            assert (open_one["ord"], open_one["proposed_by"]) == (first["ord"], "staff-1")
+            decide = f"{url}/decision"
+            ok = {"approve": True, "reason": "refund confirmed"}
+            own = await p.call("POST", decide, "staff-1", ok, ("admin",))
+            assert (own.status_code, own.json()["detail"]["code"]) == (403, "same_person")
+            done = await p.call("POST", decide, "staff-2", ok, ("admin",))
+            assert done.status_code == 200, done.text
+            assert (done.json()["status"], done.json()["entry"]["amount_cents"]) == (
+                "approved",
+                -550,
+            )
+            assert done.json()["entry"]["by_login"] == "staff-2"
             again = await p.call("POST", url, "staff-1", {"reason": "again"}, ("admin",))
-            assert again.status_code == 409
+            assert (again.status_code, again.json()["detail"]["code"]) == (409, "taken")
             assert (await p.call("GET", "/me/referrals", "ref")).json()["accrued_cents"] == 0
             ledger = (await p.call("GET", "/staff/referrals", "staff-1", None, ("admin",))).json()
             assert [e["kind"] for e in ledger] == ["clawback", "accrued"]
