@@ -1,9 +1,7 @@
-import { Alert, Box, Button, Card, CardContent, CardHeader, Chip, ListItemIcon, ListItemText, MenuItem, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
-import { forwardRef } from "react";
-import { Logout, Title, UserMenu, useUserMenu } from "react-admin";
-import { Link } from "react-router-dom";
+import { Alert, Box, Button, Card, CardContent, CardHeader, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
+import { Title } from "react-admin";
 import { config } from "./config";
-import { ICONS, SIZE, STROKE } from "./icons";
+import { Link } from "react-router-dom";
 import { useGet } from "./useGet";
 
 interface StaffMe {
@@ -100,27 +98,5 @@ export function StaffProfilePage() {
         </>
       ) : null}
     </Stack>
-  );
-}
-
-const ProfileItem = forwardRef<HTMLAnchorElement>(function ProfileItem(props, ref) {
-  const menu = useUserMenu();
-  return (
-    <MenuItem ref={ref} component={Link} to="/profile" onClick={() => menu?.onClose()} {...props}>
-      <ListItemIcon>
-        <ICONS.traders size={SIZE} strokeWidth={STROKE} aria-hidden="true" />
-      </ListItemIcon>
-      <ListItemText>Profile</ListItemText>
-    </MenuItem>
-  );
-});
-
-/** The account button's menu: Profile, then sign out. */
-export function StaffUserMenu() {
-  return (
-    <UserMenu>
-      <ProfileItem />
-      <Logout />
-    </UserMenu>
   );
 }

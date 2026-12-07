@@ -6,7 +6,7 @@ import { CommandSearch } from "./CommandSearch";
 import { preloadScreens } from "./lazyPage";
 import { Menu } from "./Menu";
 import { NotificationBell } from "./NotificationBell";
-import { StaffUserMenu } from "./StaffProfile";
+import { StaffUserMenu } from "./StaffUserMenu";
 import { StepUpPrompt } from "./StepUpPrompt";
 
 /** The top bar: the pipridge logo (the reverse logo: the bar is ink in both

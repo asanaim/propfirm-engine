@@ -25,7 +25,7 @@
     "lucide-react": "1.65.0",
     "oidc-client-ts": "3.5.0",
     "react": "19.3.1",
-    "react-admin": "5.15.7",
+    "react-admin": "5.15.5",
     "react-dom": "19.3.1",
     "react-router-dom": "7.18.5"
   },
@@ -45,5 +45,8 @@
     "typescript-eslint": "8.72.1",
     "vite": "8.3.4",
     "vitest": "5.0.5"
+  },
+  "overrides": {
+    "query-string": "npm:@marmelab/query-string@7.1.4"
   }
 }
