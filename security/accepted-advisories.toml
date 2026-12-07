@@ -2,5 +2,8 @@
 # (scripts/security_gate.py fails the build on any other advisory of moderate
 # severity or above, and on an acceptance past its review date).
 #
-# None at present: react-admin 5.15.7 dropped query-string 7 (and with it
-# decode-uri-component 0.2.2, GHSA-vcc3-ghjq-m6fr and GHSA-qr28-fpjm-wq7f).
+# None at present: the back office's query-string 7 (react-admin 5.15.5) is
+# replaced by its maintainers' patched fork, @marmelab/query-string 7.1.4
+# (backoffice/package.json "overrides"; the one react-admin 5.15.7 uses),
+# which removes GHSA-vcc3-ghjq-m6fr and GHSA-qr28-fpjm-wq7f. react-admin
+# 5.15.7 itself pushed the Office over its first-download budget.
