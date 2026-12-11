@@ -1,6 +1,6 @@
 import type { User, UserManager } from "oidc-client-ts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { returnPath, sessionOf, type ReturnState, type Session } from "./session";
+import { returnPath, sessionOf, signInWaysParam, type ReturnState, type Session } from "./session";
 
 export interface Auth {
   status: "loading" | "anonymous" | "signed_in" | "error";
@@ -121,10 +121,10 @@ export function AuthProvider({ manager, children }: { manager: UserManager; chil
       status,
       session: user === null ? null : sessionOf(user),
       error,
-      signIn: (returnTo) => redirect(returnTo),
-      signUp: (returnTo) => redirect(returnTo, { prompt: "create" }),
+      signIn: (returnTo) => redirect(returnTo, signInWaysParam()),
+      signUp: (returnTo) => redirect(returnTo, { prompt: "create", ...signInWaysParam() }),
       signOut: () => manager.signoutRedirect(),
-      stepUp: (returnTo) => redirect(returnTo, { max_age: 0 }),
+      stepUp: (returnTo) => redirect(returnTo, { max_age: 0, ...signInWaysParam() }),
       setUpAuthenticator: (returnTo) => redirect(returnTo, { kc_action: "CONFIGURE_TOTP" }),
       accessToken,
     }),

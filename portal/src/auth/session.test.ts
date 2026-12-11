@@ -1,5 +1,5 @@
 import { User } from "oidc-client-ts";
-import { createManager, returnPath, sessionOf } from "./session";
+import { createManager, returnPath, sessionOf, setSignInWays, signInWaysParam } from "./session";
 
 function user(profile: Record<string, unknown>, state?: unknown): User {
   return new User({
@@ -38,4 +38,16 @@ it("keeps the sign-in claims the portal reads", () => {
   expect(Array.isArray(removed) ? removed : []).not.toContain("auth_time");
   expect(settings.redirect_uri).toBe("http://portal.example/callback");
   expect(settings.response_type).toBe("code");
+});
+
+describe("the sign-in page's ways (rule AC26, D-15.44)", () => {
+  it("names the ways switched on, and nothing until the status is read", () => {
+    setSignInWays([]);
+    expect(signInWaysParam()).toEqual({});
+    setSignInWays(["email", "apple"]);
+    expect(signInWaysParam()).toEqual({ pp_sign_in: "email,apple" });
+    setSignInWays(["google", "x&y=1", ""]);
+    expect(signInWaysParam()).toEqual({ pp_sign_in: "google" });
+    setSignInWays([]);
+  });
 });

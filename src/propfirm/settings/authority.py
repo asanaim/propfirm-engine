@@ -12,8 +12,9 @@ may approve in that owner's place.
 The stand-in appointment is itself owner-level: one owner proposes it and
 the other owner approves it; a stand-in never approves it.
 
-Country gating, the website's text (AC07) and the products and sizes on
-sale [decided 12 Nov 2026] stay with admins: an admin (or an owner)
+Country gating, the website's text (AC07), the products and sizes on
+sale [decided 12 Nov 2026] and the ways traders sign in (AC26, D-15.44)
+stay with admins: an admin (or an owner)
 proposes, another admin or owner approves.
 """
 
@@ -25,6 +26,7 @@ from propfirm.settings.notices import NoticeTemplate, NoticeWrapper
 from propfirm.settings.offering import Offering
 from propfirm.settings.overlay import CountryGating, PolicyPage, Setting, StageLimits, StandIn
 from propfirm.settings.price_feeds import PriceFeeds
+from propfirm.settings.sign_in import SignIn
 from propfirm.settings.site import SiteMode, SiteSection
 from propfirm.settings.trading_notice import TradingNotice
 from propfirm.staff.model import Tier
@@ -67,7 +69,8 @@ def check_proposer(setting: Setting, tier: Tier | None) -> None:
         | TradingNotice
         | PriceFeeds
         | Brand
-        | Language,
+        | Language
+        | SignIn,
     )
     if tier is None or tier < Tier.ADMIN:
         raise Refused("forbidden", "an admin or owner proposes this change")

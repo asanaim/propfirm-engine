@@ -2168,6 +2168,55 @@ and remembering Not now, keeps the browser's own prompt from being spent
 or blocked on a first visit, which would stop that browser from ever
 being asked again.
 
+D-15.44, sign in with Apple, built switched off, and an admin switch for
+each way of signing in (11 Dec 2026; rule AC26, build plan Table B). The
+owner chose to build Apple sign in switched off rather than drop it, and
+then that traders may sign in with Apple, Google or email, an admin
+choosing which are on (11 Dec 2026, his words).
+- The switch: a new setting, `sign_in` (settings migration 21), lists the
+  ways on: `email` (email and password), `google`, `apple`. All three are on
+  by default. An admin proposes a change on the Office's "Sign-in options"
+  card, `PUT /admin/sign-in`, and a second admin or owner approves it
+  (AC00), as every setting. At least one way always stays on: the setting
+  itself refuses an empty list, so a proposal, an approval and a stored
+  record can never switch every way off (422 at the API).
+- Enforced by the API, not only the page: the portal's tokens now carry the
+  `idp` claim (the same mapper the Office has had since D06). A token
+  signed in a way that is switched off is refused on every trader route
+  (403 `sign_in_method_off`), so a trader still signed in, or one who
+  reached the sign-in page another way, cannot go on. The sign-in page
+  hides the switched-off buttons and the email form (`/site/status` names
+  the ways on), but that is for the trader's eyes only. Staff sign-in is
+  not affected.
+- Apple stays unusable until the owner sets it up himself: Keycloak has no
+  Apple provider of its own, so the start-up setup job adds it only when
+  the Apple extension (klausbetz/apple-identity-provider-keycloak, Apache
+  2.0, 1.17.0 or later for Keycloak 26.5 and later) is installed and all
+  four Apple values are set: APPLE_SERVICES_ID, APPLE_TEAM_ID,
+  APPLE_KEY_ID and APPLE_PRIVATE_KEY (the .p8 key). No key, ID, account or
+  extension is made, kept or shipped in the code, and no deployment file
+  changes. Removing the values later switches Apple off in Keycloak; it is
+  never deleted, so traders keep their links. Like Google, an Apple
+  sign-in is followed by the authenticator code (`otp-after-social-sign-in`).
+- What the owner does to turn Apple on: join the Apple Developer Program;
+  make a Services ID, a Sign in with Apple key (.p8) and note the Team ID
+  and Key ID; register the return address
+  `https://<sign-in server>/realms/propfirm/broker/apple/endpoint`; register
+  the sending email domain for Apple's private relay addresses; put the
+  extension's jar into Keycloak's `/opt/keycloak/providers`; pass the four
+  values to the `keycloak-theme` job and set them in `.env`; restart the
+  job; then switch Apple on in the Office.
+Why: email and Google cost nothing more, and Apple costs only the Apple
+Developer Program fee ($99 a year), paid when the owner decides. Signing
+in with an account the trader already has shortens sign-up, which suits a
+firm selling challenges, and the authenticator code still follows, so it
+does not weaken the second factor FTMO-style firms rely on. Whether FTMO
+itself offers Apple sign-in was not confirmed. Keeping one way always on
+means an admin
+cannot lock every trader out. The words "Sign in with Apple" are Apple's
+own button text for its service, not the portal's branding; the design
+rule against Apple names (D44) is about the portal's own look.
+
 D-15.45, the public proof page (11 Dec 2026; build plan step 6, "Public
 proof page, read from live data", approved with the plan on 13 Nov 2026;
 section 10's payout time line). The owner asked for the next open plan
