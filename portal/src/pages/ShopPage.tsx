@@ -4,6 +4,7 @@ import type { PlacedOrder, Product, RetakeOffer, Stage, TrialOffer } from "../ap
 import { useAuth } from "../auth/AuthProvider";
 import { Problem } from "../components/Problem";
 import { Button, Card, Loading, Notice } from "../components/ui";
+import { HelpMeChoose } from "./HelpMeChoose";
 import { lossKindLabel } from "../lib/lossLimit";
 import { formatCents, formatPercent, formatSize } from "../lib/money";
 import { navigate } from "../router";
@@ -330,6 +331,14 @@ export function ShopPage() {
           </Card>
         );
       })}
+      {/* "Help me choose" (plan section 10, line 8; D-15.51) above the products */}
+      {products !== null && products.length > 0 ? (
+        <HelpMeChoose
+          products={products}
+          busy={busy !== null}
+          onBuy={(product, size) => void buy(product, size)}
+        />
+      ) : null}
       {products === null && error === null ? (
         <Loading />
       ) : (

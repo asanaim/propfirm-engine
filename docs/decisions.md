@@ -2445,3 +2445,43 @@ and keep paying fees or reach a payout, and fewer breaches turn into
 complaints. It reuses the browser push already built, so it costs no
 provider, no message fees and no app store, and it changes no rule a
 trader trades under, so it stays consistent with the FTMO-like rules.
+
+D-15.51, "Help me choose" on the challenges page (11 Dec 2026; build plan
+section 10, "'Help me choose' on the challenges page: three questions lead
+to one product and size (step 6)"). The owner asked for the next open plan
+item, choosing where nothing is decided by profit, cost, sustainability and
+FTMO (D-14.7). The payout time promise still waits on measured times, lines
+2 to 5 and 7 are D-15.46 to D-15.50, and line 6 (the read only trader API)
+and line 9 (the status page) come with step 7, so this line comes next. The
+choices it needed:
+- The three questions: how many evaluation stages before a funded account
+  (two, one, or none; only the counts on sale are offered), whether a few
+  big days carry most of the trader's profit, and the most the trader wants
+  to spend.
+- The answer is read from the products and sizes on sale and their list
+  prices, never from a list of its own, so a product or size switched off
+  is never picked and a price change needs no second edit. The product: the
+  nearest number of stages; on a tie the one with more stages (the lower
+  fee), then the lower starting price, then the id. "Yes" to big days
+  offers only products without the consistency rule while one is on sale
+  (today Lite), because a 50 % best day rule would hold that trader back.
+- The size: the largest on sale within the budget. When no size of that
+  product fits, the next product in the same order that has one; when
+  nothing fits, the first product's cheapest size, said to be over the
+  budget. Each pick says why it differs from the answers.
+- Budgets are `[chooser] budgets_cents` in the policy file ($100, $250,
+  $500, $1,000, then "no limit"), set at the price points on sale; `on =
+  false` hides the questions.
+- `GET /site/chooser` (public) returns every combination's pick at once
+  (30 today), so the page answers without a request per click. The pick's
+  button places the same order as the product card, with no add-on; the
+  allocation cap and the one Instant rule are checked as for any order.
+- Advice only: no rule, decision or record reads it, so replays are
+  unchanged.
+Why: a visitor who cannot tell Lite from 1-Step from Instant leaves or buys
+the wrong one and breaches on a rule they did not expect. Three questions
+lead to a product that suits how they trade and a size they can afford,
+which turns more visits into sales and keeps more accounts alive to a
+payout. It is built from the catalogue already served, so it costs nothing
+to run or keep current, and it changes no rule or price, so it stays
+consistent with the FTMO-like product line.

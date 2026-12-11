@@ -396,6 +396,29 @@ class BestDayPolicy:
             raise PolicyError(f"best_day.rows: 1 to {MAX_BEST_DAY_ROWS}")
 
 
+MAX_CHOOSER_BUDGETS = 6  # budget answers "Help me choose" offers, before "no limit"
+
+
+@dataclass(frozen=True, slots=True)
+class ChooserPolicy:
+    """The "Help me choose" questions on the challenges page (build plan
+    section 10, line 8; D-15.51): three questions lead to one product and size.
+    `budgets_cents`: the most a trader may say they want to spend, in cents,
+    rising, 1 to 6 of them; the page adds "no limit". `on = false` shows no
+    questions. Advice only: no rule, decision or record reads it."""
+
+    on: bool = True
+    budgets_cents: tuple[int, ...] = (10000, 25000, 50000, 100000)
+
+    def __post_init__(self) -> None:
+        if not 1 <= len(self.budgets_cents) <= MAX_CHOOSER_BUDGETS:
+            raise PolicyError(f"chooser.budgets_cents: 1 to {MAX_CHOOSER_BUDGETS} budgets")
+        if any(b < 1 for b in self.budgets_cents):
+            raise PolicyError("chooser.budgets_cents: each at least 1 cent")
+        if any(a >= b for a, b in pairwise(self.budgets_cents)):
+            raise PolicyError("chooser.budgets_cents: rising, each once")
+
+
 @dataclass(frozen=True, slots=True)
 class CohortsPolicy:
     """The cohort alarm (D-14.33). Off when the policy file has no
@@ -648,6 +671,7 @@ class Policy:
     feeds: FeedsPolicy = field(default_factory=FeedsPolicy)
     warnings: WarningsPolicy = field(default_factory=WarningsPolicy)
     best_day: BestDayPolicy = field(default_factory=BestDayPolicy)
+    chooser: ChooserPolicy = field(default_factory=ChooserPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
         """Each product's stages, in order."""
@@ -939,6 +963,7 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
             best_day=(
                 _best_day(root.table("best_day")) if root.has("best_day") else BestDayPolicy()
             ),
+            chooser=_chooser(root.table("chooser")) if root.has("chooser") else ChooserPolicy(),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, PolicyError):
@@ -1071,6 +1096,12 @@ def _warnings(t: _Table) -> WarningsPolicy:
 
 def _best_day(t: _Table) -> BestDayPolicy:
     policy = BestDayPolicy(on=t.boolean("on"), rows=t.integer("rows"))
+    t.done()
+    return policy
+
+
+def _chooser(t: _Table) -> ChooserPolicy:
+    policy = ChooserPolicy(on=t.boolean("on"), budgets_cents=t.integers("budgets_cents"))
     t.done()
     return policy
 
