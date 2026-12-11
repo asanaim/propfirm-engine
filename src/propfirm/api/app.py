@@ -80,6 +80,7 @@ from propfirm.audit.http import UNMATCHED, audited, clean, client_ip
 from propfirm.audit.http import target as audit_target
 from propfirm.audit.store import AuditStore
 from propfirm.customers import drafts, webpush
+from propfirm.customers.best_day import best_day_meter
 from propfirm.customers.books import Books, ExpenseRefused, statement_csv
 from propfirm.customers.captcha import Verifier, turnstile
 from propfirm.customers.cases import needs_authorisation
@@ -182,6 +183,7 @@ from propfirm.newsfeed.alerts import SourceAlerts, alert_view
 from propfirm.policy import (
     LOCKED_SWITCHES,
     AddonsPolicy,
+    BestDayPolicy,
     CataloguePolicy,
     Policy,
     PolicyError,
@@ -1950,6 +1952,12 @@ async def _warnings(deps: Deps) -> WarningsPolicy:
     """The early warnings in force (D-15.48); their defaults while no policy
     is loaded, since they only shape a notice."""
     return WarningsPolicy() if deps.policy is None else (await deps.policy.current()).warnings
+
+
+async def _best_day(deps: Deps) -> BestDayPolicy:
+    """The best day meter's settings (D-15.49); their defaults while no
+    policy is loaded, since they only shape a portal view."""
+    return BestDayPolicy() if deps.policy is None else (await deps.policy.current()).best_day
 
 
 def _lifecycle(deps: Deps) -> Lifecycle:
@@ -4109,6 +4117,32 @@ def create_app(
         if found is None:
             raise HTTPException(status_code=404, detail="unknown account")
         return with_warnings(found, await _warnings(deps))
+
+    @app.get("/accounts/{account_id}/best-day")
+    async def best_day(deps: D, me: Me, account_id: Ident) -> dict[str, Any]:
+        """The best day rule meter (D-15.49): the best day's share of the
+        profit the consistency rule reads, and the days and symbols that
+        carry it.
+
+        `meter` is null when the account's rule set has no consistency rule
+        or the meter is off. Readable by its owner and by employees."""
+        await _may_read(deps, me, account_id)
+        found = await deps.live.account(account_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail="unknown account")
+        policy = await _best_day(deps)
+        rules = found.get("rules")
+        if not policy.on or not isinstance(rules, dict) or not rules.get("consistency_percent"):
+            return {"meter": None}
+        events: list[dict[str, Any]] = []
+        after = 0
+        while True:
+            page = await deps.history.account_events(account_id, after, 1_000)
+            events += page
+            if len(page) < 1_000:
+                break
+            after = int(page[-1]["seq"])
+        return {"meter": best_day_meter(found, events, policy)}
 
     @app.get("/accounts/{account_id}/payout")
     async def payout(deps: D, me: Me, account_id: Ident) -> dict[str, Any]:

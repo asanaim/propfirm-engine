@@ -1,7 +1,7 @@
 import { AlertTriangle, CheckCircle2, Circle, Radio, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useApi } from "../api/ApiProvider";
-import type { Attribution as AttributionSource, Bar, LiveAccount, Market, Quote } from "../api/types";
+import type { Attribution as AttributionSource, Bar, BestDayMeter as Meter, LiveAccount, Market, Quote } from "../api/types";
 import { useAccountStream } from "../api/useAccountStream";
 import { useAuth } from "../auth/AuthProvider";
 import { Attribution } from "../components/Attribution";
@@ -16,6 +16,7 @@ import { Link } from "../router";
 import { loadHistory } from "./HistoryPage";
 import { useT } from "../components/Language";
 import { tk } from "../lib/i18n";
+import { tradingDayLabel } from "../lib/tradingDay";
 
 const STAGES: Record<string, string> = { s1: tk("Stage 1"), s2: tk("Stage 2"), funded: tk("Funded") };
 const STATUS: Record<LiveAccount["status"], string> = {
@@ -78,6 +79,96 @@ export function LossWarnings({ account }: { account: LiveAccount }) {
         </Notice>
       ))}
     </div>
+  );
+}
+
+/**
+ * The best day rule meter (D-15.49): on a rule set with the consistency rule,
+ * the best day's share of the profit the rule reads against the limit, and
+ * the days and symbols that carry the most profit. Fetched again whenever the
+ * balance moves, since only closes, commissions and swaps change it. Shows
+ * nothing without the rule, when the server sends no meter, or on an error.
+ */
+export function BestDay({ acc, account }: { acc: string; account: LiveAccount }) {
+  const t = useT();
+  const api = useApi();
+  const [meter, setMeter] = useState<Meter | null>(null);
+  const percent = account.rules.consistency_percent;
+  const balance = account.balance_cents;
+  useEffect(() => {
+    if (percent === null) return;
+    let live = true;
+    api.get<{ meter: Meter | null }>(`/accounts/${acc}/best-day`).then(
+      (found) => {
+        if (live) setMeter(found.meter);
+      },
+      () => {
+        if (live) setMeter(null);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, acc, percent, balance]);
+  if (percent === null || meter === null) return null;
+  const share = meter.best_share_percent;
+  const period =
+    meter.applies === "payout"
+      ? meter.since_day === null
+        ? tk("Read at your next payout request.")
+        : tk("Read at your next payout request, over the days since {day}.")
+      : meter.applies === "pass"
+        ? tk("Needed to pass this stage.")
+        : tk("Not needed to pass this stage.");
+  return (
+    <Card title={t("Best day rule")}>
+      {meter.total_cents > 0 && share !== null ? (
+        <div className="gauge-row">
+          <Ring value={meter.best_cents / meter.total_cents} label={t("Best day: share of the profit")} tone={meter.met ? "ok" : "warn"}>
+            {share}%
+          </Ring>
+          <div>
+            <p className="figure">{t("{share} % of {limit} %", { share, limit: meter.limit_percent })}</p>
+            <p className="muted">{t("of {total} profit came from the best day", { total: formatCents(meter.total_cents) })}</p>
+          </div>
+        </div>
+      ) : (
+        <p className="muted">{t("No profit in the period yet. The rule needs a profit with the best day at most {limit} % of it.", { limit: meter.limit_percent })}</p>
+      )}
+      <p>{meter.met ? t("Met") : t("Not met yet")} · {t(period, { day: meter.since_day === null ? "" : tradingDayLabel(meter.since_day) })}</p>
+      {meter.days.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <caption>{t("Days with the most profit")}</caption>
+            <tbody>
+              {meter.days.map((row) => (
+                <tr key={row.day}>
+                  <th scope="row">{tradingDayLabel(row.day)}</th>
+                  <td>{formatCents(row.cents)}</td>
+                  <td>{row.share_percent === null ? "" : `${row.share_percent} %`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {meter.symbols.length > 0 && (
+        <div className="table-wrap">
+          <table>
+            <caption>{t("Symbols with the most profit")}</caption>
+            <tbody>
+              {meter.symbols.map((row) => (
+                <tr key={row.symbol}>
+                  <th scope="row">{row.symbol}</th>
+                  <td>{formatCents(row.cents)}</td>
+                  <td>{row.share_percent === null ? "" : `${row.share_percent} %`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -449,6 +540,7 @@ export function AccountPage({ acc }: { acc: string }) {
           )}
         </Card>
         <ResetCard account={account} now={now} />
+        <BestDay acc={acc} account={account} />
       </div>
       {market !== null && <Chart market={market} quotes={live.quotes} />}
       {market !== null && (

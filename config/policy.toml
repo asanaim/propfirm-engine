@@ -899,6 +899,15 @@ open_tickets = 5      # tickets a trader may have open at once
 on = true
 levels = [50, 75, 90]
 
+[best_day]
+# The best day rule meter (plan section 10, line 5; D-15.49): on accounts
+# whose rule set has the consistency rule (1 Step, Instant funded), the
+# portal shows the best day's share of the profit the rule reads, next to
+# the limit, and the `rows` days and symbols that carry the most profit
+# (1 to 20). A portal view only: no rule, decision or record reads it.
+on = true
+rows = 5
+
 [proof]
 # The public proof page, /proof (build plan step 6, D-15.45), read from the
 # records: how long paid payouts took from request to paid, reserve coverage

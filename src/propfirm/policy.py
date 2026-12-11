@@ -373,6 +373,26 @@ class WarningsPolicy:
             raise PolicyError("warnings.levels: rising, each once")
 
 
+MAX_BEST_DAY_ROWS = 20  # days and symbols the best day meter lists
+
+
+@dataclass(frozen=True, slots=True)
+class BestDayPolicy:
+    """The best day rule meter (build plan section 10, line 5; D-15.49): on
+    an account whose rule set has the consistency rule, the portal shows the
+    best day's share of the profit and the days and symbols that carry it.
+    `rows`: how many days and how many symbols are listed, 1 to 20; `on =
+    false` shows no meter. Read by the portal's account page only: no rule,
+    decision or record depends on it."""
+
+    on: bool = True
+    rows: int = 5
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.rows <= MAX_BEST_DAY_ROWS:
+            raise PolicyError(f"best_day.rows: 1 to {MAX_BEST_DAY_ROWS}")
+
+
 @dataclass(frozen=True, slots=True)
 class CohortsPolicy:
     """The cohort alarm (D-14.33). Off when the policy file has no
@@ -624,6 +644,7 @@ class Policy:
     proof: ProofPolicy = field(default_factory=ProofPolicy)
     feeds: FeedsPolicy = field(default_factory=FeedsPolicy)
     warnings: WarningsPolicy = field(default_factory=WarningsPolicy)
+    best_day: BestDayPolicy = field(default_factory=BestDayPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
         """Each product's stages, in order."""
@@ -912,6 +933,9 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
             warnings=(
                 _warnings(root.table("warnings")) if root.has("warnings") else WarningsPolicy()
             ),
+            best_day=(
+                _best_day(root.table("best_day")) if root.has("best_day") else BestDayPolicy()
+            ),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, PolicyError):
@@ -1034,6 +1058,12 @@ def _proof(t: _Table) -> ProofPolicy:
 
 def _warnings(t: _Table) -> WarningsPolicy:
     policy = WarningsPolicy(on=t.boolean("on"), levels=t.integers("levels", 1))
+    t.done()
+    return policy
+
+
+def _best_day(t: _Table) -> BestDayPolicy:
+    policy = BestDayPolicy(on=t.boolean("on"), rows=t.integer("rows"))
     t.done()
     return policy
 
