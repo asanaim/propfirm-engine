@@ -187,7 +187,11 @@ denied or not sent, and the weekly account statement (D-15.10). Browser
 push (11 Dec 2026, D-15.42): each of these but the weekly statement is
 also pushed to the browsers a trader turned on (profile page, "Browser
 notifications"), with the email's subject as the title; off until an
-owner approves the firm's push key pair (AC22's `push` slot). SMS: not
+owner approves the firm's push key pair (AC22's `push` slot). On by
+default (D-15.43): once the key is in force, every trader is asked once to
+allow them in each browser (Allow, Not now), and staff get the Office's own
+notifications (the bell) the same way, from the directory logins they
+reach. SMS: not
 chosen (the owner chose push and email). Not yet: the per-customer notification
 history screen (now on AC19's trader file: subjects and delivery state; the outbox already keeps every
 email and each send attempt).

@@ -87,8 +87,9 @@ from propfirm.settings.service import Settings
 from propfirm.settings.store import SettingsStore
 from propfirm.staff.cutoff import Cutoffs, SandboxIdentity
 from propfirm.staff.desk import ApprenticeDesk, StaffDesk, load_duties
-from propfirm.staff.directory import Directory, Owner
+from propfirm.staff.directory import Actor, Directory, Owner
 from propfirm.staff.oversight import Oversight
+from propfirm.staff.push import StaffPushes, StaffPushStore
 from propfirm.staff.store import StaffStore
 from tests.auth_rig import bearer, verifier
 
@@ -154,6 +155,7 @@ class Platform:
     newsletter: Newsletter | None = None  # newsletter campaigns (D-15.2)
     push: Pushes | None = None  # browser notifications (AC12, D-15.42)
     push_sender: SandboxPushSender | None = None  # what push would have sent
+    staff_push: StaffPushes | None = None  # the Office's browser notifications (D-15.43)
 
     async def call(
         self,
@@ -402,6 +404,13 @@ async def platform(
             push_sender,
             "https://pipridge.test",
         ),
+        staff_push=StaffPushes(
+            StaffPushStore(pool, config.staff_schema),
+            SettingsKeys(settings, vault),
+            push_sender,
+            "https://pipridge.test",
+            lambda subject, at: staff.access(Actor(subject), at),
+        ),
         accounts=store,
         subscribers=Subscribers(
             pool, config.customer_schema, settings, mailer, "https://pipridge.test"
@@ -516,6 +525,7 @@ async def platform(
             newsletter=newsletter,
             push=deps.push,
             push_sender=push_sender,
+            staff_push=deps.staff_push,
         )
     finally:
         await stop_engine()

@@ -194,3 +194,94 @@ def test_a_browser_moves_to_the_trader_signed_in_last(
             assert (await p.call("GET", "/me/push", "u2")).json()["browsers"] == 1
 
     asyncio.run(scenario())
+
+
+def test_staff_notifications_reach_their_logins_browsers(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """The bell's notifications, pushed to the Office browsers of the
+    directory logins they reach (D-15.43)."""
+    offset = [0]
+    base = now_ms()
+
+    def clock() -> int:
+        return base + offset[0]
+
+    async def scenario() -> None:
+        async with platform(database_url, valkey_url, pg_schema, owners=OWNERS, clock=clock) as p:
+            assert p.staff_push is not None and p.push_sender is not None and p.desk is not None
+            assert (await p.call("GET", "/staff/push", "owner-a", None, ())).json() == {
+                "key": None,
+                "browsers": 0,
+            }
+            early = await p.call("POST", "/staff/push", "owner-a", _browser(FCM), ())
+            assert early.status_code == 409 and early.json()["detail"]["code"] == "push_off"
+
+            public, private = _pair()
+            key = {"value": private, "reason": "push key"}
+            assert (await two_owners(p, "/admin/extensions/push/secret", key)).status_code == 200
+            on = {"enabled": True, "public_id": public, "reason": "alerts"}
+            assert (await two_admins(p, "/admin/extensions/push", on)).status_code == 200
+
+            mine = await p.call("GET", "/staff/push", "owner-a", None, ())
+            assert mine.json() == {"key": public, "browsers": 0}
+            # a login known only by its sign-in role is never offered them
+            legacy = await p.call("GET", "/staff/push", "staff-1", None, ("staff",))
+            assert legacy.json()["key"] is None
+            refused = await p.call("POST", "/staff/push", "staff-1", _browser(MOZ), ("staff",))
+            assert refused.status_code == 409
+            assert refused.json()["detail"]["code"] == "not_in_directory"
+            trader = await p.call("GET", "/staff/push", "u1")
+            assert trader.status_code == 403
+
+            offset[0] = 5  # after the notifications the key's approvals raised
+            office = _browser(FCM + "-office")
+            made = await p.call("POST", "/staff/push", "owner-a", office, ())
+            assert made.status_code == 201 and made.json() == {"on": True, "browsers": 1}
+
+            first = await p.desk.notify(
+                "payout.authorise", "test", "PO00000001", "Authorise", "", base + 10
+            )
+            assert await p.staff_push.advance(base + 20) == 1
+            assert await p.staff_push.advance(base + 30) == 0  # once
+            sent = p.push_sender.sent[-1]
+            assert sent.endpoint == office["endpoint"] and sent.headers["Urgency"] == "normal"
+            events = await p.staff_push.store.for_notification(first)
+            assert [e["kind"] for e in events] == ["sent"]
+
+            # acknowledged before it went: not pushed
+            p.push_sender.status = 500
+            seen = await p.desk.notify(
+                "payout.authorise", "test", "PO00000002", "Again", "", base + 40
+            )
+            assert await p.staff_push.advance(base + 50) == 0  # failed, waits
+            ack = await p.call("POST", f"/staff/notifications/{seen}/ack", "owner-a", None, ())
+            assert ack.status_code == 200, ack.text
+            p.push_sender.status = 201
+            assert await p.staff_push.advance(base + 50 + RETRY_MS) == 0
+            # an urgent one goes as urgent
+            await p.desk.notify(
+                "payout.authorise", "test", "PO00000003", "Now", "", base + 60, True
+            )
+            assert await p.staff_push.advance(base + 70 + RETRY_MS) == 1
+            assert p.push_sender.sent[-1].headers["Urgency"] == "high"
+
+            off = await p.call(
+                "POST", "/staff/push/off", "owner-a", {"endpoint": office["endpoint"]}, ()
+            )
+            assert off.json() == {"on": False, "browsers": 0}
+            pool = await asyncpg.create_pool(database_url, min_size=1, max_size=1)
+            try:
+                schema = p.config.staff_schema
+                row = await pool.fetchrow(
+                    f"SELECT reason FROM {schema}.push_subscription_ends e "
+                    f"JOIN {schema}.push_subscriptions s USING (psb) WHERE s.endpoint = $1",
+                    office["endpoint"],
+                )
+                assert row is not None and row["reason"] == "member"
+                with pytest.raises(asyncpg.RaiseError):
+                    await pool.execute(f"UPDATE {schema}.push_events SET kind = 'sent'")
+            finally:
+                await pool.close()
+
+    asyncio.run(scenario())
