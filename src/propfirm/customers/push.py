@@ -201,13 +201,12 @@ class PushStore:
             f"AND NOT EXISTS (SELECT 1 FROM {s}.push_events d WHERE d.ntf = n.ntf "
             f"AND d.psb = p.psb AND d.kind IN ('sent', 'gone')) "
             f"GROUP BY n.ntf, p.psb, n.kind, n.subject, p.endpoint, p.p256dh, p.auth "
-            f"HAVING count(f.id) < $3 AND (count(f.id) = 0 OR max(f.ts) <= $4 - $5) "
-            f"ORDER BY n.ntf, p.psb LIMIT $6",
+            f"HAVING count(f.id) < $3 AND (count(f.id) = 0 OR max(f.ts) <= $4) "
+            f"ORDER BY n.ntf, p.psb LIMIT $5",
             list(PAGES),
             now - FRESH_MS,
             MAX_ATTEMPTS,
-            now,
-            RETRY_MS,
+            now - RETRY_MS,
             limit,
         )
         return [

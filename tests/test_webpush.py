@@ -31,12 +31,14 @@ from propfirm.customers.webpush import (
 # RFC 8291, section 5 and appendix A
 PLAINTEXT = b"When I grow up, I want to be a watermelon"
 AS_PRIVATE = "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"  # pragma: allowlist secret
-AS_PUBLIC = (  # pragma: allowlist nextline secret
-    "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"
+AS_PUBLIC = (
+    "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIg"  # pragma: allowlist secret
+    "Dll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"  # pragma: allowlist secret
 )
 UA_PRIVATE = "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94"  # pragma: allowlist secret
-UA_PUBLIC = (  # pragma: allowlist nextline secret
-    "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+UA_PUBLIC = (
+    "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcx"  # pragma: allowlist secret
+    "aOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"  # pragma: allowlist secret
 )
 AUTH = "BTBZMqHH6r4Tts7J_aSIgg"  # pragma: allowlist secret
 SALT = "DGv6ra1nlYgDCS1FRnbzlw"  # pragma: allowlist secret
@@ -112,7 +114,7 @@ def test_keys_are_checked() -> None:
         ("https://wns2-db5p.notify.windows.com/w/?token=BQYAAA", True),
         ("http://fcm.googleapis.com/fcm/send/x", False),
         ("https://fcm.googleapis.com:8443/fcm/send/x", False),
-        ("https://user:pw@fcm.googleapis.com/fcm/send/x", False),
+        ("https://user:pw@fcm.googleapis.com/fcm/send/x", False),  # pragma: allowlist secret
         ("https://fcm.googleapis.com.evil.example/x", False),
         ("https://notify.windows.com.evil.example/x", False),
         ("https://evilnotify.windows.com/x", False),

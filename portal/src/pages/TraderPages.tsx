@@ -252,12 +252,15 @@ export function PushSwitch({ browser = browserPush }: { browser?: PushBrowser })
   useEffect(() => {
     let live = true;
     api.get<{ key: string | null }>("/me/push").then(
-      async (r) => {
+      (r) => {
         if (!live || r.key === null) return;
-        const here = browser.supported() ? await browser.current().catch(() => null) : null;
-        if (!live) return;
-        setKey(r.key);
-        setOn(here !== null);
+        const found = r.key;
+        const here = browser.supported() ? browser.current().catch(() => null) : Promise.resolve(null);
+        void here.then((address) => {
+          if (!live) return;
+          setKey(found);
+          setOn(address !== null);
+        });
       },
       () => undefined,
     );
