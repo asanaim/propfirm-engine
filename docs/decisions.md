@@ -2658,11 +2658,43 @@ consistency with FTMO.
   marketing message (D-15.54): it offers nothing and shows only in the
   signed in portal, so the marketing choices do not switch it off.
 - Left open for the owner: which review page to use, and whether to ask
-  every trader whose account ended as well. The large review sites (Google
-  and Trustpilot among them) forbid asking only the customers likely to be
-  pleased, and asking only after a paid payout may be read that way.
+  every trader whose account ended as well (decided in D-15.57). The large
+  review sites (Google and Trustpilot among them) forbid asking only the
+  customers likely to be pleased, and asking only after a paid payout may
+  be read that way.
 Why: a trader who was just paid is the most likely to write a review, and
-public reviews are the cheapest trust signal a new firm can earn. Nothing is paid or offered, so no review is
-bought and the cost is nil. The pause after each answer keeps the request
+public reviews are the cheapest trust signal a new firm can earn. Nothing
+is paid or offered, so no review is bought and the cost is nil. The pause after each answer keeps the request
 from becoming a nuisance, and an empty page setting keeps it off until the
 owner chooses the site.
+
+D-15.57, review requests also after an account ends, with the trader's
+choice (owner, 11 Dec 2026: "Also ask ended accounts and keep an optional
+consent.", answering the question left open in D-15.56).
+- An account that ended in a breach is an occasion for the request, as a
+  paid payout is: the home page asks about the trader's latest occasion of
+  either kind within `show_days`. The account ended when the engine's
+  breach reached the customer records (the `account_breached` notice, at
+  the time it was written). The notice reads "Your account ACC... has
+  ended." with the same honest-review wording and nothing offered.
+- A void (rule abuse) is not an occasion: it ends in a finding against the
+  trader, not in trading, and the dispute route is the place for it.
+- Answers are one per payout or per account (`review_answers` now holds
+  `po` or `acc`, exactly one of them). An answer about either kind starts
+  the `gap_days` pause for both.
+- The optional consent: a trader can turn review requests off, and back on,
+  on the profile page, or with "Don't ask again" on the notice itself. Each
+  choice is an append-only record (`review_choices`), the latest stands;
+  turning off hides the request at once. `[reviews] ask_default` (true) is
+  what applies to a trader who never chose: asked until they turn it off.
+  Set it to false to ask only traders who turned requests on.
+- Both tables are in migration 50, which was not yet merged, so no second
+  migration is needed.
+Why: asking after a breach too keeps the request from being selective,
+which the review sites forbid and could remove reviews for; a firm whose
+reviews are removed loses more than a few critical reviews cost. The
+request is a notice inside the signed in portal, not an email or a push,
+so it is not electronic marketing and needs no prior consent; asking by
+default with an easy way to stop keeps the number of reviews up at no
+cost, and the setting lets the owner switch to asking only those who opt
+in.

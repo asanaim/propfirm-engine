@@ -252,19 +252,22 @@ export function MarketingNotices() {
   );
 }
 
-/** A request for a review after a paid payout (D-15.56): the firm's review
-page, the same for every trader, with nothing about the trader in it. */
+/** A request for a review after a paid payout or an account that ended in
+a breach (D-15.56, D-15.57): the firm's review page, the same for every
+trader, with nothing about the trader in it. */
 export interface ReviewRequest {
-  po: string;
-  paid_at: number;
-  amount_cents: number;
+  kind: "payout" | "account";
+  ref: string;
+  at: number;
+  amount_cents: number | null;
   url: string;
 }
 
-/** The review request on the home page (plan section 11, line 4; D-15.56):
-shown after a payout is paid, honest reviews asked for, nothing offered.
-Opening the page or choosing "Not now" is recorded, so it is not asked
-again for that payout. */
+/** The review request on the home page (plan section 11, line 4; D-15.56,
+D-15.57): shown after a payout is paid or an account ends, honest reviews
+asked for, nothing offered. Opening the page or choosing "Not now" is
+recorded, so it is not asked again for that payout or account; "Don't ask
+again" turns requests off, as on the profile page. */
 export function ReviewNotice() {
   const t = useT();
   const api = useApi();
@@ -282,27 +285,57 @@ export function ReviewNotice() {
     };
   }, [api]);
   if (request === null) return null;
-  const answer = (value: "opened" | "dismissed") => {
+  const hide = () => {
     // after the click, so the review page still opens from the link
     window.setTimeout(() => {
       setRequest(null);
     }, 0);
-    api.post(`/me/review-request/${request.po}`, { answer: value }).catch(() => undefined);
   };
+  const answer = (value: "opened" | "dismissed") => {
+    hide();
+    api.post(`/me/review-request/${request.ref}`, { answer: value }).catch(() => undefined);
+  };
+  const stop = () => {
+    hide();
+    api.put("/me/review-choice", { wanted: false }).catch(() => undefined);
+  };
+  const heading =
+    request.kind === "payout" && request.amount_cents !== null
+      ? t("Your payout of {amount} was paid.", { amount: formatCents(request.amount_cents) })
+      : t("Your account {acc} has ended.", { acc: request.ref });
   return (
     <Notice tone="info">
-      <strong>{t("Your payout of {amount} was paid.", { amount: formatCents(request.amount_cents) })}</strong>
+      <strong>{heading}</strong>
       <p>{t("Would you tell other traders how it went? An honest review helps them, good or bad. Nothing is offered for it.")}</p>
       <p>
-        <a className="button" href={request.url} target="_blank" rel="noopener noreferrer" onClick={() => {
+        <a
+          className="button"
+          href={request.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={() => {
             answer("opened");
-          }}>
+          }}
+        >
           {t("Write a review")}
         </a>{" "}
-        <button type="button" className="button button-secondary" onClick={() => {
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => {
             answer("dismissed");
-          }}>
+          }}
+        >
           {t("Not now")}
+        </button>{" "}
+        <button
+          type="button"
+          className="button button-secondary"
+          onClick={() => {
+            stop();
+          }}
+        >
+          {t("Don't ask again")}
         </button>
       </p>
     </Notice>

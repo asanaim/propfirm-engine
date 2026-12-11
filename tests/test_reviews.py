@@ -1,21 +1,26 @@
-"""The review request after a paid payout (plan section 11, line 4;
-D-15.56): which payout is asked about, when it stops showing, the pause
-after an answer, and the policy section."""
+"""The review request after a paid payout or an account that ended in a
+breach (plan section 11, line 4; D-15.56, D-15.57): which occasion is asked
+about, when it stops showing, the pause after an answer, the trader's
+choice, and the policy section."""
 
 import tomllib
 from typing import Any
 
 import pytest
 
-from propfirm.customers.reviews import ANSWERS, DAY_MS, Answer, Paid, due
+from propfirm.customers.reviews import ANSWERS, DAY_MS, KINDS, Answer, Occasion, asked, due
 from propfirm.policy import DEFAULT_POLICY, Policy, PolicyError, ReviewsPolicy, parse_policy
 
 NOW = 1_800_000_000_000
 SHOW, GAP = 14, 90
 
 
-def _paid(po: str, days_ago: float, cents: int = 50_000) -> Paid:
-    return Paid(po, NOW - int(days_ago * DAY_MS), cents)
+def _paid(po: str, days_ago: float, cents: int = 50_000) -> Occasion:
+    return Occasion("payout", po, NOW - int(days_ago * DAY_MS), cents)
+
+
+def _ended(acc: str, days_ago: float) -> Occasion:
+    return Occasion("account", acc, NOW - int(days_ago * DAY_MS))
 
 
 def _answer(po: str, days_ago: float) -> Answer:
@@ -49,12 +54,12 @@ def test_a_tie_on_the_paid_time_goes_to_the_larger_number() -> None:
 def test_the_request_shows_for_show_days_and_then_stops() -> None:
     edge = _paid("PO00000001", SHOW)  # exactly show_days ago: still shown
     assert due([edge], [], NOW, SHOW, GAP) == edge
-    late = Paid("PO00000001", NOW - SHOW * DAY_MS - 1, 50_000)
+    late = Occasion("payout", "PO00000001", NOW - SHOW * DAY_MS - 1, 50_000)
     assert due([late], [], NOW, SHOW, GAP) is None
 
 
 def test_a_payout_paid_after_now_is_not_asked_about() -> None:
-    ahead = Paid("PO00000001", NOW + 1, 50_000)
+    ahead = Occasion("payout", "PO00000001", NOW + 1, 50_000)
     assert due([ahead], [], NOW, SHOW, GAP) is None
 
 
@@ -86,6 +91,34 @@ def test_the_same_inputs_give_the_same_answer() -> None:
     assert all(due(list(reversed(paid)), answers, NOW, SHOW, GAP) == first for _ in range(3))
 
 
+def test_an_account_that_ended_is_asked_about() -> None:
+    ended = _ended("ACC00000001", 0)
+    assert due([ended], [], NOW, SHOW, GAP) == ended
+    assert ended.kind in KINDS and ended.amount_cents is None
+
+
+def test_the_latest_occasion_wins_whatever_its_kind() -> None:
+    paid, ended = _paid("PO00000001", 3), _ended("ACC00000002", 1)
+    assert due([paid, ended], [], NOW, SHOW, GAP) == ended
+    later = _paid("PO00000003", 0.5)
+    assert due([ended, later, paid], [], NOW, SHOW, GAP) == later
+
+
+def test_an_answered_account_is_never_asked_about_again() -> None:
+    ended = _ended("ACC00000001", 1)
+    assert due([ended], [_answer("ACC00000001", 1)], NOW, SHOW, 0) is None
+
+
+def test_an_answer_about_a_payout_pauses_requests_about_accounts() -> None:
+    ended = _ended("ACC00000002", 1)
+    assert due([ended], [_answer("PO00000001", 10)], NOW, SHOW, GAP) is None
+
+
+def test_the_trader_choice_beats_the_default() -> None:
+    assert asked(None, True) and not asked(None, False)
+    assert asked(True, False) and not asked(False, True)
+
+
 # --- the policy section ------------------------------------------------------------------
 
 
@@ -97,7 +130,7 @@ def _with_reviews(section: dict[str, Any] | None) -> Policy:
     return parse_policy(data)
 
 
-FULL = {"url": "", "show_days": 14, "gap_days": 90}
+FULL = {"url": "", "show_days": 14, "gap_days": 90, "ask_default": True}
 PAGE = "https://www.trustpilot.com/evaluate/pipridge.com"
 
 
@@ -105,12 +138,14 @@ def test_the_policy_file_asks_nobody_until_an_owner_sets_the_page() -> None:
     assert _with_reviews(None).reviews == ReviewsPolicy()
     data: dict[str, Any] = tomllib.loads(DEFAULT_POLICY.read_text("utf-8"))
     read = parse_policy(data).reviews
-    assert read == ReviewsPolicy() and read.url == "" and not read.on
+    assert read == ReviewsPolicy() and read.url == "" and not read.on and read.ask_default
 
 
 def test_the_section_is_read() -> None:
-    read = _with_reviews({**FULL, "url": PAGE, "show_days": 7, "gap_days": 0}).reviews
-    assert read == ReviewsPolicy(url=PAGE, show_days=7, gap_days=0) and read.on
+    section = {**FULL, "url": PAGE, "show_days": 7, "gap_days": 0, "ask_default": False}
+    read = _with_reviews(section).reviews
+    assert read == ReviewsPolicy(url=PAGE, show_days=7, gap_days=0, ask_default=False)
+    assert read.on
 
 
 @pytest.mark.parametrize(
@@ -153,6 +188,7 @@ def test_any_other_address_is_refused(url: str) -> None:
         {"gap_days": -1},
         {"gap_days": 366},
         {"url": 5},
+        {"ask_default": "yes"},
         {"reward": "none"},  # unknown key
     ],
 )

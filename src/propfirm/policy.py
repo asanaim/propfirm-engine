@@ -473,17 +473,21 @@ MAX_REVIEW_URL = 200
 
 @dataclass(frozen=True, slots=True)
 class ReviewsPolicy:
-    """A request for a review after a paid payout (build plan section 11,
-    line 4; D-15.56): a portal notice with the link, no reward offered.
-    `url`: the public review page the notice opens; empty, the default,
-    asks nobody, so nothing shows until an owner sets the firm's page.
-    `show_days`: how long after the payout was paid the notice shows, 1 to
-    60. `gap_days`: after a trader opens or dismisses a request, no new one
-    for this many days, 0 to 365."""
+    """A request for a review after a paid payout or an account that ended
+    in a breach (build plan section 11, line 4; D-15.56, D-15.57): a portal
+    notice with the link, no reward offered. `url`: the public review page
+    the notice opens; empty, the default, asks nobody, so nothing shows
+    until an owner sets the firm's page. `show_days`: how long after the
+    payout was paid or the account ended the notice shows, 1 to 60.
+    `gap_days`: after a trader opens or dismisses a request, no new one for
+    this many days, 0 to 365. `ask_default`: whether a trader who never
+    chose on the profile page is asked (true: asked until they turn it
+    off; false: asked only once they turn it on)."""
 
     url: str = ""
     show_days: int = 14
     gap_days: int = 90
+    ask_default: bool = True
 
     @property
     def on(self) -> bool:
@@ -1282,6 +1286,7 @@ def _reviews(t: _Table) -> ReviewsPolicy:
         url=t.text("url", allow_empty=True),
         show_days=t.integer("show_days", 1),
         gap_days=t.integer("gap_days"),
+        ask_default=t.boolean("ask_default"),
     )
     t.done()
     return policy
