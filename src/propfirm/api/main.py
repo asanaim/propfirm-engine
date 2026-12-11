@@ -83,6 +83,7 @@ from propfirm.customers.providers import (
     SandboxScreener,
     Screener,
 )
+from propfirm.customers.push import HttpPushSender, Pushes, PushStore, SettingsKeys
 from propfirm.customers.rails import NoDefaultRail, Rails, SandboxRail
 from propfirm.customers.receipts import Receipts
 from propfirm.customers.reconciliation import Reconciliations
@@ -99,6 +100,7 @@ from propfirm.customers.subscribers import Subscribers
 from propfirm.customers.support import Support
 from propfirm.customers.transfers import NoPayoutRail, Transfers, WithdrawalRails
 from propfirm.customers.trials import Trials
+from propfirm.customers.webpush import SandboxPushSender, subject_from
 from propfirm.journal.stream import InputStreamWriter
 from propfirm.newsfeed.alerts import SourceAlerts, SourceStore
 from propfirm.newsfeed.collector import Collector, collect_forever
@@ -202,6 +204,7 @@ async def _lifecycle_forever(
     stale: StalePrice | None = None,
     newsletter: Newsletter | None = None,
     statements: Statements | None = None,
+    pushes: Pushes | None = None,
 ) -> None:
     while True:
         await asyncio.sleep(LIFECYCLE_S)
@@ -300,6 +303,11 @@ async def _lifecycle_forever(
                 await notifications.advance(now_ms())  # security emails not sent yet
             except Exception:  # retried next round
                 log.exception("sending notices failed")
+        if pushes is not None:
+            try:  # the same notices to the browsers turned on (AC12, D-15.42)
+                await pushes.advance(now_ms())
+            except Exception:  # retried next round
+                log.exception("pushing notices failed")
         if onboarding is None:
             continue
         try:
@@ -461,6 +469,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             if mailer
             else None
         )
+        # browser notifications: off until the push key pair is approved and
+        # switched on in the Office (AC12, D-15.42); no setting here
+        pushes = Pushes(
+            PushStore(pool, config.customer_schema),
+            SettingsKeys(settings, vault),
+            SandboxPushSender() if config.sandbox else HttpPushSender(http),
+            subject_from(config.public_url),
+        )
         scaling = Scaling(pool, config.customer_schema, settings, live, gateway)
         trials = Trials(customers, settings, live, gateway)
         referrals = Referrals(pool, config.customer_schema, settings)
@@ -609,6 +625,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                     stale,
                     newsletter,
                     statements,
+                    pushes,
                 )
             )
         )
@@ -687,6 +704,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             claims=claims,
             support=support,
             statements=statements,
+            push=pushes,
             accounts=customers,
             audit=AuditStore(pool, config.audit_schema),
             client_ip_header=config.client_ip_header,

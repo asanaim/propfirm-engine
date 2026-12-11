@@ -2081,3 +2081,48 @@ platform already backs up costs nothing and keeps the two person rule over
 what the public sees. Images are small and few, so the database is the
 cheapest store; a CDN can be put in front later without changing the
 addresses.
+
+D-15.42, browser notifications beside the emails (11 Dec 2026; rule AC12,
+build plan Table B). The owner chose browser push and email for trader
+alerts, over SMS (11 Dec 2026, his answer to the three options: browser
+push, SMS through Amazon, email only). This settles the outline's open SMS
+and push providers (functional outline M23): no SMS for now; push is Web
+Push, sent by the platform itself.
+- What is pushed: every notice the email outbox already holds for a trader
+  (wallet changed, stage passed, ticket answered, purchase paid, account
+  breached or voided, customer blocked, refund approved, chargeback
+  recorded, payout update), to each browser the trader turned on before
+  the notice was written. The title is the email's subject, then one fixed
+  line ("Open the portal for the details.") and the portal page a tap
+  opens; no figure or detail beyond the subject leaves the platform. The
+  weekly statement stays email only. The email is still sent and is the
+  record; push is an extra channel.
+- How: RFC 8291 encryption and RFC 8292 (VAPID) signing in
+  `customers/webpush.py`, checked against the RFC's own example. Sent only
+  to the browsers' push services (Google, Mozilla, Apple, Microsoft hosts),
+  over HTTPS, without following redirects. A notice not sent within a day
+  is dropped, so switching push on never floods a phone; a failure is tried
+  again after a minute, at most five times; a browser its push service
+  says is gone (404, 410) is ended. Every attempt is recorded, append-only
+  (customers migration 46).
+- Off until the owner adds the key: push is the fourth extension slot
+  (`push`, provider `webpush`, AC22). Its private key is the slot's secret,
+  sealed like a payment method's and approved by an owner (AC02, AC14);
+  the public key is its public id, switched on by a proposal a second
+  person approves (AC00), and refused unless it matches the private key.
+  No key is made, kept or shipped in the code, and nothing changes in the
+  deployment: no new variable, service or account. Until both are in force
+  `/me/push` gives no key, the portal shows no switch and nothing is sent.
+  The contact named in each signature is the portal's own HTTPS address.
+- The trader: a "Browser notifications" card on the profile page turns them
+  on or off for this browser (at most ten browsers each); a browser another
+  trader turns on moves to them. iPhones and iPads get them once the portal
+  is added to the home screen (iOS 16.4 and later), so the portal now has
+  a web app manifest; its service worker only shows notifications and
+  caches nothing. Erasure (AC27) blanks a trader's push addresses and ends
+  them.
+Why: browser push costs nothing per message and needs no provider account
+or monthly fee, unlike SMS (a US number alone is $2 to $10 a month before
+per-message charges). FTMO alerts its traders through its mobile app;
+browser push gives a like alert on phone and desktop without an app store.
+SMS can be added later as a fifth slot if the owner decides so.

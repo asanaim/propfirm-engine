@@ -25,9 +25,15 @@ const ABOUT: Record<string, { title: string; id: string; help: string }> = {
     help: "Cloudflare Turnstile on public forms (the newsletter form). Free. Its secret key is approved first, then the captcha is switched on.",
   },
   analytics: { title: "Analytics", id: "Web Analytics token", help: "Cloudflare Web Analytics: page views without cookies. Free." },
+  push: {
+    title: "Browser notifications",
+    id: "Web Push public key",
+    help: "Traders who turn them on get the account, payout and ticket emails as browser notifications too. Free, no provider account. Make one P-256 key pair (VAPID) yourself: the private key is the secret, approved by an owner first; then switch push on with its public key.",
+  },
 };
 
-/** Extensions (rule AC22, D-15.3): live chat, captcha and analytics. Each
+/** Extensions (rule AC22, D-15.3): live chat, captcha, analytics and
+browser notifications (AC12, D-15.42). Each
 change is a proposal a second admin or owner approves (an owner, for a
 secret); a secret is
 encrypted at once and never shown again. */

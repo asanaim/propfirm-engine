@@ -1,20 +1,24 @@
-"""Extensions: live chat, captcha and analytics (rule AC22; D-15.3).
+"""Extensions: live chat, captcha, analytics and push (rule AC22; D-15.3).
 
 One slot each, with one provider each, chosen for the lowest cost:
 - chat: Crisp (free plan), configured by its public website id;
 - captcha: Cloudflare Turnstile (free, no puzzle for most visitors), by its
   public site key and its secret key;
 - analytics: Cloudflare Web Analytics (free, no cookies, so no consent
-  banner), by its public beacon token.
+  banner), by its public beacon token;
+- push: browser notifications (Web Push, free, no provider account; rule
+  AC12, D-15.42), by the firm's own key pair: its public key, and its
+  private key as the secret.
 
 An extension is switched on, off or reconfigured through a settings
 proposal that a second admin or owner approves (AC00). Its secret (the
-captcha's secret key) is write-only and encrypted like a payment method's
-(AC14), under `ext-captcha` / `secret_key`; like any secret, an owner
-approves it (AC02).
+captcha's secret key, the push private key) is write-only and encrypted
+like a payment method's (AC14), under `ext-<slot>` / its name; like any
+secret, an owner approves it (AC02).
 
 The portal's content security policy names these providers' hosts only;
-a slot with another provider would need that policy changed too.
+a slot with another provider would need that policy changed too. Push loads
+no script: the portal's own service worker shows the notifications.
 """
 
 import re
@@ -25,15 +29,25 @@ from typing import Any
 from propfirm.policy import PolicyError
 
 EXTENSION = "extension"
-PROVIDERS = {"chat": "crisp", "captcha": "turnstile", "analytics": "cloudflare"}
+PROVIDERS = {
+    "chat": "crisp",
+    "captcha": "turnstile",
+    "analytics": "cloudflare",
+    "push": "webpush",
+}
+# the slots the portal loads a provider's script for (its public view)
+SCRIPT_SLOTS = ("chat", "captcha", "analytics")
 # each provider's public id: a Crisp website id (a UUID), a Turnstile site
-# key, a Cloudflare Web Analytics token
+# key, a Cloudflare Web Analytics token, a Web Push public key (an
+# uncompressed P-256 point, base64url without padding)
 PUBLIC_ID = {
     "crisp": re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"),
     "turnstile": re.compile(r"[0-9]x[0-9A-Za-z_-]{10,64}"),
     "cloudflare": re.compile(r"[0-9a-f]{32}"),
+    "webpush": re.compile(r"B[A-Za-z0-9_-]{86}"),
 }
-SECRETS = {"captcha": "secret_key"}  # the slots with a secret, and its name
+# the slots with a secret, and its name
+SECRETS = {"captcha": "secret_key", "push": "private_key"}
 
 
 def secret_owner(slot: str) -> str:
@@ -79,13 +93,14 @@ def extensions_in_force(settings: Iterable[object]) -> dict[str, Extension]:
 
 
 def public_view(extensions: Mapping[str, Extension]) -> dict[str, Any]:
-    """What the portal reads (public): the enabled slots and their public
-    ids; never a secret."""
+    """What the portal reads (public): the enabled script slots and their
+    public ids; never a secret. Push is not here: a signed-in trader reads
+    its key from /me/push."""
     return {
         slot: (
             {"provider": e.provider, "public_id": e.public_id}
             if (e := extensions.get(slot)) is not None and e.enabled
             else None
         )
-        for slot in PROVIDERS
+        for slot in SCRIPT_SLOTS
     }

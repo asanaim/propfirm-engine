@@ -56,4 +56,33 @@ describe("extensions (rule AC22)", () => {
       expect(put[1]).toEqual(["/admin/extensions/captcha/secret", { value: "0x4AAAsecret", reason: "turnstile key" }]);
     });
   });
+
+  it("sets up browser notifications: the private key first, then the public key (AC12)", async () => {
+    const put: [string, unknown][] = [];
+    const push = { provider: "webpush", enabled: false, public_id: "", secret: false };
+    const api: Api = {
+      get: <T,>() => Promise.resolve({ push } as T),
+      post: () => Promise.reject(new Error("no")),
+      put: <T,>(path: string, body: unknown) => {
+        put.push([path, body]);
+        return Promise.resolve({} as T);
+      },
+    };
+    render(
+      <AdminContext dataProvider={testDataProvider()}>
+        <BackOfficeContext.Provider value={{ api, manager: {} as UserManager }}>
+          <ExtensionsPage />
+        </BackOfficeContext.Provider>
+      </AdminContext>,
+    );
+    expect(await screen.findByText("Browser notifications")).toBeInTheDocument();
+    expect(screen.getByLabelText("Web Push public key")).toBeInTheDocument();
+    expect(warning(push)).toMatch(/secret key first/);
+    fireEvent.change(screen.getByLabelText("Secret key (not set)"), { target: { value: "private" } });
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "push key" } });
+    fireEvent.click(screen.getByRole("button", { name: "Propose secret" }));
+    await waitFor(() => {
+      expect(put[0]).toEqual(["/admin/extensions/push/secret", { value: "private", reason: "push key" }]);
+    });
+  });
 });

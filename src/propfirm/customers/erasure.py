@@ -301,6 +301,12 @@ class Erasures:
                 (),
             ),
             (
+                "push_subscriptions",
+                f"UPDATE {s}.push_subscriptions SET endpoint = 'erased', p256dh = '', "
+                f"auth = '' WHERE cif = $1",
+                (),
+            ),
+            (
                 "testimonials",
                 f"UPDATE {s}.testimonials SET quote = '', name = $2 WHERE cif = $1",
                 (ERASED_NAME,),
@@ -331,6 +337,15 @@ class Erasures:
         erased: dict[str, int] = {}
         for table, sql, args in steps:
             erased[table] = _count(await conn.execute(sql, cif, *args))
+        # a browser erased is no longer sent anything (rule AC12)
+        await conn.execute(
+            f"INSERT INTO {s}.push_subscription_ends (psb, reason, ended_at) "
+            f"SELECT psb, 'erased', $2::bigint FROM {s}.push_subscriptions p "
+            f"WHERE p.cif = $1 AND NOT EXISTS "
+            f"(SELECT 1 FROM {s}.push_subscription_ends e WHERE e.psb = p.psb)",
+            cif,
+            now,
+        )
         # a testimonial still shown leaves the site (rule AC09)
         await conn.execute(
             f"INSERT INTO {s}.testimonial_withdrawals (testimonial, at) "
