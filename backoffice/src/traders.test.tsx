@@ -120,7 +120,9 @@ describe("the trader lists (rule AC19)", () => {
 
   it("shows a file from before login history without the section's rows", async () => {
     const asked: string[] = [];
-    const older: TraderFile = { ...FILE, sign_ins: undefined, sign_in_window: undefined };
+    const older: TraderFile = { ...FILE };
+    delete older.sign_ins;
+    delete older.sign_in_window;
     const api: Api = {
       get: <T,>(path: string) => {
         asked.push(path);
