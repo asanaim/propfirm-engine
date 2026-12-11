@@ -25,7 +25,7 @@ interface TicketRow {
 
 interface TxRow {
   ref: string;
-  type: "purchase" | "payout";
+  type: string;
   cif: string;
   amount_cents: number;
   status: string;
@@ -41,11 +41,17 @@ export function ticketHits(rows: readonly TicketRow[]): Hit[] {
   return rows.map((t) => ({ label: `${t.tkt} · ${t.subject} · ${t.status}`, group: "Ticket", path: `/tickets?open=${t.tkt}`, icon: "tickets" }));
 }
 
+/** "chargeback_fee" as "Chargeback fee". */
+function kindLabel(type: string): string {
+  const words = type.replaceAll("_", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /** Money movements as hits: kind, reference, amount, trader and status;
 they open the transaction log at that one movement. */
 export function transactionHits(rows: readonly TxRow[]): Hit[] {
   return rows.map((r) => ({
-    label: `${r.type === "payout" ? "Payout" : "Purchase"} ${r.ref} · ${money(r.amount_cents)} · ${r.cif} · ${r.status}`,
+    label: `${kindLabel(r.type)} ${r.ref} · ${money(r.amount_cents)} · ${r.cif} · ${r.status}`,
     group: "Transaction",
     path: `/transactions?ref=${r.ref}`,
     icon: "transactions",

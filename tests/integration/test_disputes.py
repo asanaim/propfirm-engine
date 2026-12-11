@@ -1,13 +1,15 @@
 """Refunds and chargebacks (D-14.22) through real records: a part refund
 leaves the account, a full one ends it; a chargeback ends the account,
 opens a case, takes back the commission and holds purchases until it is
-won; every step needs a second person; the books post each once."""
+won; every step needs a second person; the books post each once, and the
+transaction log shows every movement with the cash view's totals."""
 
 import asyncio
 from typing import Any
 
 import pytest
 
+from propfirm.customers.books import month_of
 from tests.integration.test_customers import ADULT, LITE_10K, eventually, platform
 
 pytestmark = pytest.mark.integration
@@ -35,6 +37,19 @@ def test_refunds_and_chargebacks(database_url: str, valkey_url: str, pg_schema: 
             await eventually(lambda: p.live.account(acc))
             price = int(first["price_cents"])
             url = f"/staff/orders/{first['ord']}/refunds"
+            started = p.clock()
+            # a proposal turned down moves no money
+            asked = await staff("POST", url, "admin-1", {"amount_cents": 500, "reason": "twice"})
+            assert asked.status_code == 201, asked.text
+            turned_down = (
+                await staff(
+                    "POST",
+                    f"/staff/refunds/{asked.json()['rfd']}/decision",
+                    "admin-2",
+                    {"approve": False, "reason": "already refunded"},
+                )
+            ).json()
+            assert turned_down["status"] == "rejected"
             part = await staff(
                 "POST", url, "admin-1", {"amount_cents": 1_000, "reason": "goodwill"}
             )
@@ -134,7 +149,54 @@ def test_refunds_and_chargebacks(database_url: str, valkey_url: str, pg_schema: 
             assert lines["income:chargebacks:lite"] == 0  # won back
             assert lines["expense:processor_fees"] == 1_500
             listed = (await staff("GET", "/staff/refunds", "admin-1")).json()
-            assert [r["status"] for r in listed] == ["approved", "approved"]
+            assert [r["status"] for r in listed] == ["approved", "approved", "rejected"]
+
+            # the transaction log (rule AC20, D-15.37): refunds, the
+            # chargeback, its fee and its return, counted as the cash view
+            log = "/staff/reports/transactions"
+            back = (await staff("GET", f"{log}?type=refund", "admin-1")).json()
+            refunded = [(r["status"], r["amount_cents"], r["direction"]) for r in back["rows"]]
+            assert sorted(refunded) == [
+                ("approved", 1_000, "out"),
+                ("approved", price - 1_000, "out"),
+                ("rejected", 500, "out"),
+            ]
+            assert back["totals"] == {"count": 3, "in_cents": 0, "out_cents": price}
+            assert {(r["cif"], r["acc"]) for r in back["rows"]} == {("CIF00000001", acc)}
+            no = next(r for r in back["rows"] if r["status"] == "rejected")
+            assert (no["ref"], no["settled_at"]) == (turned_down["rfd"], None)
+            assert no["remark"] == f"{first['ord']} twice"
+            one = (await staff("GET", f"{log}?ref={rfd}", "admin-1")).json()
+            assert [(r["ref"], r["amount_cents"]) for r in one["rows"]] == [(rfd, 1_000)]
+            case = (await staff("GET", f"{log}?ref={cbk['cbk']}", "admin-1")).json()
+            moves = [
+                (r["type"], r["direction"], r["amount_cents"], r["status"]) for r in case["rows"]
+            ]
+            assert sorted(moves) == [
+                ("chargeback", "out", price, "won"),
+                ("chargeback_fee", "out", 1_500, "won"),
+                ("chargeback_won", "in", price, "won"),
+            ]
+            assert case["totals"] == {"count": 3, "in_cents": price, "out_cents": price + 1_500}
+            assert {(r["cif"], r["acc"]) for r in case["rows"]} == {("CIF00000002", acc2)}
+            assert case["rows"][0]["type"] == "chargeback_won"  # decided last: newest
+            fee = next(r for r in case["rows"] if r["type"] == "chargeback_fee")
+            assert fee["remark"] == f"{order['ord']} case dispute-42 processor fee"
+            won_back = (await staff("GET", f"{log}?status=won", "admin-1")).json()
+            assert won_back["totals"]["count"] == 3
+            # the same money as the income statement's cash view
+            months = f"?from={month_of(started)}&to={month_of(p.clock())}&view=cash"
+            cash = (await staff("GET", f"/staff/books/income-statement{months}", "admin-1")).json()
+            totals = [r for r in cash["rows"] if r["product"] == "all"]
+            refunds_paid = sum(r["refunds_paid"] for r in totals)
+            charged_back = sum(r["chargebacks"] for r in totals)
+            assert (refunds_paid, charged_back) == (price, 1_500)
+            assert back["totals"]["out_cents"] == refunds_paid
+            assert case["totals"]["out_cents"] - case["totals"]["in_cents"] == charged_back
+            bought = (await staff("GET", f"{log}?type=purchase", "admin-1")).json()
+            assert bought["totals"]["in_cents"] == sum(r["received"] for r in totals)
+            csv_text = (await staff("GET", f"{log}/export?ref={cbk['cbk']}", "admin-1")).text
+            assert len(csv_text.strip().split("\r\n")) == 4  # the header and three rows
             assert [
                 c["status"] for c in (await staff("GET", "/staff/chargebacks", "admin-1")).json()
             ] == ["won"]

@@ -16359,7 +16359,7 @@
   },
   "/staff/reports/transactions": {
    "get": {
-    "description": "The transaction log (rule AC20): purchases (money in) and payouts\n(money out), newest first, filtered by type, status, trader, remark,\ntime (epoch ms, `until` excluded), reference (ORD or PO) and exact\namount in cents (rule AC06); totals count money once settled.",
+    "description": "The transaction log (rule AC20): purchases (money in), payouts,\nrefunds, chargebacks and their processor fees (money out) and won\nchargebacks (money in), newest first, filtered by type, status,\ntrader, remark, time (epoch ms, `until` excluded), reference (ORD,\nPO, RFD or CBK) and exact amount in cents (rule AC06); totals count\nmoney as the books' cash view does (D-15.37).",
     "operationId": "transaction_log_staff_reports_transactions_get",
     "parameters": [
      {
@@ -16371,7 +16371,11 @@
         {
          "enum": [
           "purchase",
-          "payout"
+          "payout",
+          "refund",
+          "chargeback",
+          "chargeback_fee",
+          "chargeback_won"
          ],
          "type": "string"
         },
@@ -16399,7 +16403,12 @@
           "debited",
           "sent",
           "denied",
-          "cancelled"
+          "cancelled",
+          "proposed",
+          "rejected",
+          "open",
+          "won",
+          "lost"
          ],
          "type": "string"
         },
@@ -16486,7 +16495,7 @@
       "schema": {
        "anyOf": [
         {
-         "pattern": "^(ORD|PO)[0-9]{8}$",
+         "pattern": "^(ORD|PO|RFD|CBK)[0-9]{8}$",
          "type": "string"
         },
         {
@@ -16595,7 +16604,11 @@
         {
          "enum": [
           "purchase",
-          "payout"
+          "payout",
+          "refund",
+          "chargeback",
+          "chargeback_fee",
+          "chargeback_won"
          ],
          "type": "string"
         },
@@ -16623,7 +16636,12 @@
           "debited",
           "sent",
           "denied",
-          "cancelled"
+          "cancelled",
+          "proposed",
+          "rejected",
+          "open",
+          "won",
+          "lost"
          ],
          "type": "string"
         },
@@ -16710,7 +16728,7 @@
       "schema": {
        "anyOf": [
         {
-         "pattern": "^(ORD|PO)[0-9]{8}$",
+         "pattern": "^(ORD|PO|RFD|CBK)[0-9]{8}$",
          "type": "string"
         },
         {

@@ -98,6 +98,9 @@ describe("Ctrl+K search (rule AC06)", () => {
     expect(recordHit("CIF00000007", ADMIN)?.path).toBe(`/cases?filter=${encodeURIComponent('{"cif":"CIF00000007"}')}`);
     expect(recordHit("ord00000003", ADMIN)).toEqual({ label: "Purchase ORD00000003", group: "Record", path: "/transactions?ref=ORD00000003", icon: "transactions" });
     expect(recordPath("ORD00000003")).toBe("/transactions?ref=ORD00000003");
+    expect(recordHit("rfd00000004", ADMIN)).toEqual({ label: "Refund RFD00000004", group: "Record", path: "/transactions?ref=RFD00000004", icon: "transactions" });
+    expect(recordHit("CBK00000005", ADMIN)?.path).toBe("/transactions?ref=CBK00000005");
+    expect(recordPath("CBK00000005")).toBe("/transactions?ref=CBK00000005");
     expect(recordHit("PO123", ADMIN)).toBeNull();
     expect(recordHit("XX00000001", ADMIN)).toBeNull();
     expect(recordHit("PO00000042", screensFor([]))).toBeNull();
@@ -204,6 +207,8 @@ describe("search suggestions", () => {
     const moves = transactionHits([{ ref: "PO00000002", type: "payout", cif: "CIF00000001", amount_cents: 25050, status: "paid" }]);
     expect(moves[0]?.label).toBe("Payout PO00000002 · 250.50 USD · CIF00000001 · paid");
     expect(moves[0]?.path).toBe("/transactions?ref=PO00000002");
+    const fee = transactionHits([{ ref: "CBK00000001", type: "chargeback_fee", cif: "CIF00000002", amount_cents: 1_500, status: "lost" }]);
+    expect(fee[0]?.label).toBe("Chargeback fee CBK00000001 · 15.00 USD · CIF00000002 · lost");
     expect(grouped([...tickets, ...moves]).map((h) => h.group)).toEqual(["Transaction", "Ticket"]);
   });
 });

@@ -98,6 +98,7 @@ from propfirm.customers.corrections import CorrectionRefused, Corrections
 from propfirm.customers.countries import alpha2
 from propfirm.customers.directory import (
     SEGMENTS,
+    TX_REF_PATTERN,
     TX_STATUSES,
     TX_TYPES,
     TxFilter,
@@ -1812,10 +1813,10 @@ PAYOUT_STATUS = Literal[
     "requested", "approved", "debited", "sent", "paid", "denied", "cancelled", "failed"
 ]
 CASE_STATUSES = Literal["open", "decision_pending", "actioning", "closed"]
-TX_TYPE = Literal["purchase", "payout"]
+TX_TYPE = Literal["purchase", "payout", "refund", "chargeback", "chargeback_fee", "chargeback_won"]
 TX_STATUS = Literal[
     "pending", "paid", "provisioned", "failed", "requested", "approved", "debited", "sent",
-    "denied", "cancelled",
+    "denied", "cancelled", "proposed", "rejected", "open", "won", "lost",
 ]  # fmt: skip
 assert set(get_args(TX_TYPE)) == set(TX_TYPES) and set(get_args(TX_STATUS)) == set(TX_STATUSES)
 EXPORT_LIMIT = 10_000
@@ -4340,7 +4341,7 @@ def create_app(
             raise HTTPException(status_code=503, detail="reports not available")
         return deps.reports
 
-    TxRef = Annotated[str | None, Query(pattern=r"^(ORD|PO)[0-9]{8}$")]
+    TxRef = Annotated[str | None, Query(pattern=TX_REF_PATTERN)]
     TxAmount = Annotated[int | None, Query(ge=0, le=MAX_SEARCH_CENTS)]
 
     def _tx_filter(
@@ -4370,10 +4371,12 @@ def create_app(
         limit: Annotated[int, Query(ge=1, le=500)] = 100,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> dict[str, Any]:
-        """The transaction log (rule AC20): purchases (money in) and payouts
-        (money out), newest first, filtered by type, status, trader, remark,
-        time (epoch ms, `until` excluded), reference (ORD or PO) and exact
-        amount in cents (rule AC06); totals count money once settled."""
+        """The transaction log (rule AC20): purchases (money in), payouts,
+        refunds, chargebacks and their processor fees (money out) and won
+        chargebacks (money in), newest first, filtered by type, status,
+        trader, remark, time (epoch ms, `until` excluded), reference (ORD,
+        PO, RFD or CBK) and exact amount in cents (rule AC06); totals count
+        money as the books' cash view does (D-15.37)."""
         f = _tx_filter(type, status, cif, remark, since, until, ref, amount_cents)
         return await _reports(deps).transactions(f, limit, offset)
 

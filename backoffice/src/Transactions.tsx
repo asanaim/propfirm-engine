@@ -7,8 +7,12 @@ import { useBackOffice } from "./context";
 import { money, parseCents, when } from "./format";
 import { useGet } from "./useGet";
 
-export const TYPES = ["purchase", "payout"] as const;
-export const STATUSES = ["pending", "paid", "provisioned", "failed", "requested", "approved", "debited", "sent", "denied", "cancelled"] as const;
+export const TYPES = ["purchase", "payout", "refund", "chargeback", "chargeback_fee", "chargeback_won"] as const;
+export const STATUSES = ["pending", "paid", "provisioned", "failed", "requested", "approved", "debited", "sent", "denied", "cancelled", "proposed", "rejected", "open", "won", "lost"] as const;
+/** A movement's kind as staff read it: "chargeback_fee" is "chargeback fee". */
+export const typeLabel = (type: string): string => type.replaceAll("_", " ");
+/** The references the log is searched by (rule AC06, D-15.37). */
+export const TX_REF = /^(ORD|PO|RFD|CBK)[0-9]{8}$/;
 
 export interface TxRow {
   ref: string;
@@ -41,7 +45,7 @@ export interface TxQuery {
   remark: string;
   from: string; // yyyy-mm-dd, UTC
   to: string; // yyyy-mm-dd, UTC, included
-  ref: string; // ORD or PO and 8 digits
+  ref: string; // ORD, PO, RFD or CBK and 8 digits
   amount: string; // an exact amount as typed, such as 250.00
 }
 
@@ -66,7 +70,7 @@ export function txParams(q: TxQuery): string {
   if (since !== null) p.set("since", String(since));
   if (until !== null) p.set("until", String(until + DAY));
   const ref = q.ref.trim().toUpperCase();
-  if (/^(ORD|PO)[0-9]{8}$/.test(ref)) p.set("ref", ref);
+  if (TX_REF.test(ref)) p.set("ref", ref);
   const cents = parseCents(q.amount);
   if (cents !== null) p.set("amount_cents", String(cents));
   return p.toString();
@@ -80,7 +84,7 @@ export function linkedQuery(params: URLSearchParams): TxQuery {
 }
 
 /** Reports (rule AC20): the transaction log with filters, totals and CSV
-export, and the email log. Proposal and approval history live under
+export, refunds and chargebacks included (D-15.37), and the email log. Proposal and approval history live under
 Setting changes and the Security log; login history is kept by Keycloak. */
 export function ReportsPage() {
   const [tab, setTab] = useState<"transactions" | "emails">("transactions");
@@ -121,7 +125,7 @@ function TransactionLog() {
               <MenuItem value="">All</MenuItem>
               {TYPES.map((t) => (
                 <MenuItem key={t} value={t}>
-                  {t}
+                  {typeLabel(t)}
                 </MenuItem>
               ))}
             </TextField>
@@ -134,8 +138,8 @@ function TransactionLog() {
               ))}
             </TextField>
             <TextField label="CIF" value={q.cif} onChange={set("cif")} size="small" placeholder="CIF00000001" />
-            <TextField label="Remark" value={q.remark} onChange={set("remark")} size="small" placeholder="product, code, failure" />
-            <TextField label="Reference" value={q.ref} onChange={set("ref")} size="small" placeholder="ORD00000001 or PO00000001" />
+            <TextField label="Remark" value={q.remark} onChange={set("remark")} size="small" placeholder="product, code, failure, reason" />
+            <TextField label="Reference" value={q.ref} onChange={set("ref")} size="small" placeholder="ORD, PO, RFD or CBK" />
             <TextField label="Amount" value={q.amount} onChange={set("amount")} size="small" placeholder="250.00" />
             <TextField label="From (UTC)" type="date" value={q.from} onChange={set("from")} size="small" slotProps={{ inputLabel: { shrink: true } }} />
             <TextField label="To (UTC)" type="date" value={q.to} onChange={set("to")} size="small" slotProps={{ inputLabel: { shrink: true } }} />
@@ -191,6 +195,19 @@ function ExportButton({ params }: { params: string }) {
   );
 }
 
+/** Where a movement's reference opens: a payout its record, a refund or a
+chargeback the Refunds and chargebacks screen; a purchase is shown as text. */
+export function refPath(r: Pick<TxRow, "ref" | "type">): string | null {
+  if (r.type === "payout") return `/payouts/${r.ref}/show`;
+  if (r.type === "purchase") return null;
+  return "/disputes";
+}
+
+function RefCell({ row }: { row: TxRow }) {
+  const path = refPath(row);
+  return path === null ? <>{row.ref}</> : <Link to={path}>{row.ref}</Link>;
+}
+
 function TxTable({ log }: { log: TxLog }) {
   return (
     <Card>
@@ -221,10 +238,12 @@ function TxTable({ log }: { log: TxLog }) {
               </TableHead>
               <TableBody>
                 {log.rows.map((r) => (
-                  <TableRow key={r.ref} hover>
+                  <TableRow key={`${r.ref}:${r.type}`} hover>
                     <TableCell>{when(r.at)}</TableCell>
-                    <TableCell>{r.type === "payout" ? <Link to={`/payouts/${r.ref}/show`}>{r.ref}</Link> : r.ref}</TableCell>
-                    <TableCell>{r.type}</TableCell>
+                    <TableCell>
+                      <RefCell row={r} />
+                    </TableCell>
+                    <TableCell>{typeLabel(r.type)}</TableCell>
                     <TableCell>
                       <Link to={`/traders?cif=${r.cif}`}>{r.cif}</Link>
                     </TableCell>

@@ -169,7 +169,7 @@ class TraderDirectory:
 
 # --- reports (rule AC20) ---------------------------------------------------------------
 
-TX_TYPES = ("purchase", "payout")
+TX_TYPES = ("purchase", "payout", "refund", "chargeback", "chargeback_fee", "chargeback_won")
 TX_STATUSES = (
     # purchases
     "pending",
@@ -183,9 +183,22 @@ TX_STATUSES = (
     "sent",
     "denied",
     "cancelled",
+    # refunds ("approved" is shared; D-14.22)
+    "proposed",
+    "rejected",
+    # chargebacks, their fees and their reversals (D-14.22)
+    "open",
+    "won",
+    "lost",
 )
+# rule AC06 and D-15.37: the references the log is searched by
+TX_REF_PATTERN = r"^(ORD|PO|RFD|CBK)[0-9]{8}$"
 
-# one row per money movement: a purchase (money in) or a payout (money out)
+# One row per money movement, as the operator books' cash view counts it
+# (D-15.37): a purchase (money in); a payout, an approved refund, a
+# chargeback and its processor fee (money out); a won chargeback's return
+# (money in). A chargeback's rows share its CBK reference; its fee row is
+# there only when there is a fee, its return row only once it is won.
 _TRANSACTIONS = """
 SELECT ord AS ref, 'purchase' AS type, cif, acc, price_cents AS amount_cents, 'in' AS direction,
        status, product_id || coalesce(' code ' || discount_code, '') AS remark,
@@ -195,12 +208,38 @@ UNION ALL
 SELECT po, 'payout', cif, acc, trader_amount_cents, 'out',
        status, coalesce(failure, ''), requested_at, paid_at
 FROM {s}.payouts
+UNION ALL
+SELECT r.rfd, 'refund', o.cif, o.acc, r.amount_cents, 'out',
+       r.status, r.ord || ' ' || r.reason, r.proposed_at,
+       CASE WHEN r.status = 'approved' THEN r.decided_at END
+FROM {s}.refunds r JOIN {s}.orders o ON o.ord = r.ord
+UNION ALL
+SELECT c.cbk, 'chargeback', c.cif, o.acc, c.amount_cents, 'out',
+       c.status, c.ord || ' case ' || c.provider_case || ' ' || c.reason, c.received_at,
+       c.received_at
+FROM {s}.chargebacks c JOIN {s}.orders o ON o.ord = c.ord
+UNION ALL
+SELECT c.cbk, 'chargeback_fee', c.cif, o.acc, c.fee_cents, 'out',
+       c.status, c.ord || ' case ' || c.provider_case || ' processor fee', c.received_at,
+       c.received_at
+FROM {s}.chargebacks c JOIN {s}.orders o ON o.ord = c.ord
+WHERE c.fee_cents > 0
+UNION ALL
+SELECT c.cbk, 'chargeback_won', c.cif, o.acc, c.amount_cents, 'in',
+       c.status, c.ord || ' case ' || c.provider_case || ' won', c.decided_at, c.decided_at
+FROM {s}.chargebacks c JOIN {s}.orders o ON o.ord = c.ord
+WHERE c.status = 'won'
 """
 
-# money counted as moved: a purchase once paid, a payout once paid
+# money counted as moved, as the books' cash view counts it: a purchase once
+# paid, a payout once paid, a refund once approved; a chargeback and its fee
+# as soon as received (the processor takes them at once, whatever the
+# outcome), and a won chargeback's return
 _SETTLED = (
     "(type = 'purchase' AND status IN ('paid', 'provisioned'))"
     " OR (type = 'payout' AND status = 'paid')"
+    " OR (type = 'refund' AND status = 'approved')"
+    " OR type IN ('chargeback', 'chargeback_fee', 'chargeback_won')"
 )
 _TOTALS = (
     "SELECT count(*) AS count, "
@@ -229,8 +268,8 @@ class TxFilter:
             raise ValueError(f"unknown status {status!r}")
         self.type, self.status, self.cif = type, status, cif
         self.remark, self.since, self.until = remark, since, until
-        # rule AC06: one movement by its reference (ORD or PO), or every one of
-        # an exact amount in cents
+        # rule AC06: the movements of one reference (ORD, PO, RFD or CBK), or
+        # every one of an exact amount in cents
         self.ref, self.amount_cents = ref, amount_cents
 
     def where(self, first: int = 1) -> tuple[str, list[Any]]:

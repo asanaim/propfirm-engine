@@ -356,7 +356,7 @@ Called by staff in the Office (rights per role and grant).
 | POST | `/staff/refunds/{rfd}/decision` | Decide Refund |
 | GET | `/staff/reports/anomalies` | Approvals out of office hours and repeated maker-checker pairs (admins and owners; weekly by default). |
 | GET | `/staff/reports/emails` | Emails sent to traders (rule AC20), newest first, with the latest delivery state; subjects only, never bodies. |
-| GET | `/staff/reports/transactions` | The transaction log (rule AC20): purchases (money in) and payouts (money out), newest first, filtered by type, status, trader, remark, time (epoch ms, `until` excluded), reference (ORD or PO) and exact amount in cents (rule AC06); totals count money once settled. |
+| GET | `/staff/reports/transactions` | The transaction log (rule AC20): purchases (money in), payouts, refunds, chargebacks and their processor fees (money out) and won chargebacks (money in), newest first, filtered by type, status, trader, remark, time (epoch ms, `until` excluded), reference (ORD, PO, RFD or CBK) and exact amount in cents (rule AC06); totals count money as the books' cash view does (D-15.37). |
 | GET | `/staff/reports/transactions/export` | The filtered transaction log as CSV, at most EXPORT_LIMIT rows (staff with full view; an apprentice does not export). |
 | GET | `/staff/reserve/moves` | Reserve Moves |
 | POST | `/staff/reserve/moves` | Propose a top-up or a release; someone else decides. |
