@@ -11,7 +11,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | --- | --- | --- |
 | `engine` | 7 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
-| `customers` | 78 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
+| `customers` | 79 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
@@ -1053,6 +1053,31 @@ Indexes:
 - `INDEX ON customers.order_events USING btree (ord, id)`
 
 Triggers: `order_events_append_only`, `order_events_no_truncate`.
+
+### `customers.order_sources`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `ord` | text | no |  |
+| `channel` | text | no |  |
+| `partner` | text | yes |  |
+| `source` | text | yes |  |
+| `medium` | text | yes |  |
+| `campaign` | text | yes |  |
+| `referrer_host` | text | yes |  |
+| `recorded_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (ord)`
+- foreign key: `FOREIGN KEY (ord) REFERENCES customers.orders(ord)`
+- check: `CHECK ((channel = ANY (ARRAY['partner'::text, 'paid'::text, 'email'::text, 'social'::text, 'search'::text, 'other'::text, 'direct'::text])))`
+
+Indexes:
+
+- `INDEX ON customers.order_sources USING btree (channel, partner)`
+
+Triggers: `order_sources_append_only`, `order_sources_no_truncate`.
 
 ### `customers.order_terms`
 

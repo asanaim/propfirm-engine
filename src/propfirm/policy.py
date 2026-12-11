@@ -419,6 +419,66 @@ class ChooserPolicy:
             raise PolicyError("chooser.budgets_cents: rising, each once")
 
 
+# Where an order came from (build plan section 11, line 1; D-15.52). A tag
+# (a link's source, medium or campaign) and a host are kept lower case and
+# short, so a report groups them and no free text is stored.
+SOURCE_TAG = re.compile(r"^[a-z0-9][a-z0-9._+-]{0,63}$")
+_LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
+SOURCE_HOST = re.compile(rf"^(?=.{{1,253}}$){_LABEL}(\.{_LABEL})*$")
+
+
+@dataclass(frozen=True, slots=True)
+class SourcesPolicy:
+    """How an order's channel is read from the visitor's landing (build plan
+    section 11, line 1; D-15.52). A referred customer's orders are
+    `partner`; otherwise a link's medium in `paid_mediums`, `email_mediums`
+    or `social_mediums` names the channel; otherwise the referring site's
+    host in `search_hosts` or `social_hosts`; otherwise any other link tag
+    or referring site is `other`, and nothing at all is `direct`. A host
+    entry with a dot matches that domain and its subdomains
+    (`facebook.com`, `m.facebook.com`); one without a dot matches any label
+    of the host (`google` matches `www.google.co.uk`). Reporting only: no
+    rule, decision or price reads it."""
+
+    paid_mediums: tuple[str, ...] = ("cpc", "ppc", "paid", "paid_social", "display")
+    email_mediums: tuple[str, ...] = ("email", "newsletter")
+    social_mediums: tuple[str, ...] = ("social", "social_organic")
+    search_hosts: tuple[str, ...] = ("google", "bing", "duckduckgo", "yahoo", "yandex", "baidu")
+    social_hosts: tuple[str, ...] = (
+        "facebook.com",
+        "instagram.com",
+        "x.com",
+        "twitter.com",
+        "t.co",
+        "youtube.com",
+        "tiktok.com",
+        "reddit.com",
+        "linkedin.com",
+        "t.me",
+        "discord.com",
+    )
+
+    def __post_init__(self) -> None:
+        mediums = (
+            ("paid_mediums", self.paid_mediums),
+            ("email_mediums", self.email_mediums),
+            ("social_mediums", self.social_mediums),
+        )
+        for name, values in mediums:
+            if any(not SOURCE_TAG.fullmatch(v) for v in values):
+                raise PolicyError(f"sources.{name}: lower case tags (a-z, 0-9, . _ + -)")
+        seen = [v for _, values in mediums for v in values]
+        if len(seen) != len(set(seen)):
+            raise PolicyError("sources: a medium belongs to one channel, once")
+        hosts = (("search_hosts", self.search_hosts), ("social_hosts", self.social_hosts))
+        for name, values in hosts:
+            if any(not SOURCE_HOST.fullmatch(v) for v in values):
+                raise PolicyError(f"sources.{name}: lower case host names or labels")
+        both = [v for _, values in hosts for v in values]
+        if len(both) != len(set(both)):
+            raise PolicyError("sources: a host belongs to one channel, once")
+
+
 @dataclass(frozen=True, slots=True)
 class CohortsPolicy:
     """The cohort alarm (D-14.33). Off when the policy file has no
@@ -672,6 +732,7 @@ class Policy:
     warnings: WarningsPolicy = field(default_factory=WarningsPolicy)
     best_day: BestDayPolicy = field(default_factory=BestDayPolicy)
     chooser: ChooserPolicy = field(default_factory=ChooserPolicy)
+    sources: SourcesPolicy = field(default_factory=SourcesPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
         """Each product's stages, in order."""
@@ -964,6 +1025,7 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
                 _best_day(root.table("best_day")) if root.has("best_day") else BestDayPolicy()
             ),
             chooser=_chooser(root.table("chooser")) if root.has("chooser") else ChooserPolicy(),
+            sources=_sources(root.table("sources")) if root.has("sources") else SourcesPolicy(),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, PolicyError):
@@ -1102,6 +1164,18 @@ def _best_day(t: _Table) -> BestDayPolicy:
 
 def _chooser(t: _Table) -> ChooserPolicy:
     policy = ChooserPolicy(on=t.boolean("on"), budgets_cents=t.integers("budgets_cents"))
+    t.done()
+    return policy
+
+
+def _sources(t: _Table) -> SourcesPolicy:
+    policy = SourcesPolicy(
+        paid_mediums=t.texts("paid_mediums"),
+        email_mediums=t.texts("email_mediums"),
+        social_mediums=t.texts("social_mediums"),
+        search_hosts=t.texts("search_hosts"),
+        social_hosts=t.texts("social_hosts"),
+    )
     t.done()
     return policy
 

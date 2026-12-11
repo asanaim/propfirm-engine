@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { StepUpRequired } from "../api/client";
 import type { Product } from "../api/types";
 import { Problem } from "../components/Problem";
+import { captureLanding, clearLanding } from "../lib/landing";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { AccountsPage } from "./AccountsPage";
 import { OverviewPage } from "./OverviewPage";
@@ -119,6 +120,30 @@ it("prices add-ons on the list price and sends them with the order", async () =>
   const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
   expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, addons: ["swing"] });
   expect(percentOf(5_500, "12.5")).toBe(687);
+});
+
+it("sends where the visit came from with the order and the trial (D-15.52)", async () => {
+  clearLanding();
+  captureLanding("?utm_source=newsletter&utm_medium=email&utm_campaign=dec", "", [window.location.hostname]);
+  const fetcher = fakeFetch([
+    ["GET", "/catalogue", 200, [LITE]],
+    ["GET", "/trial", 200, { on: true, product_id: "lite", size_cents: 1_000_000, days: 14 }],
+    ["GET", "/me", 200, ME],
+    ["GET", "/me/retakes", 200, []],
+    ["POST", "/orders", 201, { ord: "ORD00000005", product_id: "lite", size_cents: 500_000, list_price_cents: 2_400, discount_kind: "none", discount_percent: "0", discount_code: null, price_cents: 2_400, rsv_id: "lite-s1-v2", status: "pending", acc: null, failure: null, created_at: 0, paid_at: null, pay_url: "/dev/payments/ORD00000005/complete" }],
+    ["POST", "/me/trial", 201, { ord: "ORD00000006", acc: "ACC00000006", trial: true, price_cents: 0 }],
+  ]);
+  renderWith(<ShopPage />, fakeAuth(), fetcher);
+  const user = userEvent.setup();
+  const landing = { source: "newsletter", medium: "email", campaign: "dec" };
+  await user.click(await screen.findByRole("button", { name: "Start free trial" }));
+  await screen.findByRole("button", { name: "Open your trial" });
+  const trial = fetcher.mock.calls.find(([url]) => url === "/api/me/trial");
+  expect(JSON.parse(trial?.[1]?.body as string)).toEqual({ landing });
+  await user.click(await screen.findByRole("button", { name: "Buy $5K for $24.00" }));
+  const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
+  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, landing });
+  clearLanding();
 });
 
 it("starts the free trial", async () => {

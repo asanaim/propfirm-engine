@@ -2485,3 +2485,47 @@ which turns more visits into sales and keeps more accounts alive to a
 payout. It is built from the catalogue already served, so it costs nothing
 to run or keep current, and it changes no rule or price, so it stays
 consistent with the FTMO-like product line.
+
+D-15.52, where each order came from (11 Dec 2026; build plan section 11,
+"Source fields on every order: channel, partner, campaign; kept in the order
+record and shown in reports (step 2)"). The owner asked for the next open
+plan item, choosing where nothing is decided by profit, cost,
+sustainability and FTMO (D-14.7). Section 10's open lines wait on measured
+payout times (line 1) or on step 7 (lines 6 and 9), so section 11 comes
+next, and this is its first line and the one the partner area, the partner
+quality report and any spending on ads depend on. The choices it needed:
+- The landing: the portal keeps the first page of each browser session,
+  its link tags (`utm_source`, `utm_medium`, `utm_campaign`) and the
+  referring site's host when that is another site, in session storage (no
+  cookie; the sign-in server is never a referrer), and sends it with each
+  order and free trial.
+- Kept with the order, in its own append-only table written in the same
+  transaction (`customers.order_sources`): the channel, the partner, the
+  source, medium and campaign, and the referring host. The engine cleans
+  every value (lower case, spaces as `_`, a short tag or a host name) and
+  drops what does not fit; an order is never refused for its tags and no
+  free text is kept. Orders placed before this keep no row and are
+  reported as not recorded.
+- The partner is the referral code the customer registered with
+  (D-14.15), read by the engine, never sent by the browser, so a link
+  cannot claim a partner. A referred customer's orders are always the
+  partner's channel, whatever the link, as the commission already is.
+- The channel, first rule that applies: partner; then the link's medium in
+  `[sources]` `paid_mediums` (paid), `email_mediums` (email) or
+  `social_mediums` (social); then the referring host in `search_hosts`
+  (search) or `social_hosts` (social); then any other tag or referrer
+  (other); nothing at all is direct. The lists are in the policy file, so
+  a new ad network or site needs no release.
+- The report: `GET /staff/books/sales-by-source?from=YYYY-MM&to=YYYY-MM`
+  and the Office Books page, orders placed in those UTC months by
+  channel, partner, source and campaign, with how many were paid and what
+  was paid. Free trials are left out (they are not sales); refunds and
+  chargebacks by partner are left to the partner quality report (line 6).
+- Reporting only: no rule, price, decision or commission reads it, so
+  replays and payouts are unchanged.
+Why: without the source of each sale there is no way to tell which
+partners, campaigns and sites bring paying traders, so ad money and
+partner commission go out blind. Recording it at the order costs nothing
+to run (no analytics vendor, no cookie, no new key) and is what the partner
+area and partner quality report will build on. It changes no rule or
+price, so it stays consistent with the FTMO-like product line.

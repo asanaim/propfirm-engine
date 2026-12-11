@@ -6,6 +6,7 @@ import { Title } from "react-admin";
 import { ApiError } from "./api";
 import { useBackOffice } from "./context";
 import { usd } from "./Scaling";
+import { SalesBySource } from "./Sources";
 import { useGet } from "./useGet";
 
 interface Line {
@@ -206,6 +207,7 @@ export function BooksPage() {
       <Title title="Books" />
       {message && !adding ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
       <Statement />
+      <SalesBySource />
       <Card>
         <CardHeader title="Trial balance" subheader="Posted from paid orders, payouts, commissions and approved expenses, once each." />
         <CardContent>

@@ -939,6 +939,62 @@
     "title": "ImpactBody",
     "type": "object"
    },
+   "LandingBody": {
+    "additionalProperties": false,
+    "description": "The visit that led to an order, as the portal saw it (D-15.52). Any\ntext is accepted and cleaned; a value that is not a short tag or host\nname is dropped, so a bad link never stops a purchase.",
+    "properties": {
+     "campaign": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Campaign"
+     },
+     "medium": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Medium"
+     },
+     "referrer_host": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Referrer Host"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source"
+     }
+    },
+    "title": "LandingBody",
+    "type": "object"
+   },
    "LanguageBody": {
     "additionalProperties": false,
     "properties": {
@@ -1743,6 +1799,16 @@
        }
       ],
       "title": "Code"
+     },
+     "landing": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LandingBody"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "method": {
       "anyOf": [
@@ -2927,6 +2993,23 @@
      "tx_ref"
     ],
     "title": "TransferBody",
+    "type": "object"
+   },
+   "TrialBody": {
+    "additionalProperties": false,
+    "properties": {
+     "landing": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LandingBody"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "title": "TrialBody",
     "type": "object"
    },
    "UserFieldBody": {
@@ -8856,7 +8939,7 @@
   },
   "/me/trial": {
    "post": {
-    "description": "Open the trader's free trial: no payment, one per customer.",
+    "description": "Open the trader's free trial: no payment, one per customer.\n`landing` (optional): the visit that led to it (D-15.52).",
     "operationId": "start_trial_me_trial_post",
     "parameters": [
      {
@@ -8876,6 +8959,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/TrialBody"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "201": {
       "content": {
@@ -10791,6 +10891,75 @@
      }
     },
     "summary": "Income Statement Csv"
+   }
+  },
+  "/staff/books/sales-by-source": {
+   "get": {
+    "description": "Orders placed in the UTC months `from` to `to`, by where they came\nfrom (D-15.52): channel, partner, source and campaign; free trials\nleft out, older orders as `unrecorded`. Most paid first.",
+    "operationId": "sales_by_source_staff_books_sales_by_source_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "from",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+       "title": "From",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "to",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+       "title": "To",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Sales By Source Staff Books Sales By Source Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sales By Source"
    }
   },
   "/staff/books/trial-balance": {
