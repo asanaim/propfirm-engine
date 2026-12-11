@@ -2529,3 +2529,43 @@ partner commission go out blind. Recording it at the order costs nothing
 to run (no analytics vendor, no cookie, no new key) and is what the partner
 area and partner quality report will build on. It changes no rule or
 price, so it stays consistent with the FTMO-like product line.
+
+D-15.53, the partner area (11 Dec 2026; build plan section 11, "Partner
+area: links, codes, sales and a commission statement; commission at the
+rate above on the first paid order only; automatic reversal on refund or
+chargeback; entries posted to the operator ledger"). The owner asked for
+the next open plan item, choosing where nothing is decided by profit, cost,
+sustainability and consistency with FTMO. Commission on the first paid
+account only (D-14.15), reversal on a full refund or chargeback (D-14.22)
+and posting to the operator ledger (D-14.16) were built before; this adds
+what the partner sees and the owner's ceiling.
+- A portal page, `/partner` (menu: Payments), for every trader: their link
+  (the code is part of it), the terms in plain words, the figures (traders
+  signed up, traders who bought, commission earned, taken back, held,
+  available) and the statement, newest first, up to 200 lines, each entry
+  with its status: held until the holdback ends, available, or taken back.
+  The profile's referral card links to it.
+- Read from the referral ledger only (`statement_of`, a pure function of
+  the entries and the time), so it adds no table, write or job, and the
+  figures always add up: earned less taken back is what the trader is
+  shown as earned on the profile; available is earned, past the holdback
+  and not taken back.
+- Corrected with it: an accrual taken back while still held counted against
+  the available figure, which could then show below zero; a taken back
+  accrual now leaves both held and available.
+- The ceiling the owner set on 14 Nov: commission is a setting, 10 % as
+  standard, and a policy file with more than 15 % is refused when read.
+- The page shows no name, email or order detail of the traders brought:
+  counts and amounts only, since those traders did not agree to be shown
+  to the partner.
+- Left open, not built: paying commission out (needs KYC or KYB of the
+  partner and a money flow, the owner's to decide), a code typed at sign
+  up (the code works through the link only), and sales by partner
+  campaign (the order sources report of D-15.52 already has them for
+  staff).
+Why: a trader who can see what each referral earned and when it becomes
+available refers more, and FTMO and its peers give affiliates the same
+dashboard. Commission is only on a first paid account and is taken back on
+a refund or chargeback, so every dollar shown is backed by a sale that
+stood. It reads data already kept, so it costs nothing to run, and the
+15 % ceiling keeps the program inside the margin the owner set.

@@ -10,7 +10,7 @@ describe("the grouped menu", () => {
   it("has five places after sign in and every page in one of them", () => {
     expect(NAV.map((e) => e.label)).toEqual(["Overview", "Trading", "Payments", "Insights", "Support"]);
     const hrefs = NAV.flatMap((e) => (isGroup(e) ? e.items.map((i) => i.href) : [e.href]));
-    for (const page of ["/", "/accounts", "/shop", "/funded", "/payouts", "/documents", "/leaderboard", "/news", "/analysis", "/tools", "/billing", "/support"]) {
+    for (const page of ["/", "/accounts", "/shop", "/funded", "/payouts", "/documents", "/leaderboard", "/news", "/analysis", "/tools", "/billing", "/partner", "/support"]) {
       expect(hrefs).toContain(page);
     }
     expect(new Set(hrefs).size).toBe(hrefs.length);

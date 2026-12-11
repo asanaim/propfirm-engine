@@ -417,6 +417,9 @@ export function ReferralsCard() {
         <dt>{t("Available")}</dt>
         <dd>{formatCents(r.available_cents)}</dd>
       </dl>
+      <p>
+        <Link href="/partner">{t("Open the partner area")}</Link>
+      </p>
     </Card>
   );
 }

@@ -113,6 +113,7 @@ const DocumentPage = later<typeof import("./pages/DocumentsPage"), { refId: stri
 const AgreementPage = later<typeof import("./pages/DocumentsPage"), { onb: string }>(() => import("./pages/DocumentsPage"), "AgreementPage");
 const VerifyPage = later<typeof import("./pages/DocumentsPage"), { code: string }>(() => import("./pages/DocumentsPage"), "VerifyPage");
 const LeaderboardPage = later(() => import("./pages/TraderPages"), "LeaderboardPage");
+const PartnerPage = later(() => import("./pages/PartnerPage"), "PartnerPage");
 const SupportPage = later(() => import("./pages/SupportPage"), "SupportPage");
 const TicketPage = later<typeof import("./pages/SupportPage"), { tkt: string }>(() => import("./pages/SupportPage"), "TicketPage");
 
@@ -132,6 +133,7 @@ const PAGES: Record<string, ComponentType> = {
   "/tools/simulator": SimulatorPage,
   "/profile": ProfilePage,
   "/billing": BillingPage,
+  "/partner": PartnerPage,
   "/documents": DocumentsPage,
   "/certificates": DocumentsPage, // the earlier address of certificates
   "/leaderboard": LeaderboardPage,

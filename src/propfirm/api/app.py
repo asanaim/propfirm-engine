@@ -318,6 +318,7 @@ ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
 Ident = Annotated[str, Path(pattern=ID_PATTERN)]
 REJECTIONS = frozenset({"OrderRejected", "InputRejected"})
 TRADER_ROLES = frozenset({"trader"})
+REFERRAL_LINES = 200  # statement lines the partner area shows, newest first (D-15.53)
 # Employees: what each may do is a permission (`propfirm.staff.model`), from
 # the staff directory; without one, Keycloak's staff and admin roles map as
 # before (staff T2, admin T4).
@@ -3133,19 +3134,21 @@ def create_app(
         now = deps.clock()
         refused = cif.residence_country in policy.refused_countries
         code = None if refused or not policy.on else await referrals.code_for(cif.cif, now)
-        b = await referrals.balance(cif.cif, now)
+        # the partner area (D-15.53) reads the same statement as the totals
+        got = await referrals.statement(cif.cif, now)
         return {
             "on": policy.on and not refused,
             "code": code,
             "commission_percent": percent_text(policy.commission),
             "holdback_days": policy.holdback_days,
-            "referred": b.referred,
-            "accrued_cents": b.accrued_cents,
-            "available_cents": b.available_cents,
-            "entries": [
-                {k: e[k] for k in ("ord", "kind", "amount_cents", "available_at", "ts")}
-                for e in await referrals.entries(cif.cif)
-            ],
+            "referred": await referrals.referred(cif.cif),
+            "bought": got.bought,
+            "earned_cents": got.earned_cents,
+            "taken_back_cents": got.taken_back_cents,
+            "held_cents": got.held_cents,
+            "accrued_cents": got.net_cents,
+            "available_cents": got.available_cents,
+            "entries": list(got.lines[:REFERRAL_LINES]),
         }
 
     @app.get("/staff/referrals")

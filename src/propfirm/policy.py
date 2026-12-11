@@ -226,6 +226,12 @@ class AddonsPolicy:
         return next((o for o in self.offers if o.id == addon_id), None)
 
 
+# The owner's ceiling on referral commission (14 Nov 2026, build plan section
+# 11): 10 % as the standard rate, never above 15 %. The rate is a setting; a
+# rate above the ceiling is refused when the policy file is read.
+COMMISSION_CEILING = Fraction(15, 100)
+
+
 @dataclass(frozen=True, slots=True)
 class ReferralsPolicy:
     """Referrals (D-14.15): a trader's code, entered by a new customer at
@@ -1118,8 +1124,11 @@ def _referrals(t: _Table) -> ReferralsPolicy:
         ),
     )
     t.done()
-    if not 0 < policy.commission < 1:
-        raise PolicyError("referrals: commission_percent between 0 and 100")
+    if not 0 < policy.commission <= COMMISSION_CEILING:
+        raise PolicyError(
+            f"referrals: commission_percent above 0 and at most "
+            f"{COMMISSION_CEILING.numerator * 100 // COMMISSION_CEILING.denominator}"
+        )
     return policy
 
 

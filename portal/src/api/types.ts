@@ -385,15 +385,30 @@ export interface Bar {
 }
 
 /** The trader's referral code and what it earned (D-14.15). */
+/** One line of the commission statement (D-15.53): an accrual is held until
+`available_at`, then available, unless taken back; a clawback is negative. */
+export interface ReferralLine {
+  ord: string;
+  kind: "accrued" | "clawback";
+  amount_cents: number;
+  available_at: number;
+  ts: number;
+  status: "held" | "available" | "taken_back";
+}
+
 export interface Referrals {
   on: boolean;
   code: string | null;
   commission_percent: string;
   holdback_days: number;
   referred: number;
-  accrued_cents: number;
+  bought: number;
+  earned_cents: number;
+  taken_back_cents: number;
+  held_cents: number;
+  accrued_cents: number; // earned less taken back
   available_cents: number;
-  entries: { ord: string; kind: "accrued" | "clawback"; amount_cents: number; available_at: number; ts: number }[];
+  entries: ReferralLine[];
 }
 
 /** The free trial on offer (D-13.17). */
