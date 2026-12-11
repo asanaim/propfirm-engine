@@ -197,11 +197,14 @@ CIF or ORD reference (`GET /staff/accounts`); no names, so apprentices
 see the same list. It reads the newest 2,000 accounts per request and
 says so when more exist.
 
-AC20 reports (12 Nov 2026). In place: a Transactions and emails screen.
-The transaction log lists every purchase (money in) and payout (money
-out), newest first, filtered by type, status, trader, remark (product,
-discount code, failure) and UTC dates; totals count money once settled (a
-purchase paid, a payout paid). CSV export of the filtered log (at most
+AC20 reports (12 Nov 2026; refunds and chargebacks 11 Dec 2026, D-15.37).
+In place: a Transactions and emails screen. The transaction log lists
+every purchase (money in), payout, refund, chargeback and chargeback fee
+(money out) and won chargeback (money in), newest first, filtered by type,
+status, trader, remark (product, discount code, failure, refund or
+chargeback reason) and UTC dates; totals count money as the books' cash
+view does (a purchase paid, a payout paid, a refund approved, a chargeback
+and its fee when received, a won chargeback when decided). CSV export of the filtered log (at most
 10,000 rows; money from integer cents, times in UTC; cells that a
 spreadsheet would run as a formula are quoted) for staff with full view
 only; an apprentice sees the log but does not export. The email log lists
@@ -210,8 +213,7 @@ every email sent to traders with its latest delivery state, subjects only
 /staff/reports/transactions/export`, `GET /staff/reports/emails`).
 Proposal and approval history are the Setting proposals, Setting changes
 and Security log screens. Not covered: login history (kept by Keycloak;
-reading its events is a later step), refunds and chargebacks (no such
-records yet).
+reading its events is a later step).
 
 AC23 system pages (12 Nov 2026). In place: a System information card on
 the settings hub, admins and owners only (`GET /admin/system`): the

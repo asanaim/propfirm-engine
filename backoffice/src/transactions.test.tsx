@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import type { Api } from "./api";
 import { BackOfficeContext } from "./context";
 import { screensFor } from "./screens";
-import { ReportsPage, dayMs, txParams, type EmailRow, type TxLog } from "./Transactions";
+import { ReportsPage, dayMs, refPath, txParams, typeLabel, type EmailRow, type TxLog } from "./Transactions";
 
 const LOG: TxLog = {
   rows: [
@@ -18,11 +18,11 @@ const LOG: TxLog = {
 };
 const EMAILS: EmailRow[] = [{ ntf: "NTF00000001", cif: "CIF00000001", kind: "wallet_changed", subject: "Your payout wallet was added", created_at: Date.UTC(2026, 10, 9), delivery: "sent" }];
 
-function mount(asked: string[], permissions: string[], exported: string[] = [], at = "/transactions") {
+function mount(asked: string[], permissions: string[], exported: string[] = [], at = "/transactions", log: TxLog = LOG) {
   const api: Api = {
     get: <T,>(path: string) => {
       asked.push(path);
-      return Promise.resolve((path.startsWith("/staff/reports/emails") ? EMAILS : LOG) as T);
+      return Promise.resolve((path.startsWith("/staff/reports/emails") ? EMAILS : log) as T);
     },
     post: () => Promise.reject(new Error("read only")),
     put: () => Promise.reject(new Error("read only")),
@@ -59,6 +59,29 @@ describe("the transaction log (rule AC20)", () => {
     expect(within(table).getByText("+99.00 USD")).toBeInTheDocument();
     expect(screen.getByText("Out (settled): 250.50 USD")).toBeInTheDocument();
     expect(asked[0]).toBe("/staff/reports/transactions?limit=200");
+  });
+
+  it("shows a chargeback's rows under one reference, linked to the disputes screen (D-15.37)", async () => {
+    const at = Date.UTC(2026, 11, 1);
+    const both = { cif: "CIF00000002", acc: "ACC00000002", status: "won", at, settled_at: at };
+    const log: TxLog = {
+      rows: [
+        { ...both, ref: "CBK00000001", type: "chargeback_won", amount_cents: 9_900, direction: "in", remark: "ORD00000002 case d-42 won", at: at + 1 },
+        { ...both, ref: "CBK00000001", type: "chargeback_fee", amount_cents: 1_500, direction: "out", remark: "ORD00000002 case d-42 processor fee" },
+        { ...both, ref: "CBK00000001", type: "chargeback", amount_cents: 9_900, direction: "out", remark: "ORD00000002 case d-42 fraud" },
+        { ref: "RFD00000001", type: "refund", cif: "CIF00000001", acc: "ACC00000001", amount_cents: 500, direction: "out", status: "rejected", remark: "ORD00000001 twice", at, settled_at: null },
+      ],
+      totals: { count: 4, in_cents: 9_900, out_cents: 11_400 },
+    };
+    mount([], ["staff.view"], [], "/transactions", log);
+    const table = await screen.findByRole("table", { name: "transactions" });
+    expect(within(table).getByText("chargeback fee")).toBeInTheDocument();
+    const links = within(table).getAllByRole("link", { name: "CBK00000001" });
+    expect(links).toHaveLength(3);
+    expect(links[0]).toHaveAttribute("href", "/disputes");
+    expect(within(table).getByRole("link", { name: "RFD00000001" })).toHaveAttribute("href", "/disputes");
+    expect(within(table).getByText("-15.00 USD")).toBeInTheDocument();
+    expect(screen.getByText("Out (settled): 114.00 USD")).toBeInTheDocument();
   });
 
   it("exports the filtered log for staff with full view", async () => {
@@ -104,6 +127,18 @@ describe("transaction filters", () => {
     const blank = { type: "", status: "", cif: "", remark: "", from: "", to: "" };
     expect(Object.fromEntries(new URLSearchParams(txParams({ ...blank, ref: " ord00000007 ", amount: "$1,250.5" })))).toEqual({ ref: "ORD00000007", amount_cents: "125050" });
     expect(txParams({ ...blank, ref: "ACC00000001", amount: "12.345" })).toBe("");
+  });
+
+  it("narrows to a refund or a chargeback by its reference, and names each kind (D-15.37)", () => {
+    const blank = { type: "", status: "", cif: "", remark: "", from: "", to: "", amount: "" };
+    expect(txParams({ ...blank, ref: "rfd00000003" })).toBe("ref=RFD00000003");
+    expect(txParams({ ...blank, ref: "CBK00000001" })).toBe("ref=CBK00000001");
+    expect(txParams({ ...blank, ref: "CBK1" })).toBe("");
+    expect(txParams({ ...blank, ref: "", type: "chargeback_won", status: "won" })).toBe("type=chargeback_won&status=won");
+    expect(typeLabel("chargeback_fee")).toBe("chargeback fee");
+    expect(refPath({ ref: "PO00000001", type: "payout" })).toBe("/payouts/PO00000001/show");
+    expect(refPath({ ref: "ORD00000001", type: "purchase" })).toBeNull();
+    expect(refPath({ ref: "CBK00000001", type: "chargeback_won" })).toBe("/disputes");
   });
 
   it("opens at the reference a link names", async () => {

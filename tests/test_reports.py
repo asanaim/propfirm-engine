@@ -1,8 +1,19 @@
 """The transaction log's filters and CSV cells (rule AC20)."""
 
+import re
+
 import pytest
 
-from propfirm.customers.directory import TxFilter, cents_text, export_rows, safe_cell, utc_text
+from propfirm.customers.directory import (
+    TX_REF_PATTERN,
+    TX_STATUSES,
+    TX_TYPES,
+    TxFilter,
+    cents_text,
+    export_rows,
+    safe_cell,
+    utc_text,
+)
 
 
 def test_money_is_written_from_integer_cents() -> None:
@@ -42,7 +53,7 @@ def test_filters_number_their_arguments_and_refuse_unknown_values() -> None:
     assert args == ["payout", "paid", "CIF00000001", "%code%", 10, 20]
     assert TxFilter().where() == ("TRUE", [])
     with pytest.raises(ValueError):
-        TxFilter(type="refund")
+        TxFilter(type="transfer")
     with pytest.raises(ValueError):
         TxFilter(status="x")
 
@@ -54,3 +65,19 @@ def test_a_reference_and_an_exact_amount_narrow_the_log() -> None:
     assert where == "ref = $1 AND amount_cents = $2"
     assert args == ["ORD00000007", 25_050]
     assert TxFilter(amount_cents=0).where() == ("amount_cents = $1", [0])
+
+
+def test_refunds_and_chargebacks_are_movements_of_the_log() -> None:
+    """D-15.37: the log holds every movement the books' cash view counts,
+    so refunds, chargebacks, their fees and won returns filter like any
+    other, by type, status and RFD or CBK reference."""
+    for kind in ("refund", "chargeback", "chargeback_fee", "chargeback_won"):
+        assert kind in TX_TYPES
+        assert TxFilter(type=kind).where() == ("type = $1", [kind])
+    for status in ("proposed", "approved", "rejected", "open", "won", "lost"):
+        assert status in TX_STATUSES
+    assert len(set(TX_STATUSES)) == len(TX_STATUSES)
+    for ref in ("ORD00000001", "PO00000001", "RFD00000001", "CBK00000001"):
+        assert re.fullmatch(TX_REF_PATTERN, ref)
+    for ref in ("RFD1", "CBK000000001", "ACC00000001", "rfd00000001"):
+        assert re.fullmatch(TX_REF_PATTERN, ref) is None

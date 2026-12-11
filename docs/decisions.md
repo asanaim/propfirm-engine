@@ -1933,3 +1933,29 @@ the reference (`/transactions?ref=...`). The search results are loaded only
 when Ctrl+K first opens, which keeps the Office's first download at 325,301
 bytes gzip (was 327,177; budget 330,000). Staff only: nothing reaches a
 trader, so the rule on serious emails (14 Nov) does not apply.
+
+D-15.37, refunds and chargebacks in the transaction log (11 Dec 2026; rule
+AC20, build plan Table B). The refund and chargeback records exist since
+D-14.22 and the books post them, but the transaction log still listed only
+purchases and payouts, so its money out read too low against the cash view
+of the income statement. The log now holds one row per cash movement, as
+the cash view counts it:
+- A refund (RFD reference, money out), shown from its proposal; it counts
+  once approved, on its decision. A proposed or rejected refund is listed
+  and counts nothing.
+- A chargeback (CBK reference, money out) and, when the processor charged
+  one, its fee as a separate row (`chargeback_fee`, money out, same CBK).
+  Both count from the day received, whatever the outcome, because the
+  processor takes them at once (the books post amount and fee to cash then).
+- A won chargeback's return (`chargeback_won`, money in, same CBK), on the
+  day decided. The fee is not returned, as in the books.
+The fee is a row of its own, not added to the chargeback, so an exact
+amount search (rule AC06) still finds the disputed amount and the fee stays
+visible; the three rows share the CBK reference, so one reference search
+shows the whole case. The trader and account come from the order. The
+remark carries the order, the case and the reason, so remark search finds
+them. Statuses gain proposed, rejected, open, won and lost; the reference
+filter and the Ctrl+K search take RFD and CBK. A test checks that the log's
+refund and chargeback totals equal the cash view's refunds paid and
+chargebacks lines. It reports money the books already hold: nothing
+changes for traders, and no cost is added.

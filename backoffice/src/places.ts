@@ -356,6 +356,8 @@ const RECORDS: readonly { prefix: string; screen: string; label: string; icon: I
   { prefix: "PRG", screen: "progressions", label: "Funded review", icon: "progressions", path: (r) => `/progressions/${r}/show` },
   { prefix: "TKT", screen: "tickets", label: "Support ticket", icon: "tickets", path: (r) => `/tickets?open=${r}` },
   { prefix: "ORD", screen: "transactions", label: "Purchase", icon: "transactions", path: (r) => `/transactions?ref=${r}` },
+  { prefix: "RFD", screen: "transactions", label: "Refund", icon: "transactions", path: (r) => `/transactions?ref=${r}` },
+  { prefix: "CBK", screen: "transactions", label: "Chargeback", icon: "transactions", path: (r) => `/transactions?ref=${r}` },
   {
     prefix: "CIF",
     screen: "cases",
@@ -368,7 +370,7 @@ const RECORDS: readonly { prefix: string; screen: string; label: string; icon: I
 /** A typed record reference (prefix and 8 digits) as a hit, or null. */
 export function recordHit(query: string, screens: ReadonlySet<string>): Hit | null {
   const ref = query.trim().toUpperCase();
-  const m = /^(PO|CAS|ONB|PRG|TKT|ORD|CIF)([0-9]{8})$/.exec(ref);
+  const m = /^(PO|CAS|ONB|PRG|TKT|ORD|RFD|CBK|CIF)([0-9]{8})$/.exec(ref);
   if (m === null) return null;
   const kind = RECORDS.find((r) => r.prefix === m[1]);
   if (kind === undefined || !screens.has(kind.screen)) return null;
@@ -380,7 +382,7 @@ reference no page shows. */
 export function recordPath(ref: string | null): string | null {
   if (ref === null) return null;
   if (ref.startsWith("price-feed:")) return "/price-feeds"; // rule AC24: failovers and halts
-  const m = /^(PO|CAS|ONB|PRG|TKT|ORD|CIF)([0-9]{8})$/.exec(ref);
+  const m = /^(PO|CAS|ONB|PRG|TKT|ORD|RFD|CBK|CIF)([0-9]{8})$/.exec(ref);
   if (m === null) return null;
   return RECORDS.find((r) => r.prefix === m[1])?.path(ref) ?? null;
 }
