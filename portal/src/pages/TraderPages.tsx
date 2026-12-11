@@ -273,7 +273,7 @@ export function PushSwitch({ browser = browserPush }: { browser?: PushBrowser })
   if (!browser.supported()) {
     return (
       <Card title={title}>
-        <p>{t("This browser cannot show notifications. On an iPhone or iPad, add the portal to your home screen first, then open it from there.")}</p>
+        <p>{t("This browser cannot show notifications. On some phones, add the portal to your home screen first, then open it from there.")}</p>
       </Card>
     );
   }
