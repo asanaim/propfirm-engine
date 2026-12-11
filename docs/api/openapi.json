@@ -2163,6 +2163,33 @@
     "title": "SignBody",
     "type": "object"
    },
+   "SignInBody": {
+    "additionalProperties": false,
+    "properties": {
+     "on": {
+      "items": {
+       "maxLength": 16,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 3,
+      "title": "On",
+      "type": "array"
+     },
+     "reason": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "on",
+     "reason"
+    ],
+    "title": "SignInBody",
+    "type": "object"
+   },
    "SiteImageBody": {
     "additionalProperties": false,
     "description": "An image for the website (rule AC17): its name and its bytes in\nbase64, at most 2 MiB (D-15.41).",
@@ -5864,6 +5891,112 @@
      }
     },
     "summary": "Withdraw Setting"
+   }
+  },
+  "/admin/sign-in": {
+   "get": {
+    "description": "The ways traders may sign in, each on or off (rule AC26, D-15.44).\nGoogle and Apple are offered only once their keys are set in\nKeycloak; the Office cannot see that, so it says so.",
+    "operationId": "admin_sign_in_admin_sign_in_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Admin Sign In Admin Sign In Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Admin Sign In"
+   },
+   "put": {
+    "description": "Switch email, Google or Apple sign-in on or off: a proposal a\nsecond admin or owner approves (rule AC00). At least one stays on.",
+    "operationId": "propose_sign_in_admin_sign_in_put",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SignInBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Propose Sign In Admin Sign In Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Propose Sign In"
    }
   },
   "/admin/site": {

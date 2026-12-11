@@ -181,6 +181,7 @@ says so), and the proposer may withdraw it until then.
 | Products and sizes | Products and account sizes on sale, with the allocation cap and one Instant account per trader. Switching off stops new sales only |
 | Maintenance | Maintenance mode and closing registration, each with its own page. Maintenance stops registration and sales; trading continues |
 | Security | The security switches and what each does; read only, locked on in the policy file |
+| Sign-in options | Switches for how traders sign in: email and password, Google, Apple. A second person approves, and one way always stays on. Google and Apple work only once their keys are set on the server, so keep email on until then. A trader signed in a way that is off is refused |
 | System information | What is running and whether each part answers: version and build, Python, the database, Valkey, the engine journal. Updates come by a reviewed release, not from here |
 | Website, Policy pages | As 3.6 |
 

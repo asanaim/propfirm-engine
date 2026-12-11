@@ -49,6 +49,21 @@ export function createManager(authority: string, clientId: string, origin: strin
   });
 }
 
+/** The ways the sign-in page offers (rule AC26, D-15.44), as /site/status
+names them: the page hides the others. Empty until the status is read: the
+page then shows every way Keycloak has. The API refuses a way switched off
+whatever the page shows. */
+let signInWays: readonly string[] = [];
+
+export function setSignInWays(ways: readonly string[]): void {
+  signInWays = ways.filter((w) => /^[a-z]{1,16}$/.test(w));
+}
+
+/** The sign-in address's `pp_sign_in`, read by the sign-in page. */
+export function signInWaysParam(): Record<string, string> {
+  return signInWays.length > 0 ? { pp_sign_in: signInWays.join(",") } : {};
+}
+
 export interface ReturnState {
   returnTo: string;
 }

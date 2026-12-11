@@ -258,6 +258,8 @@ from propfirm.settings.overlay import (
 )
 from propfirm.settings.price_feeds import PriceFeeds
 from propfirm.settings.service import Settings, SettingsError
+from propfirm.settings.sign_in import METHODS as SIGN_IN_METHODS
+from propfirm.settings.sign_in import SignIn, method_of, ordered
 from propfirm.settings.site import (
     BUILT_IN,
     SECTIONS,
@@ -1102,6 +1104,12 @@ class SiteModeBody(_Body):
     reason: Reason
 
 
+class SignInBody(_Body):
+    # rule AC26 (D-15.44): the ways switched on; at least one
+    on: Annotated[list[Annotated[str, Field(min_length=1, max_length=16)]], Field(max_length=3)]
+    reason: Reason
+
+
 class BrandBody(_Body):
     name: str
     ink: str
@@ -1667,10 +1675,33 @@ def _bound(deps: Deps, me: Principal, side: str) -> None:
         )
 
 
+async def _sign_in(deps: Deps) -> SignIn:
+    """The ways traders may sign in (rule AC26, D-15.44); all three when
+    settings are not attached."""
+    return SignIn() if deps.settings is None else await deps.settings.sign_in()
+
+
+async def _portal(deps: Deps, me: Principal) -> None:
+    """A portal token, signed in a way that is switched on (D-15.44): a way
+    switched off is refused however the sign-in page was reached, so an
+    admin's switch holds even where the page still showed the button."""
+    _bound(deps, me, "portal")
+    if not (await _sign_in(deps)).allows(me.idp):
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "sign_in_method_off",
+                "message": f"signing in with {method_of(me.idp)} is switched off; "
+                "sign in another way",
+                "method": method_of(me.idp),
+            },
+        )
+
+
 async def _trader(request: Request, deps: D, me: Me) -> Principal:
     """A trader, never staff: staff and apprentices do not buy or trade
     (`staff.staff_may_trade`, decided 6 Nov 2026)."""
-    _bound(deps, me, "portal")
+    await _portal(deps, me)
     _role(me, TRADER_ROLES)
     banned = not (await _staff_policy(deps)).staff_may_trade
     if banned and (await _access(deps, me)).tier is not None:
@@ -2085,7 +2116,7 @@ def _office_token(deps: Deps, me: Principal) -> bool:
 async def _may_read(deps: Deps, me: Principal, account_id: str) -> None:
     if _office_token(deps, me) and (await _staff_access(deps, me)).has("staff.view"):
         return
-    _bound(deps, me, "portal")
+    await _portal(deps, me)
     _role(me, TRADER_ROLES)
     await _owns(deps, me, account_id)
 
@@ -4088,7 +4119,7 @@ def create_app(
         accounts = {e.get("account_id") for e in result.events if isinstance(e, dict)}
         accounts.discard(None)
         if not (_office_token(deps, me) and (await _staff_access(deps, me)).has("staff.view")):
-            _bound(deps, me, "portal")
+            await _portal(deps, me)
             _role(me, TRADER_ROLES)
             if not accounts:
                 raise HTTPException(status_code=404, detail="unknown input")
@@ -5536,6 +5567,8 @@ def create_app(
             ],
             "registering": mode.registering,
             "selling": mode.selling,
+            # rule AC26 (D-15.44): the ways the sign-in page offers
+            "sign_in": ordered((await _sign_in(deps)).on),
             # D-14.23: a delay is published, never silent
             "payouts_delayed": delayed,
             "payouts_delayed_since": since,
@@ -5765,6 +5798,26 @@ def create_app(
         """Turn maintenance on or off, or open or close registration: a
         proposal a second admin or owner approves (rules AC00, AC16, AC17)."""
         setting = SiteMode(body.maintenance, body.registration_open)
+        return await propose_setting(deps, me, setting, body.reason)
+
+    @app.get("/admin/sign-in")
+    async def admin_sign_in(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """The ways traders may sign in, each on or off (rule AC26, D-15.44).
+        Google and Apple are offered only once their keys are set in
+        Keycloak; the Office cannot see that, so it says so."""
+        on = (await _sign_in(deps)).on
+        return {"methods": [{"id": m, "on": m in on} for m in SIGN_IN_METHODS]}
+
+    @app.put("/admin/sign-in")
+    async def propose_sign_in(deps: D, me: SettingsChanger, body: SignInBody) -> dict[str, Any]:
+        """Switch email, Google or Apple sign-in on or off: a proposal a
+        second admin or owner approves (rule AC00). At least one stays on."""
+        if len(set(body.on)) != len(body.on):
+            raise HTTPException(status_code=422, detail="a sign-in way is listed twice")
+        try:
+            setting = SignIn(frozenset(body.on))
+        except PolicyError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         return await propose_setting(deps, me, setting, body.reason)
 
     @app.get("/admin/site")

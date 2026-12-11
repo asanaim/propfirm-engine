@@ -55,11 +55,13 @@ from propfirm.settings.overlay import (
     limits_rule_set,
     notices,
     policy_pages,
+    sign_in_in_force,
     site_mode,
     site_sections,
     stand_in_in_force,
     trading_notices,
 )
+from propfirm.settings.sign_in import SignIn
 from propfirm.settings.site import SiteMode, SiteSection
 from propfirm.settings.store import ChangeStatus, Proposal, ProposalDecided
 from propfirm.settings.trading_notice import TradingNotice, short_notice
@@ -145,6 +147,7 @@ class Settings:
         self._gateway = gateway
         self._wait_s = wait_s
         self._cached: tuple[int, Policy] | None = None
+        self._sign_in: tuple[int, SignIn] | None = None
 
     @property
     def base(self) -> Policy:
@@ -210,6 +213,14 @@ class Settings:
     async def mode(self) -> SiteMode:
         """Maintenance and registration in force (rule AC17)."""
         return site_mode(await self._records.applied_changes())
+
+    async def sign_in(self) -> SignIn:
+        """The ways traders may sign in (rule AC26, D-15.44). Read on every
+        portal request, so cached until a change is applied."""
+        version = await self._records.version()
+        if self._sign_in is None or self._sign_in[0] != version:
+            self._sign_in = (version, sign_in_in_force(await self._records.applied_changes()))
+        return self._sign_in[1]
 
     async def methods(self) -> dict[str, PaymentMethod]:
         """Payment and withdrawal methods in force (rule AC13)."""

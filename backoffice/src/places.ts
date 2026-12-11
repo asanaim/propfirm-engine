@@ -234,6 +234,17 @@ export const AREAS: readonly Area[] = [
     keywords: "security mfa switches locked kyc screening",
   },
   {
+    key: "sign_in",
+    title: "Sign-in options",
+    explains: "Which ways traders sign in: email and password, Google, Apple. At least one stays on, and a second person approves. Google and Apple work only once their keys are set on the server, so keep email on until they are.",
+    icon: "grants",
+    state: "open",
+    path: "/security",
+    screen: "settings",
+    rule: null,
+    keywords: "sign in login google apple email password social",
+  },
+  {
     key: "system",
     title: "System information",
     explains: "What is running: application version and build, Python, the database and Valkey, and the engine journal. Admins and owners. Updates arrive by a reviewed release, not from here.",
