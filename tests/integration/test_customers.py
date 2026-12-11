@@ -50,6 +50,7 @@ from propfirm.customers.providers import (
     SandboxPayouts,
     SandboxScreener,
 )
+from propfirm.customers.push import Pushes, PushStore, SettingsKeys
 from propfirm.customers.rails import Rails, SandboxRail
 from propfirm.customers.receipts import Receipts
 from propfirm.customers.reconciliation import Reconciliations
@@ -66,6 +67,7 @@ from propfirm.customers.subscribers import Subscribers
 from propfirm.customers.support import Support
 from propfirm.customers.terms import terms_of
 from propfirm.customers.transfers import Transfers, WithdrawalRails
+from propfirm.customers.webpush import SandboxPushSender
 from propfirm.journal.stream import InputStreamWriter
 from propfirm.market.types import PriceUpdate
 from propfirm.policy import Policy, load_policy
@@ -150,6 +152,8 @@ class Platform:
     stale: StalePrice | None = None  # the stale price detector (D-14.36)
     statements: Statements | None = None  # the weekly account statement (D-15.10)
     newsletter: Newsletter | None = None  # newsletter campaigns (D-15.2)
+    push: Pushes | None = None  # browser notifications (AC12, D-15.42)
+    push_sender: SandboxPushSender | None = None  # what push would have sent
 
     async def call(
         self,
@@ -321,6 +325,7 @@ async def platform(
     claims = Claims(pool, config.customer_schema)
     support = Support(pool, config.customer_schema, settings, live)
     statements = Statements(pool, config.customer_schema, live, settings)
+    push_sender = SandboxPushSender()
     erasures = Erasures(pool, config.customer_schema, settings, live)
     stale = StalePrice(
         pool,
@@ -391,6 +396,12 @@ async def platform(
         claims=claims,
         support=support,
         statements=statements,
+        push=Pushes(
+            PushStore(pool, config.customer_schema),
+            SettingsKeys(settings, vault),
+            push_sender,
+            "https://pipridge.test",
+        ),
         accounts=store,
         subscribers=Subscribers(
             pool, config.customer_schema, settings, mailer, "https://pipridge.test"
@@ -503,6 +514,8 @@ async def platform(
             risk=RiskSync(pool, config.customer_schema, settings, exposure, gateway),
             stale=stale,
             newsletter=newsletter,
+            push=deps.push,
+            push_sender=push_sender,
         )
     finally:
         await stop_engine()
@@ -689,7 +702,7 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == list(range(1, 46))
+            assert await migrate(conn, schema) == list(range(1, 47))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

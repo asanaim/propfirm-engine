@@ -8,6 +8,7 @@ import { formatCents, formatDate, formatSize } from "../lib/money";
 import { Link } from "../router";
 import { useT } from "../components/Language";
 import { tk } from "../lib/i18n";
+import { browserPush, PushDenied, type PushBrowser } from "../lib/push";
 
 /** Pages a trader keeps, as FTMO's client area: profile, billing with
 printable invoices, certificates for each stage passed and each payout,
@@ -239,6 +240,90 @@ export function StatementSwitch() {
   );
 }
 
+/** Browser notifications in this browser (rule AC12, D-15.42): shown only
+once the firm has switched push on. */
+export function PushSwitch({ browser = browserPush }: { browser?: PushBrowser }) {
+  const t = useT();
+  const api = useApi();
+  const [key, setKey] = useState<string | null>(null);
+  const [on, setOn] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.get<{ key: string | null }>("/me/push").then(
+      (r) => {
+        if (!live || r.key === null) return;
+        const found = r.key;
+        const here = browser.supported() ? browser.current().catch(() => null) : Promise.resolve(null);
+        void here.then((address) => {
+          if (!live) return;
+          setKey(found);
+          setOn(address !== null);
+        });
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, browser]);
+  if (key === null || on === null) return null;
+  const title = t("Browser notifications");
+  if (!browser.supported()) {
+    return (
+      <Card title={title}>
+        <p>{t("This browser cannot show notifications. On some phones, add the portal to your home screen first, then open it from there.")}</p>
+      </Card>
+    );
+  }
+  const turnOn = async () => {
+    const address = await browser.subscribe(key);
+    try {
+      await api.post("/me/push", address);
+    } catch (e) {
+      await browser.unsubscribe().catch(() => null);
+      throw e;
+    }
+  };
+  const turnOff = async () => {
+    const endpoint = await browser.unsubscribe();
+    if (endpoint !== null) await api.post("/me/push/off", { endpoint });
+  };
+  const change = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      if (on) await turnOff();
+      else await turnOn();
+      setOn(!on);
+    } catch (e) {
+      if (e instanceof PushDenied) setError(t("This browser blocks notifications from the portal. Allow them in the browser's site settings, then try again."));
+      else if (e instanceof ApiError && e.code === "too_many") setError(t("Notifications are on in 10 browsers already. Turn them off in one of them first."));
+      else setError(t("The change was not saved. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card
+      title={title}
+      actions={
+        <Button variant="secondary" disabled={busy} onClick={() => void change()}>
+          {on ? t("Turn off") : t("Turn on")}
+        </Button>
+      }
+    >
+      <p>
+        {on
+          ? t("This browser shows a notification when we email you about your accounts, payouts or tickets. The email is still sent.")
+          : t("Turn on to see a notification in this browser when we email you about your accounts, payouts or tickets.")}
+      </p>
+      {error === null ? null : <Notice tone="error">{error}</Notice>}
+    </Card>
+  );
+}
+
 function LeaderboardSwitch() {
   const t = useT();
   const api = useApi();
@@ -372,6 +457,7 @@ export function ProfilePage() {
           </Card>
           <LeaderboardSwitch />
           {m.accounts.length > 0 ? <StatementSwitch /> : null}
+          <PushSwitch />
           {m.accounts.length > 0 ? <TestimonialCard /> : null}
           <ReferralsCard />
           <Card title={t("Billing and certificates")}>

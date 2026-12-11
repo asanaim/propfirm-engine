@@ -1745,6 +1745,52 @@
     "title": "PurchaseBody",
     "type": "object"
    },
+   "PushOffBody": {
+    "additionalProperties": false,
+    "properties": {
+     "endpoint": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "title": "Endpoint",
+      "type": "string"
+     }
+    },
+    "required": [
+     "endpoint"
+    ],
+    "title": "PushOffBody",
+    "type": "object"
+   },
+   "PushOnBody": {
+    "additionalProperties": false,
+    "properties": {
+     "auth": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Auth",
+      "type": "string"
+     },
+     "endpoint": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "title": "Endpoint",
+      "type": "string"
+     },
+     "p256dh": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "P256Dh",
+      "type": "string"
+     }
+    },
+    "required": [
+     "endpoint",
+     "p256dh",
+     "auth"
+    ],
+    "title": "PushOnBody",
+    "type": "object"
+   },
    "ReceiptBody": {
     "additionalProperties": false,
     "description": "Money seen for an order paid by hand (D-14.24).",
@@ -4170,7 +4216,7 @@
       "name": "slot",
       "required": true,
       "schema": {
-       "pattern": "^(chat|captcha|analytics)$",
+       "pattern": "^(chat|captcha|analytics|push)$",
        "title": "Slot",
        "type": "string"
       }
@@ -4231,7 +4277,7 @@
   },
   "/admin/extensions/{slot}/secret": {
    "put": {
-    "description": "Set or replace a slot's secret: encrypted at once, never shown\nagain, in force when an owner approves (AC02, AC14, AC22).",
+    "description": "Set or replace a slot's secret: encrypted at once, never shown\nagain, in force when an owner approves (AC02, AC14, AC22). The push\nprivate key must be a P-256 private key (D-15.42).",
     "operationId": "propose_extension_secret_admin_extensions__slot__secret_put",
     "parameters": [
      {
@@ -4239,7 +4285,7 @@
       "name": "slot",
       "required": true,
       "schema": {
-       "pattern": "^captcha$",
+       "pattern": "^(captcha|push)$",
        "title": "Slot",
        "type": "string"
       }
@@ -7569,6 +7615,171 @@
      }
     },
     "summary": "Accept Policy"
+   }
+  },
+  "/me/push": {
+   "get": {
+    "description": "The key a browser turns notifications on with (null while push\nis off), and in how many of my browsers they are on (AC12, D-15.42).",
+    "operationId": "my_push_me_push_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Push Me Push Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Push"
+   },
+   "post": {
+    "description": "Turn notifications on in this browser: its push address and keys,\nas the browser gave them.",
+    "operationId": "push_on_me_push_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PushOnBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Push On Me Push Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Push On"
+   }
+  },
+  "/me/push/off": {
+   "post": {
+    "description": "Turn notifications off in one browser (no error if they were off).",
+    "operationId": "push_off_me_push_off_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PushOffBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Push Off Me Push Off Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Push Off"
    }
   },
   "/me/referrals": {

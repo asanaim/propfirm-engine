@@ -11,7 +11,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | --- | --- | --- |
 | `engine` | 7 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
-| `customers` | 75 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
+| `customers` | 78 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 21 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
@@ -1270,6 +1270,69 @@ Indexes:
 - `INDEX ON customers.progressions USING btree (status)`
 
 Triggers: `progressions_facts_fixed`, `progressions_no_truncate`.
+
+### `customers.push_events`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `ntf` | text | no |  |
+| `psb` | text | no |  |
+| `kind` | text | no |  |
+| `ts` | bigint | no |  |
+| `detail` | jsonb | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- foreign key: `FOREIGN KEY (ntf) REFERENCES customers.notifications(ntf)`
+- foreign key: `FOREIGN KEY (psb) REFERENCES customers.push_subscriptions(psb)`
+- check: `CHECK ((kind = ANY (ARRAY['sent'::text, 'failed'::text, 'gone'::text])))`
+
+Indexes:
+
+- `INDEX ON customers.push_events USING btree (ntf, psb)`
+
+Triggers: `push_events_append_only`, `push_events_no_truncate`.
+
+### `customers.push_subscription_ends`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `psb` | text | no |  |
+| `reason` | text | no |  |
+| `ended_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (psb)`
+- foreign key: `FOREIGN KEY (psb) REFERENCES customers.push_subscriptions(psb)`
+- check: `CHECK ((reason = ANY (ARRAY['trader'::text, 'gone'::text, 'replaced'::text, 'moved'::text, 'erased'::text])))`
+
+Triggers: `push_subscription_ends_append_only`, `push_subscription_ends_no_truncate`.
+
+### `customers.push_subscriptions`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `psb` | text | no |  |
+| `cif` | text | no |  |
+| `endpoint` | text | no |  |
+| `p256dh` | text | no |  |
+| `auth` | text | no |  |
+| `created_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (psb)`
+- foreign key: `FOREIGN KEY (cif) REFERENCES customers.cif(cif)`
+
+Indexes:
+
+- `INDEX ON customers.push_subscriptions USING btree (cif)`
+- `INDEX ON customers.push_subscriptions USING btree (endpoint)`
+
+Triggers: `push_subscriptions_no_delete`, `push_subscriptions_no_truncate`.
 
 ### `customers.rate_days`
 

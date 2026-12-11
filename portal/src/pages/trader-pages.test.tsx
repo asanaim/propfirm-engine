@@ -1,10 +1,11 @@
-import { screen } from "@testing-library/react";
+import { act, cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Me } from "../api/types";
 import { captureRef, clearRef, storedRef } from "../lib/referral";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
-import { BillingPage, gainText, identityState, InvoicePage, LeaderboardPage, ProfilePage, StatementSwitch, TestimonialCard } from "./TraderPages";
+import { BillingPage, gainText, identityState, InvoicePage, LeaderboardPage, ProfilePage, PushSwitch, StatementSwitch, TestimonialCard } from "./TraderPages";
+import { PushDenied, type PushAddress, type PushBrowser } from "../lib/push";
 
 const ME: Me = {
   cif: "CIF00000001",
@@ -161,5 +162,67 @@ describe("staff logins (D-14.19)", () => {
     renderWith(<StatementSwitch />, fakeAuth(), fetcher);
     await userEvent.click(await screen.findByRole("button", { name: "Turn off" }));
     expect(await screen.findByText("You do not receive the weekly statement.")).toBeInTheDocument();
+  });
+
+  const KEY = "B" + "A".repeat(86);
+  const PHONE: PushAddress = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", p256dh: "BA", auth: "AA" };
+
+  function fakeBrowser(on: PushAddress | null, supported = true, denied = false) {
+    let current = on;
+    const browser: PushBrowser = {
+      supported: () => supported,
+      current: () => Promise.resolve(current),
+      subscribe: vi.fn((key: string) => {
+        if (denied) return Promise.reject(new PushDenied());
+        expect(key).toBe(KEY);
+        current = PHONE;
+        return Promise.resolve(PHONE);
+      }),
+      unsubscribe: vi.fn(() => {
+        const was = current?.endpoint ?? null;
+        current = null;
+        return Promise.resolve(was);
+      }),
+    };
+    return browser;
+  }
+
+  it("hides browser notifications while the firm has them off", async () => {
+    const fetcher = fakeFetch([["GET", "/me/push", 200, { key: null, browsers: 0 }]]);
+    const { container } = renderWith(<PushSwitch browser={fakeBrowser(null)} />, fakeAuth(), fetcher);
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("turns browser notifications on and off in this browser", async () => {
+    let sent: unknown = null;
+    const fetcher = vi.fn<typeof fetch>((input, init) => {
+      const path = (input as string).replace(/^\/api/, "");
+      const method = init?.method ?? "GET";
+      if (method === "GET" && path === "/me/push") return Promise.resolve(new Response(JSON.stringify({ key: KEY, browsers: 0 })));
+      if (method === "POST") {
+        sent = { path, body: JSON.parse(init?.body as string) as unknown };
+        return Promise.resolve(new Response(JSON.stringify({ on: path === "/me/push", browsers: 1 }), { status: path === "/me/push" ? 201 : 200 }));
+      }
+      return Promise.reject(new Error(`no route ${method} ${path}`));
+    });
+    const browser = fakeBrowser(null);
+    renderWith(<PushSwitch browser={browser} />, fakeAuth(), fetcher);
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+    expect(await screen.findByRole("button", { name: "Turn off" })).toBeInTheDocument();
+    expect(sent).toEqual({ path: "/me/push", body: PHONE });
+    await userEvent.click(screen.getByRole("button", { name: "Turn off" }));
+    expect(await screen.findByRole("button", { name: "Turn on" })).toBeInTheDocument();
+    expect(sent).toEqual({ path: "/me/push/off", body: { endpoint: PHONE.endpoint } });
+  });
+
+  it("says so when the browser blocks notifications or cannot show them", async () => {
+    const fetcher = fakeFetch([["GET", "/me/push", 200, { key: KEY, browsers: 0 }]]);
+    renderWith(<PushSwitch browser={fakeBrowser(null, true, true)} />, fakeAuth(), fetcher);
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+    expect(await screen.findByText(/blocks notifications from the portal/)).toBeInTheDocument();
+    cleanup();
+    renderWith(<PushSwitch browser={fakeBrowser(null, false)} />, fakeAuth(), fetcher);
+    expect(await screen.findByText(/add the portal to your home screen/)).toBeInTheDocument();
   });
 });

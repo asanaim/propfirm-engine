@@ -1520,6 +1520,46 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        46,
+        """
+        -- rule AC12, D-15.42: browser notifications beside the emails. A
+        -- browser's push address and keys are personal data: insert-only by
+        -- the code, erasable. Turning one off, and every push attempt, are
+        -- append-only.
+        CREATE SEQUENCE {s}.psb_seq;
+        CREATE TABLE {s}.push_subscriptions (
+            psb text PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            endpoint text NOT NULL,
+            p256dh text NOT NULL,
+            auth text NOT NULL,
+            created_at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.push_subscriptions (cif);
+        CREATE INDEX ON {s}.push_subscriptions (endpoint);
+        CREATE TABLE {s}.push_subscription_ends (
+            psb text PRIMARY KEY REFERENCES {s}.push_subscriptions (psb),
+            reason text NOT NULL
+                CHECK (reason IN ('trader', 'gone', 'replaced', 'moved', 'erased')),
+            ended_at bigint NOT NULL
+        );
+        CREATE TABLE {s}.push_events (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            ntf text NOT NULL REFERENCES {s}.notifications (ntf),
+            psb text NOT NULL REFERENCES {s}.push_subscriptions (psb),
+            kind text NOT NULL CHECK (kind IN ('sent', 'failed', 'gone')),
+            ts bigint NOT NULL,
+            detail jsonb NOT NULL
+        );
+        CREATE INDEX ON {s}.push_events (ntf, psb);
+        CREATE TRIGGER push_subscription_ends_append_only BEFORE UPDATE OR DELETE
+            ON {s}.push_subscription_ends FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER push_events_append_only BEFORE UPDATE OR DELETE
+            ON {s}.push_events FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

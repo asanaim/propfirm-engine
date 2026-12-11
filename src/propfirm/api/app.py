@@ -79,7 +79,7 @@ from propfirm.audit.chain import AuditEvent
 from propfirm.audit.http import UNMATCHED, audited, clean, client_ip
 from propfirm.audit.http import target as audit_target
 from propfirm.audit.store import AuditStore
-from propfirm.customers import drafts
+from propfirm.customers import drafts, webpush
 from propfirm.customers.books import Books, ExpenseRefused, statement_csv
 from propfirm.customers.captcha import Verifier, turnstile
 from propfirm.customers.cases import needs_authorisation
@@ -126,6 +126,7 @@ from propfirm.customers.payout_service import Payouts
 from propfirm.customers.payout_store import PayoutRecord, PayoutRefused, Wallet
 from propfirm.customers.payouts import Eligibility, eligibility_json
 from propfirm.customers.pricing import discount_floor, price
+from propfirm.customers.push import Pushes, PushRefused
 from propfirm.customers.rails import RailRejected, Rails, RailUnavailable
 from propfirm.customers.receipts import ReceiptRefused, Receipts
 from propfirm.customers.reconciliation import Reconciliations, StatementRefused
@@ -499,6 +500,7 @@ class Deps:
     images: SiteImages | None = None  # images uploaded for the website (AC17, D-15.41)
     support: Support | None = None  # tickets, disputes and appeals (AC21, D-15.7)
     statements: Statements | None = None  # the weekly account statement (D-15.10)
+    push: Pushes | None = None  # browser notifications (AC12, D-15.42)
     accounts: AccountList | None = None  # the trading accounts list
     vault: Vault = field(default_factory=Vault.from_env)  # method secrets (AC14)
     seal: Seal | None = None  # certificates' verification codes (D-15.26)
@@ -705,6 +707,16 @@ class LeaderboardBody(_Body):
 
 class StatementChoiceBody(_Body):
     wanted: StrictBool
+
+
+class PushOnBody(_Body):
+    endpoint: Annotated[str, StringConstraints(min_length=1, max_length=2048)]
+    p256dh: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    auth: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+
+
+class PushOffBody(_Body):
+    endpoint: Annotated[str, StringConstraints(min_length=1, max_length=2048)]
 
 
 class CloseBody(_Body):
@@ -3281,6 +3293,51 @@ def create_app(
         await deps.statements.choose(cif.cif, body.wanted, deps.clock())
         return {"wanted": body.wanted}
 
+    @app.get("/me/push")
+    async def my_push(deps: D, me: Trader) -> dict[str, Any]:
+        """The key a browser turns notifications on with (null while push
+        is off), and in how many of my browsers they are on (AC12, D-15.42)."""
+        cif = await _cif(deps, me)
+        if deps.push is None:
+            return {"key": None, "browsers": 0}
+        return {
+            "key": await deps.push.public_key(),
+            "browsers": await deps.push.store.count(cif.cif),
+        }
+
+    @app.post("/me/push", status_code=201)
+    async def push_on(deps: D, me: Trader, body: PushOnBody) -> dict[str, Any]:
+        """Turn notifications on in this browser: its push address and keys,
+        as the browser gave them."""
+        cif = await _cif(deps, me)
+        if deps.push is None or await deps.push.public_key() is None:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "push_off", "message": "browser notifications are not on yet"},
+            )
+        try:
+            await deps.push.store.subscribe(
+                cif.cif, webpush.Subscription(body.endpoint, body.p256dh, body.auth), deps.clock()
+            )
+        except webpush.PushError as exc:
+            raise HTTPException(
+                status_code=422, detail={"code": "bad_subscription", "message": str(exc)}
+            ) from exc
+        except PushRefused as exc:
+            raise HTTPException(
+                status_code=409, detail={"code": exc.code, "message": str(exc)}
+            ) from exc
+        return {"on": True, "browsers": await deps.push.store.count(cif.cif)}
+
+    @app.post("/me/push/off")
+    async def push_off(deps: D, me: Trader, body: PushOffBody) -> dict[str, Any]:
+        """Turn notifications off in one browser (no error if they were off)."""
+        cif = await _cif(deps, me)
+        if deps.push is None:
+            return {"on": False, "browsers": 0}
+        await deps.push.store.end(cif.cif, body.endpoint, deps.clock())
+        return {"on": False, "browsers": await deps.push.store.count(cif.cif)}
+
     @app.get("/me/analysis")
     async def my_analysis(
         deps: D,
@@ -5210,7 +5267,7 @@ def create_app(
     async def propose_extension(
         deps: D,
         me: SettingsChanger,
-        slot: Annotated[str, Path(pattern="^(chat|captcha|analytics)$")],
+        slot: Annotated[str, Path(pattern="^(chat|captcha|analytics|push)$")],
         body: ExtensionBody,
     ) -> dict[str, Any]:
         """Switch a slot on or off, or change its public id: a proposal a
@@ -5229,17 +5286,40 @@ def create_app(
                         "message": "approve this slot's secret key first, then switch it on",
                     },
                 )
+            if slot == "push":
+                # the public key must be the approved private key's (D-15.42)
+                try:
+                    opened = deps.vault.open(sealed[(secret_owner(slot), EXTENSION_SECRETS[slot])])
+                except SecretsUnavailable as exc:
+                    raise HTTPException(
+                        status_code=503, detail={"code": "no_secrets_key", "message": str(exc)}
+                    ) from exc
+                try:
+                    webpush.key_pair(body.public_id, opened)
+                except webpush.PushError as exc:
+                    raise HTTPException(
+                        status_code=422,
+                        detail={"code": "key_mismatch", "message": str(exc)},
+                    ) from exc
         return await propose_setting(deps, me, setting, body.reason)
 
     @app.put("/admin/extensions/{slot}/secret")
     async def propose_extension_secret(
         deps: D,
         me: SettingsChanger,
-        slot: Annotated[str, Path(pattern="^captcha$")],
+        slot: Annotated[str, Path(pattern="^(captcha|push)$")],
         body: SecretBody,
     ) -> dict[str, Any]:
         """Set or replace a slot's secret: encrypted at once, never shown
-        again, in force when an owner approves (AC02, AC14, AC22)."""
+        again, in force when an owner approves (AC02, AC14, AC22). The push
+        private key must be a P-256 private key (D-15.42)."""
+        if slot == "push":
+            try:
+                webpush.private_scalar(body.value)
+            except webpush.PushError as exc:
+                raise HTTPException(
+                    status_code=422, detail={"code": "bad_key", "message": str(exc)}
+                ) from exc
         try:
             sealed = deps.vault.seal(
                 secret_owner(slot), EXTENSION_SECRETS[slot], body.value, os.urandom(12)

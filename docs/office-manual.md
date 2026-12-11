@@ -177,7 +177,7 @@ says so), and the proposer may withdraw it until then.
 | Identity checks (KYC) | The checks run at the identity provider (photo ID and selfie); their texts are on the Website page. KYC stays on: no funded account without it |
 | SEO | Title, description and link preview image per public page, on the Website page; the sitemap is generated |
 | Languages | Languages traders may choose besides English, and each text's translation; placeholders and figures cannot change. A language is switched off, never deleted |
-| Extensions | Live chat (Crisp), captcha (Cloudflare Turnstile) and analytics (Cloudflare Web Analytics); a secret is encrypted at once and an owner approves it |
+| Extensions | Live chat (Crisp), captcha (Cloudflare Turnstile), analytics (Cloudflare Web Analytics) and browser notifications (Web Push: the firm's own key pair, private key first); a secret is encrypted at once and an owner approves it |
 | Products and sizes | Products and account sizes on sale, with the allocation cap and one Instant account per trader. Switching off stops new sales only |
 | Maintenance | Maintenance mode and closing registration, each with its own page. Maintenance stops registration and sales; trading continues |
 | Security | The security switches and what each does; read only, locked on in the policy file |

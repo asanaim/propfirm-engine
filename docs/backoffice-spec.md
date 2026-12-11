@@ -114,9 +114,10 @@ the list price must be within its limits; the portal shop offers the
 choice. Charges round up to a whole cent. Secrets are sealed with
 AES-256-GCM (key `PROPFIRM_SECRETS_KEY`, outside the database), bound to
 their method, shown only as "set", and replaced by an owner-approved
-proposal. Settings migration 10. Not yet: withdrawal methods applied to
-payout requests (limits and charge at request time) and a card
-processor (none chosen; cards come at expansion). Rails `sandbox`,
+proposal. Settings migration 10. Withdrawal methods are applied to
+payout requests, limits and charge at request time (D-14.25, 20 Nov
+2026). Not yet: a card processor (none chosen; cards come at
+expansion). Rails `sandbox`,
 `manual` (bank transfer, two-person receipts) and `nowpayments` exist
 (D-14.24); NOWPayments still needs the operator's account (C6).
 
@@ -182,8 +183,12 @@ templates screen with live preview on sample values. Events today
 (D-14.1, D-15.8): payout wallet changed, stage passed, ticket answered,
 purchase paid, account breached, account voided, client account
 restricted, refund approved, chargeback received, payout approved, sent,
-denied or not sent, and the weekly account statement (D-15.10). Not yet: SMS
-and push (no such channel exists yet), and the per-customer notification
+denied or not sent, and the weekly account statement (D-15.10). Browser
+push (11 Dec 2026, D-15.42): each of these but the weekly statement is
+also pushed to the browsers a trader turned on (profile page, "Browser
+notifications"), with the email's subject as the title; off until an
+owner approves the firm's push key pair (AC22's `push` slot). SMS: not
+chosen (the owner chose push and email). Not yet: the per-customer notification
 history screen (now on AC19's trader file: subjects and delivery state; the outbox already keeps every
 email and each send attempt).
 
@@ -338,7 +343,10 @@ AC22, extensions (28 Nov 2026, D-15.3). In place: three slots, live chat
 Analytics), each switched and configured by a settings proposal; the
 captcha's secret key is sealed and approved by an owner; Turnstile checks
 the newsletter form; the portal loads the scripts only when a slot is on;
-the content security policy names the three providers' hosts.
+the content security policy names the three providers' hosts. A fourth
+slot, browser notifications (`push`, D-15.42): the private key is its
+secret, approved by an owner; the public key is checked against it before
+it can be switched on; no third-party script or host.
 
 AC27, deletion (28 Nov 2026, D-15.4). In place: every table refuses
 DELETE and TRUNCATE, enforced by a test; remove actions are records.
