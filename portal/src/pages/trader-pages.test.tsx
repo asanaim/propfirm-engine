@@ -169,6 +169,7 @@ describe("staff logins (D-14.19)", () => {
 
   function fakeBrowser(on: PushAddress | null, supported = true, denied = false) {
     let current = on;
+    let off = false;
     const browser: PushBrowser = {
       supported: () => supported,
       current: () => Promise.resolve(current),
@@ -183,6 +184,11 @@ describe("staff logins (D-14.19)", () => {
         current = null;
         return Promise.resolve(was);
       }),
+      permission: () => (denied ? "denied" : "default"),
+      offHere: () => off,
+      setOffHere: (value: boolean) => {
+        off = value;
+      },
     };
     return browser;
   }
@@ -214,6 +220,7 @@ describe("staff logins (D-14.19)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Turn off" }));
     expect(await screen.findByRole("button", { name: "Turn on" })).toBeInTheDocument();
     expect(sent).toEqual({ path: "/me/push/off", body: { endpoint: PHONE.endpoint } });
+    expect(browser.offHere()).toBe(true); // turned off here: not offered again here
   });
 
   it("says so when the browser blocks notifications or cannot show them", async () => {

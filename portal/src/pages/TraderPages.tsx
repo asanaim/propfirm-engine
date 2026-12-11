@@ -296,6 +296,7 @@ export function PushSwitch({ browser = browserPush }: { browser?: PushBrowser })
     try {
       if (on) await turnOff();
       else await turnOn();
+      browser.setOffHere(on);
       setOn(!on);
     } catch (e) {
       if (e instanceof PushDenied) setError(t("This browser blocks notifications from the portal. Allow them in the browser's site settings, then try again."));
