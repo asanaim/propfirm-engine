@@ -2290,13 +2290,53 @@ records the platform already keeps, and the leaderboard's name form and
 opt-out keep it within what traders already agreed to. It changes no rule
 a trader trades under, so it stays consistent with the FTMO-like rules.
 
+D-15.47, the monthly transparency report (11 Dec 2026; build plan section
+10, "Monthly transparency report generated from the ledger: payouts, count,
+median and slowest processing time, denials with reasons (step 6, after
+step 3)", approved 14 Nov 2026). The owner asked for the next open plan
+item, choosing where nothing is decided by profit, cost, sustainability and
+FTMO (D-14.7). The payout time promise still waits on measured times and
+the breach replay file on the owner's licence decision, so this line comes
+next. Built on the proof page (`/proof`, `GET /site/proof`, field
+`monthly_reports`):
+- One report for each of the last `report_months` (12) completed calendar
+  months in UTC, newest first. The current month is never reported, and no
+  month before the first payout ever requested, so a new firm publishes no
+  empty months.
+- Payouts paid and the amount sent: from the operator ledger's
+  `payout_paid` entries (D-14.16), the cash that left the firm (the
+  trader's amount less the payout charge). An entry counts in the month it
+  records.
+- Median and slowest time from request to paid of the payouts paid that
+  month, by the proof page's rule (D-15.45): whole hours rounded up, the
+  median of an even count the slower middle payout, and no time for a
+  month with fewer than `min_payouts` (5) paid.
+- Payouts denied, counted by ground. Denying a payout now needs a ground
+  beside the written reason: a trading rule or payout condition not met, a
+  forbidden practice, identity or ownership not confirmed, the wallet or
+  method could not be used, or other. The written reason goes to the
+  trader only and is never published, because it may name the trader's
+  account, wallet or circumstances. A denial recorded before grounds
+  existed counts as "no ground recorded". A payout the automatic run
+  stopped (failed, rechecked) is not a denial and is not counted.
+- Read with the rest of the page at most once a minute; nothing is typed.
+  `[proof] report_months` in the policy file sets how many months, 0 to 36;
+  0 publishes no report. No migration, no new key, provider or cost.
+Why: a month by month record of what was paid, how fast and how often a
+payout was refused, and on what ground, is the proof a buyer looks for
+beyond a single good week, and it costs nothing to run because it reads
+the ledger and payout records the platform already keeps. Grounds rather
+than written reasons keep traders' details private while still showing
+why payouts are refused. It changes no rule a trader trades under, so it
+stays consistent with the FTMO-like rules.
+
 D-15.48, early warnings before a breach (11 Dec 2026; build plan section 10,
 "Early warnings before a breach at 50, 75 and 90 percent of the daily and
 total limit used; portal notice only, no email; thresholds are settings
 (step 6)", approved 14 Nov 2026). The owner asked for the next open plan
 item, choosing where nothing is decided by profit, cost, sustainability and
 FTMO (D-14.7). The payout time promise still waits on measured times, the
-payout list is D-15.46 and the transparency report is in review, so this
+payout list is D-15.46 and the transparency report is D-15.47, so this
 line comes next. The plan settles every choice it needs:
 - For each loss limit (daily and maximum), the share used is the limit less
   the room left above its floor (equity less floor), held between 0 and the

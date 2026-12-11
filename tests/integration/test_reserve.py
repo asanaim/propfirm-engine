@@ -6,10 +6,12 @@ import asyncio
 from fractions import Fraction
 from typing import Any
 
+import asyncpg
 import pytest
 
 from propfirm.customers.books import sweep_cents
 from propfirm.customers.reserve import k_text, state_of
+from propfirm.customers.transparency import Transparency
 from propfirm.policy import load_policy
 from propfirm.service.feeder import now_ms
 from tests.integration.test_cases import funded_instant
@@ -87,6 +89,21 @@ def test_sweep_draw_and_coverage(database_url: str, valkey_url: str, pg_schema: 
             await p.call("PUT", "/me/leaderboard", body={"visible": False})
             assert (await p.call("GET", "/site/proof")).json()["payouts"] == []
             await p.books.sync(p.clock(), every_ms=0)
+            # the monthly transparency report (D-15.47) reads the cash sent from
+            # the ledger and the time from the payout record
+            record = await p.payouts.store.payout(po)
+            assert record is not None and record.paid_at is not None
+            pool = await asyncpg.create_pool(database_url, min_size=1, max_size=1)
+            try:
+                found = await Transparency(pool, p.config.customer_schema).read(
+                    0, record.paid_at + 1
+                )
+            finally:
+                await pool.close()
+            assert found.first_request == record.requested_at
+            assert found.paid == [(record.paid_at, record.net_cents)]
+            assert found.took == [(record.paid_at, record.paid_at - record.requested_at)]
+            assert found.denied == []
             after = (await desk())["reserve"]
             assert after["reserve_cents"] == swept - amount
             tb = (await p.call("GET", "/staff/books/trial-balance", "admin-1", None, ADMIN)).json()

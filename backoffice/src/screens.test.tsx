@@ -101,6 +101,24 @@ describe("ActionButton", () => {
     });
   });
 
+  it("sends the ground picked beside the reason, and waits for one", async () => {
+    const { api, posted } = fakeApi({});
+    const choice = { field: "ground", label: "Ground", options: [{ id: "identity", name: "Identity not confirmed" }] };
+    render(wrap(api, <ActionButton label="Deny" path="/staff/payouts/PO00000001/deny" choice={choice} />));
+    await userEvent.click(screen.getByRole("button", { name: "Deny" }));
+    const send = screen.getAllByRole("button", { name: "Deny" }).at(-1);
+    await userEvent.type(screen.getByLabelText(/Reason/), "the passport name differs");
+    expect(send).toBeDisabled(); // no ground yet
+    await userEvent.click(screen.getByLabelText("Ground"));
+    await userEvent.click(await screen.findByRole("option", { name: "Identity not confirmed" }));
+    await userEvent.click(send as HTMLElement);
+    await waitFor(() => {
+      expect(posted).toEqual([
+        { path: "/staff/payouts/PO00000001/deny", body: { reason: "the passport name differs", ground: "identity" } },
+      ]);
+    });
+  });
+
   it("offers a fresh second factor when the API asks for one", async () => {
     const { api } = fakeApi({}, () => Promise.reject(new StepUpRequired("mfa_required", "again")));
     render(wrap(api, <ActionButton label="Approve" path="/staff/grants/GRT00000001/approve" />));

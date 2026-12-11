@@ -1571,6 +1571,34 @@
     "title": "OrderBody",
     "type": "object"
    },
+   "PayoutDenialBody": {
+    "additionalProperties": false,
+    "properties": {
+     "ground": {
+      "enum": [
+       "trading_rules",
+       "prohibited_strategy",
+       "identity",
+       "payout_destination",
+       "other"
+      ],
+      "title": "Ground",
+      "type": "string"
+     },
+     "reason": {
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason",
+     "ground"
+    ],
+    "title": "PayoutDenialBody",
+    "type": "object"
+   },
    "PayoutRequestBody": {
     "additionalProperties": false,
     "description": "The withdrawal method a payout goes through (D-14.25).",
@@ -9594,7 +9622,7 @@
   },
   "/site/proof": {
    "get": {
-    "description": "The public proof page (build plan step 6, D-15.45): how long paid\npayouts took, reserve coverage and the rule versions in force, read\nfrom the records at most once a minute; and the last payouts paid,\nwith their transaction hashes (plan section 10, D-15.46).",
+    "description": "The public proof page (build plan step 6, D-15.45): how long paid\npayouts took, reserve coverage and the rule versions in force, read\nfrom the records at most once a minute; and the last payouts paid,\nwith their transaction hashes (plan section 10, D-15.46); and the\nmonthly transparency report of the last completed months (D-15.47).",
     "operationId": "proof_site_proof_get",
     "responses": {
      "200": {
@@ -15711,7 +15739,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/DecisionBody"
+        "$ref": "#/components/schemas/PayoutDenialBody"
        }
       }
      },

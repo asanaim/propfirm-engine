@@ -68,6 +68,7 @@ from propfirm.customers.subscribers import Subscribers
 from propfirm.customers.support import Support
 from propfirm.customers.terms import terms_of
 from propfirm.customers.transfers import Transfers, WithdrawalRails
+from propfirm.customers.transparency import Transparency
 from propfirm.customers.webpush import SandboxPushSender
 from propfirm.journal.stream import InputStreamWriter
 from propfirm.market.types import PriceUpdate
@@ -398,6 +399,7 @@ async def platform(
         erasures=erasures,
         claims=claims,
         proof=Proof(pool, config.customer_schema),
+        transparency=Transparency(pool, config.customer_schema),
         support=support,
         statements=statements,
         push=Pushes(

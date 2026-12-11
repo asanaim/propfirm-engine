@@ -100,6 +100,7 @@ from propfirm.customers.store import CustomerStore
 from propfirm.customers.subscribers import Subscribers
 from propfirm.customers.support import Support
 from propfirm.customers.transfers import NoPayoutRail, Transfers, WithdrawalRails
+from propfirm.customers.transparency import Transparency
 from propfirm.customers.trials import Trials
 from propfirm.customers.webpush import SandboxPushSender, subject_from
 from propfirm.journal.stream import InputStreamWriter
@@ -720,6 +721,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             erasures=erasures,
             claims=claims,
             proof=Proof(pool, config.customer_schema),
+            transparency=Transparency(pool, config.customer_schema),
             support=support,
             statements=statements,
             push=pushes,

@@ -912,3 +912,9 @@ show_reserve = true
 # `list_size` payouts paid in the window, the trader as first name and last
 # initial, with the amount sent, network and transaction hash. 0: no list.
 list_size = 20
+# The monthly transparency report (plan section 10, line 3; D-15.47): for
+# each of the last `report_months` completed UTC months, the payouts paid
+# and the amount sent (from the operator ledger), their median and slowest
+# time (shown from `min_payouts` paid), and the payouts denied by ground.
+# 0: no report.
+report_months = 12

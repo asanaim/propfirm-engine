@@ -61,6 +61,18 @@ PAYOUT_STATUSES = (
     "cancelled",
     "failed",
 )
+# Why a payout was denied, picked by the employee beside the written reason
+# (D-15.47). The written reason goes to the trader; only the ground is
+# counted in the public monthly transparency report. A denial recorded
+# before the grounds existed has none and is counted as not given.
+DENIAL_GROUNDS = (
+    "trading_rules",  # a trading rule or payout condition was not met
+    "prohibited_strategy",  # a forbidden practice: hedging across accounts, copy trading
+    "identity",  # identity or ownership of the account not confirmed
+    "payout_destination",  # the wallet or payout method could not be used
+    "other",
+)
+NO_GROUND = "not_given"
 IN_PROGRESS = ("requested", "approved")  # the account's payout not yet taken out
 TAKEN = ("debited", "sent", "paid")  # out of the account: counts as a payout made
 
