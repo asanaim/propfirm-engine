@@ -3,7 +3,9 @@ import { captureLanding, clearLanding, landingOf, storedLanding } from "./landin
 const OWN = ["pipridge.example", "auth.pipridge.example"];
 
 describe("where a visit came from (D-15.52)", () => {
-  afterEach(() => clearLanding());
+  afterEach(() => {
+    clearLanding();
+  });
 
   it("reads the link tags and another site's host", () => {
     expect(landingOf("?utm_source=Google&utm_medium=cpc&utm_campaign=Black%20Friday", "https://www.google.com/search?q=x", OWN)).toEqual({
