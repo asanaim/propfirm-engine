@@ -97,8 +97,10 @@ the products cannot disagree; text that types an amount or a percentage
 is refused. Settings migration 9. The home page's questions and answers
 (FAQ, up to 20, 11 Dec 2026, D-15.38) are a section too; the editor starts
 from the site's own six. The footer's contact details are the `contact`
-section. About and payouts pages follow the same shape when the portal
-gains them.
+section. The About page (`/about`) and the payouts page
+(`/how-payouts-work`) are sections too (11 Dec 2026, D-15.40): a heading,
+a lead and up to ten items each, starting from the site's own words, with
+a part of their own on the Website screen.
 
 AC02, AC13 and AC14, payment and withdrawal methods and their secrets.
 In place: a method (payment or withdrawal; provider adapter, enabled,

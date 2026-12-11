@@ -107,6 +107,8 @@ export function Layout({ children }: { children: ReactNode }) {
         <FooterContact contact={site.contact} />
         <NewsletterForm />
         <p>
+          <Link href="/about">{t("About us")}</Link>
+          <Link href="/how-payouts-work">{t("How payouts work")}</Link>
           <PolicyLinks />
           <Link href="/notices">{t("Open-source notices")}</Link>
         </p>

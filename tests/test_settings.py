@@ -39,7 +39,15 @@ from propfirm.settings.overlay import (
 )
 from propfirm.settings.price_feeds import PriceFeeds
 from propfirm.settings.service import Settings, SettingsError
-from propfirm.settings.site import SiteMode, SiteSection, rendered, section_texts
+from propfirm.settings.site import (
+    BUILT_IN,
+    PUBLIC_PATH,
+    SiteMode,
+    SiteSection,
+    rendered,
+    section_texts,
+    with_built_in,
+)
 from propfirm.settings.store import ChangeStatus, Proposal, ProposalDecided
 from propfirm.settings.trading_notice import TradingNotice
 from propfirm.staff.model import ROLES, Access, Tier, legacy_access
@@ -887,9 +895,10 @@ def test_admins_edit_a_website_section_and_figures_come_from_the_products() -> N
     records = MemoryRecords()
     proposals = MemoryProposals(records)
     kw: dict[str, Any] = {"records": records, "proposals": proposals, "tiers": OWNERS}
-    assert api("GET", "/site", signed_in=False, **kw).json() == {}  # the site's own words
+    own_pages = {"about", "payouts"}  # the pages' own words are served (D-15.40)
+    assert set(api("GET", "/site", signed_in=False, **kw).json()) == own_pages
     assert api("PUT", "/admin/site/hero", HERO, user="admin-1", **kw).status_code == 200
-    assert api("GET", "/site", signed_in=False, **kw).json() == {}  # not approved yet
+    assert set(api("GET", "/site", signed_in=False, **kw).json()) == own_pages  # not approved
     own = api("POST", "/admin/settings/proposals/1/approve", {"reason": "x"}, user="admin-1", **kw)
     assert own.json()["detail"]["code"] == "four_eyes"
     ok = api("POST", "/admin/settings/proposals/1/approve", {"reason": "ok"}, user="admin-2", **kw)
@@ -1399,3 +1408,81 @@ def test_a_question_keeps_its_shape_and_types_no_figure() -> None:
         ("faq.1.question", "Is the trading real?"),
         ("faq.1.answer", "No, it is simulated."),
     ]
+
+
+# --- rule AC07 (D-15.40): the About page and the payouts page ------------------------------
+
+PAYOUTS_TEXT = {
+    "fields": {"heading": "Payouts", "lead": "You keep {max_split} to start."},
+    "items": [{"title": "When", "text": "Every {payout_interval_days} days."}],
+    "reason": "payout page",
+}
+
+
+def test_the_about_and_payouts_pages_show_their_own_words_with_figures_filled() -> None:
+    records = MemoryRecords()
+    proposals = MemoryProposals(records)
+    kw: dict[str, Any] = {"records": records, "proposals": proposals, "tiers": OWNERS}
+    site = api("GET", "/site", signed_in=False, **kw).json()
+    tokens = api("GET", "/admin/site", **kw).json()["tokens"]
+    assert site["about"]["fields"]["heading"] == "About us"
+    assert site["payouts"]["fields"]["lead"].startswith(
+        f"On a funded account you are paid a share of the profit you make: "
+        f"{tokens['max_split']} to start, and up to {tokens['scaled_split']}"
+    )
+    when = site["payouts"]["items"][0]["text"]
+    assert f"{tokens['first_payout_days']} days after your first trade" in when
+    assert f"every {tokens['payout_interval_days']} days" in when
+    assert tokens["payout_minimum"] in site["payouts"]["items"][1]["text"]
+    shown = [v for page in ("about", "payouts") for v in site[page]["fields"].values()]
+    shown += [v for page in ("about", "payouts") for i in site[page]["items"] for v in i.values()]
+    assert not [v for v in shown if "{" in v]  # every token filled
+    # the editor starts from the same words, tokens unfilled
+    own = api("GET", "/admin/site", **kw).json()["defaults"]
+    assert own["payouts"] == _json(BUILT_IN["payouts"])
+    assert "{first_payout_days}" in own["payouts"]["items"][0]["text"]
+    assert own["about"]["fields"]["heading"] == "About us"
+    # approved text replaces the page's own, for that page only
+    assert api("PUT", "/admin/site/payouts", PAYOUTS_TEXT, user="admin-1", **kw).status_code == 200
+    assert api("GET", "/site", signed_in=False, **kw).json()["payouts"] == site["payouts"]
+    _approve(kw, 1)
+    after = api("GET", "/site", signed_in=False, **kw).json()
+    assert after["payouts"] == {
+        "fields": {"heading": "Payouts", "lead": f"You keep {tokens['max_split']} to start."},
+        "items": [{"title": "When", "text": f"Every {tokens['payout_interval_days']} days."}],
+    }
+    assert after["about"] == site["about"]
+    shape = api("GET", "/admin/site", **kw).json()["shapes"]["payouts"]
+    assert shape["max_items"] == 10 and shape["fields"] == {"heading": 80, "lead": 600}
+
+
+def _json(s: SiteSection) -> dict[str, Any]:
+    return {"section": s.section, "fields": dict(s.fields), "items": [dict(i) for i in s.items]}
+
+
+def test_the_pages_own_words_pass_the_checks_and_are_offered_to_translators() -> None:
+    for name, own in BUILT_IN.items():
+        # rebuilt through the same checks as an editor's proposal (AC08: no typed figure)
+        again = SiteSection(name, dict(own.fields), tuple(dict(i) for i in own.items))
+        assert again == own and own.items
+    with pytest.raises(PolicyError, match="rule AC08"):
+        SiteSection("payouts", {"heading": "Payouts", "lead": "Keep 90% of the profit."})
+    with pytest.raises(PolicyError, match="at most 10"):
+        SiteSection(
+            "about", {"heading": "About", "lead": "Us."}, ({"title": "a", "text": "b"},) * 11
+        )
+    approved = SiteSection("about", {"heading": "Who we are", "lead": "A firm."})
+    shown = with_built_in({"about": approved})
+    assert shown["about"] is approved and shown["payouts"] is BUILT_IN["payouts"]
+    words = dict((text, where) for where, text in section_texts(BUILT_IN["payouts"]))
+    assert words["How payouts work"] == "payouts.heading"
+    assert PUBLIC_PATH.match("/about") and PUBLIC_PATH.match("/how-payouts-work")
+    assert not PUBLIC_PATH.match("/payouts")  # the trader's own page, behind sign in
+
+
+def test_the_pages_own_words_are_listed_for_translators() -> None:
+    kw = _staffed()
+    listed = api("GET", "/admin/languages", **kw).json()
+    words = {w["text"]: w["where"] for w in listed["site_keys"]}
+    assert words["About us"] == "about.heading"
+    assert words["How payouts work"] == "payouts.heading"

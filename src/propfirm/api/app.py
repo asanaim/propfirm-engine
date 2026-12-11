@@ -255,6 +255,7 @@ from propfirm.settings.overlay import (
 from propfirm.settings.price_feeds import PriceFeeds
 from propfirm.settings.service import Settings, SettingsError
 from propfirm.settings.site import (
+    BUILT_IN,
     SECTIONS,
     TYPED_FIGURE,
     SiteMode,
@@ -264,6 +265,7 @@ from propfirm.settings.site import (
     section_json,
     section_texts,
     token_values,
+    with_built_in,
 )
 from propfirm.settings.store import ChangeStatus, Proposal
 from propfirm.settings.trading_notice import TradingNotice, trading_notice_json
@@ -4989,7 +4991,8 @@ def create_app(
     @app.get("/site")
     async def site(deps: D, lang: str | None = None) -> dict[str, Any]:
         """The home page text approved for each section (sections not edited
-        are absent: the site keeps its own wording), with every product figure
+        are absent: the site keeps its own wording; the About and payouts
+        pages' own words are served here, D-15.40), with every product figure
         filled from the products and policy in force (public). With `lang`, a
         language switched on, each text with an approved translation is
         shown translated (rule AC18); figures are filled after."""
@@ -5004,10 +5007,12 @@ def create_app(
         return values
 
     async def _public_site(deps: Deps, lang: str | None = None) -> dict[str, Any]:
-        """The approved sections as the public site shows them; testimonials
+        """The approved sections as the public site shows them, and the site's
+        own words of a page section not yet approved (D-15.40); testimonials
         filled from the traders' own records, those withdrawn left out."""
         values = await _site_values(deps)
-        sections = await _settings(deps).site() if deps.settings is not None else {}
+        approved = await _settings(deps).site() if deps.settings is not None else {}
+        sections = with_built_in(approved)
         words: dict[str, str] = {}
         if lang is not None and lang != DEFAULT_LANGUAGE and deps.settings is not None:
             chosen_language = (await deps.settings.languages()).get(lang)
@@ -5533,8 +5538,10 @@ def create_app(
 
     async def _site_words(deps: Deps) -> list[tuple[str, str]]:
         """The approved website words translators may translate, as (where,
-        English), each text once (rule AC18)."""
-        sections = await _settings(deps).site() if deps.settings is not None else {}
+        English), each text once (rule AC18); a page section's own words
+        while none are approved (D-15.40)."""
+        approved = await _settings(deps).site() if deps.settings is not None else {}
+        sections = with_built_in(approved)
         seen: dict[str, str] = {}
         for name in sorted(sections):
             for where, text in section_texts(sections[name]):
@@ -5669,7 +5676,7 @@ def create_app(
         """For the editor: each section's fields and items, the approved text
         (with tokens, not filled), each token's value now, and the site's own
         words of a section where the editor starts from them (the questions,
-        D-15.38)."""
+        D-15.38; the About and payouts pages, D-15.40)."""
         sections = await _settings(deps).site()
         return {
             "shapes": {
@@ -5694,7 +5701,8 @@ def create_app(
                     "fields": {"heading": FAQ_HEADING},
                     "items": [{"question": q, "answer": a} for q, a in FAQ],
                 }
-            },
+            }
+            | {name: section_json(s) for name, s in sorted(BUILT_IN.items())},
         }
 
     @app.put("/admin/site/{section}")

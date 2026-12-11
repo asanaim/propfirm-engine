@@ -72,7 +72,7 @@ Called by administrators (settings proposals, two person rule).
 | POST | `/admin/settings/proposals/{pid}/approve` | The second person, never the maker (rule AC00): an admin or owner for country gating; the other owner, or the owners' stand-in, for a product change; the other owner for a stand-in appointment. |
 | POST | `/admin/settings/proposals/{pid}/reject` | Reject Setting |
 | POST | `/admin/settings/proposals/{pid}/withdraw` | Withdraw Setting |
-| GET | `/admin/site` | For the editor: each section's fields and items, the approved text (with tokens, not filled), each token's value now, and the site's own words of a section where the editor starts from them (the questions, D-15.38). |
+| GET | `/admin/site` | For the editor: each section's fields and items, the approved text (with tokens, not filled), each token's value now, and the site's own words of a section where the editor starts from them (the questions, D-15.38; the About and payouts pages, D-15.40). |
 | PUT | `/admin/site-mode` | Turn maintenance on or off, or open or close registration: a proposal a second admin or owner approves (rules AC00, AC16, AC17). |
 | PUT | `/admin/site/{section}` | New text for one section: a proposal a second admin or owner approves (rule AC00). |
 | GET | `/admin/system` | What is running (rule AC23): application version and build, Python, PostgreSQL and Valkey, the API's start and the journal head (admins and owners). |
@@ -224,7 +224,7 @@ Called by anyone (the public site).
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/site` | The home page text approved for each section (sections not edited are absent: the site keeps its own wording), with every product figure filled from the products and policy in force (public). |
+| GET | `/site` | The home page text approved for each section (sections not edited are absent: the site keeps its own wording; the About and payouts pages' own words are served here, D-15.40), with every product figure filled from the products and policy in force (public). |
 | GET | `/site/brand` | The brand in force (rule AC30, public): name, colours, font, logos, and the tokens the portal sets (null: the built-in look). |
 | GET | `/site/extensions` | Live chat, captcha and analytics switched on, with their public ids (public; rule AC22). |
 | GET | `/site/languages` | The language picker (rule AC18, public): English first, then each language switched on. |
