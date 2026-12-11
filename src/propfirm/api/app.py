@@ -121,6 +121,12 @@ from propfirm.customers.liability import Claim, Desk, Liabilities
 from propfirm.customers.lifecycle import Lifecycle
 from propfirm.customers.lifecycle_store import DecisionError, ProgressionRecord
 from propfirm.customers.loss_warnings import with_warnings
+from propfirm.customers.marketing import BODY_MAX as MARKETING_BODY_MAX
+from propfirm.customers.marketing import LINKS as MARKETING_LINKS
+from propfirm.customers.marketing import TITLE_MAX as MARKETING_TITLE_MAX
+from propfirm.customers.marketing import WORDING as MARKETING_WORDING
+from propfirm.customers.marketing import WORDING_VERSION as MARKETING_VERSION
+from propfirm.customers.marketing import Marketing, MarketingRefused
 from propfirm.customers.networks import NETWORKS
 from propfirm.customers.newsletter import CampaignRefused, Newsletter
 from propfirm.customers.onboarding_store import OnboardingRecord, OnboardingStateError
@@ -520,6 +526,7 @@ class Deps:
     feeds: FeedSource | None = None  # main and backup price providers (AC24)
     subscribers: Subscribers | None = None  # newsletter consents (AC25)
     newsletter: Newsletter | None = None  # newsletter campaigns (D-15.2)
+    marketing: Marketing | None = None  # marketing messages and choices (D-15.54)
     captcha: Verifier = turnstile  # captcha verification (AC22)
     erasures: Erasures | None = None  # erasure of personal data (AC27, D-15.5)
     claims: Claims | None = None  # live figures and testimonials (AC09, D-15.6)
@@ -708,6 +715,18 @@ class ErasureBody(_Body):
 class ErasureDecisionBody(_Body):
     decision: Literal["approve", "reject", "cancel"]
     reason: Annotated[str, StringConstraints(min_length=3, max_length=500)]
+
+
+class MarketingBody(_Body):
+    title: Annotated[str, StringConstraints(min_length=3, max_length=MARKETING_TITLE_MAX)]
+    body: Annotated[str, StringConstraints(min_length=10, max_length=MARKETING_BODY_MAX)]
+    link: Annotated[str, StringConstraints(max_length=40)]  # one of marketing.LINKS
+
+
+class MarketingChoiceBody(_Body):
+    channel: Literal["notice", "push", "email"]
+    on: StrictBool
+    version: Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{12}$")]
 
 
 class CampaignDecisionBody(_Body):
@@ -5695,6 +5714,93 @@ def create_app(
                 status_code=status, detail={"code": exc.code, "message": str(exc)}
             ) from exc
         return {"id": cid, "state": kind, "audience": audience}
+
+    def _marketing(deps: Deps) -> Marketing:
+        if deps.marketing is None:
+            raise HTTPException(status_code=503, detail="marketing messages are not configured")
+        return deps.marketing
+
+    def _marketing_refused(exc: MarketingRefused) -> HTTPException:
+        status = {"unknown": 404, "not_maker": 403, "same_person": 409, "decided": 409}.get(
+            exc.code, 422
+        )
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    @app.get("/staff/marketing")
+    async def marketing_list(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """Marketing messages, their decision and how many browsers and
+        emails each went to (D-15.54), with the pages a message may open."""
+        policy = (await _policy(deps)).marketing
+        return {
+            "on": policy.on,
+            "email": policy.email,
+            "links": list(MARKETING_LINKS),
+            "messages": [asdict(m) for m in await _marketing(deps).messages()],
+        }
+
+    @app.post("/staff/marketing", status_code=201)
+    async def marketing_propose(
+        deps: D, me: SettingsChanger, body: MarketingBody
+    ) -> dict[str, Any]:
+        """Propose a marketing message; a second person approves it before
+        it is shown or pushed."""
+        try:
+            mid = await _marketing(deps).propose(
+                body.title, body.body, body.link, me.subject, deps.clock()
+            )
+        except MarketingRefused as exc:
+            raise _marketing_refused(exc) from exc
+        return {"id": mid, "state": "proposed"}
+
+    @app.post("/staff/marketing/{mid}/decision")
+    async def marketing_decide(
+        deps: D, me: SettingsChanger, mid: int, body: CampaignDecisionBody
+    ) -> dict[str, Any]:
+        """Approve (a second person: shown in the portal and pushed at
+        once), reject (a second person) or cancel (its maker)."""
+        kind = {"approve": "approved", "reject": "rejected", "cancel": "cancelled"}[body.decision]
+        try:
+            pushed, emailed = await _marketing(deps).decide(
+                mid, kind, me.subject, body.reason, deps.clock()
+            )
+        except MarketingRefused as exc:
+            raise _marketing_refused(exc) from exc
+        return {"id": mid, "state": kind, "pushed": pushed, "emailed": emailed}
+
+    @app.get("/me/marketing")
+    async def my_marketing(deps: D, me: Trader) -> dict[str, Any]:
+        """My marketing choices per channel, with the wording each stands
+        on (D-15.54); `email_offered` is false while the firm sends none."""
+        cif = await _cif(deps, me)
+        policy = (await _policy(deps)).marketing
+        return {
+            "on": policy.on,
+            "email_offered": policy.email,
+            "choices": await _marketing(deps).choices(cif.cif),
+            "wording": MARKETING_WORDING,
+            "version": MARKETING_VERSION,
+        }
+
+    @app.put("/me/marketing")
+    async def set_my_marketing(deps: D, me: Trader, body: MarketingChoiceBody) -> dict[str, Any]:
+        """Turn one channel on or off; kept with the wording version I saw."""
+        cif = await _cif(deps, me)
+        try:
+            await _marketing(deps).choose(
+                cif.cif, body.channel, body.on, body.version, deps.clock()
+            )
+        except MarketingRefused as exc:
+            raise _marketing_refused(exc) from exc
+        return {"choices": await _marketing(deps).choices(cif.cif)}
+
+    @app.get("/me/messages")
+    async def my_messages(deps: D, me: Trader) -> list[dict[str, Any]]:
+        """The marketing messages the portal shows me now, newest first;
+        none while my portal notice choice is off."""
+        cif = await _cif(deps, me)
+        if deps.marketing is None:
+            return []
+        return await deps.marketing.shown(cif.cif, deps.clock())
 
     @app.get("/site/status")
     async def site_status(deps: D) -> dict[str, Any]:

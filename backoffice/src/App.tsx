@@ -39,6 +39,7 @@ const ClassesPage = lazyPage(() => import("./Classes"), "ClassesPage");
 const CohortsPage = lazyPage(() => import("./Cohorts"), "CohortsPage");
 const SubscribersPage = lazyPage(() => import("./Subscribers"), "SubscribersPage");
 const NewsletterPage = lazyPage(() => import("./Newsletter"), "NewsletterPage");
+const MarketingPage = lazyPage(() => import("./Marketing"), "MarketingPage");
 const ExtensionsPage = lazyPage(() => import("./Extensions"), "ExtensionsPage");
 const ErasuresPage = lazyPage(() => import("./Erasures"), "ErasuresPage");
 const TicketsPage = lazyPage(() => import("./Tickets"), "TicketsPage");
@@ -132,6 +133,7 @@ export function App({ api, manager }: { api: Api; manager: UserManager }) {
                 {screens.has("settings") ? <Route path="/exposure" element={<ExposurePage />} /> : null}
                 {screens.has("settings") ? <Route path="/subscribers" element={<SubscribersPage />} /> : null}
                 {screens.has("settings") ? <Route path="/newsletter" element={<NewsletterPage />} /> : null}
+                {screens.has("settings") ? <Route path="/marketing" element={<MarketingPage />} /> : null}
                 {screens.has("settings") ? <Route path="/extensions" element={<ExtensionsPage />} /> : null}
                 {screens.has("settings") ? <Route path="/erasures" element={<ErasuresPage />} /> : null}
                 <Route path="/profile" element={<StaffProfilePage />} />

@@ -943,6 +943,24 @@ social_hosts = [
     "tiktok.com", "reddit.com", "linkedin.com", "t.me", "discord.com",
 ]
 
+[marketing]
+# Marketing messages as a channel of their own (plan section 11, line 3;
+# rule AC25; D-15.54): a title, a few lines and one portal page, proposed by
+# one staff member and approved by another (Office, Newsletter page). Shown
+# on the portal's home page for `keep_days` (1 to 90) and pushed to the
+# browsers of traders whose push choice is on. Each trader turns the portal
+# notice, the browser notification and the email on or off on their profile
+# page; each choice is kept with the wording they saw. `notice_default` and
+# `push_default`: the choice before a trader makes one. `email`: the
+# operator's switch for marketing emails, off (owner decision 14 Nov 2026:
+# emails only for serious matters); while off no trader can choose email
+# and none is written.
+on = true
+notice_default = true
+push_default = true
+email = false
+keep_days = 30
+
 [proof]
 # The public proof page, /proof (build plan step 6, D-15.45), read from the
 # records: how long paid payouts took from request to paid, reserve coverage

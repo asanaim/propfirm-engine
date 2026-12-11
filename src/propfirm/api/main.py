@@ -67,6 +67,7 @@ from propfirm.customers.liability import Liabilities
 from propfirm.customers.lifecycle import Lifecycle
 from propfirm.customers.lifecycle_store import ProgressionStore
 from propfirm.customers.loss_pushes import LossPushes, LossPushStore
+from propfirm.customers.marketing import Marketing
 from propfirm.customers.newsletter import Newsletter, SiteContact
 from propfirm.customers.notifications import (
     Mailer,
@@ -556,6 +557,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             config.public_url,
             SiteContact(settings),
         )
+        marketing = Marketing(pool, config.customer_schema, settings, config.public_url)
         claims = Claims(pool, config.customer_schema)
         support = Support(pool, config.customer_schema, settings, live)
         statements = Statements(pool, config.customer_schema, live, settings)
@@ -727,6 +729,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             ),
             subscribers=subscribers,
             newsletter=newsletter,
+            marketing=marketing,
             erasures=erasures,
             claims=claims,
             proof=Proof(pool, config.customer_schema),

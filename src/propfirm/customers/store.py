@@ -1597,6 +1597,57 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        49,
+        """
+        -- plan section 11, line 3, D-15.54: marketing messages as a channel
+        -- of their own. Each trader's choice per channel with the wording
+        -- version they saw (latest wins; the consent record, rule AC25),
+        -- the messages and their two person decisions (rule AC00), and
+        -- their outbox kinds: a push row and, while the operator allows
+        -- it, an email row
+        CREATE TABLE {s}.marketing_choices (
+            id bigserial PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            channel text NOT NULL CHECK (channel IN ('notice', 'push', 'email')),
+            wanted boolean NOT NULL,
+            wording_version text NOT NULL CHECK (wording_version ~ '^[0-9a-f]{{12}}$'),
+            ts bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.marketing_choices (cif, channel, id);
+        CREATE TRIGGER marketing_choices_append_only BEFORE UPDATE OR DELETE
+            ON {s}.marketing_choices FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TABLE {s}.marketing_messages (
+            id bigserial PRIMARY KEY,
+            title text NOT NULL CHECK (length(title) BETWEEN 3 AND 80),
+            body text NOT NULL CHECK (length(body) BETWEEN 10 AND 600),
+            link text NOT NULL,
+            created_by text NOT NULL,
+            created_at bigint NOT NULL
+        );
+        CREATE TRIGGER marketing_messages_append_only BEFORE UPDATE OR DELETE
+            ON {s}.marketing_messages FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TABLE {s}.marketing_events (
+            seq bigserial PRIMARY KEY,
+            message bigint NOT NULL REFERENCES {s}.marketing_messages (id),
+            kind text NOT NULL CHECK (kind IN ('proposed', 'approved', 'rejected', 'cancelled')),
+            by_whom text NOT NULL,
+            at bigint NOT NULL,
+            reason text
+        );
+        CREATE INDEX ON {s}.marketing_events (message, seq);
+        CREATE TRIGGER marketing_events_append_only BEFORE UPDATE OR DELETE
+            ON {s}.marketing_events FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        ALTER TABLE {s}.notifications DROP CONSTRAINT notifications_kind_check;
+        ALTER TABLE {s}.notifications ADD CONSTRAINT notifications_kind_check
+            CHECK (kind IN ('wallet_changed', 'market_break_close', 'stage_passed',
+                'ticket_answered', 'purchase_paid', 'account_breached', 'account_voided',
+                'customer_blocked', 'refund_approved', 'chargeback_recorded',
+                'payout_update', 'account_statement', 'loss_warning', 'marketing',
+                'marketing_email'));
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

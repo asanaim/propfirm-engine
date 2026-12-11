@@ -120,7 +120,7 @@ def _keys() -> VapidKeys:
 
 
 def test_every_alert_opens_a_portal_page_and_the_statement_is_email_only() -> None:
-    assert set(PAGES) == set(NOTICE_KINDS) - {"account_statement"}
+    assert set(PAGES) == set(NOTICE_KINDS) - {"account_statement", "marketing_email"}
     assert all(p.startswith("/") and not p.startswith("//") for p in PAGES.values())
 
 

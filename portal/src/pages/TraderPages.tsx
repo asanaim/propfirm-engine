@@ -375,6 +375,81 @@ function LeaderboardSwitch() {
   );
 }
 
+type MarketingChannel = "notice" | "push" | "email";
+
+interface MarketingChoices {
+  on: boolean;
+  email_offered: boolean;
+  choices: Record<MarketingChannel, boolean>;
+  wording: Record<MarketingChannel, string>;
+  version: string;
+}
+
+const MARKETING_TITLES: Record<MarketingChannel, string> = {
+  notice: tk("On the portal's home page"),
+  push: tk("As browser notifications"),
+  email: tk("By email"),
+};
+
+/** Offers and news, each channel on or off, kept with the wording shown
+(plan section 11, line 3; rule AC25; D-15.54). Email appears only while the
+firm sends marketing emails. */
+export function MarketingSwitch() {
+  const t = useT();
+  const api = useApi();
+  const [m, setM] = useState<MarketingChoices | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.get<MarketingChoices>("/me/marketing").then(
+      (r) => {
+        if (live) setM(r);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  if (m === null || !m.on) return null;
+  const channels: MarketingChannel[] = m.email_offered ? ["notice", "push", "email"] : ["notice", "push"];
+  const change = async (channel: MarketingChannel) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.put<{ choices: Record<MarketingChannel, boolean> }>("/me/marketing", {
+        channel,
+        on: !m.choices[channel],
+        version: m.version,
+      });
+      setM({ ...m, choices: r.choices });
+    } catch {
+      setError(t("The change was not saved. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title={t("Offers and news")}>
+      <p>{t("Messages about new products and offers, apart from the notices about your accounts, payouts and tickets.")}</p>
+      <ul className="choice-list">
+        {channels.map((c) => (
+          <li key={c}>
+            <strong>{t(MARKETING_TITLES[c])}</strong>{" "}
+            <span className="muted">{m.choices[c] ? t("On") : t("Off")}</span>
+            <p className="muted small">{m.wording[c]}</p>
+            <Button variant="secondary" disabled={busy} onClick={() => void change(c)}>
+              {m.choices[c] ? t("Turn off") : t("Turn on")}
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {error === null ? null : <Notice tone="error">{error}</Notice>}
+    </Card>
+  );
+}
+
 /** The trader's referral link and what it has earned (D-14.15). */
 export function ReferralsCard() {
   const t = useT();
@@ -462,6 +537,7 @@ export function ProfilePage() {
           <LeaderboardSwitch />
           {m.accounts.length > 0 ? <StatementSwitch /> : null}
           <PushSwitch />
+          <MarketingSwitch />
           {m.accounts.length > 0 ? <TestimonialCard /> : null}
           <ReferralsCard />
           <Card title={t("Billing and certificates")}>

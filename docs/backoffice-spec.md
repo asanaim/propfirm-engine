@@ -345,6 +345,10 @@ AC25, subscribers with a consent record (28 Nov 2026, D-15.1). In place:
 double opt-in from the portal footer; each consent keeps time, source, the
 exact wording shown and its version, and the country; append-only events;
 staff list and CSV export of confirmed addresses.
+Marketing messages (11 Dec 2026, D-15.54): a channel of their own with a
+consent record per trader and channel (portal notice, push, email); two
+people publish; email stays off by policy; the trader turns each off on
+the profile page.
 
 AC22, extensions (28 Nov 2026, D-15.3). In place: three slots, live chat
 (Crisp), captcha (Cloudflare Turnstile) and analytics (Cloudflare Web

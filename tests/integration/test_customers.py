@@ -39,6 +39,7 @@ from propfirm.customers.kyc import KycProvider, SandboxKyc
 from propfirm.customers.liability import Liabilities
 from propfirm.customers.lifecycle import Lifecycle
 from propfirm.customers.lifecycle_store import ProgressionStore
+from propfirm.customers.marketing import Marketing
 from propfirm.customers.newsletter import Newsletter, SiteContact
 from propfirm.customers.notifications import Notifications, NotificationStore, SandboxMailer
 from propfirm.customers.onboarding_store import OnboardingStore
@@ -155,6 +156,7 @@ class Platform:
     stale: StalePrice | None = None  # the stale price detector (D-14.36)
     statements: Statements | None = None  # the weekly account statement (D-15.10)
     newsletter: Newsletter | None = None  # newsletter campaigns (D-15.2)
+    marketing: Marketing | None = None  # marketing messages and choices (D-15.54)
     push: Pushes | None = None  # browser notifications (AC12, D-15.42)
     push_sender: SandboxPushSender | None = None  # what push would have sent
     staff_push: StaffPushes | None = None  # the Office's browser notifications (D-15.43)
@@ -326,6 +328,7 @@ async def platform(
         "https://pipridge.test",
         SiteContact(settings),
     )
+    marketing = Marketing(pool, config.customer_schema, settings, "https://pipridge.test")
     claims = Claims(pool, config.customer_schema)
     support = Support(pool, config.customer_schema, settings, live)
     statements = Statements(pool, config.customer_schema, live, settings)
@@ -395,6 +398,7 @@ async def platform(
         sign_ins=sign_ins,
         stale=stale,
         newsletter=newsletter,
+        marketing=marketing,
         captcha=fake_captcha,
         erasures=erasures,
         claims=claims,
@@ -528,6 +532,7 @@ async def platform(
             risk=RiskSync(pool, config.customer_schema, settings, exposure, gateway),
             stale=stale,
             newsletter=newsletter,
+            marketing=marketing,
             push=deps.push,
             push_sender=push_sender,
             staff_push=deps.staff_push,
@@ -717,7 +722,7 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == list(range(1, 49))
+            assert await migrate(conn, schema) == list(range(1, 50))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

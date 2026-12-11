@@ -174,6 +174,84 @@ function UpcomingNews() {
   );
 }
 
+/** A marketing message the firm approved (D-15.54): its words are staff's,
+shown as written. */
+export interface MarketingMessage {
+  id: number;
+  title: string;
+  body: string;
+  link: string;
+  at: number;
+}
+
+const DISMISSED_KEY = "pipridge.messages.dismissed";
+
+function readDismissed(): number[] {
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(DISMISSED_KEY) ?? "[]");
+    return Array.isArray(value) ? value.filter((v): v is number => typeof v === "number") : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveDismissed(ids: number[]) {
+  try {
+    window.localStorage.setItem(DISMISSED_KEY, JSON.stringify(ids.slice(-50)));
+  } catch {
+    // private mode: dismissed for this visit only
+  }
+}
+
+/** Offers and news on the home page (plan section 11, line 3; D-15.54):
+none while the trader turned portal notices off. Dismissed ones stay
+hidden in this browser. */
+export function MarketingNotices() {
+  const t = useT();
+  const api = useApi();
+  const [messages, setMessages] = useState<MarketingMessage[]>([]);
+  const [hidden, setHidden] = useState<number[]>(readDismissed);
+  useEffect(() => {
+    let live = true;
+    api.get<MarketingMessage[]>("/me/messages").then(
+      (r) => {
+        if (live && Array.isArray(r)) setMessages(r);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  const shown = messages.filter((m) => !hidden.includes(m.id));
+  if (shown.length === 0) return null;
+  return (
+    <section className="marketing-notices" aria-label={t("Offers and news")}>
+      {shown.map((m) => (
+        <Notice key={m.id} tone="info">
+          <strong>{m.title}</strong>
+          <p>{m.body}</p>
+          <p>
+            {m.link === "/" ? null : <Link href={m.link}>{t("Open")}</Link>}{" "}
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => {
+                const next = [...hidden, m.id];
+                setHidden(next);
+                saveDismissed(next);
+              }}
+            >
+              {t("Dismiss")}
+            </button>
+          </p>
+        </Notice>
+      ))}
+      <p className="muted small">{t("Turn these off on your {link}.", { link: <Link href="/profile">{t("profile page")}</Link> })}</p>
+    </section>
+  );
+}
+
 /** The signed-in home: the next thing to do, each account at a glance, the
 next restricted releases. */
 function Home({ me, mfa }: { me: Me; mfa: boolean }) {
@@ -210,6 +288,7 @@ function Home({ me, mfa }: { me: Me; mfa: boolean }) {
       {!mfa && (
         <Notice tone="info">{t("Two-factor authentication is off for this sign-in. {link} before you request a payout.", { link: <Link href="/security">{t("Turn it on")}</Link> })}</Notice>
       )}
+      <MarketingNotices />
       <div className="home-grid">
         <section aria-labelledby="accounts-title">
           <div className="section-head">

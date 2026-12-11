@@ -2569,3 +2569,49 @@ dashboard. Commission is only on a first paid account and is taken back on
 a refund or chargeback, so every dollar shown is backed by a sale that
 stood. It reads data already kept, so it costs nothing to run, and the
 15 % ceiling keeps the program inside the margin the owner set.
+
+D-15.54, marketing messages as a channel of their own (11 Dec 2026; build
+plan section 11, "Marketing messages as a separate channel with a consent
+record (AC25): portal notice and push; an email switch exists for the
+operator and stays off; the trader can switch them off"). The owner asked
+for the next open plan item, choosing where nothing is decided by profit,
+cost, sustainability and consistency with FTMO.
+- A marketing message is a title (3 to 80 characters), a text (10 to 600)
+  and one portal page it opens, picked from a fixed list (`/`, `/shop`,
+  `/accounts`, `/news`, `/tools`, `/analysis`, `/leaderboard`,
+  `/partner`). The text may hold no web address and no unfinished `[[ ]]`
+  placeholder, so a message can only send a trader into the portal.
+- Sending is publishing, so it follows the newsletter (D-15.2): one person
+  with settings rights proposes it, a different one approves or rejects
+  it, and its maker alone may cancel it before a decision (back office,
+  Settings, Marketing messages).
+- Three channels per trader: portal notice, push and email. Each choice is
+  an append-only record with the time and the exact wording shown, by its
+  version (a hash of the wordings), so a record never names wording the
+  trader did not see; a stale version is refused. A trader with no record
+  has the policy's default: notice and push on, email off.
+- The trader switches each one on the profile page ("Offers and news").
+  The email row shows only while the operator's email switch is on.
+- On approval the message shows on the portal home page (dismissible, for
+  `keep_days`, 30 by default, at most 90) to traders whose notice choice
+  is on, and goes to the push outbox for registered, not erased traders
+  whose push choice is on and who have a browser subscribed (so push also
+  needs the browser's own Allow, D-15.42). It never goes by email unless
+  the policy's `[marketing] email` switch is on, and then only to traders
+  whose email choice is on, each email ending with where to turn it off.
+- Marketing kinds are their own notification kinds (`marketing`,
+  `marketing_email`), apart from account, payout and ticket notices, so
+  turning marketing off never silences a notice about the trader's money.
+- Policy `[marketing]`: `on`, `notice_default`, `push_default`, `email`
+  (false) and `keep_days`. Turning the whole channel off hides the card
+  and the notices and refuses new choices to turn on.
+- Migration 49: `marketing_choices`, `marketing_messages`,
+  `marketing_events`, all append-only.
+Why: offers inside the portal and by push cost nothing per message, reach
+only traders who have an account and have not turned them off, and keep
+marketing apart from rule notices so a trader never misses a warning by
+silencing offers. Email stays off as the plan says, which keeps the
+sending domain's reputation for the emails that matter. Open for the
+owner: notice and push are on until the trader turns them off; in the EU
+and UK marketing by electronic means may need an opt in, which is the
+policy's `push_default = false` (and `notice_default = false`).

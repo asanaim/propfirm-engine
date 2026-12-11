@@ -6,6 +6,7 @@ import pytest
 from propfirm.customers.notifications import (
     NOTICE_KINDS,
     PAYOUT_STAGES,
+    WRITTEN,
     block_notice,
     breach_notice,
     chargeback_notice,
@@ -35,10 +36,13 @@ def test_money_is_written_exactly() -> None:
 
 
 def test_every_kind_has_a_template_and_the_migration_allows_it() -> None:
-    assert set(NOTICE_KINDS) <= set(EVENTS)
+    assert set(NOTICE_KINDS) - WRITTEN <= set(EVENTS)
+    assert not WRITTEN & set(EVENTS)  # a marketing message's words are its own (D-15.54)
     last = [m for _, m in _MIGRATIONS if "notifications_kind_check" in m][-1]
     for kind in NOTICE_KINDS:
         assert f"'{kind}'" in last
+        if kind in WRITTEN:
+            continue
         spec = EVENTS[kind]
         NoticeTemplate(kind, spec.subject, spec.body)  # the built-in passes its own checks
         Notices().render(kind, spec.sample)

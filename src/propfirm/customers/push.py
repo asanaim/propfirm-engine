@@ -6,7 +6,10 @@ notice the outbox already holds for an email (`notifications`) is also
 pushed to each browser the trader had turned on when the notice was
 written: its subject as the title, one fixed line, and the portal page a
 tap opens. The weekly statement is email only (a digest, not an alert);
-the early warnings before a breach are push only (D-15.50).
+the early warnings before a breach are push only (D-15.50), and so is a
+marketing message's push row, written only for traders whose marketing
+push choice is on (D-15.54); its email, if any, is another row, never
+pushed.
 
 Push is an extra channel, never the record: the email is still sent and
 kept. A notice not pushed within `FRESH_MS` is not pushed at all, so
@@ -65,6 +68,7 @@ PAGES = {
     "chargeback_recorded": "/billing",
     "payout_update": "/payouts",
     "loss_warning": "/accounts",  # D-15.50: pushed only, never emailed
+    "marketing": "/",  # D-15.54: the home page shows the whole message
 }
 URGENT = frozenset({"wallet_changed", "account_breached", "customer_blocked", "loss_warning"})
 MAX_BROWSERS = 10  # browsers one trader may have turned on at once
