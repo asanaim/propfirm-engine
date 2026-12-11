@@ -2329,3 +2329,34 @@ the ledger and payout records the platform already keeps. Grounds rather
 than written reasons keep traders' details private while still showing
 why payouts are refused. It changes no rule a trader trades under, so it
 stays consistent with the FTMO-like rules.
+
+D-15.48, early warnings before a breach (11 Dec 2026; build plan section 10,
+"Early warnings before a breach at 50, 75 and 90 percent of the daily and
+total limit used; portal notice only, no email; thresholds are settings
+(step 6)", approved 14 Nov 2026). The owner asked for the next open plan
+item, choosing where nothing is decided by profit, cost, sustainability and
+FTMO (D-14.7). The payout time promise still waits on measured times, the
+payout list is D-15.46 and the transparency report is D-15.47, so this
+line comes next. The plan settles every choice it needs:
+- For each loss limit (daily and maximum), the share used is the limit less
+  the room left above its floor (equity less floor), held between 0 and the
+  limit. The share shown is rounded down to a whole percent; the level
+  reached is judged on the exact share (used x 100 >= level x limit), so a
+  trader at 89.99 % sees 89 % and no 90 % warning. A trailing or reset
+  floor is used as the engine publishes it.
+- `[warnings] levels` in the policy file holds the levels, default 50, 75
+  and 90: one to five whole percents from 1 to 99, rising. `on = false`
+  switches the warnings off. Only an active account is warned; a breached,
+  passed, closed or ended account shows the shares with no level.
+- The API adds `loss_warnings` to the live account (`GET /accounts/{acc}`
+  and the account stream); the portal's account page shows one notice per
+  limit that has reached a level, as an alert at the highest level.
+- A portal notice only: no email, no push, no record. It is worked out when
+  the page is served, outside the engine's decision code, so it changes no
+  rule outcome and nothing in replay. Push for these warnings is plan
+  section 10, line 7 (installable portal), and stays open.
+Why: a trader who sees the limit coming can cut risk before a breach, which
+keeps more accounts trading toward a funded stage and a payout, and it costs
+nothing to run because it reads the figures the engine already publishes. It
+changes no rule a trader trades under, so it stays consistent with the
+FTMO-like rules.

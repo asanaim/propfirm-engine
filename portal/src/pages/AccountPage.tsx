@@ -55,6 +55,32 @@ function LossCard({ title, equity, floor, limit }: { title: string; equity: numb
   );
 }
 
+/**
+ * Early warnings before a breach (D-15.48): one notice for each loss limit
+ * whose used share has reached a warning level. The highest level is an alert;
+ * lower levels are plain notices. Nothing shows when the server sends none.
+ */
+export function LossWarnings({ account }: { account: LiveAccount }) {
+  const t = useT();
+  const warnings = account.loss_warnings;
+  if (warnings === undefined || warnings === null) return null;
+  const top = Math.max(...warnings.levels);
+  const rows = [
+    { key: "daily", warning: warnings.daily, text: tk("Daily loss limit: {percent} % used. The account is breached at 100 %.") },
+    { key: "max", warning: warnings.max, text: tk("Maximum loss limit: {percent} % used. The account is breached at 100 %.") },
+  ].filter((row) => row.warning.level !== null);
+  if (rows.length === 0) return null;
+  return (
+    <div className="loss-warnings">
+      {rows.map((row) => (
+        <Notice key={row.key} tone={row.warning.level === top ? "error" : "info"}>
+          <AlertTriangle aria-hidden="true" className="inline-icon" /> {t(row.text, { percent: row.warning.used_percent })}
+        </Notice>
+      ))}
+    </div>
+  );
+}
+
 export function AccountTabs({ acc, current }: { acc: string; current: "dashboard" | "history" | "rules" }) {
   const t = useT();
   const tabs = [
@@ -388,6 +414,7 @@ export function AccountPage({ acc }: { acc: string }) {
           <Radio aria-hidden="true" className="inline-icon" /> {live.connected ? t("Live") : t("Reconnecting")}
         </span>
       </div>
+      <LossWarnings account={account} />
       <div className="dash-hero">
         <Curve acc={acc} account={account} now={now} />
         <Objectives account={account} />

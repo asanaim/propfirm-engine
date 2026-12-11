@@ -890,6 +890,15 @@ dispute_days = 30
 appeal_days = 14
 open_tickets = 5      # tickets a trader may have open at once
 
+[warnings]
+# Early warnings before a breach (plan section 10, line 4; D-15.48): the
+# portal shows a notice on the account once the share of the daily or the
+# maximum loss limit used reaches one of `levels` (percent, rising, 1 to 99,
+# at most five). A portal notice only: no email, no push, no record. Only
+# what the trader sees changes; no rule does.
+on = true
+levels = [50, 75, 90]
+
 [proof]
 # The public proof page, /proof (build plan step 6, D-15.45), read from the
 # records: how long paid payouts took from request to paid, reserve coverage

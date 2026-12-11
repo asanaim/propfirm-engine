@@ -26,6 +26,7 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from fractions import Fraction
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -349,6 +350,29 @@ class SharingPolicy:
     travel_minutes: int = 60  # ... within this: an alert
 
 
+MAX_WARNING_LEVELS = 5  # notices a limit may raise before its breach
+
+
+@dataclass(frozen=True, slots=True)
+class WarningsPolicy:
+    """Early warnings before a breach (build plan section 10, line 4;
+    D-15.48): the portal shows a notice once the share of the daily or the
+    maximum loss limit used reaches a level, in percent. `levels`: rising,
+    each 1 to 99, at most five; `on = false` shows none. Read by the portal's
+    account views only: no rule, decision or record depends on it."""
+
+    on: bool = True
+    levels: tuple[int, ...] = (50, 75, 90)
+
+    def __post_init__(self) -> None:
+        if not 1 <= len(self.levels) <= MAX_WARNING_LEVELS:
+            raise PolicyError(f"warnings.levels: 1 to {MAX_WARNING_LEVELS} levels")
+        if any(not 1 <= level <= 99 for level in self.levels):
+            raise PolicyError("warnings.levels: each 1 to 99")
+        if any(a >= b for a, b in pairwise(self.levels)):
+            raise PolicyError("warnings.levels: rising, each once")
+
+
 @dataclass(frozen=True, slots=True)
 class CohortsPolicy:
     """The cohort alarm (D-14.33). Off when the policy file has no
@@ -599,6 +623,7 @@ class Policy:
     support: SupportPolicy = field(default_factory=SupportPolicy)
     proof: ProofPolicy = field(default_factory=ProofPolicy)
     feeds: FeedsPolicy = field(default_factory=FeedsPolicy)
+    warnings: WarningsPolicy = field(default_factory=WarningsPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
         """Each product's stages, in order."""
@@ -884,6 +909,9 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
             support=_support(root.table("support")) if root.has("support") else SupportPolicy(),
             proof=_proof(root.table("proof")) if root.has("proof") else ProofPolicy(),
             feeds=_feeds(root.table("feeds")) if root.has("feeds") else FeedsPolicy(),
+            warnings=(
+                _warnings(root.table("warnings")) if root.has("warnings") else WarningsPolicy()
+            ),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, PolicyError):
@@ -1000,6 +1028,12 @@ def _proof(t: _Table) -> ProofPolicy:
         list_size=t.integer("list_size", 0),
         report_months=t.integer("report_months", 0),
     )
+    t.done()
+    return policy
+
+
+def _warnings(t: _Table) -> WarningsPolicy:
+    policy = WarningsPolicy(on=t.boolean("on"), levels=t.integers("levels", 1))
     t.done()
     return policy
 
