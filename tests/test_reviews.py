@@ -132,7 +132,7 @@ def test_a_plain_https_page_is_taken(url: str) -> None:
         "http://www.trustpilot.com/evaluate/pipridge.com",  # not https
         "https://www.trustpilot.com/evaluate/pipridge.com?utm_source=portal",  # a query
         "https://www.trustpilot.com/evaluate#x",  # a fragment
-        "https://user:pw@example.com/review",  # credentials
+        "https://user:pw@example.com/review",  # credentials  # pragma: allowlist secret
         "https://localhost/review",  # no domain
         "https://example.com/a b",  # a space
         "javascript:alert(1)",

@@ -284,7 +284,9 @@ export function ReviewNotice() {
   if (request === null) return null;
   const answer = (value: "opened" | "dismissed") => {
     // after the click, so the review page still opens from the link
-    window.setTimeout(() => setRequest(null), 0);
+    window.setTimeout(() => {
+      setRequest(null);
+    }, 0);
     api.post(`/me/review-request/${request.po}`, { answer: value }).catch(() => undefined);
   };
   return (
@@ -292,10 +294,14 @@ export function ReviewNotice() {
       <strong>{t("Your payout of {amount} was paid.", { amount: formatCents(request.amount_cents) })}</strong>
       <p>{t("Would you tell other traders how it went? An honest review helps them, good or bad. Nothing is offered for it.")}</p>
       <p>
-        <a className="button" href={request.url} target="_blank" rel="noopener noreferrer" onClick={() => answer("opened")}>
+        <a className="button" href={request.url} target="_blank" rel="noopener noreferrer" onClick={() => {
+            answer("opened");
+          }}>
           {t("Write a review")}
         </a>{" "}
-        <button type="button" className="button button-secondary" onClick={() => answer("dismissed")}>
+        <button type="button" className="button button-secondary" onClick={() => {
+            answer("dismissed");
+          }}>
           {t("Not now")}
         </button>
       </p>
