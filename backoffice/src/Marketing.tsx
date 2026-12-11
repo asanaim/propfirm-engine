@@ -82,7 +82,7 @@ export function MarketingPage() {
       {desk && !desk.on ? <Alert severity="info">Marketing messages are switched off in the policy.</Alert> : null}
       {desk ? (
         <Typography color="text.secondary">
-          {desk.email ? "Marketing email is on: traders who chose email also get each message by email." : "Marketing email is off: messages are shown in the portal and pushed, never emailed."} Each trader turns these off on their profile page.
+          {desk.email ? "Marketing email is on: traders who chose email also get each message by email." : "Marketing email is off: messages are shown in the portal and pushed, never emailed."} Only traders who turned them on, on their profile page, get them.
         </Typography>
       ) : null}
       <FormDialog open={adding} title="New marketing message" subheader="No prices, rewards or web addresses: pick the portal page it opens. A second person approves before traders see it." onClose={() => { setAdding(false); }}>

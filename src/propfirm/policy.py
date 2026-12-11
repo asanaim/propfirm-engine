@@ -442,15 +442,17 @@ class MarketingPolicy:
     (build plan section 11, line 3; rule AC25; D-15.54). `on = false`: no
     message is proposed, approved or shown, and no channel can be turned
     on. `notice_default`, `push_default`: a trader's choice for the portal
-    notice and the browser notification before they make one. `email`: the
+    notice and the browser notification before they make one; false, so a
+    trader gets marketing only after turning it on (opt in, owner decision
+    11 Dec 2026, D-15.55). `email`: the
     operator's switch for marketing emails; while false no marketing email
     is written and no trader can choose email (it stays false: emails only
     for serious matters, 14 Nov 2026). `keep_days`: how long the portal
     shows an approved message, 1 to 90."""
 
     on: bool = True
-    notice_default: bool = True
-    push_default: bool = True
+    notice_default: bool = False
+    push_default: bool = False
     email: bool = False
     keep_days: int = 30
 
