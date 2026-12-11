@@ -7270,7 +7270,7 @@
     "summary": "My Leaderboard"
    },
    "put": {
-    "description": "Show or hide my funded accounts on the public leaderboard.",
+    "description": "Show or hide me on the public lists: my funded accounts on the\nleaderboard and my paid payouts on the proof page (D-15.46).",
     "operationId": "set_my_leaderboard_me_leaderboard_put",
     "parameters": [
      {
@@ -9594,7 +9594,7 @@
   },
   "/site/proof": {
    "get": {
-    "description": "The public proof page (build plan step 6, D-15.45): how long paid\npayouts took, reserve coverage and the rule versions in force, read\nfrom the records at most once a minute.",
+    "description": "The public proof page (build plan step 6, D-15.45): how long paid\npayouts took, reserve coverage and the rule versions in force, read\nfrom the records at most once a minute; and the last payouts paid,\nwith their transaction hashes (plan section 10, D-15.46).",
     "operationId": "proof_site_proof_get",
     "responses": {
      "200": {

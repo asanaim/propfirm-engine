@@ -77,6 +77,15 @@ def test_sweep_draw_and_coverage(database_url: str, valkey_url: str, pg_schema: 
                 await p.call("POST", f"/staff/payouts/{po}/approve", who, {"reason": "ok"}, roles)
             await p.payouts.advance(clock() + 1)
             assert (await p.payouts.store.payout(po)).status == "paid"  # type: ignore[union-attr]
+            # the proof page lists it (D-15.46): first name and initial, what
+            # was sent, the network; the sandbox reference is no chain hash
+            (row,) = (await p.call("GET", "/site/proof")).json()["payouts"]
+            assert (row["network"], row["currency"], row["tx"]) == ("TRC20", "USDT", None)
+            assert row["amount_cents"] > 0 and row["name"].endswith(".")
+            # hiding from public lists takes the trader off at once, not after
+            # the page's minute
+            await p.call("PUT", "/me/leaderboard", body={"visible": False})
+            assert (await p.call("GET", "/site/proof")).json()["payouts"] == []
             await p.books.sync(p.clock(), every_ms=0)
             after = (await desk())["reserve"]
             assert after["reserve_cents"] == swept - amount

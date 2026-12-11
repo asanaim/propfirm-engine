@@ -44,7 +44,7 @@ describe("the client area pages", () => {
     expect(await screen.findByText("Ada Trader")).toBeInTheDocument();
     expect(screen.getByText("Germany")).toBeInTheDocument();
     await userEvent.click(await screen.findByRole("button", { name: "Hide me" }));
-    expect(await screen.findByText(/You are hidden from the public leaderboard/)).toBeInTheDocument();
+    expect(await screen.findByText(/You are hidden from the public leaderboard and the proof page/)).toBeInTheDocument();
   });
 
   it("lists orders with an invoice only for paid ones", async () => {

@@ -367,8 +367,8 @@ function LeaderboardSwitch() {
     >
       <p>
         {visible
-          ? t("Your funded accounts can appear on the public leaderboard, as your first name, the initial of your last name and your country.")
-          : t("You are hidden from the public leaderboard.")}
+          ? t("Your funded accounts can appear on the public leaderboard, with your first name, the initial of your last name and your country. Your paid payouts can appear on the proof page, with your first name and initial.")
+          : t("You are hidden from the public leaderboard and the proof page's payout list.")}
       </p>
       {error === null ? null : <Notice tone="error">{error}</Notice>}
     </Card>

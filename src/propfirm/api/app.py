@@ -127,7 +127,7 @@ from propfirm.customers.payout_store import PayoutRecord, PayoutRefused, Wallet
 from propfirm.customers.payouts import Eligibility, eligibility_json
 from propfirm.customers.pricing import discount_floor, price
 from propfirm.customers.proof import TTL_MS as PROOF_TTL_MS
-from propfirm.customers.proof import PaidPayouts, payout_times, rule_versions
+from propfirm.customers.proof import PaidPayouts, payout_list, payout_times, rule_versions
 from propfirm.customers.push import Pushes, PushRefused
 from propfirm.customers.rails import RailRejected, Rails, RailUnavailable
 from propfirm.customers.receipts import ReceiptRefused, Receipts
@@ -3290,6 +3290,9 @@ def create_app(
             raise _correction_refused(exc) from exc
 
     boards: dict[int, Leaderboard] = {}
+    # the proof page (D-15.45), as last read: (read at, page), kept a minute;
+    # here because hiding from public lists drops it (D-15.46)
+    proof_page: list[tuple[int, dict[str, Any]]] = []
 
     def _board(deps: Deps) -> Leaderboard:
         store = deps.leaderboard
@@ -3317,12 +3320,15 @@ def create_app(
 
     @app.put("/me/leaderboard")
     async def set_my_leaderboard(deps: D, me: Trader, body: LeaderboardBody) -> dict[str, Any]:
-        """Show or hide my funded accounts on the public leaderboard."""
+        """Show or hide me on the public lists: my funded accounts on the
+        leaderboard and my paid payouts on the proof page (D-15.46)."""
         cif = await _cif(deps, me)
         store = deps.leaderboard
         if store is None:
             raise HTTPException(status_code=404, detail="no leaderboard")
         await store.set_leaderboard_visible(cif.cif, body.visible, deps.clock())
+        if not body.visible:
+            proof_page.clear()  # the payout list is read again without me
         return {"visible": body.visible}
 
     @app.get("/me/statements")
@@ -5588,13 +5594,12 @@ def create_app(
             "payouts_delayed_since": since,
         }
 
-    proof_page: list[tuple[int, dict[str, Any]]] = []  # (read at, page): one, kept a minute
-
     @app.get("/site/proof")
     async def proof(deps: D) -> dict[str, Any]:
         """The public proof page (build plan step 6, D-15.45): how long paid
         payouts took, reserve coverage and the rule versions in force, read
-        from the records at most once a minute."""
+        from the records at most once a minute; and the last payouts paid,
+        with their transaction hashes (plan section 10, D-15.46)."""
         now = deps.clock()
         if proof_page and now - proof_page[0][0] < PROOF_TTL_MS:
             return proof_page[0][1]
@@ -5603,9 +5608,12 @@ def create_app(
         if not rules.on:
             return {"on": False}
         times = None
+        paid_list: list[dict[str, Any]] | None = None
         if deps.proof is not None:
             since = now - rules.window_days * DAY_MS
             found = payout_times(await deps.proof.durations(since), rules.min_payouts)
+            if rules.list_size > 0:  # D-15.46: the public payout list
+                paid_list = payout_list(await deps.proof.latest(since, rules.list_size))
             if found is not None:
                 times = {
                     "count": found.count,
@@ -5634,6 +5642,9 @@ def create_app(
             # None: not published, or coverage is off; K None: nothing owed
             "reserve": reserve,
             "rule_versions": rule_versions(policy),
+            # D-15.46: None when no list is published; first name and last
+            # initial only, tx None when the reference is not a chain hash
+            "payouts": paid_list,
         }
         proof_page[:] = [(now, page)]
         return page

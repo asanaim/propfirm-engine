@@ -8,7 +8,7 @@ from typing import Any
 import asyncpg
 import pytest
 
-from propfirm.customers.proof import Proof
+from propfirm.customers.proof import PaidPayout, Proof, payout_list
 from propfirm.customers.providers import PayoutOrder, PayoutStatus
 from propfirm.journal.inputs import VoidAccount
 from propfirm.policy import Policy, load_policy
@@ -670,6 +670,37 @@ def test_sending_is_retried_and_paid_only_when_confirmed(
                 proof = Proof(pool, p.config.customer_schema)
                 assert await proof.durations(0) == [paid.paid_at - paid.requested_at]
                 assert await proof.durations(paid.paid_at + 1) == []
+
+                # the public payout list (D-15.46): what was sent, on which
+                # network, with the provider's reference as recorded
+                s = p.config.customer_schema
+                name = await pool.fetchval(
+                    f"SELECT full_name FROM {s}.cif WHERE cif = $1", paid.cif
+                )
+                listed = await proof.latest(0, 10)
+                assert listed == [
+                    PaidPayout(paid.paid_at, name, paid.net_cents, "USDT", "TRC20", "t1")
+                ]
+                assert await proof.latest(paid.paid_at + 1, 10) == []
+                assert payout_list(listed)[0]["tx"] is None  # "t1" is no chain hash
+                # an erased customer is never listed (rule AC27)
+                subject = await pool.fetchval(
+                    f"SELECT subject FROM {s}.cif WHERE cif = $1", paid.cif
+                )
+                erased = f"UPDATE {s}.cif SET subject = $2 WHERE cif = $1"
+                await pool.execute(erased, paid.cif, f"erased:{paid.cif}")
+                assert await proof.latest(0, 10) == []
+                await pool.execute(erased, paid.cif, subject)
+                assert len(await proof.latest(0, 10)) == 1
+                # a trader who hides from public lists is never listed
+                await pool.execute(
+                    f"INSERT INTO {s}.leaderboard_choices (cif, visible, ts) "
+                    f"VALUES ($1, false, $2)",
+                    paid.cif,
+                    paid.paid_at,
+                )
+                assert await proof.latest(0, 10) == []
+                assert await proof.durations(0) != []  # the times still count the payout
             finally:
                 await pool.close()
 

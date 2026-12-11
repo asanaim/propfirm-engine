@@ -145,7 +145,7 @@ Called by a signed in trader.
 | GET | `/me/analysis` | Trader's analysis: figures from the trader's own closed trades, over all their accounts or one, in [since, until) (ms UTC). |
 | GET | `/me/documents` | The trader's documents (D-15.26): certificates of each stage passed, each funded account opened and each payout paid, with the code anyone can check them by; signed agreements; invoices. |
 | GET | `/me/leaderboard` | My Leaderboard |
-| PUT | `/me/leaderboard` | Show or hide my funded accounts on the public leaderboard. |
+| PUT | `/me/leaderboard` | Show or hide me on the public lists: my funded accounts on the leaderboard and my paid payouts on the proof page (D-15.46). |
 | GET | `/me/onboardings/{onb}` | My Onboarding |
 | GET | `/me/onboardings/{onb}/contract` | The agreement to read before signing (and after). |
 | POST | `/me/onboardings/{onb}/sign` | Sign as the verified person: type the name on the identity document and confirm the SHA-256 of the text read. |
@@ -238,7 +238,7 @@ Called by anyone (the public site).
 | GET | `/site/images/{file}` | An uploaded image, served only while an approved setting in force names it (public; rule AC17). |
 | GET | `/site/languages` | The language picker (rule AC18, public): English first, then each language switched on. |
 | GET | `/site/languages/{code}` | A language's approved translations of the texts the portal shows (public). |
-| GET | `/site/proof` | The public proof page (build plan step 6, D-15.45): how long paid payouts took, reserve coverage and the rule versions in force, read from the records at most once a minute. |
+| GET | `/site/proof` | The public proof page (build plan step 6, D-15.45): how long paid payouts took, reserve coverage and the rule versions in force, read from the records at most once a minute; and the last payouts paid, with their transaction hashes (plan section 10, D-15.46). |
 | GET | `/site/status` | Whether the site is under maintenance and registration is open (rule AC17, public); the pages' text is in `/site`. |
 
 ## /sitemap.xml

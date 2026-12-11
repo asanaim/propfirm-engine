@@ -2253,3 +2253,34 @@ run, and it answers the question a buyer asks first (do they pay, and how
 fast) with figures a reader can trust because they are rounded against the
 firm. It changes no rule a trader trades under, so it stays consistent
 with the FTMO-like rules already decided.
+
+D-15.46, the public payout list (11 Dec 2026; build plan section 10,
+"Public payout list with transaction hashes for crypto payouts, on the
+proof page; trader shown by first name and initial only (step 6)",
+approved 14 Nov 2026). The owner asked for the next open plan item,
+choosing where nothing is decided by profit, cost, sustainability and FTMO
+(D-14.7). The section's first line, the payout time promise, waits on the
+measured times D-15.45 publishes, and the breach replay file waits on the
+owner's licence decision, so this line comes next. Built on the proof page
+(`/proof`, `GET /site/proof`, field `payouts`):
+- The last `list_size` (20) payouts paid in the page's window
+  (`window_days`, 90), newest first. Each row: the day paid (UTC), the
+  trader's first name and the initial of the last name (the leaderboard's
+  form, never a country, email or account), the amount sent (the trader's
+  share less the payout charge, in cents), the currency and network, and
+  the transaction hash.
+- The hash is shown only when the recorded reference has the form of a
+  chain transaction hash (64 hex digits, `0x` allowed); anything else, such
+  as a sandbox reference or a staff note on a manual payout, is "Not
+  published" and the payout is still listed. Nothing typed is published.
+- A trader who hides from the leaderboard is hidden from this list too:
+  one choice, now worded on the profile as covering both public lists.
+  Hiding drops the page's one minute cache, so the trader leaves the list
+  at once. Erased customers are never listed.
+- `[proof] list_size` in the policy file sets the length, 0 to 100; 0
+  publishes no list. No migration, no new key, provider or cost.
+Why: a payout anyone can find on the chain is the strongest proof a prop
+firm can give that it pays, it costs nothing to run because it reads
+records the platform already keeps, and the leaderboard's name form and
+opt-out keep it within what traders already agreed to. It changes no rule
+a trader trades under, so it stays consistent with the FTMO-like rules.

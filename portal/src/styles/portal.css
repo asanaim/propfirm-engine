@@ -2939,6 +2939,12 @@ a soft fade and a slight scale, on the system's spring-like curve */
   word-break: break-all;
 }
 
+/* the proof page's payout list (D-15.46): a hash is 64 digits, so it wraps */
+.proof-payouts .tx-hash {
+  word-break: break-all;
+  font-size: 0.8rem;
+}
+
 .certificate-note {
   margin: 1.5rem 0 0;
   font-size: 0.75rem;
