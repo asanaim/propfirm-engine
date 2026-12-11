@@ -1117,6 +1117,65 @@
     "title": "ManualNewsBody",
     "type": "object"
    },
+   "MarketingBody": {
+    "additionalProperties": false,
+    "properties": {
+     "body": {
+      "maxLength": 600,
+      "minLength": 10,
+      "title": "Body",
+      "type": "string"
+     },
+     "link": {
+      "maxLength": 40,
+      "title": "Link",
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 80,
+      "minLength": 3,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "title",
+     "body",
+     "link"
+    ],
+    "title": "MarketingBody",
+    "type": "object"
+   },
+   "MarketingChoiceBody": {
+    "additionalProperties": false,
+    "properties": {
+     "channel": {
+      "enum": [
+       "notice",
+       "push",
+       "email"
+      ],
+      "title": "Channel",
+      "type": "string"
+     },
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "version": {
+      "pattern": "^[0-9a-f]{12}$",
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "channel",
+     "on",
+     "version"
+    ],
+    "title": "MarketingChoiceBody",
+    "type": "object"
+   },
    "MemberBody": {
     "additionalProperties": false,
     "description": "A joiner: `tier` and `roles` are requested for them at once (each\nwaits for its approver). An apprentice needs a T2 or T3 `mentor` and\n`ends_at` 3 to 6 months ahead; a contractor a `lead` (sponsor) and\n`ends_at`.",
@@ -7497,6 +7556,164 @@
     "summary": "Set My Leaderboard"
    }
   },
+  "/me/marketing": {
+   "get": {
+    "description": "My marketing choices per channel, with the wording each stands\non (D-15.54); `email_offered` is false while the firm sends none.",
+    "operationId": "my_marketing_me_marketing_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Marketing Me Marketing Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Marketing"
+   },
+   "put": {
+    "description": "Turn one channel on or off; kept with the wording version I saw.",
+    "operationId": "set_my_marketing_me_marketing_put",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MarketingChoiceBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set My Marketing Me Marketing Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set My Marketing"
+   }
+  },
+  "/me/messages": {
+   "get": {
+    "description": "The marketing messages the portal shows me now, newest first;\nnone while my portal notice choice is off.",
+    "operationId": "my_messages_me_messages_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response My Messages Me Messages Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Messages"
+   }
+  },
   "/me/onboardings/{onb}": {
    "get": {
     "operationId": "my_onboarding_me_onboardings__onb__get",
@@ -13662,6 +13879,180 @@
      }
     },
     "summary": "Liability Desk"
+   }
+  },
+  "/staff/marketing": {
+   "get": {
+    "description": "Marketing messages, their decision and how many browsers and\nemails each went to (D-15.54), with the pages a message may open.",
+    "operationId": "marketing_list_staff_marketing_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Marketing List Staff Marketing Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Marketing List"
+   },
+   "post": {
+    "description": "Propose a marketing message; a second person approves it before\nit is shown or pushed.",
+    "operationId": "marketing_propose_staff_marketing_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MarketingBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Marketing Propose Staff Marketing Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Marketing Propose"
+   }
+  },
+  "/staff/marketing/{mid}/decision": {
+   "post": {
+    "description": "Approve (a second person: shown in the portal and pushed at\nonce), reject (a second person) or cancel (its maker).",
+    "operationId": "marketing_decide_staff_marketing__mid__decision_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "mid",
+      "required": true,
+      "schema": {
+       "title": "Mid",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CampaignDecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Marketing Decide Staff Marketing  Mid  Decision Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Marketing Decide"
    }
   },
   "/staff/me": {

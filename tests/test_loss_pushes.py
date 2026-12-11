@@ -253,7 +253,7 @@ def test_the_notice_names_the_account_the_limit_and_the_level() -> None:
 
 def test_it_is_pushed_urgently_to_the_accounts_page_and_never_emailed() -> None:
     assert "loss_warning" in NOTICE_KINDS
-    assert sorted(PUSH_ONLY) == ["loss_warning"]
+    assert sorted(PUSH_ONLY) == ["loss_warning", "marketing"]
     assert PAGES["loss_warning"] == "/accounts" and "loss_warning" in URGENT
 
 

@@ -45,9 +45,14 @@ NOTICE_KINDS = (
     "payout_update",
     "account_statement",
     "loss_warning",
+    "marketing",
+    "marketing_email",
 )
-# never emailed: pushed to the trader's browsers only (D-15.50)
-PUSH_ONLY = frozenset({"loss_warning"})
+# never emailed: pushed to the trader's browsers only (D-15.50); a marketing
+# message's push row (D-15.54), whose email, if any, is a row of its own
+PUSH_ONLY = frozenset({"loss_warning", "marketing"})
+# written by staff for each message (D-15.54), never from a template
+WRITTEN = frozenset({"marketing", "marketing_email"})
 RETRY_MS = 60_000  # a failed send is tried again after this
 TLS_MODES = ("starttls", "implicit")
 

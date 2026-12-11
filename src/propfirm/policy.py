@@ -433,6 +433,32 @@ _LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
 SOURCE_HOST = re.compile(rf"^(?=.{{1,253}}$){_LABEL}(\.{_LABEL})*$")
 
 
+MAX_MARKETING_KEEP_DAYS = 90  # days a marketing notice stays on the portal
+
+
+@dataclass(frozen=True, slots=True)
+class MarketingPolicy:
+    """Marketing messages, a channel of their own with a consent record
+    (build plan section 11, line 3; rule AC25; D-15.54). `on = false`: no
+    message is proposed, approved or shown, and no channel can be turned
+    on. `notice_default`, `push_default`: a trader's choice for the portal
+    notice and the browser notification before they make one. `email`: the
+    operator's switch for marketing emails; while false no marketing email
+    is written and no trader can choose email (it stays false: emails only
+    for serious matters, 14 Nov 2026). `keep_days`: how long the portal
+    shows an approved message, 1 to 90."""
+
+    on: bool = True
+    notice_default: bool = True
+    push_default: bool = True
+    email: bool = False
+    keep_days: int = 30
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.keep_days <= MAX_MARKETING_KEEP_DAYS:
+            raise PolicyError(f"marketing.keep_days: 1 to {MAX_MARKETING_KEEP_DAYS}")
+
+
 @dataclass(frozen=True, slots=True)
 class SourcesPolicy:
     """How an order's channel is read from the visitor's landing (build plan
@@ -739,6 +765,7 @@ class Policy:
     best_day: BestDayPolicy = field(default_factory=BestDayPolicy)
     chooser: ChooserPolicy = field(default_factory=ChooserPolicy)
     sources: SourcesPolicy = field(default_factory=SourcesPolicy)
+    marketing: MarketingPolicy = field(default_factory=MarketingPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
         """Each product's stages, in order."""
@@ -1032,6 +1059,9 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
             ),
             chooser=_chooser(root.table("chooser")) if root.has("chooser") else ChooserPolicy(),
             sources=_sources(root.table("sources")) if root.has("sources") else SourcesPolicy(),
+            marketing=(
+                _marketing(root.table("marketing")) if root.has("marketing") else MarketingPolicy()
+            ),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, PolicyError):
@@ -1184,6 +1214,18 @@ def _sources(t: _Table) -> SourcesPolicy:
         social_mediums=t.texts("social_mediums"),
         search_hosts=t.texts("search_hosts"),
         social_hosts=t.texts("social_hosts"),
+    )
+    t.done()
+    return policy
+
+
+def _marketing(t: _Table) -> MarketingPolicy:
+    policy = MarketingPolicy(
+        on=t.boolean("on"),
+        notice_default=t.boolean("notice_default"),
+        push_default=t.boolean("push_default"),
+        email=t.boolean("email"),
+        keep_days=t.integer("keep_days", 1),
     )
     t.done()
     return policy

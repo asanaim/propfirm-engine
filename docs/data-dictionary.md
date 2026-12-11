@@ -11,7 +11,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | --- | --- | --- |
 | `engine` | 7 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
-| `customers` | 79 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
+| `customers` | 82 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
@@ -839,6 +839,72 @@ Constraints:
 
 Triggers: `lifecycle_cursor_no_delete`, `lifecycle_cursor_no_truncate`.
 
+### `customers.marketing_choices`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no | `nextval('customers.marketing_choices_id_seq'::regclass)` |
+| `cif` | text | no |  |
+| `channel` | text | no |  |
+| `wanted` | boolean | no |  |
+| `wording_version` | text | no |  |
+| `ts` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- foreign key: `FOREIGN KEY (cif) REFERENCES customers.cif(cif)`
+- check: `CHECK ((channel = ANY (ARRAY['notice'::text, 'push'::text, 'email'::text])))`
+- check: `CHECK ((wording_version ~ '^[0-9a-f]{12}$'::text))`
+
+Indexes:
+
+- `INDEX ON customers.marketing_choices USING btree (cif, channel, id)`
+
+Triggers: `marketing_choices_append_only`, `marketing_choices_no_truncate`.
+
+### `customers.marketing_events`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `seq` | bigint | no | `nextval('customers.marketing_events_seq_seq'::regclass)` |
+| `message` | bigint | no |  |
+| `kind` | text | no |  |
+| `by_whom` | text | no |  |
+| `at` | bigint | no |  |
+| `reason` | text | yes |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (seq)`
+- foreign key: `FOREIGN KEY (message) REFERENCES customers.marketing_messages(id)`
+- check: `CHECK ((kind = ANY (ARRAY['proposed'::text, 'approved'::text, 'rejected'::text, 'cancelled'::text])))`
+
+Indexes:
+
+- `INDEX ON customers.marketing_events USING btree (message, seq)`
+
+Triggers: `marketing_events_append_only`, `marketing_events_no_truncate`.
+
+### `customers.marketing_messages`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no | `nextval('customers.marketing_messages_id_seq'::regclass)` |
+| `title` | text | no |  |
+| `body` | text | no |  |
+| `link` | text | no |  |
+| `created_by` | text | no |  |
+| `created_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- check: `CHECK (((length(body) >= 10) AND (length(body) <= 600)))`
+- check: `CHECK (((length(title) >= 3) AND (length(title) <= 80)))`
+
+Triggers: `marketing_messages_append_only`, `marketing_messages_no_truncate`.
+
 ### `customers.news_cursor`
 
 | Column | Type | Null | Default |
@@ -892,7 +958,7 @@ Constraints:
 
 - primary key: `PRIMARY KEY (ntf)`
 - foreign key: `FOREIGN KEY (cif) REFERENCES customers.cif(cif)`
-- check: `CHECK ((kind = ANY (ARRAY['wallet_changed'::text, 'market_break_close'::text, 'stage_passed'::text, 'ticket_answered'::text, 'purchase_paid'::text, 'account_breached'::text, 'account_voided'::text, 'customer_blocked'::text, 'refund_approved'::text, 'chargeback_recorded'::text, 'payout_update'::text, 'account_statement'::text, 'loss_warning'::text])))`
+- check: `CHECK ((kind = ANY (ARRAY['wallet_changed'::text, 'market_break_close'::text, 'stage_passed'::text, 'ticket_answered'::text, 'purchase_paid'::text, 'account_breached'::text, 'account_voided'::text, 'customer_blocked'::text, 'refund_approved'::text, 'chargeback_recorded'::text, 'payout_update'::text, 'account_statement'::text, 'loss_warning'::text, 'marketing'::text, 'marketing_email'::text])))`
 
 Indexes:
 

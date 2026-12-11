@@ -1,10 +1,11 @@
-import { act, cleanup, screen } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Me } from "../api/types";
 import { captureRef, clearRef, storedRef } from "../lib/referral";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
-import { BillingPage, gainText, identityState, InvoicePage, LeaderboardPage, ProfilePage, PushSwitch, StatementSwitch, TestimonialCard } from "./TraderPages";
+import { BillingPage, gainText, identityState, InvoicePage, LeaderboardPage, MarketingSwitch, ProfilePage, PushSwitch, StatementSwitch, TestimonialCard } from "./TraderPages";
+import { MarketingNotices } from "./OverviewPage";
 import { PushDenied, type PushAddress, type PushBrowser } from "../lib/push";
 import { PartnerPage } from "./PartnerPage";
 
@@ -228,6 +229,61 @@ describe("staff logins (D-14.19)", () => {
     renderWith(<StatementSwitch />, fakeAuth(), fetcher);
     await userEvent.click(await screen.findByRole("button", { name: "Turn off" }));
     expect(await screen.findByText("You do not receive the weekly statement.")).toBeInTheDocument();
+  });
+
+  const MARKETING = {
+    on: true,
+    email_offered: false,
+    choices: { notice: true, push: true, email: false },
+    wording: { notice: "Offers on your home page.", push: "Offers as browser notifications.", email: "Offers by email." },
+    version: "abcdef012345",
+  };
+
+  it("lets the trader turn marketing push off, and shows no email row while email is off", async () => {
+    const fetcher = fakeFetch([
+      ["GET", "/me/marketing", 200, MARKETING],
+      ["PUT", "/me/marketing", 200, { choices: { notice: true, push: false, email: false } }],
+    ]);
+    renderWith(<MarketingSwitch />, fakeAuth(), fetcher);
+    expect(await screen.findByText("Offers as browser notifications.")).toBeInTheDocument();
+    expect(screen.queryByText("Offers by email.")).not.toBeInTheDocument();
+    const buttons = screen.getAllByRole("button", { name: "Turn off" });
+    expect(buttons).toHaveLength(2);
+    const push = buttons.at(1);
+    if (push === undefined) throw new Error("no push row");
+    await userEvent.click(push);
+    expect(await screen.findByRole("button", { name: "Turn on" })).toBeInTheDocument();
+    const put = fetcher.mock.calls.find(([, init]) => init?.method === "PUT");
+    expect(JSON.parse(put?.[1]?.body as string)).toEqual({ channel: "push", on: false, version: "abcdef012345" });
+  });
+
+  it("hides the marketing card while marketing is switched off", async () => {
+    const fetcher = fakeFetch([["GET", "/me/marketing", 200, { ...MARKETING, on: false }]]);
+    const { container } = renderWith(<MarketingSwitch />, fakeAuth(), fetcher);
+    await waitFor(() => {
+      expect(fetcher).toHaveBeenCalled();
+    });
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 10));
+    });
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows approved marketing messages on the home page and remembers a dismissal", async () => {
+    localStorage.removeItem("pipridge.messages.dismissed");
+    const message = { id: 7, title: "New Lite size", body: "A $25,000 Lite account is in the shop.", link: "/shop", at: 0 };
+    renderWith(<MarketingNotices />, fakeAuth(), fakeFetch([["GET", "/me/messages", 200, [message]]]));
+    expect(await screen.findByText("New Lite size")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/shop");
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("New Lite size")).not.toBeInTheDocument();
+    expect(localStorage.getItem("pipridge.messages.dismissed")).toBe("[7]");
+    cleanup();
+    renderWith(<MarketingNotices />, fakeAuth(), fakeFetch([["GET", "/me/messages", 200, [message]]]));
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 10));
+    });
+    expect(screen.queryByText("New Lite size")).not.toBeInTheDocument();
   });
 
   const KEY = "B" + "A".repeat(86);
