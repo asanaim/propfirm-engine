@@ -13,9 +13,12 @@
   another decides).
 - Paying commission out is not built here; it comes with the affiliate
   programme (KYC or KYB first, M27).
+- The partner area (D-15.53) reads `statement_of`: each entry with its
+  state, and the totals the trader is shown.
 """
 
 import secrets
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -36,9 +39,72 @@ class ReferralRefused(Exception):
 
 @dataclass(frozen=True, slots=True)
 class Balance:
-    accrued_cents: int  # every entry
-    available_cents: int  # entries past their holdback
+    accrued_cents: int  # earned less taken back
+    available_cents: int  # earned, past the holdback and not taken back
     referred: int  # customers attributed
+
+
+@dataclass(frozen=True, slots=True)
+class Statement:
+    """A referrer's commission statement (D-15.53), every amount in cents.
+
+    `earned` is every accrual; `taken_back` every clawback, as a positive
+    amount; `held` and `available` split what is earned and not taken back
+    by whether its holdback has ended. So earned = taken_back + held +
+    available, and `net` = earned - taken_back.
+    """
+
+    bought: int  # referred customers whose first paid account earned
+    earned_cents: int
+    taken_back_cents: int
+    held_cents: int
+    available_cents: int
+    lines: tuple[dict[str, Any], ...]  # the entries, newest first, each with `status`
+
+    @property
+    def net_cents(self) -> int:
+        return self.earned_cents - self.taken_back_cents
+
+
+def statement_of(entries: Iterable[Mapping[str, Any]], now: int) -> Statement:
+    """The statement of one referrer's ledger entries (any order) at `now`.
+
+    An accrual is `taken_back` once a clawback on its order exists, else
+    `held` until its `available_at`, then `available`. A clawback is always
+    `taken_back`. A clawback takes back the whole accrual, whether or not
+    its holdback had ended, so nothing taken back is ever counted as
+    available (the earlier balance did, while the accrual was held)."""
+    rows = sorted(entries, key=lambda e: (e["ts"], e["kind"] == "clawback"), reverse=True)
+    clawed = {e["ord"] for e in rows if e["kind"] == "clawback"}
+    earned = taken = held = available = bought = 0
+    lines: list[dict[str, Any]] = []
+    for e in rows:
+        amount = int(e["amount_cents"])
+        if e["kind"] == "clawback":
+            taken -= amount  # stored negative
+            status = "taken_back"
+        else:
+            earned += amount
+            bought += 1
+            if e["ord"] in clawed:
+                status = "taken_back"
+            elif e["available_at"] > now:
+                held += amount
+                status = "held"
+            else:
+                available += amount
+                status = "available"
+        lines.append(
+            {
+                "ord": e["ord"],
+                "kind": e["kind"],
+                "amount_cents": amount,
+                "available_at": e["available_at"],
+                "ts": e["ts"],
+                "status": status,
+            }
+        )
+    return Statement(bought, earned, taken, held, available, tuple(lines))
 
 
 class Referrals:
@@ -320,19 +386,35 @@ class Referrals:
         return [dict(r) for r in rows]
 
     async def balance(self, cif: str, now: int) -> Balance:
+        """What `cif` has earned less what was taken back, and what of it is
+        past its holdback (read through `statement`, D-15.53)."""
+        got = statement_of(await self._all_entries(cif), now)
+        return Balance(got.net_cents, got.available_cents, await self.referred(cif))
+
+    async def referred(self, cif: str) -> int:
+        """How many customers `cif` referred (attributed at registration)."""
         s = self._s
-        row = await self._pool.fetchrow(
-            f"SELECT coalesce(sum(amount_cents), 0) AS accrued, "
-            f"coalesce(sum(amount_cents) FILTER (WHERE available_at <= $2), 0) AS available "
-            f"FROM {s}.referral_entries WHERE referrer_cif = $1",
-            cif,
-            now,
+        return int(
+            await self._pool.fetchval(
+                f"SELECT count(*) FROM {s}.referrals WHERE referrer_cif = $1", cif
+            )
         )
-        referred = await self._pool.fetchval(
-            f"SELECT count(*) FROM {s}.referrals WHERE referrer_cif = $1", cif
+
+    async def statement(self, cif: str, now: int) -> Statement:
+        """The partner area's statement of `cif`'s ledger (D-15.53)."""
+        return statement_of(await self._all_entries(cif), now)
+
+    async def _all_entries(self, cif: str) -> list[asyncpg.Record]:
+        """Every ledger entry of one referrer. At most one accrual and one
+        clawback per referred customer, so the list stays short."""
+        s = self._s
+        return list(
+            await self._pool.fetch(
+                f"SELECT ord, kind, amount_cents, available_at, ts FROM {s}.referral_entries "
+                f"WHERE referrer_cif = $1",
+                cif,
+            )
         )
-        assert row is not None
-        return Balance(int(row["accrued"]), int(row["available"]), int(referred))
 
     async def entries(self, cif: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
         """Ledger entries, newest first; of one referrer with `cif`."""

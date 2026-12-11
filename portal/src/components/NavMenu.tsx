@@ -46,6 +46,7 @@ export const NAV: NavEntry[] = [
     items: [
       { href: "/payouts", label: tk("Payouts") },
       { href: "/billing", label: tk("Billing") },
+      { href: "/partner", label: tk("Partner area") },
     ],
   },
   {

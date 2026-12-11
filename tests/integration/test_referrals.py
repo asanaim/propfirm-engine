@@ -62,11 +62,15 @@ def test_a_referral_earns_once_on_the_first_paid_account(
 
             mine = (await p.call("GET", "/me/referrals", "ref")).json()
             assert (mine["referred"], mine["accrued_cents"], mine["available_cents"]) == (1, 550, 0)
+            # the partner area's statement (D-15.53): held for the holdback
+            assert (mine["bought"], mine["earned_cents"], mine["held_cents"]) == (1, 550, 550)
+            assert mine["taken_back_cents"] == 0
             (entry,) = mine["entries"]
-            assert (entry["ord"], entry["kind"], entry["amount_cents"]) == (
+            assert (entry["ord"], entry["kind"], entry["amount_cents"], entry["status"]) == (
                 first["ord"],
                 "accrued",
                 550,
+                "held",
             )
             referrer = await p.store.cif_by_subject("ref")
             assert referrer is not None
@@ -99,7 +103,19 @@ def test_a_referral_earns_once_on_the_first_paid_account(
             assert done.json()["entry"]["by_login"] == "staff-2"
             again = await p.call("POST", url, "staff-1", {"reason": "again"}, ("admin",))
             assert (again.status_code, again.json()["detail"]["code"]) == (409, "taken")
-            assert (await p.call("GET", "/me/referrals", "ref")).json()["accrued_cents"] == 0
+            after = (await p.call("GET", "/me/referrals", "ref")).json()
+            assert (after["accrued_cents"], after["earned_cents"]) == (0, 550)
+            # taken back while held: nothing is held or available, never a
+            # negative available amount (D-15.53)
+            assert (after["taken_back_cents"], after["held_cents"], after["available_cents"]) == (
+                550,
+                0,
+                0,
+            )
+            assert [(e["kind"], e["status"]) for e in after["entries"]] == [
+                ("clawback", "taken_back"),
+                ("accrued", "taken_back"),
+            ]
             ledger = (await p.call("GET", "/staff/referrals", "staff-1", None, ("admin",))).json()
             assert [e["kind"] for e in ledger] == ["clawback", "accrued"]
 

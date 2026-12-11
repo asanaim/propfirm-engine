@@ -6,6 +6,7 @@ import { captureRef, clearRef, storedRef } from "../lib/referral";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { BillingPage, gainText, identityState, InvoicePage, LeaderboardPage, ProfilePage, PushSwitch, StatementSwitch, TestimonialCard } from "./TraderPages";
 import { PushDenied, type PushAddress, type PushBrowser } from "../lib/push";
+import { PartnerPage } from "./PartnerPage";
 
 const ME: Me = {
   cif: "CIF00000001",
@@ -90,7 +91,20 @@ describe("the split ladder in the shop", () => {
 
 describe("referrals (D-14.15)", () => {
   it("shows the link and what it earned", async () => {
-    const referrals = { on: true, code: "ABCD2345", commission_percent: "10", holdback_days: 30, referred: 2, accrued_cents: 1_100, available_cents: 550, entries: [] };
+    const referrals = {
+      on: true,
+      code: "ABCD2345",
+      commission_percent: "10",
+      holdback_days: 30,
+      referred: 2,
+      bought: 2,
+      earned_cents: 1_100,
+      taken_back_cents: 0,
+      held_cents: 550,
+      accrued_cents: 1_100,
+      available_cents: 550,
+      entries: [],
+    };
     const fetcher = fakeFetch([
       ["GET", "/me", 200, ME],
       ["GET", "/me/referrals", 200, referrals],
@@ -100,6 +114,57 @@ describe("referrals (D-14.15)", () => {
     expect(screen.getByText(/earn 10 % of what they pay for their first account, available 30 days/)).toBeInTheDocument();
     expect(screen.getByText("$11.00")).toBeInTheDocument();
     expect(screen.getByText("$5.50")).toBeInTheDocument();
+  });
+
+  it("links the profile card to the partner area", async () => {
+    const referrals = { on: true, code: "ABCD2345", commission_percent: "10", holdback_days: 30, referred: 0, bought: 0, earned_cents: 0, taken_back_cents: 0, held_cents: 0, accrued_cents: 0, available_cents: 0, entries: [] };
+    renderWith(<ProfilePage />, fakeAuth(), fakeFetch([["GET", "/me", 200, ME], ["GET", "/me/referrals", 200, referrals]]));
+    expect(await screen.findByRole("link", { name: "Open the partner area" })).toHaveAttribute("href", "/partner");
+  });
+
+  it("shows the partner area: link, figures and the statement (D-15.53)", async () => {
+    const day = 86_400_000;
+    const paid = Date.UTC(2026, 10, 1);
+    const referrals = {
+      on: true,
+      code: "ABCD2345",
+      commission_percent: "10",
+      holdback_days: 30,
+      referred: 3,
+      bought: 2,
+      earned_cents: 1_100,
+      taken_back_cents: 550,
+      held_cents: 0,
+      accrued_cents: 550,
+      available_cents: 550,
+      entries: [
+        { ord: "ORD00000009", kind: "clawback", amount_cents: -550, available_at: paid + 30 * day, ts: paid + 5 * day, status: "taken_back" },
+        { ord: "ORD00000009", kind: "accrued", amount_cents: 550, available_at: paid + 30 * day, ts: paid, status: "taken_back" },
+        { ord: "ORD00000008", kind: "accrued", amount_cents: 550, available_at: paid - 1 * day, ts: paid - 31 * day, status: "available" },
+      ],
+    };
+    renderWith(<PartnerPage />, fakeAuth(), fakeFetch([["GET", "/me", 200, ME], ["GET", "/me/referrals", 200, referrals]]));
+    expect(await screen.findByText(`${window.location.origin}/?ref=ABCD2345`)).toBeInTheDocument();
+    expect(screen.getByText(/you earn 10 % of what they pay for their first paid account, once\. Free trials and later accounts earn nothing\./)).toBeInTheDocument();
+    expect(screen.getByText(/held for 30 days/)).toBeInTheDocument();
+    expect(screen.getByText(/cannot be withdrawn yet/)).toBeInTheDocument();
+    expect(screen.getByText("Traders signed up").nextElementSibling).toHaveTextContent("3");
+    expect(screen.getByText("Traders who bought").nextElementSibling).toHaveTextContent("2");
+    expect(screen.getByText("Commission earned").nextElementSibling).toHaveTextContent("$11.00");
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent(/Taken back: refund or chargeback.*-\$5\.50.*Taken back/);
+    expect(rows[1]).toHaveTextContent(/Commission on a first account.*\$5\.50.*Taken back/);
+    expect(rows[2]).toHaveTextContent(/Commission on a first account.*\$5\.50.*Available/);
+  });
+
+  it("says when the partner area is closed or empty", async () => {
+    const closed = { on: false, code: null, commission_percent: "10", holdback_days: 30, referred: 0, bought: 0, earned_cents: 0, taken_back_cents: 0, held_cents: 0, accrued_cents: 0, available_cents: 0, entries: [] };
+    renderWith(<PartnerPage />, fakeAuth(), fakeFetch([["GET", "/me", 200, ME], ["GET", "/me/referrals", 200, closed]]));
+    expect(await screen.findByText("The partner program is not open to your account.")).toBeInTheDocument();
+    cleanup();
+    renderWith(<PartnerPage />, fakeAuth(), fakeFetch([["GET", "/me", 200, ME], ["GET", "/me/referrals", 200, { ...closed, on: true, code: "ABCD2345" }]]));
+    expect(await screen.findByText(/No commission yet/)).toBeInTheDocument();
   });
 
   it("keeps a code from a link and drops a malformed one", () => {
