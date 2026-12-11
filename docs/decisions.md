@@ -2279,6 +2279,11 @@ owner's licence decision, so this line comes next. Built on the proof page
   at once. Erased customers are never listed.
 - `[proof] list_size` in the policy file sets the length, 0 to 100; 0
   publishes no list. No migration, no new key, provider or cost.
+- Names and hashes together (owner, 11 Dec 2026): a hash leads on chain to
+  the trader's wallet, its history and balance, so a name beside it can
+  single a trader out, and the list is opt out, not opt in. Told this, the
+  owner chose to keep both. Dropping names or hashes later is a change to
+  this decision, not a setting.
 Why: a payout anyone can find on the chain is the strongest proof a prop
 firm can give that it pays, it costs nothing to run because it reads
 records the platform already keeps, and the leaderboard's name form and
