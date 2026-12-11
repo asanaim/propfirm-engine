@@ -111,6 +111,7 @@ from propfirm.service.live import LiveReader
 from propfirm.service.projector import HistoryReader, ensure_read_model
 from propfirm.service.reference import ReferenceReader
 from propfirm.service.router import FeedEventStore, FeedReader
+from propfirm.settings.images import SiteImages
 from propfirm.settings.methods import Vault
 from propfirm.settings.newsdesk import Author, NewsDesk, NewsStore
 from propfirm.settings.service import Settings
@@ -690,6 +691,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             audit=AuditStore(pool, config.audit_schema),
             client_ip_header=config.client_ip_header,
             price_source=config.price_source,
+            images=SiteImages(pool, config.settings_schema),
         )
         yield
     finally:

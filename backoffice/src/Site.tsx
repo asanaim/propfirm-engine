@@ -4,6 +4,8 @@ import { Title } from "react-admin";
 import { useSearchParams } from "react-router-dom";
 import { ApiError } from "./api";
 import { useBackOffice } from "./context";
+import { sizeText, uploadHint } from "./status";
+import { encodeFile } from "./Tickets";
 import { useGet } from "./useGet";
 
 interface Shape {
@@ -110,7 +112,7 @@ export function SectionEditor({ name, shape, data, onDone }: { name: string; sha
           : shape.figures?.includes(key)
             ? "A figure such as $500M+, 140+, 98% or 4.8/5"
             : isImage(key)
-          ? "Optional: the path of an image on the site, such as /brand/closed.svg"
+          ? "Optional: the path of an image on the site, such as /brand/closed.svg, or an address from the Images tab"
           : value.includes("{")
             ? `Shows: ${preview(value, data.tokens)}`
             : `${value.length.toString()}/${longest.toString()}`
@@ -262,9 +264,143 @@ export function TestimonialList() {
   );
 }
 
+export interface SiteImage {
+  address: string;
+  sha256: string;
+  name: string;
+  mime: string;
+  width: number;
+  height: number;
+  size: number;
+  uploaded_by: string;
+  uploaded_at: number;
+  in_use: boolean;
+}
+
+export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+export const IMAGE_MAX = 2 * 1024 * 1024;
+
+/** One uploaded image: a preview (loaded as data, which the Office's
+content security policy allows), its address to copy into a section, and
+whether an approved setting uses it. */
+function ImageRow({ image }: { image: SiteImage }) {
+  const { api } = useBackOffice();
+  const [src, setSrc] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const file = image.address.slice(image.address.lastIndexOf("/") + 1);
+  const [failed, setFailed] = useState<string | null>(null);
+  const show = async (): Promise<void> => {
+    try {
+      const found = await api.get<{ mime: string; data: string }>(`/admin/site-images/${file}`);
+      setSrc(`data:${found.mime};base64,${found.data}`);
+    } catch (exc) {
+      setFailed(exc instanceof ApiError ? exc.message : "The preview failed.");
+    }
+  };
+  const copy = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(image.address);
+      setCopied(true);
+    } catch {
+      setFailed("Copying failed; select the address and copy it.");
+    }
+  };
+  return (
+    <Box>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+        <Typography variant="body2">
+          <strong>{image.name}</strong> {image.width}×{image.height}, {sizeText(image.size)}
+        </Typography>
+        <Chip size="small" variant={image.in_use ? "filled" : "outlined"} color={image.in_use ? "success" : "default"} label={image.in_use ? "on the site" : "not used"} />
+      </Stack>
+      <Typography variant="body2" color="text.secondary" sx={{ wordBreak: "break-all" }}>
+        {image.address}
+      </Typography>
+      <Stack direction="row" spacing={1} sx={{ mt: 0.5 }}>
+        <Button size="small" onClick={() => void copy()}>
+          {copied ? "Address copied" : "Copy address"}
+        </Button>
+        {src === null ? (
+          <Button size="small" onClick={() => void show()}>
+            Preview
+          </Button>
+        ) : null}
+      </Stack>
+      {failed === null ? null : <Alert severity="error">{failed}</Alert>}
+      {src === null ? null : <Box component="img" src={src} alt={image.name} sx={{ display: "block", maxWidth: 320, maxHeight: 200, mt: 1, border: 1, borderColor: "divider" }} />}
+    </Box>
+  );
+}
+
+/** Images for the website (rule AC17, D-15.41): upload one, then put its
+address in a section, the brand or a partner's logo and propose that as
+usual. The upload alone publishes nothing: the site shows an image only
+while an approved setting names it. */
+export function ImageLibrary() {
+  const { api } = useBackOffice();
+  const { result, reload } = useGet<SiteImage[]>("/admin/site-images");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const upload = async (file: File): Promise<void> => {
+    setMessage(null);
+    if (!IMAGE_TYPES.includes(file.type)) {
+      setMessage({ ok: false, text: "Upload a PNG, JPEG or WebP image. SVG is not taken." });
+      return;
+    }
+    if (file.size > IMAGE_MAX) {
+      setMessage({ ok: false, text: "An image is at most 2 MB." });
+      return;
+    }
+    setBusy(true);
+    try {
+      const kept = await api.post<SiteImage & { new: boolean }>("/admin/site-images", await encodeFile(file));
+      setMessage({ ok: true, text: `${kept.new ? "Uploaded" : "Already uploaded"}. Its address is ${kept.address}. Put it in a section and propose that change.` });
+      reload();
+    } catch (exc) {
+      setMessage({ ok: false, text: exc instanceof ApiError ? exc.message : "The upload failed." });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <CardHeader
+        slotProps={{ title: { component: "h2" } }}
+        title="Images"
+        subheader={`${uploadHint(IMAGE_TYPES, IMAGE_MAX)} At most 4096 pixels a side. Location and camera details are removed. An upload is not published: put its address in a section, a partner's logo or the brand and propose that; the site shows it once a second person approves.`}
+      />
+      <CardContent sx={{ pt: 0 }}>
+        <Stack spacing={1.5}>
+          <div>
+            <Button variant="contained" component="label" disabled={busy}>
+              Upload an image
+              <input
+                hidden
+                type="file"
+                accept={IMAGE_TYPES.join(",")}
+                aria-label="Image file"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  e.target.value = "";
+                  if (file !== undefined) void upload(file);
+                }}
+              />
+            </Button>
+          </div>
+          {message === null ? null : <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert>}
+          {result.state === "loading" ? <Typography color="text.secondary">Loading…</Typography> : null}
+          {result.state === "error" ? <Alert severity="error">{result.message}</Alert> : null}
+          {result.state === "ready" && result.data.length === 0 ? <Typography color="text.secondary">No images uploaded yet.</Typography> : null}
+          {result.state === "ready" ? result.data.map((image) => <ImageRow key={image.sha256} image={image} />) : null}
+        </Stack>
+      </CardContent>
+    </Card>
+  );
+}
+
 /** The parts of the Website screen, each on its own tab and link
 (/site?part=seo): content sections, the About and payouts pages (D-15.40),
-search, identity texts, maintenance. */
+search, identity texts, maintenance, uploaded images (D-15.41). */
 export const PARTS = [
   { key: "content", label: "Content", sections: ["hero", "challenges", "how", "faq", "stats"] },
   { key: "pages", label: "About and payouts pages", sections: ["about", "payouts"] },
@@ -272,6 +408,7 @@ export const PARTS = [
   { key: "seo", label: "Search (SEO)", sections: ["seo"] },
   { key: "kyc", label: "Identity texts", sections: ["kyc"] },
   { key: "maintenance", label: "Maintenance", sections: ["maintenance", "registration_closed"] },
+  { key: "images", label: "Images", sections: [] },
 ] as const;
 export type PartKey = (typeof PARTS)[number]["key"];
 
@@ -302,6 +439,7 @@ export function SiteEditorPage({ start }: { start?: PartKey }) {
           <Tab key={p.key} value={p.key} label={p.label} />
         ))}
       </Tabs>
+      {part === "images" ? <ImageLibrary /> : null}
       {result.state === "loading" ? <p>Loading…</p> : null}
       {result.state === "error" ? <p role="alert">{result.message}</p> : null}
       {result.state === "ready" ? (

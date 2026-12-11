@@ -12,7 +12,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | `engine` | 7 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
 | `customers` | 75 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
-| `settings` | 10 | settings and their proposals under the two person rule, site texts, policy pages and languages |
+| `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 21 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
 
@@ -1986,6 +1986,36 @@ Indexes:
 - `INDEX ON settings.feed_events USING btree (symbol, id)`
 
 Triggers: `feed_events_no_delete`, `feed_events_no_truncate`.
+
+### `settings.images`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `sha256` | text | no |  |
+| `ext` | text | no |  |
+| `name` | text | no |  |
+| `width` | integer | no |  |
+| `height` | integer | no |  |
+| `size` | integer | no |  |
+| `content` | bytea | no |  |
+| `uploaded_by` | text | no |  |
+| `uploaded_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (sha256)`
+- check: `CHECK (((height >= 1) AND (height <= 4096)))`
+- check: `CHECK (((length(name) >= 1) AND (length(name) <= 90)))`
+- check: `CHECK (((size >= 1) AND (size <= 2097152)))`
+- check: `CHECK (((width >= 1) AND (width <= 4096)))`
+- check: `CHECK ((ext = ANY (ARRAY['png'::text, 'jpg'::text, 'webp'::text])))`
+- check: `CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))`
+
+Indexes:
+
+- `INDEX ON settings.images USING btree (uploaded_at DESC)`
+
+Triggers: `images_append_only`, `images_no_truncate`.
 
 ### `settings.news_actions`
 

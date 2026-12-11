@@ -161,3 +161,78 @@ describe("testimonials to choose from (rule AC09)", () => {
     expect(screen.getAllByText("withdrawn")).toHaveLength(1);
   });
 });
+
+describe("images for the website (rule AC17, D-15.41)", () => {
+  const SHA = "a".repeat(64);
+  const ROW = {
+    address: `/api/site/images/${SHA}.png`,
+    sha256: SHA,
+    name: "closed.png",
+    mime: "image/png",
+    width: 1200,
+    height: 630,
+    size: 48_000,
+    uploaded_by: "admin-1",
+    uploaded_at: 0,
+    in_use: true,
+  };
+
+  it("uploads an image, gives its address and previews one already kept", async () => {
+    const asked: string[] = [];
+    const posted: [string, unknown][] = [];
+    const api: Api = {
+      get: <T,>(path: string) => {
+        asked.push(path);
+        if (path === "/admin/site") return Promise.resolve(EDITOR as T);
+        if (path === "/admin/site-images") return Promise.resolve([ROW] as T);
+        return Promise.resolve({ name: `${SHA}.png`, mime: "image/png", data: "iVBORw==" } as T);
+      },
+      post: <T,>(path: string, body?: unknown) => {
+        posted.push([path, body]);
+        return Promise.resolve({ ...ROW, sha256: "b".repeat(64), address: `/api/site/images/${"b".repeat(64)}.png`, in_use: false, new: true } as T);
+      },
+      put: () => Promise.reject(new Error("no")),
+    };
+    render(
+      <AdminContext dataProvider={testDataProvider()}>
+        <BackOfficeContext.Provider value={{ api, manager: {} as UserManager }}>
+          <SiteEditorPage start="images" />
+        </BackOfficeContext.Provider>
+      </AdminContext>,
+    );
+    expect(await screen.findByText("closed.png")).toBeInTheDocument();
+    expect(screen.getByText("on the site")).toBeInTheDocument();
+    expect(screen.getByText(ROW.address)).toBeInTheDocument();
+    expect(screen.getByText(/PNG, JPEG or WebP, at most 2 MB\./)).toBeInTheDocument();
+
+    await userEvent.upload(screen.getByLabelText("Image file"), new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "hero.png", { type: "image/png" }));
+    expect(posted).toEqual([["/admin/site-images", { name: "hero.png", data: "iVBORw==" }]]);
+    expect(await screen.findByText(/Uploaded\. Its address is \/api\/site\/images\/b{64}\.png/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Preview" }));
+    const img = await screen.findByAltText("closed.png");
+    expect(img).toHaveAttribute("src", "data:image/png;base64,iVBORw==");
+    expect(asked).toContain(`/admin/site-images/${SHA}.png`);
+  });
+
+  it("refuses a file that is not a PNG, JPEG or WebP before sending it", async () => {
+    const post = vi.fn(() => Promise.resolve({}));
+    const api: Api = {
+      get: <T,>(path: string) => Promise.resolve((path === "/admin/site" ? EDITOR : []) as T),
+      post: <T,>() => post() as Promise<T>,
+      put: () => Promise.reject(new Error("no")),
+    };
+    render(
+      <AdminContext dataProvider={testDataProvider()}>
+        <BackOfficeContext.Provider value={{ api, manager: {} as UserManager }}>
+          <SiteEditorPage start="images" />
+        </BackOfficeContext.Provider>
+      </AdminContext>,
+    );
+    expect(await screen.findByText("No images uploaded yet.")).toBeInTheDocument();
+    const svg = new File(["<svg/>"], "logo.svg", { type: "image/svg+xml" });
+    await userEvent.setup({ applyAccept: false }).upload(screen.getByLabelText("Image file"), svg);
+    expect(await screen.findByText("Upload a PNG, JPEG or WebP image. SVG is not taken.")).toBeInTheDocument();
+    expect(post).not.toHaveBeenCalled();
+  });
+});

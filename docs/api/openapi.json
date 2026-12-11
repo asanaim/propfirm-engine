@@ -2117,6 +2117,30 @@
     "title": "SignBody",
     "type": "object"
    },
+   "SiteImageBody": {
+    "additionalProperties": false,
+    "description": "An image for the website (rule AC17): its name and its bytes in\nbase64, at most 2 MiB (D-15.41).",
+    "properties": {
+     "data": {
+      "maxLength": 2796204,
+      "minLength": 4,
+      "title": "Data",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "data"
+    ],
+    "title": "SiteImageBody",
+    "type": "object"
+   },
    "SiteModeBody": {
     "additionalProperties": false,
     "properties": {
@@ -5845,6 +5869,174 @@
     "summary": "Admin Site"
    }
   },
+  "/admin/site-images": {
+   "get": {
+    "description": "The images uploaded for the website, newest first, each with its\naddress and whether an approved setting in force names it (rule\nAC17). Contents are not listed.",
+    "operationId": "site_images_admin_site_images_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Site Images Admin Site Images Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Site Images"
+   },
+   "post": {
+    "description": "Keep an image (PNG, JPEG or WebP, at most 2 MB and 4096 pixels a\nside; metadata removed) and give its address. Nothing is published:\nthe site shows it once a section or the brand naming the address is\nproposed and approved by a second person (rules AC00, AC17).",
+    "operationId": "upload_site_image_admin_site_images_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SiteImageBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Upload Site Image Admin Site Images Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Upload Site Image"
+   }
+  },
+  "/admin/site-images/{file}": {
+   "get": {
+    "description": "An uploaded image (base64), for the Office to preview, in use or not.",
+    "operationId": "site_image_preview_admin_site_images__file__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "file",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{64}\\.(png|jpg|webp)$",
+       "title": "File",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Site Image Preview Admin Site Images  File  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Site Image Preview"
+   }
+  },
   "/admin/site-mode": {
    "put": {
     "description": "Turn maintenance on or off, or open or close registration: a\nproposal a second admin or owner approves (rules AC00, AC16, AC17).",
@@ -8947,6 +9139,45 @@
      }
     },
     "summary": "Site Extensions"
+   }
+  },
+  "/site/images/{file}": {
+   "get": {
+    "description": "An uploaded image, served only while an approved setting in force\nnames it (public; rule AC17). Its address names its content, so it\nnever changes; it is cached for a day, so one taken out of use stops\nbeing shown within that.",
+    "operationId": "public_site_image_site_images__file__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "file",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{64}\\.(png|jpg|webp)$",
+       "title": "File",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Public Site Image"
    }
   },
   "/site/languages": {
