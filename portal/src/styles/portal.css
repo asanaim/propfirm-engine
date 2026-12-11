@@ -825,6 +825,15 @@ main:has(.page.shop) {
   padding: 0;
 }
 
+/* "Help me choose" on the challenges page (D-15.51) */
+.chooser-pick {
+  margin-top: var(--space-2);
+}
+
+.chooser-pick p {
+  margin: 0 0 var(--space-2);
+}
+
 .addons {
   display: grid;
   gap: var(--space-2);

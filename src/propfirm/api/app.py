@@ -87,6 +87,7 @@ from propfirm.customers.cases import needs_authorisation
 from propfirm.customers.cases_store import CaseRecord, CaseRefused
 from propfirm.customers.casework import Casework
 from propfirm.customers.checkout import Checkout, CheckoutError, Registration
+from propfirm.customers.chooser import chooser_view
 from propfirm.customers.claims import CONSENT, CONSENT_VERSION, Claims, TestimonialRefused
 from propfirm.customers.classes import Classes
 from propfirm.customers.classes import counts as class_counts
@@ -5660,6 +5661,20 @@ def create_app(
             "payouts_delayed": delayed,
             "payouts_delayed_since": since,
         }
+
+    @app.get("/site/chooser")
+    async def chooser(deps: D) -> dict[str, Any]:
+        """The "Help me choose" questions on the challenges page (build plan
+        section 10, D-15.51): the answers offered and, for every
+        combination, one product and size on sale, with why it differs
+        from the answers (public).
+
+        Read from the products and sizes on sale and their list prices;
+        `on` is false, with no questions, when switched off or nothing is
+        on sale. Advice only: an order placed from it is checked as any
+        other."""
+        policy = await _policy(deps)
+        return chooser_view(policy.products, policy.catalogue, policy.chooser)
 
     @app.get("/site/proof")
     async def proof(deps: D) -> dict[str, Any]:

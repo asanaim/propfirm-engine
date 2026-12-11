@@ -9551,6 +9551,27 @@
     "summary": "Site Brand"
    }
   },
+  "/site/chooser": {
+   "get": {
+    "description": "The \"Help me choose\" questions on the challenges page (build plan\nsection 10, D-15.51): the answers offered and, for every\ncombination, one product and size on sale, with why it differs\nfrom the answers (public).\n\nRead from the products and sizes on sale and their list prices;\n`on` is false, with no questions, when switched off or nothing is\non sale. Advice only: an order placed from it is checked as any\nother.",
+    "operationId": "chooser_site_chooser_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Chooser Site Chooser Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Chooser"
+   }
+  },
   "/site/extensions": {
    "get": {
     "description": "Live chat, captcha and analytics switched on, with their public\nids (public; rule AC22). Never a secret.",

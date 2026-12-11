@@ -329,6 +329,26 @@ export interface BestDayMeter {
   symbols: (BestDayRow & { symbol: string })[];
 }
 
+/** One answer set of "Help me choose" (D-15.51) and the product and size it leads to.
+`budget_cents` 0: no limit. `reasons`: why the pick differs from the answers. */
+export interface ChooserPick {
+  stages: number;
+  big_days: boolean;
+  budget_cents: number;
+  product_id: string;
+  size_cents: number;
+  price_cents: number;
+  reasons: ("best_day_rule" | "stages" | "budget" | "over_budget")[];
+}
+
+/** "Help me choose" on the challenges page (D-15.51): the answers offered and every pick. */
+export interface Chooser {
+  on: boolean;
+  stages: number[];
+  budgets_cents: number[];
+  picks: ChooserPick[];
+}
+
 export interface Quote {
   symbol: string;
   bid: number | null;

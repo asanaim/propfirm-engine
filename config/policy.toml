@@ -914,6 +914,16 @@ push = true
 on = true
 rows = 5
 
+[chooser]
+# "Help me choose" on the challenges page (plan section 10, line 8;
+# D-15.51): stages wanted, whether a few big days carry the profit, and a
+# budget lead to one product and size on sale. `budgets_cents`: the budget
+# answers, rising, 1 to 6 (the page adds "no limit"); set at the price
+# points of the products on sale. Advice only: no rule, decision or record
+# reads it.
+on = true
+budgets_cents = [10000, 25000, 50000, 100000]  # $100, $250, $500, $1,000
+
 [proof]
 # The public proof page, /proof (build plan step 6, D-15.45), read from the
 # records: how long paid payouts took from request to paid, reserve coverage
