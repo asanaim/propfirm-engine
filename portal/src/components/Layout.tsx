@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { PolicyGate, PolicyLinks } from "../pages/PolicyPages";
 import { Link, usePath } from "../router";
 import { NewsletterForm } from "./Newsletter";
+import { PushInvite } from "./PushInvite";
 import { useBrand } from "./Brand";
 import { LanguagePicker, useT } from "./Language";
 import { ACCOUNT_NAV, Dropdown, isCurrent, MainNav, NAV, PUBLIC_NAV, stagger } from "./NavMenu";
@@ -98,6 +99,7 @@ export function Layout({ children }: { children: ReactNode }) {
       </header>
       <MaintenanceBanner status={site.status} />
       <TradingNoticeBanner status={site.status} />
+      <PushInvite />
       <main id="main" tabIndex={-1}>
         <PolicyGate />
         {children}

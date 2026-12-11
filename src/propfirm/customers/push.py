@@ -308,11 +308,11 @@ class HttpPushSender:
         return int(response.status_code)
 
 
-def _fresh_salt() -> bytes:
+def fresh_salt() -> bytes:
     return os.urandom(16)
 
 
-def _fresh_key() -> ec.EllipticCurvePrivateKey:
+def fresh_key() -> ec.EllipticCurvePrivateKey:
     return ec.generate_private_key(ec.SECP256R1())
 
 
@@ -323,8 +323,8 @@ class Pushes:
         keys: KeySource,
         sender: PushSender,
         subject: str | None,
-        salt: Callable[[], bytes] = _fresh_salt,
-        server_key: Callable[[], ec.EllipticCurvePrivateKey] = _fresh_key,
+        salt: Callable[[], bytes] = fresh_salt,
+        server_key: Callable[[], ec.EllipticCurvePrivateKey] = fresh_key,
     ) -> None:
         """`subject`: the VAPID contact (`webpush.subject_from`); None keeps
         push off. `salt` and `server_key` are fresh per message (RFC 8291)."""

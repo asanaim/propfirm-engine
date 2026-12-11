@@ -1,6 +1,8 @@
 /** Browser notifications (rule AC12, D-15.42): the portal's own service
 worker shows them; the firm's public key comes from /me/push. Nothing here
-loads a third-party script. */
+loads a third-party script. They are on by default (D-15.43): the browser
+still asks the trader once, and a "Not now" or "Turn off" is kept in this
+browser only. */
 
 /** What the API stores for one browser, as the browser gives it. */
 export interface PushAddress {
@@ -18,6 +20,11 @@ export interface PushBrowser {
   subscribe: (key: string) => Promise<PushAddress>;
   /** Unsubscribe; returns the address that was on, if any. */
   unsubscribe: () => Promise<string | null>;
+  /** Whether the person allowed, blocked or has not yet answered. */
+  permission: () => NotificationPermission;
+  /** Whether the person turned notifications off, or said "Not now", here. */
+  offHere: () => boolean;
+  setOffHere: (off: boolean) => void;
 }
 
 export class PushDenied extends Error {}
@@ -44,6 +51,7 @@ export function address(json: PushSubscriptionJSON): PushAddress | null {
 }
 
 const WORKER = "/sw.js";
+const OFF_KEY = "portal-push-off";
 
 async function registration(): Promise<ServiceWorkerRegistration | undefined> {
   return navigator.serviceWorker.getRegistration("/");
@@ -79,5 +87,21 @@ export const browserPush: PushBrowser = {
     const endpoint = sub.endpoint;
     await sub.unsubscribe();
     return endpoint;
+  },
+  permission: () => Notification.permission,
+  offHere: () => {
+    try {
+      return window.localStorage.getItem(OFF_KEY) === "1";
+    } catch {
+      return false;
+    }
+  },
+  setOffHere: (off) => {
+    try {
+      if (off) window.localStorage.setItem(OFF_KEY, "1");
+      else window.localStorage.removeItem(OFF_KEY);
+    } catch {
+      // storage refused: the invitation may show again, nothing else
+    }
   },
 };

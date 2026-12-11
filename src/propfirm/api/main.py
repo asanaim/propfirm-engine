@@ -121,8 +121,9 @@ from propfirm.settings.service import Settings
 from propfirm.settings.store import SettingsStore
 from propfirm.staff.cutoff import Cutoffs, IdentityProvider, KeycloakAdmin, SandboxIdentity
 from propfirm.staff.desk import ApprenticeDesk, StaffDesk, load_duties
-from propfirm.staff.directory import Directory, Owner
+from propfirm.staff.directory import Actor, Directory, Owner
 from propfirm.staff.oversight import Oversight, oversight_policy
+from propfirm.staff.push import StaffPushes, StaffPushStore
 from propfirm.staff.store import StaffStore
 
 RECONCILE_S = 10.0
@@ -206,6 +207,7 @@ async def _lifecycle_forever(
     newsletter: Newsletter | None = None,
     statements: Statements | None = None,
     pushes: Pushes | None = None,
+    staff_pushes: StaffPushes | None = None,
 ) -> None:
     while True:
         await asyncio.sleep(LIFECYCLE_S)
@@ -309,6 +311,11 @@ async def _lifecycle_forever(
                 await pushes.advance(now_ms())
             except Exception:  # retried next round
                 log.exception("pushing notices failed")
+        if staff_pushes is not None:
+            try:  # the Office's notifications to staff browsers (AC12, D-15.43)
+                await staff_pushes.advance(now_ms())
+            except Exception:  # retried next round
+                log.exception("pushing staff notifications failed")
         if onboarding is None:
             continue
         try:
@@ -478,6 +485,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             SandboxPushSender() if config.sandbox else HttpPushSender(http),
             subject_from(config.public_url),
         )
+        # the same key pair for the Office's notifications to staff (D-15.43)
+        staff_pushes = StaffPushes(
+            StaffPushStore(pool, config.staff_schema),
+            SettingsKeys(settings, vault),
+            SandboxPushSender() if config.sandbox else HttpPushSender(http),
+            subject_from(config.public_url),
+            lambda subject, at: staff.access(Actor(subject), at),
+        )
         scaling = Scaling(pool, config.customer_schema, settings, live, gateway)
         trials = Trials(customers, settings, live, gateway)
         referrals = Referrals(pool, config.customer_schema, settings)
@@ -627,6 +642,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                     newsletter,
                     statements,
                     pushes,
+                    staff_pushes,
                 )
             )
         )
@@ -707,6 +723,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             support=support,
             statements=statements,
             push=pushes,
+            staff_push=staff_pushes,
             accounts=customers,
             audit=AuditStore(pool, config.audit_schema),
             client_ip_header=config.client_ip_header,

@@ -13,7 +13,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
 | `customers` | 78 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
-| `staff` | 21 | the staff directory, tiers, roles, grants, approvals and oversight |
+| `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
 
 ## Schema `engine`
@@ -2560,6 +2560,68 @@ Indexes:
 - `INDEX ON staff.notifications USING btree (ref)`
 
 Triggers: `notifications_append_only`, `notifications_no_truncate`.
+
+### `staff.push_events`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `notification` | bigint | no |  |
+| `psb` | bigint | no |  |
+| `kind` | text | no |  |
+| `ts` | bigint | no |  |
+| `detail` | jsonb | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- foreign key: `FOREIGN KEY (notification) REFERENCES staff.notifications(id)`
+- foreign key: `FOREIGN KEY (psb) REFERENCES staff.push_subscriptions(psb)`
+- check: `CHECK ((kind = ANY (ARRAY['sent'::text, 'failed'::text, 'gone'::text])))`
+
+Indexes:
+
+- `INDEX ON staff.push_events USING btree (notification, psb)`
+
+Triggers: `push_events_append_only`, `push_events_no_truncate`.
+
+### `staff.push_subscription_ends`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `psb` | bigint | no |  |
+| `reason` | text | no |  |
+| `ended_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (psb)`
+- foreign key: `FOREIGN KEY (psb) REFERENCES staff.push_subscriptions(psb)`
+- check: `CHECK ((reason = ANY (ARRAY['member'::text, 'gone'::text, 'replaced'::text, 'moved'::text])))`
+
+Triggers: `push_subscription_ends_append_only`, `push_subscription_ends_no_truncate`.
+
+### `staff.push_subscriptions`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `psb` | bigint | no |  |
+| `subject` | text | no |  |
+| `endpoint` | text | no |  |
+| `p256dh` | text | no |  |
+| `auth` | text | no |  |
+| `created_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (psb)`
+
+Indexes:
+
+- `INDEX ON staff.push_subscriptions USING btree (endpoint)`
+- `INDEX ON staff.push_subscriptions USING btree (subject)`
+
+Triggers: `push_subscriptions_append_only`, `push_subscriptions_no_truncate`.
 
 ### `staff.schema_migrations`
 
