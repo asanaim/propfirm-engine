@@ -1984,3 +1984,31 @@ approved like the others:
 Nothing changes for traders until staff approve a list; no cost is added.
 About and payouts pages remain open under AC07: the portal has no such
 pages yet.
+
+D-15.39, login history on the trader's file (11 Dec 2026; rule AC19,
+build plan Table B). The trader's file said login history was kept by
+Keycloak and not shown. The engine already records each trader sign in
+for the account sharing check (D-14.35), so the file now reads that
+record; Keycloak is not read:
+- The section Sign-ins lists the 50 newest sign ins, newest first: the
+  time (UTC), the device as the first 8 characters of its hash (enough to
+  tell a trader's devices apart; an erased trader's rows keep their
+  erasure label), the country, and the rough place in degrees to one
+  decimal, written from the stored tenths without a float. Never an IP
+  address, which is not stored.
+- A chip sums up the sharing check's window as the check counts it: the
+  devices and countries of the last `window_days` (7) against
+  `max_devices` and `max_countries` (3 each), read from the policy in
+  force; it is marked when over a limit. With the check off, the chip says
+  sign ins are not recorded.
+- Apprentices see the times and devices but not the country or place
+  (`sign_in_country` and `place` are masked fields).
+Why this and not Keycloak's events: the realm does not store login events
+today, and reading them would need event storage turned on and a service
+account with its own secret (keys are not changed in this work); the
+engine's record costs nothing more, is append-only and is erased with the
+trader (D-14.35). FTMO's terms forbid sharing an account; this shows
+staff the same evidence the sharing alert was raised on, and
+backs an answer to a dispute about a void for sharing. Not covered: failed
+sign in attempts, which only Keycloak sees. Staff only: nothing changes for
+traders, and no cost is added.

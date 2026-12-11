@@ -102,7 +102,7 @@ granted.
 
 | Page | What it is for |
 | --- | --- |
-| Traders | Traders by status, and one trader's file: identity, accounts, orders, payouts, cases, tickets, documents |
+| Traders | Traders by status, and one trader's file: identity, accounts, orders, payouts, cases, tickets, documents, sign-ins (when, device, country, rough place; apprentices see no country or place) with the last 7 days' devices and countries against the sharing limits |
 | Trading accounts | Every account with owner, stage and live state; filter by stage, status, or an ACC, CIF or ORD reference |
 | Support tickets | The queue by status; a thread with its files; reply, take, close, reopen. A dispute is decided by the desk that made the call, an appeal by that desk's team lead; any reversal then goes through its own approval (not apprentices) |
 | Identity reviews | Identities that differ from the record (KYC desk, T1+): accept or reject |

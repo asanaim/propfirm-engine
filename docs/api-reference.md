@@ -379,7 +379,7 @@ Called by staff in the Office (rights per role and grant).
 | POST | `/staff/tickets/{tkt}/reopen` | Reopen a closed ticket (never a dispute whose appeal is decided). |
 | POST | `/staff/tickets/{tkt}/take` | Take the ticket: it is yours to answer. |
 | GET | `/staff/traders` | Traders by status (rule AC19), newest first, with each segment's count; an apprentice sees names and emails masked, and searches by CIF only (a name or email search would confirm what the mask hides). |
-| GET | `/staff/traders/{cif}` | One trader's file (rule AC19): accounts, purchases, identity checks, cases, payouts, emails sent, registration events, and the documents the trader holds with their check codes (D-15.26). |
+| GET | `/staff/traders/{cif}` | One trader's file (rule AC19): accounts, purchases, identity checks, cases, payouts, emails sent, registration events, the documents the trader holds with their check codes (D-15.26), and the login history with the account sharing detector's window and limits (D-15.39). |
 | GET | `/staff/transfers` | Payouts debited and waiting to be sent by hand (D-14.25). |
 
 ## /subscribe

@@ -176,6 +176,7 @@ from propfirm.policy import (
     PolicyError,
     PolicySource,
     ProductPolicy,
+    SharingPolicy,
     StaffPolicy,
     TradingPolicy,
     all_sizes,
@@ -383,6 +384,8 @@ class Traders(Protocol):
     ) -> list[dict[str, Any]]: ...
 
     async def trader(self, cif: str) -> dict[str, Any] | None: ...
+
+    async def sign_ins(self, cif: str, since: int, limit: int = 50) -> dict[str, Any]: ...
 
 
 class ReportSource(Protocol):
@@ -4429,15 +4432,35 @@ def create_app(
         deps: D, me: Viewer, cif: Annotated[str, Path(pattern=r"^CIF[0-9]{8}$")]
     ) -> dict[str, Any]:
         """One trader's file (rule AC19): accounts, purchases, identity checks,
-        cases, payouts, emails sent, registration events, and the documents
-        the trader holds with their check codes (D-15.26)."""
-        found = await _traders(deps).trader(cif)
+        cases, payouts, emails sent, registration events, the documents the
+        trader holds with their check codes (D-15.26), and the login history
+        with the account sharing detector's window and limits (D-15.39)."""
+        directory = _traders(deps)
+        found = await directory.trader(cif)
         if found is None:
             raise HTTPException(status_code=404, detail="unknown trader")
         record = await deps.customers.cif(cif)
         docs = [] if record is None else await _documents_of(deps, record)
         keep = ("kind", "ref", "acc", "at", "amount_cents", "code")
-        return found | {"documents": [{k: d[k] for k in keep} for d in docs]}
+        sharing = (
+            (await deps.policy.current()).sharing if deps.policy is not None else SharingPolicy()
+        )
+        history = await directory.sign_ins(cif, deps.clock() - sharing.window_days * DAY_MS)
+        window = {
+            "recorded": sharing.on,
+            "days": sharing.window_days,
+            "since": history["since"],
+            "sign_ins": history["sign_ins"],
+            "devices": history["devices"],
+            "max_devices": sharing.max_devices,
+            "countries": history["countries"],
+            "max_countries": sharing.max_countries,
+        }
+        return found | {
+            "documents": [{k: d[k] for k in keep} for d in docs],
+            "sign_ins": history["rows"],
+            "sign_in_window": window,
+        }
 
     @app.get("/staff/cases")
     async def list_cases(

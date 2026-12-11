@@ -18154,7 +18154,7 @@
   },
   "/staff/traders/{cif}": {
    "get": {
-    "description": "One trader's file (rule AC19): accounts, purchases, identity checks,\ncases, payouts, emails sent, registration events, and the documents\nthe trader holds with their check codes (D-15.26).",
+    "description": "One trader's file (rule AC19): accounts, purchases, identity checks,\ncases, payouts, emails sent, registration events, the documents the\ntrader holds with their check codes (D-15.26), and the login history\nwith the account sharing detector's window and limits (D-15.39).",
     "operationId": "get_trader_staff_traders__cif__get",
     "parameters": [
      {

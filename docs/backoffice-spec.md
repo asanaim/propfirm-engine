@@ -189,10 +189,15 @@ One trader's file shows the registration, accounts, purchases, identity
 checks, cases, payouts, emails sent (subjects and the latest delivery
 state, not bodies) and registration events (`GET /staff/traders`, `GET
 /staff/traders/{cif}`). Read only; segments are computed from the records,
-never stored. Not covered, because nothing records them here: email and
-mobile unverified (Keycloak verifies email at sign up; no phone number is
-collected), login history (kept by Keycloak); support tickets (AC21) are
-on their own screen, Support tickets, searchable by TKT.
+never stored. Login history (11 Dec 2026, D-15.39): the file lists the
+trader's 50 newest sign ins from the engine's own record (D-14.35): time,
+device as a short hash, country and rough place, never the IP address
+(apprentices see no country or place), and a chip with the devices and
+countries of the sharing check's window against its limits, marked when
+over. Not covered, because nothing records them here: email and mobile
+unverified (Keycloak verifies email at sign up; no phone number is
+collected), failed sign in attempts (kept by Keycloak); support tickets
+(AC21) are on their own screen, Support tickets, searchable by TKT.
 A Trading accounts screen (29 Nov 2026) lists every account with its
 owner (CIF, linked to the trader's file), product, stage, live status,
 balance, equity and trading days, filtered by stage, status and an ACC,
@@ -215,8 +220,8 @@ every email sent to traders with its latest delivery state, subjects only
 (`GET /staff/reports/transactions`, `GET
 /staff/reports/transactions/export`, `GET /staff/reports/emails`).
 Proposal and approval history are the Setting proposals, Setting changes
-and Security log screens. Not covered: login history (kept by Keycloak;
-reading its events is a later step).
+and Security log screens. Login history is on each trader's file (AC19,
+D-15.39); failed sign in attempts stay in Keycloak.
 
 AC23 system pages (12 Nov 2026). In place: a System information card on
 the settings hub, admins and owners only (`GET /admin/system`): the

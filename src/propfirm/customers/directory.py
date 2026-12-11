@@ -16,8 +16,12 @@ Segments, as the spec's list maps onto what pipridge records:
   open_case     a case not closed
   blocked       the registration is blocked
 The spec's "email unverified" and "mobile unverified" have no records here:
-Keycloak verifies email at sign-up, and no phone number is collected. Login
-history is kept by Keycloak, not here; support tickets do not exist yet (AC21).
+Keycloak verifies email at sign-up, and no phone number is collected.
+
+Login history (D-15.39) is the engine's own record of trader sign ins (the
+account sharing detector's, D-14.35): when, the device as a short hash, the
+country and the rough place; never the IP address. Support tickets are on
+their own screen (AC21).
 """
 
 import datetime as dt
@@ -76,6 +80,26 @@ _WHERE = {
 
 def _row(r: asyncpg.Record) -> dict[str, Any]:
     return dict(r)
+
+
+SIGN_IN_ROWS = 50  # the newest sign ins a trader's file shows
+DEVICE_CHARS = 8  # of the device hash: enough to tell a trader's devices apart
+
+
+def degrees(tenths: int) -> str:
+    """A coordinate kept in tenths of a degree as text with one decimal,
+    from the integer itself (no float, so nothing is rounded twice)."""
+    sign = "-" if tenths < 0 else ""
+    whole, tenth = divmod(abs(tenths), 10)
+    return f"{sign}{whole}.{tenth}"
+
+
+def place(lat: int | None, lon: int | None) -> str | None:
+    """The rough place of a sign in as "lat, lon" in degrees, or None when
+    the proxy sent none."""
+    if lat is None or lon is None:
+        return None
+    return f"{degrees(lat)}, {degrees(lon)}"
 
 
 class TraderDirectory:
@@ -164,6 +188,43 @@ class TraderDirectory:
             "events": await rows(
                 "SELECT kind, ts FROM {s}.cif_events WHERE cif = $1 ORDER BY id DESC LIMIT 50"
             ),
+        }
+
+    async def sign_ins(self, cif: str, since: int, limit: int = SIGN_IN_ROWS) -> dict[str, Any]:
+        """A trader's login history (D-15.39): the newest sign ins, each with
+        its time, the device (the first characters of its hash, or the
+        erasure's label), the country and the rough place; and how many
+        devices and countries signed in from `since` on, as the account
+        sharing detector counts them (D-14.35)."""
+        s = self._s
+        rows = await self._pool.fetch(
+            f"SELECT at, CASE WHEN device LIKE 'erased:%' THEN device "
+            f"ELSE left(device, {DEVICE_CHARS}) END AS device, country, lat, lon "
+            f"FROM {s}.sign_ins WHERE cif = $1 ORDER BY at DESC, device LIMIT $2",
+            cif,
+            limit,
+        )
+        window = await self._pool.fetchrow(
+            f"SELECT count(*) AS sign_ins, count(DISTINCT device) AS devices, "
+            f"count(DISTINCT country) AS countries FROM {s}.sign_ins "
+            f"WHERE cif = $1 AND at >= $2",
+            cif,
+            since,
+        )
+        return {
+            "rows": [
+                {
+                    "at": r["at"],
+                    "device": r["device"],
+                    "sign_in_country": r["country"],
+                    "place": place(r["lat"], r["lon"]),
+                }
+                for r in rows
+            ],
+            "since": since,
+            "sign_ins": int(window["sign_ins"]) if window else 0,
+            "devices": int(window["devices"]) if window else 0,
+            "countries": int(window["countries"]) if window else 0,
         }
 
 
