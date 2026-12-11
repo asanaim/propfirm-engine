@@ -263,7 +263,7 @@ export interface SiteSection {
   fields: Record<string, string>;
   items: Record<string, string>[];
 }
-export type Site = Partial<Record<"hero" | "challenges" | "how" | "stats" | "testimonials" | "partners", SiteSection>>;
+export type Site = Partial<Record<"hero" | "challenges" | "how" | "faq" | "stats" | "testimonials" | "partners", SiteSection>>;
 
 /** The signed-out home page: what a challenge is, what it costs, how it works. */
 function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; onSignUp: () => void; registering: boolean }) {
@@ -283,6 +283,9 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
   const hero = site.hero?.fields;
   const how = site.how;
   const steps = how !== undefined && how.items.length > 0 ? how.items.map((i) => ({ title: i.title ?? "", text: i.text ?? "" })) : STEPS;
+  // the questions the firm approved (rule AC07, D-15.38), else the page's own
+  const faq = site.faq;
+  const questions = faq !== undefined && faq.items.length > 0 ? faq.items.map((i) => ({ q: i.question ?? "", a: i.answer ?? "" })) : FAQ;
   const first = products?.[0]?.stages[0];
   const page = useRef<HTMLDivElement>(null);
   const heroArea = useRef<HTMLElement>(null);
@@ -417,11 +420,11 @@ function Landing({ onSignIn, onSignUp, registering }: { onSignIn: () => void; on
 
       <section className="faq" id="faq" aria-labelledby="faq-title">
         <h2 id="faq-title" data-reveal="">
-          {t("Questions traders ask")}
+          {site.faq?.fields.heading ?? t("Questions traders ask")}
         </h2>
         <div className="faq-list">
-          {FAQ.map((q) => (
-            <details key={q.q} data-reveal="">
+          {questions.map((q, n) => (
+            <details key={`${n.toString()}:${q.q}`} data-reveal="">
               <summary>{q.q}</summary>
               <p className="muted">{q.a}</p>
             </details>

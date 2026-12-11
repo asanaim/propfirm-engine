@@ -30,12 +30,15 @@ export interface SiteEditor {
   sections: Record<string, Section>;
   tokens: Record<string, string>;
   mode: SiteMode;
+  /** the site's own words of a section the editor starts from (the questions, D-15.38) */
+  defaults?: Record<string, Section>;
 }
 
 const TITLES: Record<string, string> = {
   hero: "Top of the home page",
   challenges: "Challenges",
   how: "How it works",
+  faq: "Questions traders ask (FAQ, up to 20)",
   kyc: "Identity check texts (KYC)",
   stats: "Statistics strip (live figures, or typed with evidence)",
   testimonials: "Testimonials (chosen by number, from traders' own, with consent)",
@@ -59,9 +62,10 @@ function words(key: string): string {
 export function SectionEditor({ name, shape, data, onDone }: { name: string; shape: Shape; data: SiteEditor; onDone: () => void }) {
   const { api } = useBackOffice();
   const saved = data.sections[name];
+  const own = data.defaults?.[name];
   const blank = (keys: Record<string, number>) => Object.fromEntries(Object.keys(keys).map((k) => [k, ""]));
-  const [fields, setFields] = useState<Record<string, string>>(saved?.fields ?? blank(shape.fields));
-  const [items, setItems] = useState<Record<string, string>[]>(saved?.items ?? []);
+  const [fields, setFields] = useState<Record<string, string>>(saved?.fields ?? own?.fields ?? blank(shape.fields));
+  const [items, setItems] = useState<Record<string, string>[]>(saved?.items ?? own?.items ?? []);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -117,7 +121,7 @@ export function SectionEditor({ name, shape, data, onDone }: { name: string; sha
 
   return (
     <Card>
-      <CardHeader slotProps={{ title: { component: "h2" } }} title={TITLES[name] ?? words(name)} subheader={saved === undefined ? "The site's own words are shown until text is approved here." : "Approved text in force."} />
+      <CardHeader slotProps={{ title: { component: "h2" } }} title={TITLES[name] ?? words(name)} subheader={saved !== undefined ? "Approved text in force." : own !== undefined ? "The site's own words are shown until text is approved here; the form starts from them." : "The site's own words are shown until text is approved here."} />
       <CardContent sx={{ pt: 0 }}>
         <Stack spacing={2}>
           {Object.entries(shape.fields).map(([k, longest]) =>
@@ -259,7 +263,7 @@ export function TestimonialList() {
 /** The parts of the Website screen, each on its own tab and link
 (/site?part=seo): content sections, search, identity texts, maintenance. */
 export const PARTS = [
-  { key: "content", label: "Content", sections: ["hero", "challenges", "how", "stats"] },
+  { key: "content", label: "Content", sections: ["hero", "challenges", "how", "faq", "stats"] },
   { key: "claims", label: "Testimonials and partners", sections: ["testimonials", "partners"] },
   { key: "seo", label: "Search (SEO)", sections: ["seo"] },
   { key: "kyc", label: "Identity texts", sections: ["kyc"] },

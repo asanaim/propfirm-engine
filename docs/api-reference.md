@@ -72,7 +72,7 @@ Called by administrators (settings proposals, two person rule).
 | POST | `/admin/settings/proposals/{pid}/approve` | The second person, never the maker (rule AC00): an admin or owner for country gating; the other owner, or the owners' stand-in, for a product change; the other owner for a stand-in appointment. |
 | POST | `/admin/settings/proposals/{pid}/reject` | Reject Setting |
 | POST | `/admin/settings/proposals/{pid}/withdraw` | Withdraw Setting |
-| GET | `/admin/site` | For the editor: each section's fields and items, the approved text (with tokens, not filled), and each token's value now. |
+| GET | `/admin/site` | For the editor: each section's fields and items, the approved text (with tokens, not filled), each token's value now, and the site's own words of a section where the editor starts from them (the questions, D-15.38). |
 | PUT | `/admin/site-mode` | Turn maintenance on or off, or open or close registration: a proposal a second admin or owner approves (rules AC00, AC16, AC17). |
 | PUT | `/admin/site/{section}` | New text for one section: a proposal a second admin or owner approves (rule AC00). |
 | GET | `/admin/system` | What is running (rule AC23): application version and build, Python, PostgreSQL and Valkey, the API's start and the journal head (admins and owners). |

@@ -94,8 +94,11 @@ own words. A figure is written as a token (`{max_split}`, `{min_price}`,
 `{max_allocation}`, `{first_target}` and others, listed in the editor) and
 filled from the products and policy in force when read, so the site and
 the products cannot disagree; text that types an amount or a percentage
-is refused. Settings migration 9. More sections (FAQ, about, payouts,
-footer, contact) follow the same shape when the portal gains those pages.
+is refused. Settings migration 9. The home page's questions and answers
+(FAQ, up to 20, 11 Dec 2026, D-15.38) are a section too; the editor starts
+from the site's own six. The footer's contact details are the `contact`
+section. About and payouts pages follow the same shape when the portal
+gains them.
 
 AC02, AC13 and AC14, payment and withdrawal methods and their secrets.
 In place: a method (payment or withdrawal; provider adapter, enabled,

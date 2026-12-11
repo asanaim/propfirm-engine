@@ -160,7 +160,7 @@ says so), and the proposer may withdraw it until then.
 | System settings | settings view | One card per area, with its own search (3.7) |
 | Setting proposals | settings view | Changes waiting for a second person: approve applies it; the author may withdraw it |
 | Setting changes | settings view | Every change applied or due, newest first |
-| Website | settings change | The public site's sections: edit, see it filled, propose. Figures come from product data, never typed. Also the identity check texts, search and link previews, and the maintenance and registration closed pages |
+| Website | settings change | The public site's sections, the home page's questions and answers included: edit, see it filled, propose. Figures come from product data, never typed. Also the identity check texts, search and link previews, and the maintenance and registration closed pages |
 | Subscribers | settings view | Newsletter subscribers with their consent records (double opt in, the wording each saw); CSV of the confirmed list |
 | Newsletter | settings view | One person proposes a campaign, another approves; it goes to every confirmed subscriber, a batch a minute |
 | Notification templates | settings change | The wording of each email and the wrapper around them all |

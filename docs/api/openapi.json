@@ -5798,7 +5798,7 @@
   },
   "/admin/site": {
    "get": {
-    "description": "For the editor: each section's fields and items, the approved text\n(with tokens, not filled), and each token's value now.",
+    "description": "For the editor: each section's fields and items, the approved text\n(with tokens, not filled), each token's value now, and the site's own\nwords of a section where the editor starts from them (the questions,\nD-15.38).",
     "operationId": "admin_site_admin_site_get",
     "parameters": [
      {

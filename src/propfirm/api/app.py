@@ -193,6 +193,8 @@ from propfirm.rules.clock import NEW_YORK_17
 from propfirm.rules.news import EventScope
 from propfirm.rules.products import KIND_WORDS
 from propfirm.seo import (
+    FAQ,
+    FAQ_HEADING,
     ProductText,
     body_html,
     dollars,
@@ -5642,7 +5644,9 @@ def create_app(
     @app.get("/admin/site")
     async def admin_site(deps: D, me: SettingsReader) -> dict[str, Any]:
         """For the editor: each section's fields and items, the approved text
-        (with tokens, not filled), and each token's value now."""
+        (with tokens, not filled), each token's value now, and the site's own
+        words of a section where the editor starts from them (the questions,
+        D-15.38)."""
         sections = await _settings(deps).site()
         return {
             "shapes": {
@@ -5661,6 +5665,13 @@ def create_app(
             "sections": {name: section_json(s) for name, s in sorted(sections.items())},
             "tokens": await _site_values(deps),
             "mode": mode_json(await _mode(deps)),
+            "defaults": {
+                "faq": {
+                    "section": "faq",
+                    "fields": {"heading": FAQ_HEADING},
+                    "items": [{"question": q, "answer": a} for q, a in FAQ],
+                }
+            },
         }
 
     @app.put("/admin/site/{section}")
