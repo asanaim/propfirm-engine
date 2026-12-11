@@ -181,6 +181,9 @@ def test_a_name_is_made_safe_and_takes_the_extension_of_what_the_file_is(
     assert check_upload(name, b64(png(text=False))).name == kept
 
 
+PERMISSION = {"permission": "signed letter", "permission_date": "2026-12-01"}
+
+
 def test_only_uploaded_images_that_approved_settings_name_are_in_force() -> None:
     one, two, three, four = (address(c * 64, "png") for c in "abcd")
     sections = {
@@ -191,8 +194,8 @@ def test_only_uploaded_images_that_approved_settings_name_are_in_force() -> None
             "partners",
             {"heading": "Partners"},
             (
-                {"name": "A", "logo": two, "permission": "", "permission_date": ""},
-                {"name": "B", "logo": "/brand/b.svg", "permission": "", "permission_date": ""},
+                {"name": "A", "logo": two, **PERMISSION},
+                {"name": "B", "logo": "/brand/b.svg", **PERMISSION},
             ),
         ),
         "registration_closed": SiteSection(
