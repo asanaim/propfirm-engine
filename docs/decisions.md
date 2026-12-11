@@ -2127,6 +2127,47 @@ per-message charges). FTMO alerts its traders through its mobile app;
 browser push gives a like alert on phone and desktop without an app store.
 SMS can be added later as a fifth slot if the owner decides so.
 
+D-15.43, browser notifications on by default, for traders and staff (11 Dec
+2026; rule AC12, build plan Table B; amends D-15.42). The owner asked for
+browser notifications "on by default for trader and staff" (11 Dec 2026).
+- What on by default means: a browser shows nothing until its own person
+  clicks Allow in the browser's prompt, and the prompt may only be opened
+  by a click on the page. So the setting starts on for everyone, and once
+  the firm's key pair is in force: a browser where the person already
+  allows the site's notifications is turned on without a question; any
+  other browser shows a banner across the page ("Notifications are on for
+  your account. Allow them in this browser ...") with Allow and Not now.
+  Not now, Turn off on the profile page, and a block in the browser are
+  kept in that browser (local storage), so the banner is not shown there
+  again; a browser that blocks notifications is never asked.
+- Traders: the portal's banner and the profile card of D-15.42; nothing
+  else changes. The weekly account statement stays email only: it is a
+  digest, not something to act on.
+- Staff: the Office's own notifications (the bell) are also pushed, to
+  each browser a staff login turned on, through the Office's own service
+  worker and web app manifest. A notification goes to a browser while it
+  reaches that login (its permission, or addressed to the member), is
+  open, is not acknowledged by them, was written after the browser was
+  turned on, and is at most a day old; whom it reaches is worked out when
+  it is pushed, so a leaver, or someone whose permission was withdrawn,
+  gets nothing more. The title is the notification's own title, then one
+  fixed line ("Open the Office for the details."); a tap opens the Office.
+  Urgent notifications go as urgent. Only logins in the staff directory
+  get pushes: a login known only by its sign-in role (the fallback while
+  the directory is filled, `STAFF_LEGACY_ROLES`) has no record to end when
+  it leaves, so it is never offered them. Same banner (Allow, Not now) and
+  a "Browser notifications" card on My profile. Every push is recorded,
+  append-only (staff migration 10); the bell is unchanged and stays the
+  record.
+- Still off until the owner adds the key: the same key pair and the same
+  `push` slot as D-15.42 serve both. No key is made, kept or shipped in the
+  code, and nothing changes in the deployment.
+Why: on by default reaches more traders with payout and breach alerts and
+staff with urgent work, at no cost per message. Asking once with a banner,
+and remembering Not now, keeps the browser's own prompt from being spent
+or blocked on a first visit, which would stop that browser from ever
+being asked again.
+
 D-15.44, sign in with Apple, built switched off, and an admin switch for
 each way of signing in (11 Dec 2026; rule AC26, build plan Table B). The
 owner chose to build Apple sign in switched off rather than drop it, and

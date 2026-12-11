@@ -6,6 +6,7 @@ import { CommandSearch } from "./CommandSearch";
 import { preloadScreens } from "./lazyPage";
 import { Menu } from "./Menu";
 import { NotificationBell } from "./NotificationBell";
+import { OfficePushInvite } from "./OfficePush";
 import { StaffUserMenu } from "./StaffUserMenu";
 import { StepUpPrompt } from "./StepUpPrompt";
 
@@ -65,6 +66,7 @@ export function Layout({ children }: { children: ReactNode }) {
   useEffect(() => preloadScreens(), []);
   return (
     <RaLayout menu={Menu} appBar={BrandBar}>
+      <OfficePushInvite />
       {/* keyed by the page, so each new page fades in (still for reduced motion) */}
       <div key={pathname} className="page-fade">
         <Suspense fallback={<PageWait />}>{children}</Suspense>

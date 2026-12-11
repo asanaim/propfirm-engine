@@ -18,4 +18,7 @@ export default tseslint.config(
   },
   { files: ["eslint.config.js", "scripts/*.mjs"], ...tseslint.configs.disableTypeChecked },
   { files: ["scripts/*.mjs"], languageOptions: { globals: { console: "readonly", process: "readonly" } } },
+  // the service worker (rule AC12): plain script, run by the browser apart from the app
+  { files: ["public/sw.js"], ...tseslint.configs.disableTypeChecked },
+  { files: ["public/sw.js"], languageOptions: { sourceType: "script", globals: { self: "readonly", URL: "readonly" } } },
 );

@@ -330,6 +330,45 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         # and TRUNCATE
         GUARD_DELETES,
     ),
+    (
+        10,
+        # browser notifications for staff (rule AC12; D-15.43): a login's
+        # browsers, each ended once, and every push of a notification
+        """
+        CREATE TABLE {s}.push_subscriptions (
+            psb bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            subject text NOT NULL,
+            endpoint text NOT NULL,
+            p256dh text NOT NULL,
+            auth text NOT NULL,
+            created_at bigint NOT NULL
+        );
+        CREATE INDEX push_subscriptions_subject ON {s}.push_subscriptions (subject);
+        CREATE INDEX push_subscriptions_endpoint ON {s}.push_subscriptions (endpoint);
+        CREATE TABLE {s}.push_subscription_ends (
+            psb bigint PRIMARY KEY REFERENCES {s}.push_subscriptions (psb),
+            reason text NOT NULL
+                CHECK (reason IN ('member', 'gone', 'replaced', 'moved')),
+            ended_at bigint NOT NULL
+        );
+        CREATE TABLE {s}.push_events (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            notification bigint NOT NULL REFERENCES {s}.notifications (id),
+            psb bigint NOT NULL REFERENCES {s}.push_subscriptions (psb),
+            kind text NOT NULL CHECK (kind IN ('sent', 'failed', 'gone')),
+            ts bigint NOT NULL,
+            detail jsonb NOT NULL
+        );
+        CREATE INDEX push_events_notification ON {s}.push_events (notification, psb);
+        CREATE TRIGGER push_subscriptions_append_only BEFORE UPDATE OR DELETE
+            ON {s}.push_subscriptions FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER push_subscription_ends_append_only BEFORE UPDATE OR DELETE
+            ON {s}.push_subscription_ends FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER push_events_append_only BEFORE UPDATE OR DELETE
+            ON {s}.push_events FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

@@ -288,6 +288,7 @@ from propfirm.staff.directory import Actor, Directory
 from propfirm.staff.masking import mask_pii
 from propfirm.staff.model import PERMISSIONS, TITLES, Access, Tier, legacy_access
 from propfirm.staff.oversight import Oversight, oversight_policy
+from propfirm.staff.push import StaffPushes
 from propfirm.staff.records import Grant, Member, StaffRefused, access_of
 from propfirm.staff.screening import Screening
 from propfirm.staff.screening import checks as screening_checks
@@ -503,6 +504,7 @@ class Deps:
     support: Support | None = None  # tickets, disputes and appeals (AC21, D-15.7)
     statements: Statements | None = None  # the weekly account statement (D-15.10)
     push: Pushes | None = None  # browser notifications (AC12, D-15.42)
+    staff_push: StaffPushes | None = None  # the same for staff (AC12, D-15.43)
     accounts: AccountList | None = None  # the trading accounts list
     vault: Vault = field(default_factory=Vault.from_env)  # method secrets (AC14)
     seal: Seal | None = None  # certificates' verification codes (D-15.26)
@@ -6750,6 +6752,63 @@ def create_app(
         access = await _staff_access(deps, me)
         found = await desk(deps).notifications(access, include_done=include_done, limit=limit)
         return [notification_view(n) for n in found]
+
+    @app.get("/staff/push")
+    async def my_staff_push(deps: D, me: Employee) -> dict[str, Any]:
+        """The key a browser turns the Office's notifications on with (null
+        while push is off), and in how many of my browsers they are on
+        (AC12, D-15.43). Only a login in the staff directory gets pushes:
+        one known only by its sign-in role is never offered them."""
+        if deps.staff_push is None:
+            return {"key": None, "browsers": 0}
+        if (await _staff_access(deps, me)).source != "directory":
+            return {"key": None, "browsers": await deps.staff_push.store.count(me.subject)}
+        return {
+            "key": await deps.staff_push.public_key(),
+            "browsers": await deps.staff_push.store.count(me.subject),
+        }
+
+    @app.post("/staff/push", status_code=201)
+    async def staff_push_on(deps: D, me: Employee, body: PushOnBody) -> dict[str, Any]:
+        """Turn the Office's notifications on in this browser: its push
+        address and keys, as the browser gave them."""
+        if deps.staff_push is None or await deps.staff_push.public_key() is None:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "push_off", "message": "browser notifications are not on yet"},
+            )
+        if (await _staff_access(deps, me)).source != "directory":
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "not_in_directory",
+                    "message": "browser notifications reach logins in the staff directory only",
+                },
+            )
+        try:
+            await deps.staff_push.store.subscribe(
+                me.subject,
+                webpush.Subscription(body.endpoint, body.p256dh, body.auth),
+                deps.clock(),
+            )
+        except webpush.PushError as exc:
+            raise HTTPException(
+                status_code=422, detail={"code": "bad_subscription", "message": str(exc)}
+            ) from exc
+        except PushRefused as exc:
+            raise HTTPException(
+                status_code=409, detail={"code": exc.code, "message": str(exc)}
+            ) from exc
+        return {"on": True, "browsers": await deps.staff_push.store.count(me.subject)}
+
+    @app.post("/staff/push/off")
+    async def staff_push_off(deps: D, me: Employee, body: PushOffBody) -> dict[str, Any]:
+        """Turn the Office's notifications off in one browser (no error if
+        they were off)."""
+        if deps.staff_push is None:
+            return {"on": False, "browsers": 0}
+        await deps.staff_push.store.end(me.subject, body.endpoint, deps.clock())
+        return {"on": False, "browsers": await deps.staff_push.store.count(me.subject)}
 
     @app.post("/staff/notifications/{notification}/ack")
     async def acknowledge_notification(
