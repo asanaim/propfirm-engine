@@ -238,7 +238,7 @@ Called by anyone (the public site).
 | GET | `/site/images/{file}` | An uploaded image, served only while an approved setting in force names it (public; rule AC17). |
 | GET | `/site/languages` | The language picker (rule AC18, public): English first, then each language switched on. |
 | GET | `/site/languages/{code}` | A language's approved translations of the texts the portal shows (public). |
-| GET | `/site/proof` | The public proof page (build plan step 6, D-15.45): how long paid payouts took, reserve coverage and the rule versions in force, read from the records at most once a minute; and the last payouts paid, with their transaction hashes (plan section 10, D-15.46). |
+| GET | `/site/proof` | The public proof page (build plan step 6, D-15.45): how long paid payouts took, reserve coverage and the rule versions in force, read from the records at most once a minute; and the last payouts paid, with their transaction hashes (plan section 10, D-15.46); and the monthly transparency report of the last completed months (D-15.47). |
 | GET | `/site/status` | Whether the site is under maintenance and registration is open (rule AC17, public); the pages' text is in `/site`. |
 
 ## /sitemap.xml

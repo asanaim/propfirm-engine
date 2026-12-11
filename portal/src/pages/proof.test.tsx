@@ -84,6 +84,38 @@ describe("the proof page (build plan step 6, D-15.45)", () => {
     expect(screen.queryByRole("heading", { name: "Recent payouts" })).not.toBeInTheDocument();
   });
 
+  it("shows the monthly reports, with the denials by ground (D-15.47)", async () => {
+    const months: Proof = {
+      ...PROOF,
+      monthly_reports: [
+        {
+          month: "2026-11",
+          payouts_paid: 6,
+          amount_paid_cents: 1250050,
+          payout_times: { count: 6, median_hours: 9, slowest_hours: 41 },
+          payouts_denied: 3,
+          denied_by_ground: [{ ground: "prohibited_strategy", count: 2 }, { ground: "not_given", count: 1 }],
+        },
+        { month: "2026-10", payouts_paid: 2, amount_paid_cents: 40000, payout_times: null, payouts_denied: 0, denied_by_ground: [] },
+      ],
+    };
+    renderWith(<ProofPage />, signedOut, fakeFetch([["GET", "/site/proof", 200, months]]));
+    const table = await screen.findByRole("table", { name: "Monthly reports" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent("2026-116$12,500.509 hours41 hours3A forbidden trading practice: 2No ground recorded: 1");
+    expect(rows[2]).toHaveTextContent("2026-102$400.00--0");
+  });
+
+  it("says so when no month is complete, and shows no report when none is published", async () => {
+    const { unmount } = renderWith(<ProofPage />, signedOut, fakeFetch([["GET", "/site/proof", 200, { ...PROOF, monthly_reports: [] }]]));
+    expect(await screen.findByText("No month is complete since our first payout request.")).toBeInTheDocument();
+    unmount();
+    renderWith(<ProofPage />, signedOut, fakeFetch([["GET", "/site/proof", 200, PROOF]]));
+    await screen.findByRole("heading", { level: 1, name: "Proof from our records" });
+    expect(screen.queryByRole("heading", { name: "Monthly reports" })).not.toBeInTheDocument();
+  });
+
   it("writes days in UTC", () => {
     expect(utcDay(Date.UTC(2026, 0, 2, 23, 59))).toBe("2026-01-02");
   });

@@ -235,7 +235,7 @@ def test_a_denied_payout_is_disputed_within_the_window(
             await p.call("POST", "/me/wallet", body={"address": USDT})
             offset["ms"] = 15 * DAY
             po = (await p.call("POST", f"/accounts/{acc}/payouts")).json()["po"]
-            no = {"reason": "a rule was broken"}
+            no = {"reason": "a rule was broken", "ground": "trading_rules"}
             denied = await p.call("POST", f"/staff/payouts/{po}/deny", "staff-1", no, STAFF)
             assert denied.json()["status"] == "denied", denied.text
             assert p.notifications is not None

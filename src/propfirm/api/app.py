@@ -159,6 +159,12 @@ from propfirm.customers.store import (
 from propfirm.customers.subscribers import SubscribeRefused, Subscribers
 from propfirm.customers.support import Category, DisputeOutcome, Support, TicketRefused, check_file
 from propfirm.customers.transfers import TransferRefused, Transfers
+from propfirm.customers.transparency import (
+    TransparencyRecords,
+    monthly_reports,
+    report_months,
+    report_span,
+)
 from propfirm.journal.conditions import changes_in_words, conditions_digest
 from propfirm.journal.inputs import (
     CancelOrder,
@@ -505,6 +511,7 @@ class Deps:
     erasures: Erasures | None = None  # erasure of personal data (AC27, D-15.5)
     claims: Claims | None = None  # live figures and testimonials (AC09, D-15.6)
     proof: PaidPayouts | None = None  # payout times on the proof page (D-15.45)
+    transparency: TransparencyRecords | None = None  # monthly report on it (D-15.47)
     images: SiteImages | None = None  # images uploaded for the website (AC17, D-15.41)
     support: Support | None = None  # tickets, disputes and appeals (AC21, D-15.7)
     statements: Statements | None = None  # the weekly account statement (D-15.10)
@@ -899,6 +906,18 @@ class PurchaseBody(_Body):
 
 class DecisionBody(_Body):
     reason: Reason
+
+
+DenialGround = Literal[
+    "trading_rules", "prohibited_strategy", "identity", "payout_destination", "other"
+]  # = payout_flow.DENIAL_GROUNDS
+
+
+class PayoutDenialBody(_Body):
+    # the written reason goes to the trader; the ground is counted in the
+    # public monthly transparency report (D-15.47)
+    reason: Reason
+    ground: DenialGround
 
 
 SidText = Annotated[str, StringConstraints(pattern=r"^(STF|APP)[0-9]{8}$")]
@@ -4764,10 +4783,14 @@ def create_app(
 
     @app.post("/staff/payouts/{po}/deny")
     async def deny_payout(
-        deps: D, me: PayoutDenier, po: PoId, body: DecisionBody
+        deps: D, me: PayoutDenier, po: PoId, body: PayoutDenialBody
     ) -> dict[str, Any]:
+        # the written reason goes to the trader; the ground is counted in the
+        # monthly transparency report (D-15.47)
         payouts = _payouts(deps)
-        return await payout_step(lambda: payouts.deny(po, me.subject, body.reason, deps.clock()))
+        return await payout_step(
+            lambda: payouts.deny(po, me.subject, body.reason, body.ground, deps.clock())
+        )
 
     @app.get("/admin/general")
     async def admin_general(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
@@ -5599,7 +5622,8 @@ def create_app(
         """The public proof page (build plan step 6, D-15.45): how long paid
         payouts took, reserve coverage and the rule versions in force, read
         from the records at most once a minute; and the last payouts paid,
-        with their transaction hashes (plan section 10, D-15.46)."""
+        with their transaction hashes (plan section 10, D-15.46); and the
+        monthly transparency report of the last completed months (D-15.47)."""
         now = deps.clock()
         if proof_page and now - proof_page[0][0] < PROOF_TTL_MS:
             return proof_page[0][1]
@@ -5620,6 +5644,16 @@ def create_app(
                     "median_hours": found.median_hours,
                     "slowest_hours": found.slowest_hours,
                 }
+        reports: list[dict[str, Any]] | None = None
+        if deps.transparency is not None and rules.report_months > 0:
+            # D-15.47: read the last months, then keep those from the first
+            # payout request on
+            candidates = report_months(now, 0, rules.report_months)
+            reports = []
+            if candidates:
+                records = await deps.transparency.read(*report_span(candidates))
+                months = report_months(now, records.first_request, rules.report_months)
+                reports = monthly_reports(records, months, rules.min_payouts)
         reserve = None
         if rules.show_reserve and deps.liabilities is not None:
             found_k = await _coverage(deps, await deps.liabilities.desk(now))
@@ -5645,6 +5679,9 @@ def create_app(
             # D-15.46: None when no list is published; first name and last
             # initial only, tx None when the reference is not a chain hash
             "payouts": paid_list,
+            # D-15.47: None when no report is published; newest month first,
+            # completed UTC months from the first payout request on
+            "monthly_reports": reports,
         }
         proof_page[:] = [(now, page)]
         return page

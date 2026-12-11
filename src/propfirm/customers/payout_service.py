@@ -19,7 +19,7 @@ from propfirm.customers.detectors import legs_from, reentries
 from propfirm.customers.networks import NETWORKS
 from propfirm.customers.notifications import wallet_notice
 from propfirm.customers.onboarding_store import OnboardingStore
-from propfirm.customers.payout_flow import payout_state
+from propfirm.customers.payout_flow import DENIAL_GROUNDS, payout_state
 from propfirm.customers.payout_store import PayoutRecord, PayoutRefused, PayoutStore, Wallet
 from propfirm.customers.payouts import (
     FAIL,
@@ -440,8 +440,15 @@ class Payouts:
             detail["tier"] = tier
         return await self._store.decide(po, "approved", staff, ts, detail)
 
-    async def deny(self, po: str, staff: str, reason: str, ts: int) -> PayoutRecord:
-        return await self._store.decide(po, "denied", staff, ts, {"reason": reason})
+    async def deny(self, po: str, staff: str, reason: str, ground: str, ts: int) -> PayoutRecord:
+        """The written reason goes to the trader; the ground (one of
+        DENIAL_GROUNDS) is what the monthly transparency report counts
+        (D-15.47)."""
+        if ground not in DENIAL_GROUNDS:
+            raise PayoutRefused("invalid", f"a denial ground is one of {', '.join(DENIAL_GROUNDS)}")
+        return await self._store.decide(
+            po, "denied", staff, ts, {"reason": reason, "ground": ground}
+        )
 
     # --- the payout run -------------------------------------------------------------
 

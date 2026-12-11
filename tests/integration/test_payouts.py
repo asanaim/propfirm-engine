@@ -268,8 +268,13 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             second = (await p.call("POST", url)).json()["po"]
             assert second == "PO00000002"
             reason = {"reason": "checked"}
-            denied = await staff(p, "POST", f"/staff/payouts/{second}/deny", "staff-1", reason)
+            no_ground = await staff(p, "POST", f"/staff/payouts/{second}/deny", "staff-1", reason)
+            assert no_ground.status_code == 422  # every denial has a ground (D-15.47)
+            grounded = reason | {"ground": "identity"}
+            denied = await staff(p, "POST", f"/staff/payouts/{second}/deny", "staff-1", grounded)
             assert (denied.json()["status"], denied.json()["failure"]) == ("denied", "checked")
+            event = (await p.payouts.store.history(second))[-1]
+            assert (event.kind, event.detail["ground"]) == ("denied", "identity")
 
             # a senior passes, an admin authorises [decided 31 Oct 2026]; never
             # the trader's own, never twice by one employee
@@ -525,7 +530,8 @@ def test_the_pay_day_check_fails_a_payout_that_changed(
             waiting = await p.payouts.store.payout(slow)
             assert waiting is not None and waiting.status == "approved"
             assert await attempts() == 1
-            denied = await staff(p, "POST", f"/staff/payouts/{slow}/deny", "staff-3", reason)
+            no = reason | {"ground": "other"}
+            denied = await staff(p, "POST", f"/staff/payouts/{slow}/deny", "staff-3", no)
             assert denied.status_code == 409  # the money may be on its way out
             await p.payouts.advance(slow_ts + 1_000)
             assert await attempts() == 1  # too soon

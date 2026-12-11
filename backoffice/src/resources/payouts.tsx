@@ -15,6 +15,16 @@ import { ClassControl } from "../ClassControl";
 import { MoneyField, TimeField } from "../fields";
 import { History } from "./History";
 
+/** Why a payout is denied (D-15.47): the monthly transparency report on the
+public proof page counts these; the written reason goes to the trader only. */
+export const DENIAL_GROUNDS = [
+  { id: "trading_rules", name: "A trading rule or payout condition was not met" },
+  { id: "prohibited_strategy", name: "A forbidden practice (hedging across accounts, copy trading)" },
+  { id: "identity", name: "Identity or account ownership not confirmed" },
+  { id: "payout_destination", name: "The wallet or payout method could not be used" },
+  { id: "other", name: "Other" },
+];
+
 const STATUSES = ["requested", "approved", "debited", "sent", "paid", "denied", "cancelled", "failed"];
 const choices = (xs: string[]) => xs.map((x) => ({ id: x, name: x }));
 
@@ -57,7 +67,13 @@ function PayoutActions() {
   return (
     <Stack direction="row" spacing={1}>
       <ActionButton label="Approve (pass or authorise)" path={`/staff/payouts/${po}/approve`} />
-      <ActionButton label="Deny" color="error" path={`/staff/payouts/${po}/deny`} />
+      <ActionButton
+        label="Deny"
+        color="error"
+        path={`/staff/payouts/${po}/deny`}
+        fieldLabel="Reason (the trader reads it)"
+        choice={{ field: "ground", label: "Ground (counted in the public monthly report)", options: DENIAL_GROUNDS }}
+      />
     </Stack>
   );
 }
