@@ -24,3 +24,12 @@ export function tradingDayStart(at: number): number {
   const day = shifted - (shifted % (24 * HOUR));
   return instant(day - 7 * HOUR);
 }
+
+const dateParts = new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** A trading day's id (its 17:00 New York start, ms UTC) as the New York
+date it closes on, "YYYY-MM-DD" (7 hours after the start is midnight
+there; the clocks never change between 17:00 and midnight). */
+export function tradingDayLabel(id: number): string {
+  return dateParts.format(id + 7 * HOUR);
+}

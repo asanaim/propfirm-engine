@@ -2360,3 +2360,47 @@ keeps more accounts trading toward a funded stage and a payout, and it costs
 nothing to run because it reads the figures the engine already publishes. It
 changes no rule a trader trades under, so it stays consistent with the
 FTMO-like rules.
+
+D-15.49, best day rule meter (11 Dec 2026; build plan section 10, "Best day
+rule meter on 1 Step accounts: share of the best day, and the days and
+symbols that carry the profit (step 6)", approved 14 Nov 2026). The owner
+asked for the next open plan item, choosing where nothing is decided by
+profit, cost, sustainability and FTMO (D-14.7). The payout time promise still
+waits on measured times, and lines 2 to 4 are D-15.46 to D-15.48, so this
+line comes next. The choices it needed:
+- Shown on every account whose rule set has the consistency rule (today
+  1 Step stage 1 and funded, and Instant funded, all 50 %), not 1 Step
+  alone, since the same rule binds the Instant funded payout. `applies`
+  says which check reads it: "pass" where the stage needs it to pass
+  (`consistency_at_pass`), "payout" on a funded account, "none" otherwise.
+- The period is the one the engine reads: every day of an evaluation; on a
+  funded account the days since the last payout, the payout's own day
+  counting only what came after it (D06), or every day before the first
+  payout. The days are the engine's daily figures (realized profit net of
+  commission and swaps per 17:00 New York day); the symbols split the same
+  amounts by symbol from the account's journal events after the last
+  payout, so both lists add up to the same profit.
+- The best day's share and every row's share are rounded up to a whole
+  percent, so a share is never shown smaller than it is; whether the rule
+  is met is judged on the exact share (best x 100 <= limit x profit). With
+  a whole percent limit, a share shown at or under the limit is exactly a
+  met rule. A tie between days shows the earlier day.
+- The meter shows the days as traded. Where the consistency gaming
+  detector links two days by a re-entry (D-14.30), the payout check joins
+  them; the meter does not, and a joined pair can only make the best day
+  larger at the payout check.
+- `[best_day]` in the policy file: `on` (default true) and `rows`, how many
+  days and symbols are listed (1 to 20, default 5).
+- The API adds `GET /accounts/{acc}/best-day` (owner and employees), which
+  returns `{"meter": ...}`, null without the rule or when off; the portal's
+  account page shows it as a card under the account's figures and reads it
+  again when the balance moves.
+- A portal view only: no rule, decision or record reads it; it is worked
+  out when asked, outside the engine's decision code, so replays are
+  unchanged.
+Why: traders fail the consistency rule without seeing it coming, and seeing
+which day and which symbol carry the profit lets them spread it before a
+pass or a payout is refused. That keeps more accounts passing and paid out,
+cuts support questions about refused payouts, costs nothing to run because
+it reads figures the engine already keeps, and changes no rule a trader
+trades under, so it stays consistent with the FTMO-like rules.

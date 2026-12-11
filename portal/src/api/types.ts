@@ -308,6 +308,27 @@ export interface LossWarnings {
   max: LossWarning;
 }
 
+/** One day or one symbol in the best day meter: profit and its share (rounded up). */
+export interface BestDayRow {
+  cents: number;
+  share_percent: number | null;
+}
+
+/** The best day rule meter (D-15.49): a portal view of the consistency rule. */
+export interface BestDayMeter {
+  limit_percent: string;
+  applies: "pass" | "payout" | "none";
+  since_day: number | null;
+  total_cents: number;
+  best_day: number | null;
+  best_cents: number;
+  best_share_percent: number | null;
+  met: boolean;
+  trading_days: number;
+  days: (BestDayRow & { day: number })[];
+  symbols: (BestDayRow & { symbol: string })[];
+}
+
 export interface Quote {
   symbol: string;
   bid: number | null;

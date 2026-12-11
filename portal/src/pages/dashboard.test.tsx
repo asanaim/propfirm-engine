@@ -1,7 +1,7 @@
 import { screen, within, waitFor } from "@testing-library/react";
 import type { LiveAccount } from "../api/types";
 import { fakeAuth, renderWith } from "../test-utils";
-import { AccountPage, LossWarnings, ResetCard } from "./AccountPage";
+import { AccountPage, BestDay, LossWarnings, ResetCard } from "./AccountPage";
 import { RulesPage } from "./RulesPage";
 
 const chart = vi.hoisted(() => ({
@@ -350,5 +350,61 @@ it("shows no early warning below the first level or when the server sends none",
   const older = renderWith(<LossWarnings account={ACCOUNT} />, fakeAuth(), vi.fn());
   expect(older.container.textContent).toBe("");
   const off = renderWith(<LossWarnings account={{ ...ACCOUNT, loss_warnings: null }} />, fakeAuth(), vi.fn());
+  expect(off.container.textContent).toBe("");
+});
+
+it("shows the best day's share of the profit, and the days and symbols that carry it", async () => {
+  const oneStep: LiveAccount = {
+    ...ACCOUNT,
+    consistency_ok: false,
+    rules: { ...ACCOUNT.rules, consistency_percent: "50", consistency_at_pass: true },
+  };
+  const day = Date.UTC(2026, 11, 10, 22); // 17:00 New York: the day that closes on 11 Dec
+  const meter = {
+    limit_percent: "50",
+    applies: "pass",
+    since_day: day - 86_400_000,
+    total_cents: 300_000,
+    best_day: day,
+    best_cents: 200_000,
+    best_share_percent: 67,
+    met: false,
+    trading_days: 2,
+    days: [
+      { day, cents: 200_000, share_percent: 67 },
+      { day: day - 86_400_000, cents: 100_000, share_percent: 34 },
+    ],
+    symbols: [{ symbol: "EUR/USD", cents: 300_000, share_percent: 100 }],
+  };
+  const fetch = vi.fn<typeof globalThis.fetch>((input) =>
+    input === "/api/accounts/ACC00000001/best-day"
+      ? Promise.resolve(new Response(JSON.stringify({ meter }), { status: 200 }))
+      : Promise.reject(new Error(`no route ${input as string}`)),
+  );
+  renderWith(<BestDay acc="ACC00000001" account={oneStep} />, fakeAuth(), fetch);
+  const card = (await screen.findByRole("heading", { name: "Best day rule" })).closest("section");
+  expect(card).toHaveTextContent("67 % of 50 %");
+  expect(card).toHaveTextContent("of $3,000.00 profit came from the best day");
+  expect(card).toHaveTextContent("Not met yet · Needed to pass this stage.");
+  expect(within(card as HTMLElement).getByRole("meter")).toHaveAttribute("aria-valuenow", "67");
+  const days = within(card as HTMLElement).getByRole("table", { name: "Days with the most profit" });
+  expect(days).toHaveTextContent("2026-12-11$2,000.0067 %");
+  expect(days).toHaveTextContent("2026-12-10$1,000.0034 %");
+  const symbols = within(card as HTMLElement).getByRole("table", { name: "Symbols with the most profit" });
+  expect(symbols).toHaveTextContent("EUR/USD$3,000.00100 %");
+});
+
+it("shows no best day meter without the rule or when the server sends none", async () => {
+  const none = vi.fn<typeof globalThis.fetch>(() =>
+    Promise.resolve(new Response(JSON.stringify({ meter: null }), { status: 200 })),
+  );
+  const without = renderWith(<BestDay acc="ACC00000001" account={ACCOUNT} />, fakeAuth(), none);
+  expect(without.container.textContent).toBe("");
+  expect(none).not.toHaveBeenCalled();
+  const oneStep: LiveAccount = { ...ACCOUNT, rules: { ...ACCOUNT.rules, consistency_percent: "50" } };
+  const off = renderWith(<BestDay acc="ACC00000001" account={oneStep} />, fakeAuth(), none);
+  await waitFor(() => {
+    expect(none).toHaveBeenCalledTimes(1);
+  });
   expect(off.container.textContent).toBe("");
 });
