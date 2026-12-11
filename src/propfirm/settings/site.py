@@ -62,7 +62,7 @@ class Shape:
 
 # a public page of the portal (review D10)
 PUBLIC_PATH = re.compile(
-    r"^/(shop|about|how-payouts-work|tools(/(symbols|reset|simulator))?"
+    r"^/(shop|about|how-payouts-work|proof|tools(/(symbols|reset|simulator))?"
     r"|legal/[a-z0-9][a-z0-9-]{0,39})?$"
 )
 ROBOTS = re.compile(r"^(index|noindex)$")

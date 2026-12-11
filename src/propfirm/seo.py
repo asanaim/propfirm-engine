@@ -10,7 +10,8 @@ the API, for every page it serves, for:
   entry per public page, each empty field falling back to the site wide
   one (AC11);
 - the page's text: the home page, the challenges with their figures, the
-  tools, the About and payouts pages (D-15.40), and each policy page,
+  tools, the About and payouts pages (D-15.40), the proof page's heading
+  (D-15.45), and each policy page,
   written into the page before any script runs. The app then draws over
   it as before.
 
@@ -44,6 +45,11 @@ PAGES: dict[str, tuple[str, str]] = {
     "/how-payouts-work": (
         "How payouts work | pipridge",
         "When a funded trader can request a payout, how much, who approves it and how it is sent.",
+    ),
+    "/proof": (
+        "Proof from our records | pipridge",
+        "How long our payouts took, how well our reserve covers what we owe traders and the "
+        "rule versions in force, read from our records.",
     ),
     "/tools": (
         "Trading calculators | pipridge",
@@ -277,7 +283,8 @@ def body_html(
         )
     if path in SECTION_PAGES:
         return _section_page(path, site)
-    if path.startswith("/tools"):
+    if path.startswith("/tools") or path == "/proof":
+        # the proof page's figures change every minute: the browser draws them
         title, description = PAGES[path]
         return (
             f'<main class="prerendered"><h1>{_e(title.split(" | ")[0])}</h1>'

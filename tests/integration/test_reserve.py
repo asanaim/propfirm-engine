@@ -65,6 +65,9 @@ def test_sweep_draw_and_coverage(database_url: str, valkey_url: str, pg_schema: 
             k = Fraction(swept, 2 * amount)
             assert reserve["k"] == k_text(k)
             assert reserve["state"] == state_of(k, load_policy().reserve)
+            # the proof page publishes the ratio and its state, never an amount (D-15.45)
+            proof = (await p.call("GET", "/site/proof")).json()
+            assert proof["reserve"] == {"k": reserve["k"], "state": reserve["state"]}
 
             # a payout, approved by two and paid, is drawn from the reserve
             await p.call("POST", "/me/wallet", body={"address": USDT})

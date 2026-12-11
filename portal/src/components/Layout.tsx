@@ -111,6 +111,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <p>
           <Link href="/about">{t("About us")}</Link>
           <Link href="/how-payouts-work">{t("How payouts work")}</Link>
+          <Link href="/proof">{t("Proof")}</Link>
           <PolicyLinks />
           <Link href="/notices">{t("Open-source notices")}</Link>
         </p>

@@ -8,6 +8,7 @@ from typing import Any
 import asyncpg
 import pytest
 
+from propfirm.customers.proof import Proof
 from propfirm.customers.providers import PayoutOrder, PayoutStatus
 from propfirm.journal.inputs import VoidAccount
 from propfirm.policy import Policy, load_policy
@@ -660,6 +661,17 @@ def test_sending_is_retried_and_paid_only_when_confirmed(
             assert await status() == "paid"
             assert (await store.history(po))[-1].detail == {"tx": "t1"}
             assert len(provider.sent) == 1
+
+            # the proof page's payout time (D-15.45): request to paid, as recorded
+            paid = await store.payout(po)
+            assert paid is not None and paid.paid_at is not None
+            pool = await asyncpg.create_pool(database_url, min_size=1, max_size=1)
+            try:
+                proof = Proof(pool, p.config.customer_schema)
+                assert await proof.durations(0) == [paid.paid_at - paid.requested_at]
+                assert await proof.durations(paid.paid_at + 1) == []
+            finally:
+                await pool.close()
 
     asyncio.run(scenario())
 

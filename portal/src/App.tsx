@@ -7,6 +7,7 @@ import { OverviewPage } from "./pages/OverviewPage";
 import { ShopPage } from "./pages/ShopPage";
 import { INFO_PAGES, InfoPage } from "./pages/InfoPages";
 import { PolicyPage } from "./pages/PolicyPages";
+import { PROOF_PATH, ProofPage } from "./pages/ProofPage";
 import { setPrepare, usePath } from "./router";
 import { useApi } from "./api/ApiProvider";
 import { extensions, install } from "./lib/extensions";
@@ -213,6 +214,14 @@ export function App() {
         <Suspense fallback={<Waiting />}>
           <VerifyPage key={verify} code={verify} />
         </Suspense>
+      </Layout>
+    );
+  }
+  if (path === PROOF_PATH) {
+    // the proof page is public: shown signed in or not (D-15.45)
+    return (
+      <Layout>
+        <ProofPage />
       </Layout>
     );
   }

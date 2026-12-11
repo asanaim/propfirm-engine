@@ -100,7 +100,7 @@ export function SectionEditor({ name, shape, data, onDone }: { name: string; sha
       }}
       helperText={
         key === "path"
-          ? "A public page: /, /shop, /about, /how-payouts-work, /tools, /tools/symbols, /tools/reset, /tools/simulator or /legal/<page>"
+          ? "A public page: /, /shop, /about, /how-payouts-work, /proof, /tools, /tools/symbols, /tools/reset, /tools/simulator or /legal/<page>"
           : key === "support_email"
             ? "Optional: shown in the website's footer as the support address"
           : key === "robots"

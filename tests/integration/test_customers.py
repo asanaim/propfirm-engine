@@ -44,6 +44,7 @@ from propfirm.customers.notifications import Notifications, NotificationStore, S
 from propfirm.customers.onboarding_store import OnboardingStore
 from propfirm.customers.payout_service import Payouts
 from propfirm.customers.payout_store import PayoutStore
+from propfirm.customers.proof import Proof
 from propfirm.customers.providers import (
     PayoutProvider,
     SandboxPayments,
@@ -396,6 +397,7 @@ async def platform(
         captcha=fake_captcha,
         erasures=erasures,
         claims=claims,
+        proof=Proof(pool, config.customer_schema),
         support=support,
         statements=statements,
         push=Pushes(

@@ -9592,6 +9592,27 @@
     "summary": "Site Language"
    }
   },
+  "/site/proof": {
+   "get": {
+    "description": "The public proof page (build plan step 6, D-15.45): how long paid\npayouts took, reserve coverage and the rule versions in force, read\nfrom the records at most once a minute.",
+    "operationId": "proof_site_proof_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Proof Site Proof Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Proof"
+   }
+  },
   "/site/status": {
    "get": {
     "description": "Whether the site is under maintenance and registration is open\n(rule AC17, public); the pages' text is in `/site`.",

@@ -1,0 +1,62 @@
+import { screen, within } from "@testing-library/react";
+import { OPEN } from "../components/SiteStatus";
+import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
+import { type Proof, ProofPage, utcMinute } from "./ProofPage";
+
+const PROOF: Proof = {
+  on: true,
+  as_of: Date.UTC(2026, 11, 11, 10, 28, 30),
+  window_days: 90,
+  min_payouts: 5,
+  payout_times: { count: 12, median_hours: 7, slowest_hours: 30 },
+  payouts_delayed: false,
+  payouts_delayed_since: null,
+  reserve: { k: "1.85", state: "normal" },
+  rule_versions: [{ product: "one-step", name: "1 Step", stages: [{ stage: "s1", rsv_id: "one-step-s1-v4" }, { stage: "funded", rsv_id: "one-step-funded-v3" }] }],
+};
+const signedOut = fakeAuth({ status: "anonymous", session: null });
+
+describe("the proof page (build plan step 6, D-15.45)", () => {
+  it("shows the figures the records give", async () => {
+    renderWith(<ProofPage />, signedOut, fakeFetch([["GET", "/site/proof", 200, PROOF]]));
+    expect(await screen.findByRole("heading", { level: 1, name: "Proof from our records" })).toBeInTheDocument();
+    expect(screen.getByText("In the last 90 days we paid 12 payouts. Half were paid within 7 hours of the request, and the slowest took 30 hours.")).toBeInTheDocument();
+    expect(screen.getByText("Our reserve covers 1.85 times what we owe and may owe traders.")).toBeInTheDocument();
+    expect(screen.getByText("Coverage: Normal")).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toHaveTextContent("1 Step: Stage 1 one-step-s1-v4, Funded one-step-funded-v3");
+    expect(screen.getByText("Figures as of 2026-12-11 10:28 UTC.")).toBeInTheDocument();
+  });
+
+  it("shows no time until enough payouts were paid, and no reserve when none is published", async () => {
+    const early: Proof = { ...PROOF, payout_times: null, reserve: null };
+    renderWith(<ProofPage />, signedOut, fakeFetch([["GET", "/site/proof", 200, early]]));
+    expect(await screen.findByText("Fewer than 5 payouts were paid in the last 90 days, so no time is shown yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Reserve coverage" })).not.toBeInTheDocument();
+  });
+
+  it("repeats a published payout delay", async () => {
+    const late: Proof = { ...PROOF, payouts_delayed: true, payouts_delayed_since: Date.UTC(2026, 11, 9) };
+    renderWith(<ProofPage />, signedOut, fakeFetch([["GET", "/site/proof", 200, late]]));
+    expect(await screen.findByText(/Payouts are taking longer than usual since 2026-12-09/)).toBeInTheDocument();
+  });
+
+  it("says so when nothing is owed, and when the page is switched off", async () => {
+    const owed: Proof = { ...PROOF, reserve: { k: null, state: "normal" } };
+    const { unmount } = renderWith(<ProofPage />, signedOut, fakeFetch([["GET", "/site/proof", 200, owed]]));
+    expect(await screen.findByText("Nothing is owed to traders right now.")).toBeInTheDocument();
+    unmount();
+    renderWith(<ProofPage />, signedOut, fakeFetch([["GET", "/site/proof", 200, { on: false }]]));
+    expect(await screen.findByText("This page is not published.")).toBeInTheDocument();
+  });
+
+  it("is linked from every page's footer", async () => {
+    window.matchMedia = vi.fn(() => ({ matches: false }) as MediaQueryList);
+    const { Layout } = await import("../components/Layout");
+    renderWith(<Layout>x</Layout>, fakeAuth(), fakeFetch([["GET", "/site/status", 200, OPEN], ["GET", "/site", 200, {}]]));
+    expect(within(screen.getByRole("contentinfo")).getByRole("link", { name: "Proof" })).toHaveAttribute("href", "/proof");
+  });
+
+  it("writes times in UTC to the minute", () => {
+    expect(utcMinute(Date.UTC(2026, 0, 2, 3, 4, 59))).toBe("2026-01-02 03:04 UTC");
+  });
+});

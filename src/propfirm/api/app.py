@@ -115,7 +115,7 @@ from propfirm.customers.funding import Onboarding, Signature
 from propfirm.customers.kyc import KycDecision, KycError, SandboxKyc, didit_webhook_valid
 from propfirm.customers.leaderboard import TTL_MS as LEADERBOARD_TTL_MS
 from propfirm.customers.leaderboard import Leaderboard
-from propfirm.customers.liability import Claim, Liabilities
+from propfirm.customers.liability import Claim, Desk, Liabilities
 from propfirm.customers.lifecycle import Lifecycle
 from propfirm.customers.lifecycle_store import DecisionError, ProgressionRecord
 from propfirm.customers.networks import NETWORKS
@@ -126,6 +126,8 @@ from propfirm.customers.payout_service import Payouts
 from propfirm.customers.payout_store import PayoutRecord, PayoutRefused, Wallet
 from propfirm.customers.payouts import Eligibility, eligibility_json
 from propfirm.customers.pricing import discount_floor, price
+from propfirm.customers.proof import TTL_MS as PROOF_TTL_MS
+from propfirm.customers.proof import PaidPayouts, payout_times, rule_versions
 from propfirm.customers.push import Pushes, PushRefused
 from propfirm.customers.rails import RailRejected, Rails, RailUnavailable
 from propfirm.customers.receipts import ReceiptRefused, Receipts
@@ -133,6 +135,7 @@ from propfirm.customers.reconciliation import Reconciliations, StatementRefused
 from propfirm.customers.referrals import ReferralRefused, Referrals
 from propfirm.customers.request_rate import RequestRate, RequestRateExceeded
 from propfirm.customers.reserve import (
+    Coverage,
     Evaluations,
     MoveRefused,
     Reserve,
@@ -177,6 +180,7 @@ from propfirm.policy import (
     PolicyError,
     PolicySource,
     ProductPolicy,
+    ReservePolicy,
     SharingPolicy,
     StaffPolicy,
     TradingPolicy,
@@ -500,6 +504,7 @@ class Deps:
     captcha: Verifier = turnstile  # captcha verification (AC22)
     erasures: Erasures | None = None  # erasure of personal data (AC27, D-15.5)
     claims: Claims | None = None  # live figures and testimonials (AC09, D-15.6)
+    proof: PaidPayouts | None = None  # payout times on the proof page (D-15.45)
     images: SiteImages | None = None  # images uploaded for the website (AC17, D-15.41)
     support: Support | None = None  # tickets, disputes and appeals (AC21, D-15.7)
     statements: Statements | None = None  # the weekly account statement (D-15.10)
@@ -2187,6 +2192,17 @@ def _closed(code: str, message: str) -> HTTPException:
 # --- the app --------------------------------------------------------------------------
 
 
+async def _coverage(deps: Deps, desk: Desk) -> tuple[Coverage, ReservePolicy] | None:
+    """Reserve coverage now (D-14.20); None while it is off or its parts
+    are not configured."""
+    policy = (await deps.policy.current()).reserve if deps.policy is not None else None
+    if policy is None or not policy.on or not deps.books or not deps.evaluations:
+        return None
+    expected, evaluations = await deps.evaluations.expected(policy)
+    c = coverage(await deps.books.reserve_cents(), desk, expected, evaluations, policy)
+    return c, policy
+
+
 def create_app(
     deps: Deps | None = None,
     lifespan: Callable[[FastAPI], AbstractAsyncContextManager[None]] | None = None,
@@ -2456,10 +2472,8 @@ def create_app(
             raise HTTPException(status_code=503, detail="the liability desk is not configured")
         d = await deps.liabilities.desk(deps.clock())
         reserve: dict[str, Any] | None = None
-        policy = (await deps.policy.current()).reserve if deps.policy is not None else None
-        if policy is not None and policy.on and deps.books and deps.evaluations:
-            expected, evaluations = await deps.evaluations.expected(policy)
-            c = coverage(await deps.books.reserve_cents(), d, expected, evaluations, policy)
+        if (found := await _coverage(deps, d)) is not None:
+            c, policy = found
             reserve = {
                 "reserve_cents": c.reserve_cents,
                 "certain_cents": c.certain_cents,
@@ -5573,6 +5587,56 @@ def create_app(
             "payouts_delayed": delayed,
             "payouts_delayed_since": since,
         }
+
+    proof_page: list[tuple[int, dict[str, Any]]] = []  # (read at, page): one, kept a minute
+
+    @app.get("/site/proof")
+    async def proof(deps: D) -> dict[str, Any]:
+        """The public proof page (build plan step 6, D-15.45): how long paid
+        payouts took, reserve coverage and the rule versions in force, read
+        from the records at most once a minute."""
+        now = deps.clock()
+        if proof_page and now - proof_page[0][0] < PROOF_TTL_MS:
+            return proof_page[0][1]
+        policy = await _policy(deps)
+        rules = policy.proof
+        if not rules.on:
+            return {"on": False}
+        times = None
+        if deps.proof is not None:
+            since = now - rules.window_days * DAY_MS
+            found = payout_times(await deps.proof.durations(since), rules.min_payouts)
+            if found is not None:
+                times = {
+                    "count": found.count,
+                    "median_hours": found.median_hours,
+                    "slowest_hours": found.slowest_hours,
+                }
+        reserve = None
+        if rules.show_reserve and deps.liabilities is not None:
+            found_k = await _coverage(deps, await deps.liabilities.desk(now))
+            if found_k is not None:
+                reserve = {"k": k_text(found_k[0].k), "state": found_k[0].state}
+        delayed, since_delay = False, None
+        if deps.reserve is not None:
+            delayed = limits(await deps.reserve.state()).payouts_delayed
+            since_delay = await deps.reserve.since() if delayed else None
+        page = {
+            "on": True,
+            "as_of": now,
+            "window_days": rules.window_days,
+            "min_payouts": rules.min_payouts,
+            # None: fewer than min_payouts were paid in the window
+            "payout_times": times,
+            # D-14.23: a delay is published, never silent
+            "payouts_delayed": delayed,
+            "payouts_delayed_since": since_delay,
+            # None: not published, or coverage is off; K None: nothing owed
+            "reserve": reserve,
+            "rule_versions": rule_versions(policy),
+        }
+        proof_page[:] = [(now, page)]
+        return page
 
     @app.put("/admin/trading-notice")
     async def propose_trading_notice(

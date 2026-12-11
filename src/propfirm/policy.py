@@ -304,6 +304,25 @@ class SupportPolicy:
 
 
 @dataclass(frozen=True, slots=True)
+class ProofPolicy:
+    """The public proof page (build plan step 6; D-15.45). `window_days`:
+    payout times cover the payouts paid in this many days; `min_payouts`:
+    with fewer paid in the window no time is shown, because a time from one
+    or two payouts proves nothing; `show_reserve`: publish reserve coverage
+    (the ratio K and its state, never an amount) while coverage is on."""
+
+    on: bool = True
+    window_days: int = 90
+    min_payouts: int = 5
+    show_reserve: bool = True
+
+    def __post_init__(self) -> None:
+        for name in ("window_days", "min_payouts"):
+            if getattr(self, name) < 1:
+                raise PolicyError(f"proof.{name}: at least 1")
+
+
+@dataclass(frozen=True, slots=True)
 class SharingPolicy:
     """The account sharing detector (D-14.35). Off when the policy file
     has no [sharing]."""
@@ -564,6 +583,7 @@ class Policy:
     subscribers: SubscribersPolicy = field(default_factory=SubscribersPolicy)
     retention: RetentionPolicy = field(default_factory=RetentionPolicy)
     support: SupportPolicy = field(default_factory=SupportPolicy)
+    proof: ProofPolicy = field(default_factory=ProofPolicy)
     feeds: FeedsPolicy = field(default_factory=FeedsPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
@@ -848,6 +868,7 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
                 _retention(root.table("retention")) if root.has("retention") else RetentionPolicy()
             ),
             support=_support(root.table("support")) if root.has("support") else SupportPolicy(),
+            proof=_proof(root.table("proof")) if root.has("proof") else ProofPolicy(),
             feeds=_feeds(root.table("feeds")) if root.has("feeds") else FeedsPolicy(),
         )
     except (TypeError, ValueError) as exc:
@@ -951,6 +972,17 @@ def _support(t: _Table) -> SupportPolicy:
         dispute_days=t.integer("dispute_days", 1),
         appeal_days=t.integer("appeal_days", 1),
         open_tickets=t.integer("open_tickets", 1),
+    )
+    t.done()
+    return policy
+
+
+def _proof(t: _Table) -> ProofPolicy:
+    policy = ProofPolicy(
+        on=t.boolean("on"),
+        window_days=t.integer("window_days", 1),
+        min_payouts=t.integer("min_payouts", 1),
+        show_reserve=t.boolean("show_reserve"),
     )
     t.done()
     return policy
