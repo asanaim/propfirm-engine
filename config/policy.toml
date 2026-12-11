@@ -894,10 +894,16 @@ open_tickets = 5      # tickets a trader may have open at once
 # Early warnings before a breach (plan section 10, line 4; D-15.48): the
 # portal shows a notice on the account once the share of the daily or the
 # maximum loss limit used reaches one of `levels` (percent, rising, 1 to 99,
-# at most five). A portal notice only: no email, no push, no record. Only
-# what the trader sees changes; no rule does.
+# at most five). Never emailed. Only what the trader sees changes; no rule
+# does.
 on = true
 levels = [50, 75, 90]
+# Plan section 10, line 7 (D-15.50): the same warning is also pushed to the
+# browsers the trader turned notifications on in, once per level: the daily
+# limit's levels once per trading day, the maximum limit's once per floor
+# (again when a trailing floor moves). Nothing is pushed while push is off
+# (no key pair in force) or the trader has no browser turned on.
+push = true
 
 [best_day]
 # The best day rule meter (plan section 10, line 5; D-15.49): on accounts

@@ -359,6 +359,32 @@ EVENTS: Mapping[str, Event] = {
             ),
         },
     ),
+    # D-15.50: never emailed; the subject is the browser notification's title
+    "loss_warning": Event(
+        label="Early warning before a breach (browser notification only; the subject is its title)",
+        variables={
+            "full_name": "the customer's registered name",
+            "acc": "the account",
+            "limit": "the daily loss limit or the maximum loss limit",
+            "level": "the share of the limit used, such as 75%",
+        },
+        required=frozenset({"acc", "limit", "level"}),
+        subject="Account {acc}: {level} of {limit} used",
+        body="\n".join(
+            [
+                "Hello {full_name},",
+                "",
+                "Account {acc} has used {level} of {limit}. At 100% the account",
+                "breaches and its positions are closed.",
+            ]
+        ),
+        sample={
+            "full_name": "Ada Trader",
+            "acc": "ACC00000001",
+            "limit": "the daily loss limit",
+            "level": "75%",
+        },
+    ),
 }
 DEFAULT_WRAPPER = "{body}"
 

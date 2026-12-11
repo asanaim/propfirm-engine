@@ -317,8 +317,8 @@ export function PushSwitch({ browser = browserPush }: { browser?: PushBrowser })
     >
       <p>
         {on
-          ? t("This browser shows a notification when we email you about your accounts, payouts or tickets. The email is still sent.")
-          : t("Turn on to see a notification in this browser when we email you about your accounts, payouts or tickets.")}
+          ? t("This browser shows a notification when we email you about your accounts, payouts or tickets, and an early warning when an account nears a loss limit. Emails are still sent.")
+          : t("Turn on to see a notification in this browser when we email you about your accounts, payouts or tickets, and an early warning when an account nears a loss limit.")}
       </p>
       {error === null ? null : <Notice tone="error">{error}</Notice>}
     </Card>

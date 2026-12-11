@@ -892,7 +892,7 @@ Constraints:
 
 - primary key: `PRIMARY KEY (ntf)`
 - foreign key: `FOREIGN KEY (cif) REFERENCES customers.cif(cif)`
-- check: `CHECK ((kind = ANY (ARRAY['wallet_changed'::text, 'market_break_close'::text, 'stage_passed'::text, 'ticket_answered'::text, 'purchase_paid'::text, 'account_breached'::text, 'account_voided'::text, 'customer_blocked'::text, 'refund_approved'::text, 'chargeback_recorded'::text, 'payout_update'::text, 'account_statement'::text])))`
+- check: `CHECK ((kind = ANY (ARRAY['wallet_changed'::text, 'market_break_close'::text, 'stage_passed'::text, 'ticket_answered'::text, 'purchase_paid'::text, 'account_breached'::text, 'account_voided'::text, 'customer_blocked'::text, 'refund_approved'::text, 'chargeback_recorded'::text, 'payout_update'::text, 'account_statement'::text, 'loss_warning'::text])))`
 
 Indexes:
 
