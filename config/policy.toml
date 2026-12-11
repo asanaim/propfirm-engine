@@ -889,3 +889,13 @@ aml_years = 5
 dispute_days = 30
 appeal_days = 14
 open_tickets = 5      # tickets a trader may have open at once
+
+[proof]
+# The public proof page, /proof (build plan step 6, D-15.45), read from the
+# records: how long paid payouts took from request to paid, reserve coverage
+# (the ratio K and its state, never an amount) and the rule versions in
+# force. No time is shown until `min_payouts` were paid in `window_days`.
+on = true
+window_days = 90
+min_payouts = 5
+show_reserve = true

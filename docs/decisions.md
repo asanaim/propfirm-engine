@@ -2126,3 +2126,40 @@ or monthly fee, unlike SMS (a US number alone is $2 to $10 a month before
 per-message charges). FTMO alerts its traders through its mobile app;
 browser push gives a like alert on phone and desktop without an app store.
 SMS can be added later as a fifth slot if the owner decides so.
+
+D-15.45, the public proof page (11 Dec 2026; build plan step 6, "Public
+proof page, read from live data", approved with the plan on 13 Nov 2026;
+section 10's payout time line). The owner asked for the next open plan
+item, choosing where nothing is decided by profit, cost, sustainability and
+FTMO (D-14.7). Built at `/proof`, public, linked from every page's footer,
+read by `GET /site/proof`:
+- Payout times: the payouts paid in the last `window_days` (90), from the
+  trader's request to paid: how many, the median and the slowest, in whole
+  hours rounded up. The median of an even count is the slower of the two
+  middle payouts, never an average, so the published time is never better
+  than the real one. With fewer than `min_payouts` (5) paid in the window
+  no time is shown, and the page says why. This is the measured time the
+  payout time promise (section 10) waits for; no promise is made here.
+- Reserve coverage: the ratio K of the reserve to what is owed and may be
+  owed (D-14.20), rounded down to two decimals, and its state, while
+  coverage is on. Never an amount. A published payout delay (D-14.23) is
+  repeated on the page.
+- The rule versions in force: each product's stages and their rule set
+  versions, the versions every pass and breach records.
+- Read from the records at most once a minute; nothing on the page is
+  typed. Switched by `[proof]` in the policy file (`on`, `window_days`,
+  `min_payouts`, `show_reserve`); no migration, no new key, provider or
+  cost. The search engine text is the page's heading and description; the
+  figures are drawn by the browser.
+- Not built here, left open: the plan line's "replay file offered with
+  every breach notice". A replay file holds the prices the account traded
+  on, and licensed prices may be stored only while subscribed and kept in
+  their own store (data licensing rules), so what such a file may carry is
+  for the owner to settle first. The other proof lines of section 10 (the
+  public payout list with transaction hashes, the monthly transparency
+  report) are separate items.
+Why: it reads records the platform already keeps, so it costs nothing to
+run, and it answers the question a buyer asks first (do they pay, and how
+fast) with figures a reader can trust because they are rounded against the
+firm. It changes no rule a trader trades under, so it stays consistent
+with the FTMO-like rules already decided.
