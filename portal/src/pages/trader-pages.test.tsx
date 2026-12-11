@@ -1,4 +1,4 @@
-import { act, cleanup, screen } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Me } from "../api/types";
@@ -260,7 +260,9 @@ describe("staff logins (D-14.19)", () => {
   it("hides the marketing card while marketing is switched off", async () => {
     const fetcher = fakeFetch([["GET", "/me/marketing", 200, { ...MARKETING, on: false }]]);
     const { container } = renderWith(<MarketingSwitch />, fakeAuth(), fetcher);
-    expect(fetcher).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(fetcher).toHaveBeenCalled();
+    });
     await act(async () => {
       await new Promise((done) => setTimeout(done, 10));
     });

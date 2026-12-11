@@ -57,8 +57,9 @@ describe("marketing messages (D-15.54)", () => {
     fireEvent.change(await screen.findByLabelText("Title"), { target: { value: "Winter offers" } });
     fireEvent.change(screen.getByLabelText("Text"), { target: { value: "Winter offers start Monday." } });
     fireEvent.click(screen.getByRole("button", { name: "Propose" }));
+    const proposal: Record<string, string> = { title: "Winter offers", body: "Winter offers start Monday.", link: "/" };
     await waitFor(() => {
-      expect(posted[0]).toEqual(["/staff/marketing", { title: "Winter offers", body: "Winter offers start Monday.", link: "/" }]);
+      expect(posted[0]).toEqual(["/staff/marketing", proposal]);
     });
     await waitFor(() => {
       expect(screen.queryByRole("dialog")).toBeNull();
