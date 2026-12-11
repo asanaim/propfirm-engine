@@ -11,6 +11,9 @@ it with a token, such as {max_split}, and the token is filled from the
 products and policy in force when the page is read. Text that types a
 money amount or a percentage is refused.
 
+AC07 (11 Dec 2026, D-15.38): the home page's questions and answers are a
+section too, up to twenty, each answer up to a thousand characters.
+
 AC17 (8 Nov 2026): the maintenance page and the registration closed page
 are two more sections, each with a title, a message and an optional image
 (a path on the site: the site's content security policy loads images only
@@ -61,6 +64,10 @@ SECTIONS: dict[str, Shape] = {
     "hero": Shape({"title_line_1": 80, "title_line_2": 80, "lead": 300, "button": 40}),
     "challenges": Shape({"heading": 80}),
     "how": Shape({"heading": 80, "footnote": 300}, {"title": 60, "text": 200}, 6),
+    # rule AC07 (11 Dec 2026, D-15.38): the questions traders ask, on the
+    # home page; each answer's figures are tokens (AC08). No items: the
+    # site's own questions are shown.
+    "faq": Shape({"heading": 80}, {"question": 150, "answer": 1000}, 20),
     # rule AC15 (10 Nov 2026): identity checks run at the provider (document
     # and selfie); staff edit only the words traders see at each state
     "kyc": Shape(

@@ -80,6 +80,15 @@ def test_the_page_text_before_scripts() -> None:
     assert "$10,000 account: $44" in home and FAQ[0][0] in home and STEPS[0][0] in home
     edited = {"hero": {"fields": {"title_line_1": "<Edited>", "lead": "Lead"}, "items": []}}
     assert "&lt;Edited&gt;" in body_html("/", edited, [], "80", None, [])
+    questions = {
+        "faq": {
+            "fields": {"heading": "Asked <often>"},
+            "items": [{"question": "Real?", "answer": "No, simulated & safe."}],
+        }
+    }
+    asked = body_html("/", questions, [], "80", None, [])
+    assert "<h2>Asked &lt;often&gt;</h2><h3>Real?</h3><p>No, simulated &amp; safe.</p>" in asked
+    assert FAQ[0][0] not in asked  # the approved questions replace the built-in ones
     terms = body_html("/legal/terms", {}, [], "", ("Terms", "One.\n\nTwo <x>."), ["terms"])
     assert terms.count("<p>") == 2 and "Two &lt;x&gt;." in terms
     assert body_html("/accounts", {}, [LITE], "80", None, []) == ""

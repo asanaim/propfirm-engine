@@ -74,6 +74,7 @@ STEPS: tuple[tuple[str, str], ...] = (
     ("Get paid", "Request a payout of your share of the profit."),
 )
 FOOTNOTE = "All trading here is simulated. Each challenge's rules are shown before you buy."
+FAQ_HEADING = "Questions traders ask"
 FAQ: tuple[tuple[str, str], ...] = (
     (
         "Is the trading real?",
@@ -256,6 +257,8 @@ def body_html(
         )
     hero, _ = _section(site, "hero")
     how, steps = _section(site, "how")
+    faq, questions = _section(site, "faq")
+    answers = [(q.get("question", ""), q.get("answer", "")) for q in questions] or list(FAQ)
     line_2 = hero.get("title_line_2") or (f"Keep {split}% of the profit." if split else HERO[1])
     step_list = [(s.get("title", ""), s.get("text", "")) for s in steps] or list(STEPS)
     return (
@@ -266,8 +269,8 @@ def body_html(
         f"<h2>{_e(how.get('heading') or 'How it works')}</h2><ol>"
         + "".join(f"<li><h3>{_e(t)}</h3><p>{_e(x)}</p></li>" for t, x in step_list)
         + f"</ol><p>{_e(how.get('footnote') or FOOTNOTE)}</p>"
-        "<h2>Questions</h2>"
-        + "".join(f"<h3>{_e(q)}</h3><p>{_e(a)}</p>" for q, a in FAQ)
+        f"<h2>{_e(faq.get('heading') or FAQ_HEADING)}</h2>"
+        + "".join(f"<h3>{_e(q)}</h3><p>{_e(a)}</p>" for q, a in answers)
         + "</main>"
     )
 

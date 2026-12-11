@@ -43,6 +43,50 @@ describe("maintenance and registration in the website editor (rule AC17)", () =>
   });
 });
 
+describe("the questions traders ask (rule AC07, D-15.38)", () => {
+  it("starts from the site's own questions and proposes the edited list", async () => {
+    const editor: SiteEditor = {
+      shapes: { faq: { fields: { heading: 80 }, items: { question: 150, answer: 1000 }, max_items: 20 } },
+      sections: {},
+      tokens: { max_split: "90%" },
+      mode: { maintenance: false, registration_open: true },
+      defaults: { faq: { section: "faq", fields: { heading: "Questions traders ask" }, items: [{ question: "Is the trading real?", answer: "No." }] } },
+    };
+    const put = vi.fn<(path: string, body: unknown) => Promise<unknown>>(() => Promise.resolve({}));
+    const api: Api = {
+      get: <T,>() => Promise.resolve(editor as T),
+      post: () => Promise.reject(new Error("no")),
+      put: <T,>(path: string, body?: unknown) => put(path, body) as Promise<T>,
+    };
+    render(
+      <AdminContext dataProvider={testDataProvider()}>
+        <BackOfficeContext.Provider value={{ api, manager: {} as UserManager }}>
+          <SiteEditorPage />
+        </BackOfficeContext.Provider>
+      </AdminContext>,
+    );
+    expect(await screen.findByText("Questions traders ask (FAQ, up to 20)")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Is the trading real?")).toBeInTheDocument();
+    expect(screen.getByText("Items (1 of 20)")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add item" }));
+    const questions = screen.getAllByLabelText("Question");
+    const answers = screen.getAllByLabelText("Answer");
+    await userEvent.type(questions[1] as HTMLElement, "How much do I keep?");
+    await userEvent.type(answers[1] as HTMLElement, "Up to {{max_split}.");
+    expect(screen.getByText("Shows: Up to 90%.")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Reason (kept with the record)"), "launch questions");
+    await userEvent.click(screen.getByRole("button", { name: "Propose" }));
+    expect(put).toHaveBeenCalledWith("/admin/site/faq", {
+      fields: { heading: "Questions traders ask" },
+      items: [
+        { question: "Is the trading real?", answer: "No." },
+        { question: "How much do I keep?", answer: "Up to {max_split}." },
+      ],
+      reason: "launch questions",
+    });
+  });
+});
+
 describe("the website screen's parts", () => {
   it("opens the part a link names, content by default", async () => {
     const { partOf } = await import("./Site");

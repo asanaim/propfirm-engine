@@ -1959,3 +1959,28 @@ filter and the Ctrl+K search take RFD and CBK. A test checks that the log's
 refund and chargeback totals equal the cash view's refunds paid and
 chargebacks lines. It reports money the books already hold: nothing
 changes for traders, and no cost is added.
+
+D-15.38, the questions traders ask are edited in the Website screen (11 Dec
+2026; rule AC07, build plan Table B). The home page's six questions and
+answers were written in code, so changing an answer (a payout term, how to
+join) needed a developer. They are now a website section, `faq`, edited and
+approved like the others:
+- A heading and up to 20 items, each a question (at most 150 characters)
+  and an answer (at most 1,000). Twenty keeps the home page readable; the
+  leading firms show a short list on the home page. A separate help centre
+  page is not built: it would add a page to maintain for no sale.
+- An answer names a figure by its token (`{max_split}`,
+  `{first_payout_days}` and the others, rule AC08); a typed amount or
+  percentage is refused, as in every section. Times such as 17:00 New York
+  are words, not figures, and pass.
+- One admin or owner proposes, a second approves (AC00). Removing an item
+  is part of the next proposal; the earlier version stays in the settings
+  history, so nothing is lost (AC07's soft delete).
+- Until a list is approved the site shows its own six questions, and the
+  editor's form starts from them, so staff edit rather than retype.
+- The approved list replaces the built-in one on the home page, in the text
+  written for search engines (AC11) and on the Translate screen (AC18),
+  with figures filled after translation.
+Nothing changes for traders until staff approve a list; no cost is added.
+About and payouts pages remain open under AC07: the portal has no such
+pages yet.

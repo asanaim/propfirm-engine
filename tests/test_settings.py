@@ -39,7 +39,7 @@ from propfirm.settings.overlay import (
 )
 from propfirm.settings.price_feeds import PriceFeeds
 from propfirm.settings.service import Settings, SettingsError
-from propfirm.settings.site import SiteMode, SiteSection, rendered
+from propfirm.settings.site import SiteMode, SiteSection, rendered, section_texts
 from propfirm.settings.store import ChangeStatus, Proposal, ProposalDecided
 from propfirm.settings.trading_notice import TradingNotice
 from propfirm.staff.model import ROLES, Access, Tier, legacy_access
@@ -1333,3 +1333,69 @@ def test_the_brand_changes_by_two_people_and_is_public() -> None:
         "Acme Funded", "#1b2a4a", "Manrope Variable"
     )  # fmt: skip
     assert after["tokens"]["ink"] == "#1b2a4a"
+
+
+# --- rule AC07 (D-15.38): the questions traders ask ---------------------------------------
+
+FAQ_TEXT = {
+    "fields": {"heading": "Questions traders ask"},
+    "items": [
+        {
+            "question": "How much of the profit do I keep?",
+            "answer": "Up to {max_split} on a funded account; the first payout comes after "
+            "{first_payout_days} days.",
+        },
+        {"question": "When does the trading day reset?", "answer": "At 17:00 New York time."},
+    ],
+    "reason": "launch questions",
+}
+
+
+def test_the_questions_are_edited_by_two_people_with_figures_from_the_products() -> None:
+    records = MemoryRecords()
+    proposals = MemoryProposals(records)
+    kw: dict[str, Any] = {"records": records, "proposals": proposals, "tiers": OWNERS}
+    assert api("PUT", "/admin/site/faq", FAQ_TEXT, user="admin-1", **kw).status_code == 200
+    assert "faq" not in api("GET", "/site", signed_in=False, **kw).json()  # not approved yet
+    _approve(kw, 1)
+    faq = api("GET", "/site", signed_in=False, **kw).json()["faq"]
+    tokens = api("GET", "/admin/site", **kw).json()["tokens"]
+    assert faq["fields"] == {"heading": "Questions traders ask"}
+    assert faq["items"][0]["answer"] == (
+        f"Up to {tokens['max_split']} on a funded account; the first payout comes after "
+        f"{tokens['first_payout_days']} days."
+    )
+    assert faq["items"][1] == FAQ_TEXT["items"][1]  # type: ignore[index]
+    shape = api("GET", "/admin/site", **kw).json()["shapes"]["faq"]
+    assert shape["max_items"] == 20 and shape["items"] == {"question": 150, "answer": 1000}
+    # the editor starts from the site's own questions, which pass the same checks
+    own = api("GET", "/admin/site", **kw).json()["defaults"]["faq"]
+    assert own["items"][0]["question"] == "Is the trading real?"
+    assert SiteSection("faq", own["fields"], tuple(own["items"])).items[-1]["question"]
+
+
+def test_a_question_keeps_its_shape_and_types_no_figure() -> None:
+    def faq(*items: dict[str, str]) -> SiteSection:
+        return SiteSection("faq", {"heading": "Questions"}, items)
+
+    one = {"question": "Is the trading real?", "answer": "No, it is simulated."}
+    assert faq(one).items == (one,)
+    assert faq().items == ()  # no questions: the site shows its own
+    with pytest.raises(PolicyError, match="at most 20"):
+        faq(*[one] * 21)
+    for bad in (
+        {"question": "How much do I keep?", "answer": "You keep 90% of the profit."},
+        {"question": "What does it cost?", "answer": "From $59."},
+        {"question": "x" * 151, "answer": "No."},
+        {"question": "Is it real?", "answer": "x" * 1001},
+        {"question": "Is it real?", "answer": ""},
+        {"question": "Is it real?"},
+        {"question": "Is it real?", "answer": "{unknown}"},
+    ):
+        with pytest.raises(PolicyError):
+            faq(bad)
+    assert section_texts(faq(one)) == [
+        ("faq.heading", "Questions"),
+        ("faq.1.question", "Is the trading real?"),
+        ("faq.1.answer", "No, it is simulated."),
+    ]
