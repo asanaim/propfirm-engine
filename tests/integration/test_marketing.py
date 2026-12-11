@@ -1,8 +1,9 @@
 """Marketing messages end to end (plan section 11, line 3; rule AC25;
 D-15.54): two people decide; an approved message is shown on the portal and
-written to the outbox as a push row for traders whose push choice is on and
-who have a browser on; each choice is a record with the wording version;
-email is never written while the operator's switch is off."""
+written to the outbox as a push row for traders who turned push on and
+have a browser on; notice and push are off until a trader turns them on
+(D-15.55); each choice is a record with the wording version; email is never
+written while the operator's switch is off."""
 
 import asyncio
 import os
@@ -49,20 +50,21 @@ def test_marketing_messages_follow_each_traders_choice(
                 endpoint = f"https://fcm.googleapis.com/fcm/send/{user}"
                 await p.push.store.subscribe(cifs[user], _browser(endpoint), p.clock())
 
-            # notice and push on until the trader turns them off; email not offered
+            # opt in (D-15.55): notice and push off until the trader turns them
+            # on; email not offered
             mine = (await p.call("GET", "/me/marketing", "u2")).json()
-            assert mine["choices"] == {"notice": True, "push": True, "email": False}
+            assert mine["choices"] == {"notice": False, "push": False, "email": False}
             assert mine["email_offered"] is False and mine["version"] == WORDING_VERSION
-            off = {"channel": "push", "on": False, "version": WORDING_VERSION}
-            done = await p.call("PUT", "/me/marketing", "u2", off)
-            assert done.json()["choices"]["push"] is False
-            stale = await p.call("PUT", "/me/marketing", "u2", {**off, "version": "0" * 12})
+            notice = {"channel": "notice", "on": True, "version": WORDING_VERSION}
+            push = {"channel": "push", "on": True, "version": WORDING_VERSION}
+            for user, change in (("u1", notice), ("u1", push), ("u2", notice), ("u3", push)):
+                done = await p.call("PUT", "/me/marketing", user, change)
+                assert done.json()["choices"][change["channel"]] is True, done.text
+            stale = await p.call("PUT", "/me/marketing", "u2", {**push, "version": "0" * 12})
             assert stale.json()["detail"]["code"] == "wording"
             email = {"channel": "email", "on": True, "version": WORDING_VERSION}
             refused = await p.call("PUT", "/me/marketing", "u1", email)
             assert refused.json()["detail"]["code"] == "email_off"
-            hide = {"channel": "notice", "on": False, "version": WORDING_VERSION}
-            await p.call("PUT", "/me/marketing", "u3", hide)
 
             # two people decide; nothing is shown before approval
             outside = {**MESSAGE, "link": "https://example.com"}
@@ -84,7 +86,8 @@ def test_marketing_messages_follow_each_traders_choice(
             assert [(m["id"], m["title"], m["link"]) for m in shown] == [
                 (mid, "Two new account sizes", "/shop")
             ]
-            assert (await p.call("GET", "/me/messages", "u3")).json() == []  # turned off
+            assert [m["id"] for m in (await p.call("GET", "/me/messages", "u2")).json()] == [mid]
+            assert (await p.call("GET", "/me/messages", "u3")).json() == []  # never turned on
             desk = (await p.call("GET", "/staff/marketing", "admin-2", None, ADMIN)).json()
             assert desk["email"] is False and "/shop" in desk["links"]
             (row,) = desk["messages"]
@@ -105,13 +108,16 @@ def test_marketing_messages_follow_each_traders_choice(
                     await conn.execute(f"DELETE FROM {s}.marketing_choices")
             finally:
                 await conn.close()
-            # only u1: push on and a browser on (u2 turned push off, u3 has none)
+            # only u1: push on and a browser on (u2 never turned push on, u3 has
+            # no browser)
             assert [(r["cif"], r["kind"], r["subject"]) for r in rows] == [
                 (cifs["u1"], "marketing", "Two new account sizes")
             ]
             assert [(r["cif"], r["channel"], r["wanted"]) for r in choices] == [
-                (cifs["u2"], "push", False),
-                (cifs["u3"], "notice", False),
+                (cifs["u1"], "notice", True),
+                (cifs["u1"], "push", True),
+                (cifs["u2"], "notice", True),
+                (cifs["u3"], "push", True),
             ]
             assert {r["wording_version"] for r in choices} == {WORDING_VERSION}
             # the push row is never emailed

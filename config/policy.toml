@@ -951,13 +951,15 @@ social_hosts = [
 # browsers of traders whose push choice is on. Each trader turns the portal
 # notice, the browser notification and the email on or off on their profile
 # page; each choice is kept with the wording they saw. `notice_default` and
-# `push_default`: the choice before a trader makes one. `email`: the
+# `push_default`: the choice before a trader makes one; false, so marketing
+# reaches only traders who turned it on (opt in, owner decision 11 Dec
+# 2026, D-15.55). `email`: the
 # operator's switch for marketing emails, off (owner decision 14 Nov 2026:
 # emails only for serious matters); while off no trader can choose email
 # and none is written.
 on = true
-notice_default = true
-push_default = true
+notice_default = false
+push_default = false
 email = false
 keep_days = 30
 

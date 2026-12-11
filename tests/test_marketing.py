@@ -21,21 +21,23 @@ from propfirm.customers.notifications import NOTICE_KINDS, PUSH_ONLY, WRITTEN
 from propfirm.customers.push import PAGES
 from propfirm.policy import DEFAULT_POLICY, MarketingPolicy, Policy, PolicyError, parse_policy
 
-OPT_OUT = MarketingPolicy()
-OPT_IN = MarketingPolicy(notice_default=False, push_default=False)
+OPT_IN = MarketingPolicy()
+OPT_OUT = MarketingPolicy(notice_default=True, push_default=True)
 
 
 # --- the choices -------------------------------------------------------------------------
 
 
-def test_notice_and_push_are_on_until_the_trader_turns_them_off() -> None:
-    assert wanted("notice", None, OPT_OUT) and wanted("push", None, OPT_OUT)
-    assert not wanted("notice", False, OPT_OUT) and not wanted("push", False, OPT_OUT)
+def test_notice_and_push_are_off_until_the_trader_turns_them_on() -> None:
+    # opt in, owner decision 11 Dec 2026 (D-15.55)
+    assert not wanted("notice", None, OPT_IN) and not wanted("push", None, OPT_IN)
+    assert wanted("notice", True, OPT_IN) and wanted("push", True, OPT_IN)
+    assert not wanted("notice", False, OPT_IN) and not wanted("push", False, OPT_IN)
 
 
 def test_the_defaults_are_the_operators_to_set() -> None:
-    assert not wanted("notice", None, OPT_IN) and not wanted("push", None, OPT_IN)
-    assert wanted("notice", True, OPT_IN) and wanted("push", True, OPT_IN)
+    assert wanted("notice", None, OPT_OUT) and wanted("push", None, OPT_OUT)
+    assert not wanted("notice", False, OPT_OUT) and not wanted("push", False, OPT_OUT)
 
 
 def test_email_is_never_on_by_default_even_with_the_switch_on() -> None:
@@ -110,8 +112,8 @@ def _with_marketing(section: dict[str, Any] | None) -> Policy:
 
 FULL = {
     "on": True,
-    "notice_default": True,
-    "push_default": True,
+    "notice_default": False,
+    "push_default": False,
     "email": False,
     "keep_days": 30,
 }
@@ -122,11 +124,12 @@ def test_the_policy_file_holds_the_defaults_and_email_stays_off() -> None:
     data: dict[str, Any] = tomllib.loads(DEFAULT_POLICY.read_text("utf-8"))
     read = parse_policy(data).marketing
     assert read == MarketingPolicy() and read.email is False
+    assert not read.notice_default and not read.push_default  # opt in (D-15.55)
 
 
 def test_the_section_is_read() -> None:
-    read = _with_marketing({**FULL, "push_default": False, "keep_days": 7}).marketing
-    assert read == MarketingPolicy(push_default=False, keep_days=7)
+    read = _with_marketing({**FULL, "push_default": True, "keep_days": 7}).marketing
+    assert read == MarketingPolicy(push_default=True, keep_days=7)
 
 
 @pytest.mark.parametrize(

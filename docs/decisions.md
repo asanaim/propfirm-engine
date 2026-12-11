@@ -2615,3 +2615,20 @@ sending domain's reputation for the emails that matter. Open for the
 owner: notice and push are on until the trader turns them off; in the EU
 and UK marketing by electronic means may need an opt in, which is the
 policy's `push_default = false` (and `notice_default = false`).
+
+D-15.55, marketing messages are opt in (owner, 11 Dec 2026: "Opt in",
+choosing between opt in and keeping opt out for D-15.54).
+- `[marketing] notice_default` and `push_default` are now false: a trader
+  gets marketing notices in the portal and marketing pushes only after
+  turning each on on the profile page. Email was already off by default
+  and stays off by the operator's switch.
+- A trader who never made a choice is treated as off; no record is added
+  or changed for them, so the consent record holds only choices traders
+  made themselves. A choice already recorded keeps its value.
+- Account, payout, ticket and loss warning notices are not marketing and
+  are not affected.
+Why: in the UK and EU, marketing by electronic means generally needs the
+person's consent first, and a complaint or a regulator's finding costs more
+than the reach lost; consented readers also respond better. The two
+settings stay in the policy file, so the choice can be changed later
+without new code.

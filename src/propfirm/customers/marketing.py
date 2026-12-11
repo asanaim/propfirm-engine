@@ -8,9 +8,9 @@ it has its own kinds in the outbox and its own switches.
 Channels, each with the trader's choice kept as an append-only record
 (latest wins) beside the exact wording they saw:
 - `notice`: shown on the portal's home page while it is fresh
-  (`keep_days`). On unless the trader turns it off (`notice_default`).
+  (`keep_days`). Off until the trader turns it on (`notice_default`).
 - `push`: a browser notification, in the browsers the trader turned
-  notifications on in. On unless the trader turns it off (`push_default`).
+  notifications on in. Off until the trader turns it on (`push_default`).
   Nothing is pushed while push is off (no key pair in force, D-15.42).
 - `email`: off for every trader until they turn it on themselves, and
   sent only while the operator's switch (`email`) is on. The switch stays
