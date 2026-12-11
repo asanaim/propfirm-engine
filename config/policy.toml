@@ -899,3 +899,7 @@ on = true
 window_days = 90
 min_payouts = 5
 show_reserve = true
+# The public payout list (plan section 10, line 2; D-15.46): the last
+# `list_size` payouts paid in the window, the trader as first name and last
+# initial, with the amount sent, network and transaction hash. 0: no list.
+list_size = 20

@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { OPEN } from "../components/SiteStatus";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
-import { type Proof, ProofPage, utcMinute } from "./ProofPage";
+import { type Proof, ProofPage, utcDay, utcMinute } from "./ProofPage";
 
 const PROOF: Proof = {
   on: true,
@@ -13,7 +13,9 @@ const PROOF: Proof = {
   payouts_delayed_since: null,
   reserve: { k: "1.85", state: "normal" },
   rule_versions: [{ product: "one-step", name: "1 Step", stages: [{ stage: "s1", rsv_id: "one-step-s1-v4" }, { stage: "funded", rsv_id: "one-step-funded-v3" }] }],
+  payouts: null,
 };
+const TX = "0x" + "0123456789abcdef".repeat(4);
 const signedOut = fakeAuth({ status: "anonymous", session: null });
 
 describe("the proof page (build plan step 6, D-15.45)", () => {
@@ -54,6 +56,36 @@ describe("the proof page (build plan step 6, D-15.45)", () => {
     const { Layout } = await import("../components/Layout");
     renderWith(<Layout>x</Layout>, fakeAuth(), fakeFetch([["GET", "/site/status", 200, OPEN], ["GET", "/site", 200, {}]]));
     expect(within(screen.getByRole("contentinfo")).getByRole("link", { name: "Proof" })).toHaveAttribute("href", "/proof");
+  });
+
+  it("lists the last payouts paid with their transaction hashes (D-15.46)", async () => {
+    const listed: Proof = {
+      ...PROOF,
+      payouts: [
+        { paid_at: Date.UTC(2026, 11, 10, 23, 30), name: "Ada L.", amount_cents: 160000, currency: "USDT", network: "ERC20", tx: TX },
+        { paid_at: Date.UTC(2026, 11, 9, 8), name: "Bo K.", amount_cents: 52050, currency: "USDT", network: "TRC20", tx: null },
+      ],
+    };
+    renderWith(<ProofPage />, signedOut, fakeFetch([["GET", "/site/proof", 200, listed]]));
+    const table = await screen.findByRole("table", { name: "Recent payouts" });
+    const rows = within(table).getAllByRole("row");
+    expect(rows).toHaveLength(3);
+    expect(rows[1]).toHaveTextContent("2026-12-10Ada L.$1,600.00 USDTERC20" + TX);
+    expect(rows[2]).toHaveTextContent("2026-12-09Bo K.$520.50 USDTTRC20Not published");
+  });
+
+  it("says so when the list is empty, and shows none when it is not published", async () => {
+    const empty: Proof = { ...PROOF, payouts: [] };
+    const { unmount } = renderWith(<ProofPage />, signedOut, fakeFetch([["GET", "/site/proof", 200, empty]]));
+    expect(await screen.findByText("No payout was paid in the last 90 days.")).toBeInTheDocument();
+    unmount();
+    renderWith(<ProofPage />, signedOut, fakeFetch([["GET", "/site/proof", 200, PROOF]]));
+    await screen.findByRole("heading", { level: 1, name: "Proof from our records" });
+    expect(screen.queryByRole("heading", { name: "Recent payouts" })).not.toBeInTheDocument();
+  });
+
+  it("writes days in UTC", () => {
+    expect(utcDay(Date.UTC(2026, 0, 2, 23, 59))).toBe("2026-01-02");
   });
 
   it("writes times in UTC to the minute", () => {

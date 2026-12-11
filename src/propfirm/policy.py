@@ -303,23 +303,31 @@ class SupportPolicy:
                 raise PolicyError(f"support.{name}: at least 1")
 
 
+MAX_PROOF_LIST = 100  # the public payout list is read on every uncached page view
+
+
 @dataclass(frozen=True, slots=True)
 class ProofPolicy:
     """The public proof page (build plan step 6; D-15.45). `window_days`:
     payout times cover the payouts paid in this many days; `min_payouts`:
     with fewer paid in the window no time is shown, because a time from one
     or two payouts proves nothing; `show_reserve`: publish reserve coverage
-    (the ratio K and its state, never an amount) while coverage is on."""
+    (the ratio K and its state, never an amount) while coverage is on;
+    `list_size`: the public payout list shows the last this many payouts
+    paid in the window (D-15.46), 0 publishes no list."""
 
     on: bool = True
     window_days: int = 90
     min_payouts: int = 5
     show_reserve: bool = True
+    list_size: int = 20
 
     def __post_init__(self) -> None:
         for name in ("window_days", "min_payouts"):
             if getattr(self, name) < 1:
                 raise PolicyError(f"proof.{name}: at least 1")
+        if not 0 <= self.list_size <= MAX_PROOF_LIST:
+            raise PolicyError(f"proof.list_size: 0 to {MAX_PROOF_LIST}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -983,6 +991,7 @@ def _proof(t: _Table) -> ProofPolicy:
         window_days=t.integer("window_days", 1),
         min_payouts=t.integer("min_payouts", 1),
         show_reserve=t.boolean("show_reserve"),
+        list_size=t.integer("list_size", 0),
     )
     t.done()
     return policy
