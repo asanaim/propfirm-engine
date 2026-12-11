@@ -18,7 +18,7 @@ const LOG: TxLog = {
 };
 const EMAILS: EmailRow[] = [{ ntf: "NTF00000001", cif: "CIF00000001", kind: "wallet_changed", subject: "Your payout wallet was added", created_at: Date.UTC(2026, 10, 9), delivery: "sent" }];
 
-function mount(asked: string[], permissions: string[], exported: string[] = []) {
+function mount(asked: string[], permissions: string[], exported: string[] = [], at = "/transactions") {
   const api: Api = {
     get: <T,>(path: string) => {
       asked.push(path);
@@ -39,7 +39,7 @@ function mount(asked: string[], permissions: string[], exported: string[] = []) 
     getPermissions: () => Promise.resolve(permissions),
   };
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>
       <AdminContext dataProvider={testDataProvider()} authProvider={auth}>
         <BackOfficeContext.Provider value={{ api, manager: {} as UserManager }}>
           <ReportsPage />
@@ -96,8 +96,23 @@ describe("transaction filters", () => {
   it("turns dates into UTC bounds with the last day included", () => {
     expect(dayMs("2026-11-12")).toBe(Date.UTC(2026, 10, 12));
     expect(dayMs("12/11/2026")).toBeNull();
-    const p = new URLSearchParams(txParams({ type: "payout", status: "paid", cif: " cif00000001 ", remark: "x", from: "2026-11-01", to: "2026-11-01" }));
+    const p = new URLSearchParams(txParams({ type: "payout", status: "paid", cif: " cif00000001 ", remark: "x", from: "2026-11-01", to: "2026-11-01", ref: "", amount: "" }));
     expect(Object.fromEntries(p)).toEqual({ type: "payout", status: "paid", cif: "CIF00000001", since: String(Date.UTC(2026, 10, 1)), until: String(Date.UTC(2026, 10, 2)) });
+  });
+
+  it("narrows to one reference and to an exact amount in cents (rule AC06)", () => {
+    const blank = { type: "", status: "", cif: "", remark: "", from: "", to: "" };
+    expect(Object.fromEntries(new URLSearchParams(txParams({ ...blank, ref: " ord00000007 ", amount: "$1,250.5" })))).toEqual({ ref: "ORD00000007", amount_cents: "125050" });
+    expect(txParams({ ...blank, ref: "ACC00000001", amount: "12.345" })).toBe("");
+  });
+
+  it("opens at the reference a link names", async () => {
+    const asked: string[] = [];
+    mount(asked, ["staff.view"], [], "/transactions?ref=ORD00000001");
+    expect(await screen.findByLabelText("Reference")).toHaveValue("ORD00000001");
+    await waitFor(() => {
+      expect(asked.some((u) => u.startsWith("/staff/reports/transactions?ref=ORD00000001&limit=200"))).toBe(true);
+    });
   });
 
   it("is offered to staff who read traders", () => {

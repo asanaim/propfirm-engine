@@ -1,10 +1,10 @@
 import { Alert, Box, Button, Card, CardContent, Chip, MenuItem, Stack, Tab, Table, TableBody, TableCell, TableHead, TableRow, Tabs, TextField, Typography } from "@mui/material";
 import { useState } from "react";
 import { Title, usePermissions } from "react-admin";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ApiError } from "./api";
 import { useBackOffice } from "./context";
-import { money, when } from "./format";
+import { money, parseCents, when } from "./format";
 import { useGet } from "./useGet";
 
 export const TYPES = ["purchase", "payout"] as const;
@@ -41,6 +41,8 @@ export interface TxQuery {
   remark: string;
   from: string; // yyyy-mm-dd, UTC
   to: string; // yyyy-mm-dd, UTC, included
+  ref: string; // ORD or PO and 8 digits
+  amount: string; // an exact amount as typed, such as 250.00
 }
 
 const DAY = 86_400_000;
@@ -63,10 +65,19 @@ export function txParams(q: TxQuery): string {
   const until = dayMs(q.to);
   if (since !== null) p.set("since", String(since));
   if (until !== null) p.set("until", String(until + DAY));
+  const ref = q.ref.trim().toUpperCase();
+  if (/^(ORD|PO)[0-9]{8}$/.test(ref)) p.set("ref", ref);
+  const cents = parseCents(q.amount);
+  if (cents !== null) p.set("amount_cents", String(cents));
   return p.toString();
 }
 
-const EMPTY: TxQuery = { type: "", status: "", cif: "", remark: "", from: "", to: "" };
+const EMPTY: TxQuery = { type: "", status: "", cif: "", remark: "", from: "", to: "", ref: "", amount: "" };
+
+/** The filters a link opens with: a reference from the Ctrl+K search (rule AC06). */
+export function linkedQuery(params: URLSearchParams): TxQuery {
+  return { ...EMPTY, ref: params.get("ref") ?? "", amount: params.get("amount") ?? "" };
+}
 
 /** Reports (rule AC20): the transaction log with filters, totals and CSV
 export, and the email log. Proposal and approval history live under
@@ -94,7 +105,8 @@ export function ReportsPage() {
 }
 
 function TransactionLog() {
-  const [q, setQ] = useState<TxQuery>(EMPTY);
+  const [linked] = useSearchParams();
+  const [q, setQ] = useState<TxQuery>(() => linkedQuery(linked));
   const params = txParams(q);
   const { result } = useGet<TxLog>(`/staff/reports/transactions?${params}${params ? "&" : ""}limit=200`);
   const set = (key: keyof TxQuery) => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -123,6 +135,8 @@ function TransactionLog() {
             </TextField>
             <TextField label="CIF" value={q.cif} onChange={set("cif")} size="small" placeholder="CIF00000001" />
             <TextField label="Remark" value={q.remark} onChange={set("remark")} size="small" placeholder="product, code, failure" />
+            <TextField label="Reference" value={q.ref} onChange={set("ref")} size="small" placeholder="ORD00000001 or PO00000001" />
+            <TextField label="Amount" value={q.amount} onChange={set("amount")} size="small" placeholder="250.00" />
             <TextField label="From (UTC)" type="date" value={q.from} onChange={set("from")} size="small" slotProps={{ inputLabel: { shrink: true } }} />
             <TextField label="To (UTC)" type="date" value={q.to} onChange={set("to")} size="small" slotProps={{ inputLabel: { shrink: true } }} />
             <Button

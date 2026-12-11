@@ -388,6 +388,15 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             assert (await staff(p, "GET", f"{log}?remark=nothing-like-it", "staff-1")).json()[
                 "totals"
             ]["count"] == 0
+            # the Ctrl+K search (rule AC06): by reference, and by exact amount
+            by_ref = (await staff(p, "GET", f"{log}?ref={po}", "staff-1")).json()
+            assert [r["ref"] for r in by_ref["rows"]] == [po]
+            cents = bought[0]["amount_cents"]
+            by_amount = (await staff(p, "GET", f"{log}?amount_cents={cents}", "staff-1")).json()
+            assert bought[0]["ref"] in [r["ref"] for r in by_amount["rows"]]
+            assert all(r["amount_cents"] == cents for r in by_amount["rows"])
+            for wrong_query in ("ref=ACC00000001", "ref=PO1", "amount_cents=-1"):
+                assert (await staff(p, "GET", f"{log}?{wrong_query}", "staff-1")).status_code == 422
             csv_text = (
                 await staff(p, "GET", f"{log}/export?type=payout&status=paid", "staff-1")
             ).text

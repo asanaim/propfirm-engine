@@ -77,6 +77,20 @@ def test_tickets_and_a_breach_dispute(database_url: str, valkey_url: str, pg_sch
             queue = await p.call("GET", "/staff/tickets?status=pending", "staff-1", None, STAFF)
             assert [t["tkt"] for t in queue.json()] == ["TKT00000001"]
             assert (await p.call("GET", "/staff/tickets", "u1")).status_code == 403
+
+            # the Ctrl+K search (rule AC06): subject words in any case, or a reference
+            async def found(q: str) -> list[str]:
+                got = await p.call("GET", f"/staff/tickets?q={q}&limit=5", "staff-1", None, STAFF)
+                assert got.status_code == 200, got.text
+                return [t["tkt"] for t in got.json()]
+
+            assert await found("CHART%20does") == ["TKT00000001"]
+            assert await found("tkt00000001") == ["TKT00000001"]
+            assert await found("cif00000001") == ["TKT00000001"]
+            assert await found("chart%25") == []  # % matches only itself
+            assert await found("no%20such") == []
+            too_short = await p.call("GET", "/staff/tickets?q=c", "staff-1", None, STAFF)
+            assert too_short.status_code == 422
             staff = "/staff/tickets/TKT00000001"
             assert (
                 await p.call("POST", f"{staff}/take", "staff-1", None, STAFF)
