@@ -2945,6 +2945,13 @@ a soft fade and a slight scale, on the system's spring-like curve */
   font-size: 0.8rem;
 }
 
+/* the monthly reports (D-15.47): the grounds of a month's denials */
+.proof-months .proof-grounds {
+  margin: 0.25rem 0 0;
+  padding-left: 1rem;
+  font-size: 0.8rem;
+}
+
 .certificate-note {
   margin: 1.5rem 0 0;
   font-size: 0.75rem;

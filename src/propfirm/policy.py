@@ -304,6 +304,7 @@ class SupportPolicy:
 
 
 MAX_PROOF_LIST = 100  # the public payout list is read on every uncached page view
+MAX_PROOF_MONTHS = 36  # monthly transparency reports published at once (D-15.47)
 
 
 @dataclass(frozen=True, slots=True)
@@ -314,13 +315,16 @@ class ProofPolicy:
     or two payouts proves nothing; `show_reserve`: publish reserve coverage
     (the ratio K and its state, never an amount) while coverage is on;
     `list_size`: the public payout list shows the last this many payouts
-    paid in the window (D-15.46), 0 publishes no list."""
+    paid in the window (D-15.46), 0 publishes no list; `report_months`: the
+    monthly transparency report covers this many completed months (D-15.47),
+    0 publishes no report."""
 
     on: bool = True
     window_days: int = 90
     min_payouts: int = 5
     show_reserve: bool = True
     list_size: int = 20
+    report_months: int = 12
 
     def __post_init__(self) -> None:
         for name in ("window_days", "min_payouts"):
@@ -328,6 +332,8 @@ class ProofPolicy:
                 raise PolicyError(f"proof.{name}: at least 1")
         if not 0 <= self.list_size <= MAX_PROOF_LIST:
             raise PolicyError(f"proof.list_size: 0 to {MAX_PROOF_LIST}")
+        if not 0 <= self.report_months <= MAX_PROOF_MONTHS:
+            raise PolicyError(f"proof.report_months: 0 to {MAX_PROOF_MONTHS}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -992,6 +998,7 @@ def _proof(t: _Table) -> ProofPolicy:
         min_payouts=t.integer("min_payouts", 1),
         show_reserve=t.boolean("show_reserve"),
         list_size=t.integer("list_size", 0),
+        report_months=t.integer("report_months", 0),
     )
     t.done()
     return policy

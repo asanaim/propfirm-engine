@@ -120,7 +120,7 @@ def test_a_row_names_the_trader_by_first_name_and_initial_only() -> None:
 
 def test_the_policy_file_publishes_the_page() -> None:
     assert BASE.proof == ProofPolicy(
-        on=True, window_days=90, min_payouts=5, show_reserve=True, list_size=20
+        on=True, window_days=90, min_payouts=5, show_reserve=True, list_size=20, report_months=12
     )
 
 
@@ -143,14 +143,19 @@ def test_the_section_is_checked() -> None:
         "min_payouts": 10,
         "show_reserve": False,
         "list_size": 0,
+        "report_months": 0,
     }
-    assert _with_proof(whole).proof == ProofPolicy(False, 30, 10, False, 0)
+    assert _with_proof(whole).proof == ProofPolicy(False, 30, 10, False, 0, 0)
     with pytest.raises(PolicyError):
         _with_proof(whole | {"window_days": 0})
     with pytest.raises(PolicyError):
         _with_proof(whole | {"list_size": -1})
     with pytest.raises(PolicyError, match="0 to 100"):
         _with_proof(whole | {"list_size": 101})
+    with pytest.raises(PolicyError, match="0 to 36"):
+        _with_proof(whole | {"report_months": 37})
+    with pytest.raises(PolicyError):
+        _with_proof(whole | {"report_months": -1})
     with pytest.raises(PolicyError):
         _with_proof({"on": True})  # every key, or none of the section
     with pytest.raises(PolicyError, match="at least 1"):
@@ -220,6 +225,7 @@ def test_the_page_reads_the_records_and_rounds_against_the_firm() -> None:
         "reserve": None,  # coverage is not configured here: nothing published
         "rule_versions": rule_versions(BASE),
         "payouts": [],
+        "monthly_reports": None,  # no records wired here
     }
     assert paid.listed == [(T0 - 90 * DAY_MS, 20)]
 

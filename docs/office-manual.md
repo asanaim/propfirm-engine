@@ -123,7 +123,7 @@ granted.
 | Reconciliation | settings view | A processor statement matched line by line to orders and payouts; anything unmatched or missing is listed |
 | Books | settings view | The operator ledger: trial balance, and operating expenses proposed by one person and approved by another |
 | Referrals | settings view | The referral ledger: 10% of a referred trader's first paid account, available after the holdback; a clawback is a new entry |
-| Payouts | staff.view | Payout requests: pass (payouts desk, T2+), then authorise (an admin, another person); deny with a reason |
+| Payouts | staff.view | Payout requests: pass (payouts desk, T2+), then authorise (an admin, another person); deny with a reason (for the trader) and a ground (counted in the public monthly report, D-15.47) |
 | Transactions and emails | staff.view | The transaction log (purchases, payouts, refunds, chargebacks and their fees) with filters, totals and CSV export, and the log of emails sent |
 | Payment methods | settings change | Payment and withdrawal methods: limits, charges, instructions and sealed keys; an owner approves every change |
 
