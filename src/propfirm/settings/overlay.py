@@ -77,6 +77,7 @@ from propfirm.settings.price_feeds import (
     price_feeds_from_json,
     price_feeds_json,
 )
+from propfirm.settings.sign_in import SIGN_IN, SignIn, sign_in_from_json, sign_in_json
 from propfirm.settings.site import (
     SITE_MODE,
     SITE_SECTION,
@@ -179,6 +180,7 @@ type Setting = (
     | PriceFeeds
     | Brand
     | Language
+    | SignIn
 )
 
 
@@ -251,6 +253,7 @@ def apply_changes(base: Policy, changes: Iterable[SettingChange]) -> Policy:
                 | TradingNotice()
                 | Brand()
                 | Language()
+                | SignIn()
             ):
                 pass  # not part of the policy: `stand_in_in_force`, `policy_pages`
     access = base.access
@@ -358,6 +361,16 @@ def site_mode(changes: Iterable[SettingChange]) -> SiteMode:
     return out
 
 
+def sign_in_in_force(changes: Iterable[SettingChange]) -> SignIn:
+    """The sign-in ways in force (rule AC26, D-15.44): the latest approved,
+    else all three (each still needs its keys)."""
+    out = SignIn()
+    for change in sorted(changes, key=lambda c: c.id):
+        if isinstance(change.setting, SignIn):
+            out = change.setting
+    return out
+
+
 def public_json(setting: Setting) -> tuple[str, dict[str, Any]]:
     """(kind, value) for any view: a secret shows which one, never its value."""
     if isinstance(setting, MethodSecret):
@@ -438,6 +451,8 @@ def to_json(setting: Setting) -> tuple[str, dict[str, Any]]:
             return BRAND, brand_json(setting)
         case Language():
             return LANGUAGE, language_json(setting)
+        case SignIn():
+            return SIGN_IN, sign_in_json(setting)
         case PolicyPage():
             return POLICY_PAGE, {"slug": setting.slug, "title": setting.title, "body": setting.body}
 
@@ -496,6 +511,8 @@ def from_json(kind: str, value: Mapping[str, Any]) -> Setting:
         return brand_from_json(dict(value))
     if kind == LANGUAGE:
         return language_from_json(value)
+    if kind == SIGN_IN:
+        return sign_in_from_json(value)
     if kind == PRICE_FEEDS:
         return price_feeds_from_json(dict(value))
     if kind == POLICY_PAGE:

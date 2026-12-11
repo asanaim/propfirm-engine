@@ -3,6 +3,7 @@ import { useApi } from "../api/ApiProvider";
 import type { SiteSection } from "../pages/OverviewPage";
 import { useSitePath, useT } from "./Language";
 import { tk } from "../lib/i18n";
+import { setSignInWays } from "../auth/session";
 
 /** Maintenance and registration in force (rule AC17). */
 export interface SiteStatus {
@@ -15,6 +16,8 @@ export interface SiteStatus {
   payouts_delayed_since?: number | null;
   /** Rule AC03: published changes of trading conditions. */
   trading_notices?: TradingNotice[];
+  /** Rule AC26 (D-15.44): the ways traders may sign in. */
+  sign_in?: string[];
 }
 
 export interface TradingNotice {
@@ -42,7 +45,9 @@ export function useSiteStatus(): { status: SiteStatus; pages: Partial<Record<Clo
     let live = true;
     api.get<SiteStatus>("/site/status").then(
       (s) => {
-        if (live) setStatus(s);
+        if (!live) return;
+        setStatus(s);
+        setSignInWays(s.sign_in ?? []);
       },
       () => undefined,
     );

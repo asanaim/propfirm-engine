@@ -36,7 +36,15 @@ interface Method {
 }
 
 /** The switches a settings card shows, by area; null for an area without any. */
-export const SWITCHED = new Set(["maintenance", "offering", "payment", "withdrawal"]);
+export const SWITCHED = new Set(["maintenance", "offering", "payment", "withdrawal", "sign_in"]);
+
+/** The ways traders sign in (AC26, D-15.44), as the switches name them. */
+const SIGN_IN_LABELS: Record<string, string> = { email: "Email and password", google: "Google", apple: "Apple" };
+
+/** The ways left on after one way is switched; the server refuses an empty list. */
+export function signInOn(methods: { id: string; on: boolean }[], id: string, on: boolean): string[] {
+  return methods.filter((m) => (m.id === id ? on : m.on)).map((m) => m.id);
+}
 
 const METHOD_FIELDS = ["kind", "name", "adapter", "enabled", "min_cents", "max_cents", "fixed_charge_cents", "percent_charge", "instructions", "user_fields"];
 
@@ -110,6 +118,13 @@ function useToggles(area: string): { toggles: Toggle[]; change: (t: Toggle) => (
             if (m === undefined) return Promise.reject(new Error("unknown method"));
             return api.put(`/admin/payment-methods/${m.method_id}`, { ...methodBody(m), enabled: !t.on, reason });
           },
+        );
+      }, fail);
+    } else if (area === "sign_in") {
+      api.get<{ methods: { id: string; on: boolean }[] }>("/admin/sign-in").then((r) => {
+        done(
+          r.methods.map((m) => ({ key: m.id, label: SIGN_IN_LABELS[m.id] ?? m.id, on: m.on })),
+          (t) => (reason) => api.put("/admin/sign-in", { on: signInOn(r.methods, t.key, !t.on), reason }),
         );
       }, fail);
     }

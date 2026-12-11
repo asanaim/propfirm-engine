@@ -30,6 +30,10 @@ export function meError(error: unknown): string {
   if (error instanceof ApiError && error.status === 403 && (error.code === "staff_trading_banned" || error.code === "wrong_app")) {
     return "This is a staff login. Staff do not hold accounts here: sign out and use the Office.";
   }
+  if (error instanceof ApiError && error.status === 403 && error.code === "sign_in_method_off") {
+    // rule AC26 (D-15.44): the admins switched this way of signing in off
+    return "This way of signing in is switched off. Sign out and sign in another way.";
+  }
   return error instanceof Error ? error.message : "failed";
 }
 

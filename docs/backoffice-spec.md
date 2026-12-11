@@ -276,8 +276,12 @@ register is in `.env.example`) and the start-up setup job
 sign-in page. A Google sign-in is followed by the authenticator code (flow
 `otp-after-social-sign-in`, recorded as `otp` in the token's amr), so the
 second factor is never skipped. Staff pages hide the button. Without keys
-the button is off. Apple needs the Apple Developer Program and a Keycloak
-extension: not yet.
+the button is off. Sign in with Apple (11 Dec 2026, D-15.44) is built
+switched off: the setup job adds it, with the same authenticator code step,
+only once the Apple extension is installed and the four Apple values are
+set (steps in D-15.44). The Office's "Sign-in options" card switches email,
+Google and Apple on or off, a second person approving; at least one stays
+on, and the API refuses a trader signed in a way that is off.
 
 AC09 statistics (10 Nov 2026), ready for real figures: a `stats` website
 section of up to four figures (such as "$500M+", "140+", "4.8/5"), each

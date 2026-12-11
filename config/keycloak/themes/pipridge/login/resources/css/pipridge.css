@@ -224,7 +224,8 @@ a {
   }
 }
 
-/* Continue with Google (rule AC26; shown only when the firm's keys are set) */
+/* Continue with Google or Apple (rule AC26; each shown only when its keys are set
+   and the admins have it switched on, js/signin.js) */
 #kc-social-providers {
   margin-top: 20px;
 }

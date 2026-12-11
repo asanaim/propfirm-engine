@@ -119,6 +119,7 @@ describe("staff logins (D-14.19)", () => {
     const { ApiError } = await import("../api/client");
     expect(meError(new ApiError(403, "staff_trading_banned", "staff do not hold challenges or trade"))).toMatch(/staff login.*Office/);
     expect(meError(new ApiError(403, "wrong_app", "x"))).toMatch(/Office/);
+    expect(meError(new ApiError(403, "sign_in_method_off", "x"))).toMatch(/switched off.*another way/);
     expect(meError(new ApiError(500, null, "boom"))).toBe("boom");
   });
 

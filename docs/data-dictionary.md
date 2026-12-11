@@ -2024,7 +2024,7 @@ Constraints:
 - unique: `UNIQUE (proposal_id)`
 - foreign key: `FOREIGN KEY (proposal_id) REFERENCES settings.proposals(id)`
 - check: `CHECK (((length(reason) >= 1) AND (length(reason) <= 500)))`
-- check: `CHECK ((kind = ANY (ARRAY['country_gating'::text, 'stage_limits'::text, 'stand_in'::text, 'policy_page'::text, 'site_section'::text, 'payment_method'::text, 'method_secret'::text, 'site_mode'::text, 'notice_template'::text, 'notice_wrapper'::text, 'offering'::text, 'extension'::text, 'trading_notice'::text, 'price_feeds'::text, 'brand'::text, 'language'::text])))`
+- check: `CHECK ((kind = ANY (ARRAY['country_gating'::text, 'stage_limits'::text, 'stand_in'::text, 'policy_page'::text, 'site_section'::text, 'payment_method'::text, 'method_secret'::text, 'site_mode'::text, 'notice_template'::text, 'notice_wrapper'::text, 'offering'::text, 'extension'::text, 'trading_notice'::text, 'price_feeds'::text, 'brand'::text, 'language'::text, 'sign_in'::text])))`
 
 Triggers: `changes_append_only`, `changes_no_truncate`.
 
@@ -2207,7 +2207,7 @@ Constraints:
 
 - primary key: `PRIMARY KEY (id)`
 - check: `CHECK (((length(reason) >= 1) AND (length(reason) <= 500)))`
-- check: `CHECK ((kind = ANY (ARRAY['country_gating'::text, 'stage_limits'::text, 'stand_in'::text, 'policy_page'::text, 'site_section'::text, 'payment_method'::text, 'method_secret'::text, 'site_mode'::text, 'notice_template'::text, 'notice_wrapper'::text, 'offering'::text, 'extension'::text, 'trading_notice'::text, 'price_feeds'::text, 'brand'::text, 'language'::text])))`
+- check: `CHECK ((kind = ANY (ARRAY['country_gating'::text, 'stage_limits'::text, 'stand_in'::text, 'policy_page'::text, 'site_section'::text, 'payment_method'::text, 'method_secret'::text, 'site_mode'::text, 'notice_template'::text, 'notice_wrapper'::text, 'offering'::text, 'extension'::text, 'trading_notice'::text, 'price_feeds'::text, 'brand'::text, 'language'::text, 'sign_in'::text])))`
 
 Triggers: `proposals_append_only`, `proposals_no_truncate`.
 
