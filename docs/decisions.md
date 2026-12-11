@@ -2632,3 +2632,37 @@ person's consent first, and a complaint or a regulator's finding costs more
 than the reach lost; consented readers also respond better. The two
 settings stay in the policy file, so the choice can be changed later
 without new code.
+
+D-15.56, review request after a paid payout (11 Dec 2026; build plan
+section 11, "Review request after a paid payout: a portal notice with the
+link, no reward offered"). The owner asked for the next open plan item,
+choosing where nothing is decided by profit, cost, sustainability and
+consistency with FTMO.
+- Policy `[reviews]`: `url`, the firm's public review page (https, a host
+  and a plain path; no query, fragment or credentials, so the link carries
+  nothing about the trader), `show_days` (14, 1 to 60) and `gap_days` (90,
+  0 to 365). `url` is empty in the policy file, so no trader is asked until
+  an owner sets the page.
+- The portal's home page asks about the trader's most recently paid
+  payout while it was paid within `show_days`. It is a portal notice only:
+  no email and no push (emails only for serious matters, 14 Nov 2026).
+- The notice names the payout's amount, asks for an honest review, good or
+  bad, and says nothing is offered for it. It opens the review page in a
+  new tab or is set aside with "Not now".
+- Either answer is an append-only record, one per payout (migration 50,
+  `review_answers`; the first answer stands). A payout with an answer is
+  never asked about again, and after any answer no new request shows for
+  `gap_days`, so a trader paid often is not asked after every payout.
+- The request is worked out from the payouts and the answers when the
+  portal asks; nothing is written before the trader answers. It is not a
+  marketing message (D-15.54): it offers nothing and shows only in the
+  signed in portal, so the marketing choices do not switch it off.
+- Left open for the owner: which review page to use, and whether to ask
+  every trader whose account ended as well. The large review sites (Google
+  and Trustpilot among them) forbid asking only the customers likely to be
+  pleased, and asking only after a paid payout may be read that way.
+Why: a trader who was just paid is the most likely to write a review, and
+public reviews are the cheapest trust signal a new firm can earn. Nothing is paid or offered, so no review is
+bought and the cost is nil. The pause after each answer keeps the request
+from becoming a nuisance, and an empty page setting keeps it off until the
+owner chooses the site.

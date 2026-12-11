@@ -2134,6 +2134,24 @@
     "title": "ReserveMoveDecision",
     "type": "object"
    },
+   "ReviewAnswerBody": {
+    "additionalProperties": false,
+    "properties": {
+     "answer": {
+      "enum": [
+       "opened",
+       "dismissed"
+      ],
+      "title": "Answer",
+      "type": "string"
+     }
+    },
+    "required": [
+     "answer"
+    ],
+    "title": "ReviewAnswerBody",
+    "type": "object"
+   },
    "ReviewBody": {
     "additionalProperties": false,
     "properties": {
@@ -8401,6 +8419,124 @@
      }
     },
     "summary": "My Retakes"
+   }
+  },
+  "/me/review-request": {
+   "get": {
+    "description": "The review request the portal shows me now (D-15.56): my most\nrecently paid payout and the firm's review page, or `request` null.\nNull while the firm has set no review page, once I answered for that\npayout, and for a while after any answer.",
+    "operationId": "my_review_request_me_review_request_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Review Request Me Review Request Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Review Request"
+   }
+  },
+  "/me/review-request/{po}": {
+   "post": {
+    "description": "Record that I opened the review page or dismissed the request\nfor this paid payout of mine; the first answer stands.",
+    "operationId": "answer_review_request_me_review_request__po__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "po",
+      "required": true,
+      "schema": {
+       "pattern": "^PO[0-9]{8}$",
+       "title": "Po",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReviewAnswerBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Answer Review Request Me Review Request  Po  Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Answer Review Request"
    }
   },
   "/me/statements": {

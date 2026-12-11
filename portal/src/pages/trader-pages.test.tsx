@@ -5,7 +5,7 @@ import type { Me } from "../api/types";
 import { captureRef, clearRef, storedRef } from "../lib/referral";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { BillingPage, gainText, identityState, InvoicePage, LeaderboardPage, MarketingSwitch, ProfilePage, PushSwitch, StatementSwitch, TestimonialCard } from "./TraderPages";
-import { MarketingNotices } from "./OverviewPage";
+import { MarketingNotices, ReviewNotice } from "./OverviewPage";
 import { PushDenied, type PushAddress, type PushBrowser } from "../lib/push";
 import { PartnerPage } from "./PartnerPage";
 
@@ -284,6 +284,39 @@ describe("staff logins (D-14.19)", () => {
       await new Promise((done) => setTimeout(done, 10));
     });
     expect(screen.queryByText("New Lite size")).not.toBeInTheDocument();
+  });
+
+  it("asks for an honest review after a paid payout and records the answer", async () => {
+    const request = { po: "PO00000004", paid_at: 0, amount_cents: 125_000, url: "https://www.trustpilot.com/evaluate/pipridge.com" };
+    const fetcher = fakeFetch([
+      ["GET", "/me/review-request", 200, { request }],
+      ["POST", "/me/review-request/PO00000004", 200, { po: "PO00000004", answer: "dismissed", recorded: true }],
+    ]);
+    renderWith(<ReviewNotice />, fakeAuth(), fetcher);
+    expect(await screen.findByText("Your payout of $1,250.00 was paid.")).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is offered for it/)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Write a review" });
+    expect(link).toHaveAttribute("href", request.url);
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await userEvent.click(screen.getByRole("button", { name: "Not now" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Your payout of $1,250.00 was paid.")).not.toBeInTheDocument();
+    });
+    const post = fetcher.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(post?.[0]).toBe("/api/me/review-request/PO00000004");
+    expect(JSON.parse(post?.[1]?.body as string)).toEqual({ answer: "dismissed" });
+  });
+
+  it("shows no review request when there is none", async () => {
+    const fetcher = fakeFetch([["GET", "/me/review-request", 200, { request: null }]]);
+    const { container } = renderWith(<ReviewNotice />, fakeAuth(), fetcher);
+    await waitFor(() => {
+      expect(fetcher).toHaveBeenCalled();
+    });
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 10));
+    });
+    expect(container).toBeEmptyDOMElement();
   });
 
   const KEY = "B" + "A".repeat(86);

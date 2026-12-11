@@ -1648,6 +1648,25 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        50,
+        """
+        -- plan section 11, line 4, D-15.56: the trader's answer to the
+        -- review request shown after a paid payout, one per payout: they
+        -- opened the review page or dismissed the request. No reward is
+        -- offered, so none is recorded
+        CREATE TABLE {s}.review_answers (
+            po text PRIMARY KEY REFERENCES {s}.payouts (po),
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            answer text NOT NULL CHECK (answer IN ('opened', 'dismissed')),
+            ts bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.review_answers (cif, ts);
+        CREATE TRIGGER review_answers_append_only BEFORE UPDATE OR DELETE
+            ON {s}.review_answers FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

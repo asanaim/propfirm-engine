@@ -93,6 +93,7 @@ from propfirm.customers.reconciliation import Reconciliations
 from propfirm.customers.referrals import Referrals
 from propfirm.customers.request_rate import RequestRate
 from propfirm.customers.reserve import Evaluations, Reserve, limits
+from propfirm.customers.reviews import ReviewRequests
 from propfirm.customers.risk_sync import RiskSync
 from propfirm.customers.scaling import Scaling
 from propfirm.customers.sign_ins import SignIns
@@ -558,6 +559,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             SiteContact(settings),
         )
         marketing = Marketing(pool, config.customer_schema, settings, config.public_url)
+        reviews = ReviewRequests(pool, config.customer_schema, settings)
         claims = Claims(pool, config.customer_schema)
         support = Support(pool, config.customer_schema, settings, live)
         statements = Statements(pool, config.customer_schema, live, settings)
@@ -730,6 +732,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             subscribers=subscribers,
             newsletter=newsletter,
             marketing=marketing,
+            reviews=reviews,
             erasures=erasures,
             claims=claims,
             proof=Proof(pool, config.customer_schema),

@@ -252,6 +252,57 @@ export function MarketingNotices() {
   );
 }
 
+/** A request for a review after a paid payout (D-15.56): the firm's review
+page, the same for every trader, with nothing about the trader in it. */
+export interface ReviewRequest {
+  po: string;
+  paid_at: number;
+  amount_cents: number;
+  url: string;
+}
+
+/** The review request on the home page (plan section 11, line 4; D-15.56):
+shown after a payout is paid, honest reviews asked for, nothing offered.
+Opening the page or choosing "Not now" is recorded, so it is not asked
+again for that payout. */
+export function ReviewNotice() {
+  const t = useT();
+  const api = useApi();
+  const [request, setRequest] = useState<ReviewRequest | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.get<{ request: ReviewRequest | null }>("/me/review-request").then(
+      ({ request: r }) => {
+        if (live && r && typeof r.url === "string" && r.url.startsWith("https://")) setRequest(r);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  if (request === null) return null;
+  const answer = (value: "opened" | "dismissed") => {
+    // after the click, so the review page still opens from the link
+    window.setTimeout(() => setRequest(null), 0);
+    api.post(`/me/review-request/${request.po}`, { answer: value }).catch(() => undefined);
+  };
+  return (
+    <Notice tone="info">
+      <strong>{t("Your payout of {amount} was paid.", { amount: formatCents(request.amount_cents) })}</strong>
+      <p>{t("Would you tell other traders how it went? An honest review helps them, good or bad. Nothing is offered for it.")}</p>
+      <p>
+        <a className="button" href={request.url} target="_blank" rel="noopener noreferrer" onClick={() => answer("opened")}>
+          {t("Write a review")}
+        </a>{" "}
+        <button type="button" className="button button-secondary" onClick={() => answer("dismissed")}>
+          {t("Not now")}
+        </button>
+      </p>
+    </Notice>
+  );
+}
+
 /** The signed-in home: the next thing to do, each account at a glance, the
 next restricted releases. */
 function Home({ me, mfa }: { me: Me; mfa: boolean }) {
@@ -288,6 +339,7 @@ function Home({ me, mfa }: { me: Me; mfa: boolean }) {
       {!mfa && (
         <Notice tone="info">{t("Two-factor authentication is off for this sign-in. {link} before you request a payout.", { link: <Link href="/security">{t("Turn it on")}</Link> })}</Notice>
       )}
+      <ReviewNotice />
       <MarketingNotices />
       <div className="home-grid">
         <section aria-labelledby="accounts-title">

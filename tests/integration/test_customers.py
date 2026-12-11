@@ -59,6 +59,7 @@ from propfirm.customers.reconciliation import Reconciliations
 from propfirm.customers.referrals import Referrals
 from propfirm.customers.request_rate import RequestRate
 from propfirm.customers.reserve import Evaluations, Reserve, limits
+from propfirm.customers.reviews import ReviewRequests
 from propfirm.customers.risk_sync import RiskSync
 from propfirm.customers.scaling import Scaling
 from propfirm.customers.sign_ins import SignIns
@@ -157,6 +158,7 @@ class Platform:
     statements: Statements | None = None  # the weekly account statement (D-15.10)
     newsletter: Newsletter | None = None  # newsletter campaigns (D-15.2)
     marketing: Marketing | None = None  # marketing messages and choices (D-15.54)
+    reviews: ReviewRequests | None = None  # review request after a paid payout (D-15.56)
     push: Pushes | None = None  # browser notifications (AC12, D-15.42)
     push_sender: SandboxPushSender | None = None  # what push would have sent
     staff_push: StaffPushes | None = None  # the Office's browser notifications (D-15.43)
@@ -329,6 +331,7 @@ async def platform(
         SiteContact(settings),
     )
     marketing = Marketing(pool, config.customer_schema, settings, "https://pipridge.test")
+    reviews = ReviewRequests(pool, config.customer_schema, settings)
     claims = Claims(pool, config.customer_schema)
     support = Support(pool, config.customer_schema, settings, live)
     statements = Statements(pool, config.customer_schema, live, settings)
@@ -399,6 +402,7 @@ async def platform(
         stale=stale,
         newsletter=newsletter,
         marketing=marketing,
+        reviews=reviews,
         captcha=fake_captcha,
         erasures=erasures,
         claims=claims,
@@ -533,6 +537,7 @@ async def platform(
             stale=stale,
             newsletter=newsletter,
             marketing=marketing,
+            reviews=reviews,
             push=deps.push,
             push_sender=push_sender,
             staff_push=deps.staff_push,
@@ -722,7 +727,7 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == list(range(1, 50))
+            assert await migrate(conn, schema) == list(range(1, 51))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
