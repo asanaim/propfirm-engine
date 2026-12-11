@@ -84,16 +84,20 @@ def test_account_sharing(database_url: str, valkey_url: str, pg_schema: str) -> 
             # address; the detector's window with its counts and limits
             file = (await staff(p, "GET", "/staff/traders/CIF00000001")).json()
             history = file["sign_ins"]
-            assert len(history) == 4
+            # the four above, then the two wallet change sign ins, sent with
+            # no device id and no location headers (one browser: its agent)
+            assert len(history) == 6
             assert set(history[0]) == {"at", "device", "sign_in_country", "place"}
             assert [h["at"] for h in history] == sorted((h["at"] for h in history), reverse=True)
-            assert (history[0]["sign_in_country"], history[0]["place"]) == ("IN", "28.6, 77.2")
+            assert [(h["sign_in_country"], h["place"]) for h in history[:2]] == [(None, None)] * 2
+            assert history[0]["device"] == history[1]["device"]
+            assert (history[2]["sign_in_country"], history[2]["place"]) == ("IN", "28.6, 77.2")
             assert (history[-1]["sign_in_country"], history[-1]["place"]) == ("BD", "23.8, 90.4")
             assert all(len(h["device"]) == 8 for h in history)
-            assert len({h["device"] for h in history}) == 4
+            assert len({h["device"] for h in history}) == 5
             window = file["sign_in_window"]
             assert window["recorded"] is True and window["days"] == 7
-            assert (window["sign_ins"], window["devices"], window["countries"]) == (4, 4, 2)
+            assert (window["sign_ins"], window["devices"], window["countries"]) == (6, 5, 2)
             assert (window["max_devices"], window["max_countries"]) == (3, 3)
             assert window["since"] == clock() - 7 * 86_400_000
 

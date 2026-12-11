@@ -199,10 +199,11 @@ class TraderDirectory:
         s = self._s
         rows = await self._pool.fetch(
             f"SELECT at, CASE WHEN device LIKE 'erased:%' THEN device "
-            f"ELSE left(device, {DEVICE_CHARS}) END AS device, country, lat, lon "
+            f"ELSE left(device, $3) END AS device, country, lat, lon "
             f"FROM {s}.sign_ins WHERE cif = $1 ORDER BY at DESC, device LIMIT $2",
             cif,
             limit,
+            DEVICE_CHARS,
         )
         window = await self._pool.fetchrow(
             f"SELECT count(*) AS sign_ins, count(DISTINCT device) AS devices, "
