@@ -118,6 +118,7 @@ from propfirm.customers.leaderboard import Leaderboard
 from propfirm.customers.liability import Claim, Desk, Liabilities
 from propfirm.customers.lifecycle import Lifecycle
 from propfirm.customers.lifecycle_store import DecisionError, ProgressionRecord
+from propfirm.customers.loss_warnings import with_warnings
 from propfirm.customers.networks import NETWORKS
 from propfirm.customers.newsletter import CampaignRefused, Newsletter
 from propfirm.customers.onboarding_store import OnboardingRecord, OnboardingStateError
@@ -184,6 +185,7 @@ from propfirm.policy import (
     SharingPolicy,
     StaffPolicy,
     TradingPolicy,
+    WarningsPolicy,
     all_sizes,
     check_catalogue,
     instant_funding,
@@ -1923,6 +1925,12 @@ async def _policy(deps: Deps) -> Policy:
     if deps.policy is None:
         raise HTTPException(status_code=503, detail="policy not loaded")
     return await deps.policy.current()
+
+
+async def _warnings(deps: Deps) -> WarningsPolicy:
+    """The early warnings in force (D-15.48); their defaults while no policy
+    is loaded, since they only shape a notice."""
+    return WarningsPolicy() if deps.policy is None else (await deps.policy.current()).warnings
 
 
 def _lifecycle(deps: Deps) -> Lifecycle:
@@ -4047,6 +4055,7 @@ def create_app(
         await _may_read(deps, me, account_id)
         if await deps.live.account(account_id) is None:
             raise HTTPException(status_code=404, detail="unknown account")
+        warn = await _warnings(deps)
 
         async def events() -> AsyncIterator[str]:
             sent: dict[str, str] = {}
@@ -4054,8 +4063,9 @@ def create_app(
             while time.monotonic() - started < deps.stream_max_s:
                 if await request.is_disconnected():
                     return
+                live = await deps.live.account(account_id)
                 found = {
-                    "account": await deps.live.account(account_id),
+                    "account": None if live is None else with_warnings(live, warn),
                     "quotes": await deps.live.quotes(),
                 }
                 for name, value in found.items():
@@ -4079,7 +4089,7 @@ def create_app(
         found = await deps.live.account(account_id)
         if found is None:
             raise HTTPException(status_code=404, detail="unknown account")
-        return found
+        return with_warnings(found, await _warnings(deps))
 
     @app.get("/accounts/{account_id}/payout")
     async def payout(deps: D, me: Me, account_id: Ident) -> dict[str, Any]:

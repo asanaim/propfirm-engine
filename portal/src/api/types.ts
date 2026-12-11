@@ -292,6 +292,20 @@ export interface LiveAccount {
   pending_orders: LivePendingOrder[];
   trailing_orders: LiveTrailingOrder[];
   engine_ts: number;
+  loss_warnings?: LossWarnings | null; // absent from older servers; null when switched off
+}
+
+/** One loss limit's early warning: share used (rounded down) and the warning level reached. */
+export interface LossWarning {
+  used_percent: number;
+  level: number | null;
+}
+
+/** Early warnings before a breach (D-15.48): a portal notice only. */
+export interface LossWarnings {
+  levels: number[];
+  daily: LossWarning;
+  max: LossWarning;
 }
 
 export interface Quote {

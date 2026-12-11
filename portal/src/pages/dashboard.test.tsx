@@ -1,7 +1,7 @@
 import { screen, within, waitFor } from "@testing-library/react";
 import type { LiveAccount } from "../api/types";
 import { fakeAuth, renderWith } from "../test-utils";
-import { AccountPage, ResetCard } from "./AccountPage";
+import { AccountPage, LossWarnings, ResetCard } from "./AccountPage";
 import { RulesPage } from "./RulesPage";
 
 const chart = vi.hoisted(() => ({
@@ -316,4 +316,39 @@ it("tells an older Instant account that its floor is set again after a payout", 
   expect(
     await screen.findByText(/After a payout the floor is set again/),
   ).toBeInTheDocument();
+});
+
+it("warns before a breach at the levels the server reports", () => {
+  const warned: LiveAccount = {
+    ...ACCOUNT,
+    loss_warnings: {
+      levels: [50, 75, 90],
+      daily: { used_percent: 92, level: 90 },
+      max: { used_percent: 61, level: 50 },
+    },
+  };
+  renderWith(<LossWarnings account={warned} />, fakeAuth(), vi.fn());
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    "Daily loss limit: 92 % used. The account is breached at 100 %.",
+  );
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "Maximum loss limit: 61 % used. The account is breached at 100 %.",
+  );
+});
+
+it("shows no early warning below the first level or when the server sends none", () => {
+  const calm: LiveAccount = {
+    ...ACCOUNT,
+    loss_warnings: {
+      levels: [50, 75, 90],
+      daily: { used_percent: 49, level: null },
+      max: { used_percent: 10, level: null },
+    },
+  };
+  const { container } = renderWith(<LossWarnings account={calm} />, fakeAuth(), vi.fn());
+  expect(container.textContent).toBe("");
+  const older = renderWith(<LossWarnings account={ACCOUNT} />, fakeAuth(), vi.fn());
+  expect(older.container.textContent).toBe("");
+  const off = renderWith(<LossWarnings account={{ ...ACCOUNT, loss_warnings: null }} />, fakeAuth(), vi.fn());
+  expect(off.container.textContent).toBe("");
 });
