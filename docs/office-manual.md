@@ -163,6 +163,7 @@ says so), and the proposer may withdraw it until then.
 | Website | settings change | The public site's sections, the home page's questions and answers and the About and payouts pages included: edit, see it filled, propose. Figures come from product data, never typed. Also the identity check texts, search and link previews, and the maintenance and registration closed pages |
 | Subscribers | settings view | Newsletter subscribers with their consent records (double opt in, the wording each saw); CSV of the confirmed list |
 | Newsletter | settings view | One person proposes a campaign, another approves; it goes to every confirmed subscriber, a batch a minute |
+| Marketing messages | settings view | One person proposes an offer (title, text, the portal page it opens), another approves; it shows on traders' home page and goes by push to those whose choice is on; email only if the policy switch is on |
 | Notification templates | settings change | The wording of each email and the wrapper around them all |
 | Policy pages | settings change | Terms, privacy and other policies: an owner proposes a new version, the other owner approves, traders accept it again |
 

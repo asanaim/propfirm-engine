@@ -300,21 +300,19 @@ class Marketing:
         for the channel is on; for push, only those with a browser on."""
         s = self._s
         default = wanted(channel, None, policy)
-        browsers = (
-            f"AND EXISTS (SELECT 1 FROM {s}.push_subscriptions p WHERE p.cif = c.cif "
-            f"AND p.endpoint <> 'erased' AND NOT EXISTS (SELECT 1 FROM "
-            f"{s}.push_subscription_ends e WHERE e.psb = p.psb)) "
-            if channel == "push"
-            else ""
-        )
         rows = await conn.fetch(
             f"SELECT c.cif, c.email FROM {s}.cif c "
             f"WHERE c.status = 'registered' AND c.subject NOT LIKE 'erased:%' "
             f"AND coalesce((SELECT m.wanted FROM {s}.marketing_choices m "
             f"WHERE m.cif = c.cif AND m.channel = $1 ORDER BY m.id DESC LIMIT 1), $2) "
-            f"{browsers}ORDER BY c.cif",
+            # push goes only to traders with a browser subscribed and not ended
+            f"AND (NOT $3 OR EXISTS (SELECT 1 FROM {s}.push_subscriptions p "
+            f"WHERE p.cif = c.cif AND p.endpoint <> 'erased' AND NOT EXISTS ("
+            f"SELECT 1 FROM {s}.push_subscription_ends e WHERE e.psb = p.psb))) "
+            f"ORDER BY c.cif",
             channel,
             default,
+            channel == "push",
         )
         return [(str(r["cif"]), str(r["email"])) for r in rows]
 
