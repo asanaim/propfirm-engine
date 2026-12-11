@@ -14,6 +14,13 @@ money amount or a percentage is refused.
 AC07 (11 Dec 2026, D-15.38): the home page's questions and answers are a
 section too, up to twenty, each answer up to a thousand characters.
 
+AC07 (11 Dec 2026, D-15.40): the About page and the payouts page
+(`/about`, `/how-payouts-work`) are two more sections, each a heading, a
+lead and up to ten items. Their own words are here (`BUILT_IN`), with
+figures as tokens, so the site, the text written for search engines, the
+editor's starting form and the translators all read one copy, and the
+figures are filled the same way as in approved text.
+
 AC17 (8 Nov 2026): the maintenance page and the registration closed page
 are two more sections, each with a title, a message and an optional image
 (a path on the site: the site's content security policy loads images only
@@ -55,7 +62,8 @@ class Shape:
 
 # a public page of the portal (review D10)
 PUBLIC_PATH = re.compile(
-    r"^/(shop|tools(/(symbols|reset|simulator))?|legal/[a-z0-9][a-z0-9-]{0,39})?$"
+    r"^/(shop|about|how-payouts-work|tools(/(symbols|reset|simulator))?"
+    r"|legal/[a-z0-9][a-z0-9-]{0,39})?$"
 )
 ROBOTS = re.compile(r"^(index|noindex)$")
 EMAIL = re.compile(r"^[^@\s]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
@@ -68,6 +76,11 @@ SECTIONS: dict[str, Shape] = {
     # home page; each answer's figures are tokens (AC08). No items: the
     # site's own questions are shown.
     "faq": Shape({"heading": 80}, {"question": 150, "answer": 1000}, 20),
+    # rule AC07 (11 Dec 2026, D-15.40): the About page and the payouts page,
+    # each a heading, a lead and its items; figures are tokens (AC08). Until
+    # text is approved the site shows its own words (`BUILT_IN`).
+    "about": Shape({"heading": 80, "lead": 600}, {"title": 80, "text": 1000}, 10),
+    "payouts": Shape({"heading": 80, "lead": 600}, {"title": 80, "text": 1000}, 10),
     # rule AC15 (10 Nov 2026): identity checks run at the provider (document
     # and selfie); staff edit only the words traders see at each state
     "kyc": Shape(
@@ -440,3 +453,96 @@ def round_down_money(cents: int) -> str:
     ($12,345.67 -> "$12,000+")."""
     figure = round_down_figure(cents // 100)
     return "" if figure == "" else f"${figure}"
+
+
+# The site's own words for the About and payouts pages (AC07, D-15.40),
+# shown until text is approved. They pass the same checks as approved text:
+# every figure is a token, filled from the policy in force when read. They
+# claim only what the engine enforces whatever the switches: identity checked
+# before a funded account opens (AC15, AC16), staff checking every payout
+# before it is sent, two people on every change of rules, prices or website
+# (AC00, locked on by AC16), accounts keeping the rules they were bought
+# under and notice before a trading condition changes (AC03), and USDT as
+# the only payout destination stored today (D-14.25).
+BUILT_IN: dict[str, SiteSection] = {
+    "about": SiteSection(
+        "about",
+        {
+            "heading": "About us",
+            "lead": "We are a proprietary trading firm. We give traders a way to prove their "
+            "skill on a simulated account and to be paid a share of the profit they make, "
+            "without risking their own money beyond the challenge fee.",
+        },
+        (
+            {
+                "title": "What we do",
+                "text": "You choose a challenge and trade it on a simulated account at real "
+                "market prices. Pass the evaluation and you trade a funded account, also "
+                "simulated, and are paid a share of its profit.",
+            },
+            {
+                "title": "Rules you can read first",
+                "text": "Every challenge shows its profit target and loss limits before you "
+                "buy, and an account keeps the rules it was bought under. We announce a "
+                "change to trading conditions before it applies.",
+            },
+            {
+                "title": "Two people on every change",
+                "text": "Every change to our rules, prices and website is proposed by one of "
+                "our staff and approved by a second, never by one person alone.",
+            },
+            {
+                "title": "Your identity",
+                "text": "Before a funded account opens, we check your identity with our "
+                "verification provider: a photo ID and a selfie.",
+            },
+        ),
+    ),
+    "payouts": SiteSection(
+        "payouts",
+        {
+            "heading": "How payouts work",
+            "lead": "On a funded account you are paid a share of the profit you make: "
+            "{max_split} to start, and up to {scaled_split} once your account is scaled up. "
+            "Each challenge shows its own split before you buy.",
+        },
+        (
+            {
+                "title": "When you can request one",
+                "text": "Your first payout can be requested {first_payout_days} days after "
+                "your first trade on the funded account. After that you can request one "
+                "every {payout_interval_days} days.",
+            },
+            {
+                "title": "How much",
+                "text": "A payout is your share of the profit made since your last payout, "
+                "and it must come to at least {payout_minimum}.",
+            },
+            {
+                "title": "What else is checked",
+                "text": "Your Payouts page shows whether you can request a payout now and, if "
+                "not, which condition is still open, such as the trading days your account "
+                "needs.",
+            },
+            {
+                "title": "Who checks it",
+                "text": "Our staff check every payout request before it is sent.",
+            },
+            {
+                "title": "How it is sent",
+                "text": "It is sent in USDT to the payout wallet you add on your Payouts page.",
+            },
+            {
+                "title": "If a payout is held",
+                "text": "A payout can be held for review. Your Payouts page shows where each "
+                "request stands.",
+            },
+        ),
+    ),
+}
+
+
+def with_built_in(sections: Mapping[str, SiteSection]) -> dict[str, SiteSection]:
+    """The approved sections, with the site's own words for a page section
+    (`BUILT_IN`) that has no approved text yet."""
+    return {**BUILT_IN, **sections}

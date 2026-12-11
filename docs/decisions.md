@@ -2012,3 +2012,35 @@ staff the same evidence the sharing alert was raised on, and
 backs an answer to a dispute about a void for sharing. Not covered: failed
 sign in attempts, which only Keycloak sees. Staff only: nothing changes for
 traders, and no cost is added.
+
+D-15.40, the About and payouts pages (11 Dec 2026; rule AC07, build plan
+Table B). D-15.38 left these two pages open: the portal had neither. They
+are now two public pages, each drawn from one website section and edited
+and approved like the others:
+- Addresses `/about` and `/how-payouts-work`. Not `/payouts`: that is the
+  trader's own payouts page, behind sign in and kept out of search
+  (robots.txt `Disallow: /payouts` matches every address that starts so).
+- Each is a heading (at most 80 characters), a lead (600) and up to ten
+  items, each a title (80) and a text (1,000). Ten keeps a page short
+  enough to read on a phone.
+- The site's own words for both pages are in the engine (`BUILT_IN` in
+  `settings/site.py`), not in the portal, so the portal, the text written
+  for search engines (AC11), the editor's starting form and the Translate
+  screen (AC18) all read one copy. They pass the same checks as approved
+  text, so every figure is a token: the payouts page names the split, the
+  scaled split, the first payout's wait, the interval and the minimum by
+  token, filled from the products and policy in force.
+- They claim only what the engine enforces whatever the switches: identity
+  checked before a funded account opens, staff checking every payout
+  before it is sent, two people on every change of rules, prices or
+  website, an account keeping the rules it was bought under, notice before
+  a trading condition changes, and USDT as the payout destination (the only
+  one stored today, D-14.25). A held payout is described without a reason
+  (no tipping off).
+- Until text is approved the pages show their own words; approving one
+  page replaces that page only. Both are in the sitemap, linked from the
+  footer and shown signed in or not. The Office's Website screen has a part
+  of its own for them.
+Why: FTMO and the other leading firms publish an About page and a payout
+explainer; a buyer reads the payout terms before paying, and support is
+asked these questions daily. No cost, key or provider is added.

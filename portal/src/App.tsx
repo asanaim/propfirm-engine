@@ -5,6 +5,7 @@ import { Layout } from "./components/Layout";
 import { Loading, Notice } from "./components/ui";
 import { OverviewPage } from "./pages/OverviewPage";
 import { ShopPage } from "./pages/ShopPage";
+import { INFO_PAGES, InfoPage } from "./pages/InfoPages";
 import { PolicyPage } from "./pages/PolicyPages";
 import { setPrepare, usePath } from "./router";
 import { useApi } from "./api/ApiProvider";
@@ -212,6 +213,15 @@ export function App() {
         <Suspense fallback={<Waiting />}>
           <VerifyPage key={verify} code={verify} />
         </Suspense>
+      </Layout>
+    );
+  }
+  const info = INFO_PAGES[path];
+  if (info !== undefined) {
+    // the About and payouts pages are public: shown signed in or not (D-15.40)
+    return (
+      <Layout>
+        <InfoPage key={info} section={info} />
       </Layout>
     );
   }

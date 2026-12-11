@@ -5798,7 +5798,7 @@
   },
   "/admin/site": {
    "get": {
-    "description": "For the editor: each section's fields and items, the approved text\n(with tokens, not filled), each token's value now, and the site's own\nwords of a section where the editor starts from them (the questions,\nD-15.38).",
+    "description": "For the editor: each section's fields and items, the approved text\n(with tokens, not filled), each token's value now, and the site's own\nwords of a section where the editor starts from them (the questions,\nD-15.38; the About and payouts pages, D-15.40).",
     "operationId": "admin_site_admin_site_get",
     "parameters": [
      {
@@ -8860,7 +8860,7 @@
   },
   "/site": {
    "get": {
-    "description": "The home page text approved for each section (sections not edited\nare absent: the site keeps its own wording), with every product figure\nfilled from the products and policy in force (public). With `lang`, a\nlanguage switched on, each text with an approved translation is\nshown translated (rule AC18); figures are filled after.",
+    "description": "The home page text approved for each section (sections not edited\nare absent: the site keeps its own wording; the About and payouts\npages' own words are served here, D-15.40), with every product figure\nfilled from the products and policy in force (public). With `lang`, a\nlanguage switched on, each text with an approved translation is\nshown translated (rule AC18); figures are filled after.",
     "operationId": "site_site_get",
     "parameters": [
      {

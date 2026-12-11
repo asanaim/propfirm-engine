@@ -10,8 +10,9 @@ the API, for every page it serves, for:
   entry per public page, each empty field falling back to the site wide
   one (AC11);
 - the page's text: the home page, the challenges with their figures, the
-  tools, and each policy page, written into the page before any script
-  runs. The app then draws over it as before.
+  tools, the About and payouts pages (D-15.40), and each policy page,
+  written into the page before any script runs. The app then draws over
+  it as before.
 
 and serves a sitemap of the public pages and a robots.txt. Everything put
 into HTML is escaped here. Pages behind sign-in get `noindex` and no text.
@@ -35,6 +36,15 @@ PAGES: dict[str, tuple[str, str]] = {
         "Challenges and prices | pipridge",
         "Each pipridge challenge with its account sizes, prices, profit targets and loss limits.",
     ),
+    "/about": (
+        "About us | pipridge",
+        "Who we are and how we work: simulated evaluations, funded accounts and two people "
+        "on every decision.",
+    ),
+    "/how-payouts-work": (
+        "How payouts work | pipridge",
+        "When a funded trader can request a payout, how much, who approves it and how it is sent.",
+    ),
     "/tools": (
         "Trading calculators | pipridge",
         "Free position size, pip value, margin and profit calculators for every symbol.",
@@ -55,6 +65,8 @@ PAGES: dict[str, tuple[str, str]] = {
 }
 LEGAL = "/legal/"
 SITE_NAME = "pipridge"
+# a public page drawn from one website section (D-15.40): path -> section
+SECTION_PAGES = {"/about": "about", "/how-payouts-work": "payouts"}
 
 # the portal's built-in wording (OverviewPage.tsx), used when a section has
 # no approved text
@@ -223,6 +235,20 @@ def _products(products: Sequence[ProductText]) -> str:
     return "".join(out)
 
 
+def _section_page(path: str, site: Mapping[str, object]) -> str:
+    """A page that is one website section: its heading, lead and items, as
+    the site shows them (approved text, else the site's own words)."""
+    fields, items = _section(site, SECTION_PAGES[path])
+    heading = fields.get("heading") or PAGES[path][0].split(" | ")[0]
+    lead = fields.get("lead")
+    return (
+        f'<main class="prerendered"><h1>{_e(heading)}</h1>'
+        + (f"<p>{_e(lead)}</p>" if lead else "")
+        + "".join(f"<h2>{_e(i.get('title', ''))}</h2><p>{_e(i.get('text', ''))}</p>" for i in items)
+        + "</main>"
+    )
+
+
 def body_html(
     path: str,
     site: Mapping[str, object],
@@ -249,6 +275,8 @@ def body_html(
             "<p>Pass the evaluation, then trade a funded account and keep most of the profit.</p>"
             f"{_products(products)}</main>"
         )
+    if path in SECTION_PAGES:
+        return _section_page(path, site)
     if path.startswith("/tools"):
         title, description = PAGES[path]
         return (

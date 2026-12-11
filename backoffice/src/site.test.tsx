@@ -87,11 +87,47 @@ describe("the questions traders ask (rule AC07, D-15.38)", () => {
   });
 });
 
+describe("the About and payouts pages (rule AC07, D-15.40)", () => {
+  it("has a part of its own that starts from the site's own words", async () => {
+    const editor: SiteEditor = {
+      shapes: {
+        about: { fields: { heading: 80, lead: 600 }, items: { title: 80, text: 1000 }, max_items: 10 },
+        payouts: { fields: { heading: 80, lead: 600 }, items: { title: 80, text: 1000 }, max_items: 10 },
+      },
+      sections: {},
+      tokens: { max_split: "80%" },
+      mode: { maintenance: false, registration_open: true },
+      defaults: {
+        about: { section: "about", fields: { heading: "About us", lead: "We fund traders." }, items: [] },
+        payouts: { section: "payouts", fields: { heading: "How payouts work", lead: "{max_split} to start." }, items: [{ title: "Who approves it", text: "Two people." }] },
+      },
+    };
+    const api: Api = {
+      get: <T,>() => Promise.resolve(editor as T),
+      post: () => Promise.reject(new Error("no")),
+      put: () => Promise.reject(new Error("no")),
+    };
+    render(
+      <AdminContext dataProvider={testDataProvider()}>
+        <BackOfficeContext.Provider value={{ api, manager: {} as UserManager }}>
+          <SiteEditorPage start="pages" />
+        </BackOfficeContext.Provider>
+      </AdminContext>,
+    );
+    expect(await screen.findByText("About page (/about, up to 10 items)")).toBeInTheDocument();
+    expect(screen.getByText("How payouts work page (/how-payouts-work, up to 10 items)")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("About us")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("Who approves it")).toBeInTheDocument();
+    expect(screen.getByText("Shows: 80% to start.")).toBeInTheDocument();
+  });
+});
+
 describe("the website screen's parts", () => {
   it("opens the part a link names, content by default", async () => {
     const { partOf } = await import("./Site");
     expect(partOf("seo")).toBe("seo");
     expect(partOf("maintenance")).toBe("maintenance");
+    expect(partOf("pages")).toBe("pages");
     expect(partOf(null)).toBe("content");
     expect(partOf("nonsense")).toBe("content");
   });

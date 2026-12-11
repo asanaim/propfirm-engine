@@ -145,6 +145,28 @@ def test_the_endpoints_serve_what_editors_approved() -> None:
     assert "/shop<" not in sitemap and "/tools<" in sitemap
     shop = api("GET", "/seo/body?path=/shop", signed_in=False, **kw).text
     assert "Lite" in shop and "Classic" not in shop  # only what is on sale
+    payouts = api("GET", "/seo/body?path=/how-payouts-work", signed_in=False, **kw).text
+    assert "<h1>How payouts work</h1>" in payouts and "{" not in payouts  # figures filled
+    assert "/about<" in sitemap and "/how-payouts-work<" in sitemap
     odd = api("GET", "/seo/head?path=/x%20y", signed_in=False, **kw)
     assert odd.status_code == 200 and 'content="noindex"' in odd.text  # never an error
     assert "Disallow: /api/" in api("GET", "/robots.txt", signed_in=False, **kw).text
+
+
+def test_the_about_and_payouts_pages_before_scripts() -> None:
+    site = {
+        "about": {
+            "fields": {"heading": "About <us>", "lead": "We fund traders."},
+            "items": [{"title": "What we do", "text": "Evaluate & fund."}],
+        }
+    }
+    about = body_html("/about", site, [], "80", None, [])
+    assert about == (
+        '<main class="prerendered"><h1>About &lt;us&gt;</h1><p>We fund traders.</p>'
+        "<h2>What we do</h2><p>Evaluate &amp; fund.</p></main>"
+    )
+    empty = body_html("/how-payouts-work", {}, [], "80", None, [])
+    assert empty == '<main class="prerendered"><h1>How payouts work</h1></main>'
+    assert public("/about", []) and public("/how-payouts-work", []) and not public("/payouts", [])
+    assert meta("/about", None, [], {}).title == "About us | pipridge"
+    assert "Disallow: /payouts" in robots_txt(BASE)  # the trader's own page stays out

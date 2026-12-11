@@ -30,7 +30,7 @@ export interface SiteEditor {
   sections: Record<string, Section>;
   tokens: Record<string, string>;
   mode: SiteMode;
-  /** the site's own words of a section the editor starts from (the questions, D-15.38) */
+  /** the site's own words of a section the editor starts from (the questions, D-15.38; the About and payouts pages, D-15.40) */
   defaults?: Record<string, Section>;
 }
 
@@ -39,6 +39,8 @@ const TITLES: Record<string, string> = {
   challenges: "Challenges",
   how: "How it works",
   faq: "Questions traders ask (FAQ, up to 20)",
+  about: "About page (/about, up to 10 items)",
+  payouts: "How payouts work page (/how-payouts-work, up to 10 items)",
   kyc: "Identity check texts (KYC)",
   stats: "Statistics strip (live figures, or typed with evidence)",
   testimonials: "Testimonials (chosen by number, from traders' own, with consent)",
@@ -96,7 +98,7 @@ export function SectionEditor({ name, shape, data, onDone }: { name: string; sha
       }}
       helperText={
         key === "path"
-          ? "A public page: /, /shop, /tools, /tools/symbols, /tools/reset, /tools/simulator or /legal/<page>"
+          ? "A public page: /, /shop, /about, /how-payouts-work, /tools, /tools/symbols, /tools/reset, /tools/simulator or /legal/<page>"
           : key === "support_email"
             ? "Optional: shown in the website's footer as the support address"
           : key === "robots"
@@ -261,9 +263,11 @@ export function TestimonialList() {
 }
 
 /** The parts of the Website screen, each on its own tab and link
-(/site?part=seo): content sections, search, identity texts, maintenance. */
+(/site?part=seo): content sections, the About and payouts pages (D-15.40),
+search, identity texts, maintenance. */
 export const PARTS = [
   { key: "content", label: "Content", sections: ["hero", "challenges", "how", "faq", "stats"] },
+  { key: "pages", label: "About and payouts pages", sections: ["about", "payouts"] },
   { key: "claims", label: "Testimonials and partners", sections: ["testimonials", "partners"] },
   { key: "seo", label: "Search (SEO)", sections: ["seo"] },
   { key: "kyc", label: "Identity texts", sections: ["kyc"] },
