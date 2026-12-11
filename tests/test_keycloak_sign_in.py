@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import textwrap
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -57,8 +58,11 @@ FAKE = textwrap.dedent(
 )
 
 
+Run = Callable[..., tuple[subprocess.CompletedProcess[str], list[list[str]]]]
+
+
 @pytest.fixture
-def run(tmp_path: Path):
+def run(tmp_path: Path) -> Run:
     if shutil.which("bash") is None:
         pytest.skip("needs bash")
     fake = tmp_path / "kcadm"
@@ -72,7 +76,7 @@ def run(tmp_path: Path):
             "PATH": os.environ.get("PATH", ""),
             "KCADM": str(fake),
             "FAKE_LOG": str(log),
-            "ADMIN_PASSWORD": "admin-dev",
+            "ADMIN_PASSWORD": "admin-dev",  # pragma: allowlist secret
             **env,
         }
         done = subprocess.run(
@@ -95,7 +99,7 @@ def setting(call: list[str], name: str) -> str | None:
     return None
 
 
-def test_without_keys_neither_button_is_set_up_and_both_apps_name_the_sign_in(run) -> None:
+def test_without_keys_neither_button_is_set_up_and_both_apps_name_the_sign_in(run: Run) -> None:
     done, calls = run()
     assert done.returncode == 0, done.stderr
     assert "Google sign-in not set up (no keys set)" in done.stdout
@@ -110,7 +114,7 @@ def test_without_keys_neither_button_is_set_up_and_both_apps_name_the_sign_in(ru
     ]
 
 
-def test_a_button_whose_keys_are_removed_is_switched_off_not_deleted(run) -> None:
+def test_a_button_whose_keys_are_removed_is_switched_off_not_deleted(run: Run) -> None:
     done, calls = run(FAKE_IDPS="google apple")
     assert done.returncode == 0, done.stderr
     off = [c for c in calls if c[0] == "update" and c[1].startswith("identity-provider/instances/")]
@@ -121,7 +125,7 @@ def test_a_button_whose_keys_are_removed_is_switched_off_not_deleted(run) -> Non
     assert not any(c[0] == "delete" for c in calls)
 
 
-def test_apple_stays_off_while_any_of_its_four_values_is_missing(run) -> None:
+def test_apple_stays_off_while_any_of_its_four_values_is_missing(run: Run) -> None:
     for missing in APPLE:
         env = {k: v for k, v in APPLE.items() if k != missing}
         done, calls = run(FAKE_APPLE_EXT="1", **env)
@@ -130,7 +134,7 @@ def test_apple_stays_off_while_any_of_its_four_values_is_missing(run) -> None:
         assert creates(calls, "identity-provider/instances") == []
 
 
-def test_apple_stays_off_without_the_keycloak_extension(run) -> None:
+def test_apple_stays_off_without_the_keycloak_extension(run: Run) -> None:
     done, calls = run(**APPLE)
     assert done.returncode == 0
     assert "Apple sign-in not set up (the Keycloak extension is not installed)" in done.stdout
@@ -138,14 +142,14 @@ def test_apple_stays_off_without_the_keycloak_extension(run) -> None:
     assert creates(calls, "identity-provider/instances") == []
 
 
-def test_apple_refuses_a_key_that_is_not_a_p8_file(run) -> None:
+def test_apple_refuses_a_key_that_is_not_a_p8_file(run: Run) -> None:
     done, calls = run(FAKE_APPLE_EXT="1", **(APPLE | {"APPLE_PRIVATE_KEY": "not a key"}))
     assert done.returncode == 0
     assert "not the text of a .p8 key file" in done.stderr
     assert creates(calls, "identity-provider/instances") == []
 
 
-def test_apple_with_its_keys_and_the_extension_asks_for_the_authenticator_code(run) -> None:
+def test_apple_with_its_keys_and_the_extension_asks_for_the_authenticator_code(run: Run) -> None:
     done, calls = run(FAKE_APPLE_EXT="1", **APPLE)
     assert done.returncode == 0, done.stderr
     assert "Apple sign-in on" in done.stdout
@@ -164,14 +168,14 @@ def test_apple_with_its_keys_and_the_extension_asks_for_the_authenticator_code(r
     assert "not-a-key" not in done.stdout + done.stderr
 
 
-def test_an_existing_apple_button_is_updated_not_made_twice(run) -> None:
+def test_an_existing_apple_button_is_updated_not_made_twice(run: Run) -> None:
     done, calls = run(FAKE_APPLE_EXT="1", FAKE_IDPS="apple", **APPLE)
     assert done.returncode == 0, done.stderr
     assert creates(calls, "identity-provider/instances") == []
     assert any(c[:2] == ["update", "identity-provider/instances/apple"] for c in calls)
 
 
-def test_google_and_apple_are_switched_independently(run) -> None:
+def test_google_and_apple_are_switched_independently(run: Run) -> None:
     secret = "gsecret"  # pragma: allowlist secret
     done, calls = run(GOOGLE_CLIENT_ID="gid", GOOGLE_CLIENT_SECRET=secret)
     assert done.returncode == 0, done.stderr
