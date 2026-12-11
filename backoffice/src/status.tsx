@@ -52,7 +52,7 @@ export function StatusPill({ status, label, size = "small" }: { status: string; 
 
 /** What an upload field accepts, in words (rule AC29). */
 export function uploadHint(types: string[], maxBytes: number, maxFiles = 1): string {
-  const names = types.map((t) => ({ "image/png": "PNG", "image/jpeg": "JPEG", "application/pdf": "PDF", "text/csv": "CSV", ".csv": "CSV" })[t] ?? t);
+  const names = types.map((t) => ({ "image/png": "PNG", "image/jpeg": "JPEG", "image/webp": "WebP", "application/pdf": "PDF", "text/csv": "CSV", ".csv": "CSV" })[t] ?? t);
   const unique = [...new Set(names)];
   const list = unique.length > 1 ? `${unique.slice(0, -1).join(", ")} or ${unique[unique.length - 1] ?? ""}` : (unique[0] ?? "");
   const each = maxFiles > 1 ? ` each, up to ${String(maxFiles)} files` : "";

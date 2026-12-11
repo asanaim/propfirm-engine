@@ -2044,3 +2044,40 @@ and approved like the others:
 Why: FTMO and the other leading firms publish an About page and a payout
 explainer; a buyer reads the payout terms before paying, and support is
 asked these questions daily. No cost, key or provider is added.
+
+D-15.41, images uploaded from the console (11 Dec 2026; rule AC17, build
+plan Table B). AC17 left one part open: an image for the maintenance or
+registration closed page had to be placed on the site before a section
+could name it. The same held for the link preview image (AC11), partner
+logos (AC09) and the brand's logos (AC30). Staff now upload it in the
+Office:
+- Where it is kept: in the engine's own PostgreSQL, settings schema, table
+  `images` (settings migration 20), one row per distinct content, named by
+  its SHA-256. Append-only like every record here (AC27): no update, no
+  delete. No outside storage, provider, account or key, so nothing is added
+  to the monthly cost and nothing new needs a secret.
+- What is taken: PNG, JPEG or WebP, told by the file's first bytes, not its
+  name; at most 2 MB and 4,096 pixels a side (the same 2 MB the Office's
+  upload fields state, AC29). SVG is refused: it is a document that can run
+  script. A JPEG's EXIF, XMP, IPTC and comments and a PNG's text, EXIF and
+  time chunks are removed before the file is kept, so a photo does not
+  publish where it was taken; a WebP carrying EXIF or XMP is refused rather
+  than rewritten. The picture itself is never decoded or re-encoded.
+- Who: staff who may change settings upload; staff who may read them list
+  and preview (`/admin/site-images`). The upload is audited like any other
+  change.
+- Publishing: the public address `/api/site/images/<sha256>.<ext>` serves
+  an image only while an approved setting in force names it (a section's
+  image field, a partner's logo, a brand logo). An upload alone publishes
+  nothing; the usual proposal and a second person's approval (AC00) still
+  decide what the site shows, and an image no setting names any more stops
+  being served. The address fits the existing image rule (a path on the
+  site), so the content security policy and the web server are unchanged.
+  It is served with its own type, `nosniff`, a sandboxing policy and a
+  day's cache (the address changes when the content does).
+Why: FTMO and the other leading firms change their maintenance, partner
+and brand images without a deploy; keeping the files in the database the
+platform already backs up costs nothing and keeps the two person rule over
+what the public sees. Images are small and few, so the database is the
+cheapest store; a CDN can be put in front later without changing the
+addresses.

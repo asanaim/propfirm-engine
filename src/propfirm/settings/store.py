@@ -373,6 +373,29 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
             'brand', 'language'));
         """,
     ),
+    (
+        20,
+        """
+        -- rule AC17 (D-15.41): images uploaded from the console for the
+        -- website, one row per content (SHA-256 after metadata is removed);
+        -- served only while an approved setting names it
+        CREATE TABLE {s}.images (
+            sha256 text PRIMARY KEY CHECK (sha256 ~ '^[0-9a-f]{{64}}$'),
+            ext text NOT NULL CHECK (ext IN ('png', 'jpg', 'webp')),
+            name text NOT NULL CHECK (length(name) BETWEEN 1 AND 90),
+            width integer NOT NULL CHECK (width BETWEEN 1 AND 4096),
+            height integer NOT NULL CHECK (height BETWEEN 1 AND 4096),
+            size integer NOT NULL CHECK (size BETWEEN 1 AND 2097152),
+            content bytea NOT NULL,
+            uploaded_by text NOT NULL,
+            uploaded_at bigint NOT NULL
+        );
+        CREATE INDEX images_newest ON {s}.images (uploaded_at DESC);
+        CREATE TRIGGER images_append_only BEFORE UPDATE OR DELETE ON {s}.images
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

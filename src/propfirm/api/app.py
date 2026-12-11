@@ -214,6 +214,9 @@ from propfirm.settings.brand import public_view as brand_view
 from propfirm.settings.extensions import PROVIDERS as EXTENSION_PROVIDERS
 from propfirm.settings.extensions import SECRETS as EXTENSION_SECRETS
 from propfirm.settings.extensions import Extension, public_view, secret_owner
+from propfirm.settings.images import FILE as IMAGE_FILE
+from propfirm.settings.images import KINDS as IMAGE_KINDS
+from propfirm.settings.images import ImageRefused, SiteImages, addresses_in_force, check_upload
 from propfirm.settings.languages import DEFAULT as DEFAULT_LANGUAGE
 from propfirm.settings.languages import keys as language_keys
 from propfirm.settings.languages import language, language_json
@@ -493,6 +496,7 @@ class Deps:
     captcha: Verifier = turnstile  # captcha verification (AC22)
     erasures: Erasures | None = None  # erasure of personal data (AC27, D-15.5)
     claims: Claims | None = None  # live figures and testimonials (AC09, D-15.6)
+    images: SiteImages | None = None  # images uploaded for the website (AC17, D-15.41)
     support: Support | None = None  # tickets, disputes and appeals (AC21, D-15.7)
     statements: Statements | None = None  # the weekly account statement (D-15.10)
     accounts: AccountList | None = None  # the trading accounts list
@@ -629,6 +633,16 @@ class TicketFileBody(_Body):
 
 
 TicketFiles = Annotated[list[TicketFileBody], Field(max_length=3)]
+
+
+class SiteImageBody(_Body):
+    """An image for the website (rule AC17): its name and its bytes in
+    base64, at most 2 MiB (D-15.41)."""
+
+    name: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    data: Annotated[str, StringConstraints(min_length=4, max_length=2_796_204)]
+
+
 TicketText = Annotated[str, StringConstraints(min_length=1, max_length=5000)]
 
 
@@ -5727,6 +5741,86 @@ def create_app(
                     detail=f"testimonials {gone} are unknown or their consent was withdrawn",
                 )
         return await propose_setting(deps, me, setting, body.reason)
+
+    # --- images for the website (rule AC17, D-15.41) ----------------------------------
+
+    def _images(deps: Deps) -> SiteImages:
+        if deps.images is None:
+            raise HTTPException(status_code=503, detail="image upload is not configured")
+        return deps.images
+
+    async def _images_in_force(deps: Deps) -> frozenset[str]:
+        """Every uploaded image an approved setting in force names."""
+        if deps.settings is None:
+            return frozenset()
+        settings = _settings(deps)
+        images = {name: sorted(shape.images) for name, shape in SECTIONS.items()}
+        return addresses_in_force(await settings.site(), images, await settings.brand())
+
+    ImageFile = Annotated[str, Path(pattern=r"^[0-9a-f]{64}\.(png|jpg|webp)$")]
+
+    @app.get("/admin/site-images")
+    async def site_images(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """The images uploaded for the website, newest first, each with its
+        address and whether an approved setting in force names it (rule
+        AC17). Contents are not listed."""
+        in_use = await _images_in_force(deps)
+        return [i | {"in_use": i["address"] in in_use} for i in await _images(deps).list()]
+
+    @app.post("/admin/site-images", status_code=201)
+    async def upload_site_image(
+        deps: D, me: SettingsChanger, body: SiteImageBody
+    ) -> dict[str, Any]:
+        """Keep an image (PNG, JPEG or WebP, at most 2 MB and 4096 pixels a
+        side; metadata removed) and give its address. Nothing is published:
+        the site shows it once a section or the brand naming the address is
+        proposed and approved by a second person (rules AC00, AC17)."""
+        try:
+            image = check_upload(body.name, body.data)
+        except ImageRefused as exc:
+            raise HTTPException(
+                status_code=422, detail={"code": exc.code, "message": str(exc)}
+            ) from exc
+        view, new = await _images(deps).add(image, me.subject, deps.clock())
+        in_use = view["address"] in await _images_in_force(deps)
+        return view | {"new": new, "in_use": in_use}
+
+    @app.get("/admin/site-images/{file}")
+    async def site_image_preview(deps: D, me: SettingsReader, file: ImageFile) -> dict[str, Any]:
+        """An uploaded image (base64), for the Office to preview, in use or not."""
+        sha256, ext = file.split(".")
+        content = await _images(deps).content(sha256, ext)
+        if content is None:
+            raise HTTPException(status_code=404, detail="no such image")
+        return {
+            "name": file,
+            "mime": IMAGE_KINDS[ext],
+            "data": base64.b64encode(content).decode("ascii"),
+        }
+
+    @app.get("/site/images/{file}")
+    async def public_site_image(deps: D, file: ImageFile) -> Response:
+        """An uploaded image, served only while an approved setting in force
+        names it (public; rule AC17). Its address names its content, so it
+        never changes; it is cached for a day, so one taken out of use stops
+        being shown within that."""
+        if not IMAGE_FILE.match(file) or f"/api/site/images/{file}" not in (
+            await _images_in_force(deps)
+        ):
+            raise HTTPException(status_code=404, detail="no such image")
+        sha256, ext = file.split(".")
+        content = await _images(deps).content(sha256, ext)
+        if content is None:
+            raise HTTPException(status_code=404, detail="no such image")
+        return Response(
+            content,
+            media_type=IMAGE_KINDS[ext],
+            headers={
+                "Cache-Control": "public, max-age=86400",
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
 
     # --- testimonials (rule AC09, D-15.6) ----------------------------------------------
 

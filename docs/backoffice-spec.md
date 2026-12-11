@@ -159,8 +159,14 @@ Under maintenance, registration and `POST /orders` are refused (409
 kept from managing an open position. `GET /site/status` is public. The
 portal shows the maintenance page to signed out visitors, the closed page
 instead of the registration form, and a banner on every page during
-maintenance. Not yet: uploading images from the console (a file must be
-placed on the site first).
+maintenance. Uploading images from the console (11 Dec 2026, D-15.41): the
+Website screen's Images tab takes a PNG, JPEG or WebP (at most 2 MB and
+4096 pixels a side; not SVG), removes location and camera metadata, keeps
+it in the settings schema (table `images`, migration 20, append-only) and
+gives its address, `/api/site/images/<sha256>.<ext>`, to put in a section,
+a partner's logo or the brand. The address serves the image only while an
+approved setting in force names it, so publishing still takes a second
+person's approval (AC00).
 
 AC12 notification templates (9 Nov 2026). In place: a template per event
 (subject and body with variables in braces) and one email wrapper around
@@ -301,8 +307,9 @@ AC30, brand customisation by tokens (4 Dec 2026, D-15.18). In place: name,
 three colours, font (seven open licence fonts) and logos, proposed and
 approved under AC00 (Settings, Brand); shades derived; WCAG AA contrast
 checked in both themes; the portal and the page titles follow. Not
-covered: the back office's own name, emails and sign-in pages, and logo
-upload (paths to images on the site).
+covered: the back office's own name, emails and sign-in pages. Logos are
+paths to images on the site; since D-15.41 a logo can be uploaded on the
+Website screen's Images tab and its address used here.
 
 AC29, list screen pattern (4 Dec 2026, D-15.17; 5 Dec 2026, D-15.19). In
 place: one status pill for the five states; upload fields name types and

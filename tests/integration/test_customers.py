@@ -78,6 +78,7 @@ from propfirm.service.live import LiveReader
 from propfirm.service.projector import HistoryReader
 from propfirm.service.reference import ReferenceReader
 from propfirm.service.setup import setup_from_policy
+from propfirm.settings.images import SiteImages
 from propfirm.settings.methods import Vault
 from propfirm.settings.newsdesk import NewsDesk, NewsStore
 from propfirm.settings.service import Settings
@@ -418,6 +419,7 @@ async def platform(
         checkout=checkout,
         policy=settings,
         settings=settings,
+        images=SiteImages(pool, config.settings_schema),
         lifecycle=lifecycle,
         onboarding=onboarding,
         cases=cases,
