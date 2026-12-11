@@ -2404,3 +2404,44 @@ pass or a payout is refused. That keeps more accounts passing and paid out,
 cuts support questions about refused payouts, costs nothing to run because
 it reads figures the engine already keeps, and changes no rule a trader
 trades under, so it stays consistent with the FTMO-like rules.
+
+D-15.50, early warnings pushed to the browser (11 Dec 2026; build plan
+section 10, "Installable portal with push messages for the early warnings;
+no app store (step 6, completes the push part of AC12)"). The owner asked
+for the next open plan item, choosing where nothing is decided by profit,
+cost, sustainability and FTMO (D-14.7). The payout time promise still waits
+on measured times, lines 2 to 5 are D-15.46 to D-15.49, and line 6 (the
+read only trader API) comes after step 7, so this line comes next. The
+portal is already installable from the browser, with no app store (its
+manifest and service worker, D-15.42). The choices it needed:
+- A new notice kind, `loss_warning`, pushed to every browser the trader
+  turned on, through the same outbox and sender as the other notices
+  (D-15.42, D-15.43). Never emailed: the email outbox skips it. The title is
+  "Account {acc}: {level} of {limit} used" (an Office template like the
+  others), and a tap opens the accounts page.
+- Sent once per level: for the daily loss limit once per level per trading
+  day, for the maximum loss limit once per level per maximum floor (a
+  trailing floor that moves up starts the levels again). A jump past
+  several levels sends one notice, for the highest. The level is the exact
+  share the portal shows (D-15.48).
+- What was sent is read back from the outbox (the notice's detail holds the
+  account, the limit, the day or floor, the level and the settings
+  version), checked again under a lock per account, so a restart or a
+  second process never sends a level twice. No new table.
+- Watched every 15 seconds, only for active accounts of traders with a
+  browser turned on, and only while the push key pair is in force; with
+  push off nothing is read or written.
+- `[warnings]` in the policy file gains `push` (default true), so the
+  pushes can be switched off while the portal warnings stay.
+- The portal's notification texts now name the early warnings.
+- Not done: PNG icons for older browsers and the home screen of Apple
+  phones; the portal's icon is the SVG one of D-15.42.
+- A notice only: no rule, decision or engine record reads it, so replays
+  are unchanged.
+Why: a warning seen only when the portal is open misses the trader who is
+away from it, which is when a breach costs the most. A push at 50, 75 and
+90 percent gives that trader time to cut risk, so more accounts stay alive
+and keep paying fees or reach a payout, and fewer breaches turn into
+complaints. It reuses the browser push already built, so it costs no
+provider, no message fees and no app store, and it changes no rule a
+trader trades under, so it stays consistent with the FTMO-like rules.

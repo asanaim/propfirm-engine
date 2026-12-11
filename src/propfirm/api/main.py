@@ -66,6 +66,7 @@ from propfirm.customers.kyc import DiditKyc, KycProvider, SandboxKyc, WorkflowSc
 from propfirm.customers.liability import Liabilities
 from propfirm.customers.lifecycle import Lifecycle
 from propfirm.customers.lifecycle_store import ProgressionStore
+from propfirm.customers.loss_pushes import LossPushes, LossPushStore
 from propfirm.customers.newsletter import Newsletter, SiteContact
 from propfirm.customers.notifications import (
     Mailer,
@@ -209,6 +210,7 @@ async def _lifecycle_forever(
     statements: Statements | None = None,
     pushes: Pushes | None = None,
     staff_pushes: StaffPushes | None = None,
+    loss_pushes: LossPushes | None = None,
 ) -> None:
     while True:
         await asyncio.sleep(LIFECYCLE_S)
@@ -307,6 +309,11 @@ async def _lifecycle_forever(
                 await notifications.advance(now_ms())  # security emails not sent yet
             except Exception:  # retried next round
                 log.exception("sending notices failed")
+        if loss_pushes is not None:
+            try:  # early warnings before a breach, as push notices (D-15.50)
+                await loss_pushes.watch(now_ms())
+            except Exception:  # looked at again next round
+                log.exception("early warning pushes failed")
         if pushes is not None:
             try:  # the same notices to the browsers turned on (AC12, D-15.42)
                 await pushes.advance(now_ms())
@@ -644,6 +651,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                     statements,
                     pushes,
                     staff_pushes,
+                    LossPushes(LossPushStore(pool, config.customer_schema), settings, live, pushes),
                 )
             )
         )

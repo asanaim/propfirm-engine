@@ -1560,6 +1560,20 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        47,
+        """
+        -- plan section 10, line 7, D-15.50: the early warnings before a
+        -- breach, pushed to the trader's browsers and never emailed
+        ALTER TABLE {s}.notifications DROP CONSTRAINT notifications_kind_check;
+        ALTER TABLE {s}.notifications ADD CONSTRAINT notifications_kind_check
+            CHECK (kind IN ('wallet_changed', 'market_break_close', 'stage_passed',
+                'ticket_answered', 'purchase_paid', 'account_breached', 'account_voided',
+                'customer_blocked', 'refund_approved', 'chargeback_recorded',
+                'payout_update', 'account_statement', 'loss_warning'));
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

@@ -44,7 +44,10 @@ NOTICE_KINDS = (
     "chargeback_recorded",
     "payout_update",
     "account_statement",
+    "loss_warning",
 )
+# never emailed: pushed to the trader's browsers only (D-15.50)
+PUSH_ONLY = frozenset({"loss_warning"})
 RETRY_MS = 60_000  # a failed send is tried again after this
 TLS_MODES = ("starttls", "implicit")
 
@@ -189,6 +192,29 @@ def breach_notice(
     return Notice("account_breached", email, subject, body)
 
 
+LIMIT_WORDS = {"daily": "the daily loss limit", "max": "the maximum loss limit"}
+
+
+def loss_warning_notice(
+    email: str,
+    full_name: str,
+    acc: str,
+    limit: str,
+    level: int,
+    notices: Notices | None = None,
+) -> Notice:
+    """The early warning before a breach (D-15.50): `level` percent of the
+    daily or the maximum loss limit used. Pushed only, never emailed."""
+    values = {
+        "full_name": full_name,
+        "acc": acc,
+        "limit": LIMIT_WORDS[limit],
+        "level": f"{level}%",
+    }
+    subject, body = (notices or Notices()).render("loss_warning", values)
+    return Notice("loss_warning", email, subject, body)
+
+
 def void_notice(
     email: str, full_name: str, acc: str, ts: int, notices: Notices | None = None
 ) -> Notice:
@@ -313,16 +339,17 @@ class NotificationStore:
         self._s = check_schema(schema)
 
     async def pending(self, limit: int = 100) -> list[Pending]:
-        """Notices not sent yet, oldest first."""
+        """Notices not emailed yet, oldest first; push-only kinds never are."""
         s = self._s
         rows = await self._pool.fetch(
             f"SELECT n.ntf, n.cif, n.kind, n.recipient, n.subject, n.body, n.created_at, "
             f"(SELECT max(e.ts) FROM {s}.notification_events e "
             f" WHERE e.ntf = n.ntf AND e.kind = 'failed') AS last_failed_at "
-            f"FROM {s}.notifications n WHERE NOT EXISTS (SELECT 1 FROM "
-            f"{s}.notification_events e WHERE e.ntf = n.ntf AND e.kind = 'sent') "
-            f"ORDER BY n.ntf LIMIT $1",
+            f"FROM {s}.notifications n WHERE n.kind <> ALL($2::text[]) AND NOT EXISTS "
+            f"(SELECT 1 FROM {s}.notification_events e WHERE e.ntf = n.ntf "
+            f"AND e.kind = 'sent') ORDER BY n.ntf LIMIT $1",
             limit,
+            sorted(PUSH_ONLY),
         )
         return [Pending(**dict(r)) for r in rows]
 

@@ -358,11 +358,14 @@ class WarningsPolicy:
     """Early warnings before a breach (build plan section 10, line 4;
     D-15.48): the portal shows a notice once the share of the daily or the
     maximum loss limit used reaches a level, in percent. `levels`: rising,
-    each 1 to 99, at most five; `on = false` shows none. Read by the portal's
-    account views only: no rule, decision or record depends on it."""
+    each 1 to 99, at most five; `on = false` shows none. `push`: the same
+    warning also goes to the browsers the trader turned notifications on in
+    (section 10, line 7; D-15.50), once per level. No rule or decision
+    depends on any of it."""
 
     on: bool = True
     levels: tuple[int, ...] = (50, 75, 90)
+    push: bool = True
 
     def __post_init__(self) -> None:
         if not 1 <= len(self.levels) <= MAX_WARNING_LEVELS:
@@ -1057,7 +1060,11 @@ def _proof(t: _Table) -> ProofPolicy:
 
 
 def _warnings(t: _Table) -> WarningsPolicy:
-    policy = WarningsPolicy(on=t.boolean("on"), levels=t.integers("levels", 1))
+    policy = WarningsPolicy(
+        on=t.boolean("on"),
+        levels=t.integers("levels", 1),
+        push=t.optional_boolean("push", True),
+    )
     t.done()
     return policy
 

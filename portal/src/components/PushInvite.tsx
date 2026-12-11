@@ -77,7 +77,7 @@ export function PushInvite({ browser = browserPush }: { browser?: PushBrowser })
   return (
     <div className="maintenance-banner" role="region" aria-label={t("Browser notifications")}>
       <p style={{ margin: "0.15rem 0 0.45rem" }}>
-        {t("Notifications are on for your account. Allow them in this browser to see an alert when we email you about your accounts, payouts or tickets.")}
+        {t("Notifications are on for your account. Allow them in this browser to see an alert when we email you about your accounts, payouts or tickets, and an early warning when an account nears a loss limit.")}
       </p>
       <Button variant="primary" disabled={busy} onClick={() => void allow()}>
         {t("Allow")}
