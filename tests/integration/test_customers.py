@@ -450,6 +450,7 @@ async def platform(
         payouts=payouts,
         traders=TraderDirectory(pool, config.customer_schema),
         reports=Reports(pool, config.customer_schema),
+        sales_sources=store,
         system=SystemProbe(pool, client, 1_000, "test-build", live.head),
         staff=staff,
         desk=desk,
@@ -716,7 +717,7 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == list(range(1, 48))
+            assert await migrate(conn, schema) == list(range(1, 49))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

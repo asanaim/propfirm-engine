@@ -47,6 +47,7 @@ from propfirm.access.gating import age_on, check_country
 from propfirm.customers.casework import Casework
 from propfirm.customers.pricing import DiscountKind, PricingError, price
 from propfirm.customers.providers import PaymentProvider, Screener
+from propfirm.customers.sources import Landing, OrderSource, classify
 from propfirm.customers.store import (
     CifRecord,
     CustomerStore,
@@ -185,11 +186,13 @@ class Checkout:
         ts: int,
         addons: tuple[str, ...] = (),
         rail: PaymentProvider | None = None,
+        landing: Landing | None = None,
     ) -> tuple[OrderRecord, str]:
         """Create an order and its invoice; return (order, payment URL).
         `addons`: add-on ids (D-13.18); the account opens on its stage's
         rule set with them. `rail`: the payment method's rail (D-14.24);
-        None: this checkout's own provider."""
+        None: this checkout's own provider. `landing`: the visit that led
+        to the order, kept with it as its source (D-15.52)."""
         payments = rail if rail is not None else self._payments
         if cif.status != "registered":
             raise CheckoutError("blocked", "this customer cannot buy")
@@ -249,6 +252,7 @@ class Checkout:
                 hold_since=hold_since,
                 addon_cents=quote.addon_cents,
                 terms=terms_of(policy, product),
+                source=await self._source(policy, cif.cif, landing),
             )
         except RetakeTakenError:
             raise CheckoutError("retake_taken", "this breach's retake is already in use") from None
@@ -261,9 +265,17 @@ class Checkout:
         stored = await self._store.set_provider_ref(order.ord, invoice.provider_ref, ts)
         return stored, invoice.pay_url
 
-    async def start_trial(self, cif: CifRecord, ts: int) -> OrderRecord:
+    async def _source(self, policy: Policy, cif: str, landing: Landing | None) -> OrderSource:
+        """Where the order came from: the partner from the customer's own
+        referral (never from the browser), the rest from the landing."""
+        return classify(policy.sources, landing, await self._store.referred_with(cif))
+
+    async def start_trial(
+        self, cif: CifRecord, ts: int, landing: Landing | None = None
+    ) -> OrderRecord:
         """Open the customer's free trial (D-13.17): the trial product's
-        first stage rules on the trial size, no payment, one per customer."""
+        first stage rules on the trial size, no payment, one per customer.
+        `landing` as for `place_order`."""
         if cif.status != "registered":
             raise CheckoutError("blocked", "this customer cannot start a trial")
         policy = await self._policy.current()
@@ -288,6 +300,7 @@ class Checkout:
                 provider="trial",
                 ts=ts,
                 terms=terms_of(policy, product),
+                source=await self._source(policy, cif.cif, landing),
             )
         except TrialTakenError:
             raise CheckoutError("trial_used", "the free trial was already used") from None

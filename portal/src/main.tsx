@@ -10,6 +10,7 @@ import { createManager } from "./auth/session";
 import { config } from "./config";
 import "./styles/portal.css";
 import { captureRef } from "./lib/referral";
+import { captureLanding } from "./lib/landing";
 
 // the web server writes each page's own title (review D10); in development
 // there is none, so the app's name
@@ -22,6 +23,8 @@ if (window.location.pathname === "/silent") {
   void manager.signinSilentCallback();
 } else {
   captureRef(window.location.search); // a referral link (D-14.15)
+  // where the visit came from (D-15.52); this site and its sign-in server are not referrers
+  captureLanding(window.location.search, document.referrer, [window.location.hostname, new URL(config.authority, window.location.href).hostname]);
 const root = document.getElementById("root");
   if (root === null) throw new Error("no #root");
   createRoot(root).render(

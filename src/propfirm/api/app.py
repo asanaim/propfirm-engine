@@ -149,6 +149,8 @@ from propfirm.customers.reserve import (
 )
 from propfirm.customers.scaling import Scaling, ScalingRefused
 from propfirm.customers.sign_ins import SignIns, device_hash, tenths
+from propfirm.customers.sources import CHANNELS as SOURCE_CHANNELS
+from propfirm.customers.sources import MAX_TEXT, Landing, SourceLine, landing, month_span
 from propfirm.customers.stale_price import StalePrice
 from propfirm.customers.statements import Statements
 from propfirm.customers.store import (
@@ -426,6 +428,10 @@ class SystemSource(Protocol):
     async def info(self) -> dict[str, Any]: ...
 
 
+class SalesSource(Protocol):
+    async def sales_by_source(self, start: int, end: int) -> list[SourceLine]: ...
+
+
 class AccountList(Protocol):
     """Every trading account, for the back office list."""
 
@@ -470,6 +476,7 @@ class Deps:
     payouts: Payouts | None = None  # payout wallets, requests and approvals
     traders: Traders | None = None  # traders by status, and each trader's file (AC19)
     reports: ReportSource | None = None  # transaction and email logs (AC20)
+    sales_sources: SalesSource | None = None  # sales by source (D-15.52)
     system: SystemSource | None = None  # versions and parts for admins (AC23)
     public_url: str | None = None  # the portal's address, for canonical links (D10)
     news: NewsDesk | None = None  # restricted-events calendar and the risk desk's actions
@@ -897,6 +904,28 @@ class CodeSwitchBody(_Body):
     reason: Reason
 
 
+class LandingBody(_Body):
+    """The visit that led to an order, as the portal saw it (D-15.52). Any
+    text is accepted and cleaned; a value that is not a short tag or host
+    name is dropped, so a bad link never stops a purchase."""
+
+    source: Annotated[str, StringConstraints(max_length=MAX_TEXT)] | None = None
+    medium: Annotated[str, StringConstraints(max_length=MAX_TEXT)] | None = None
+    campaign: Annotated[str, StringConstraints(max_length=MAX_TEXT)] | None = None
+    referrer_host: Annotated[str, StringConstraints(max_length=MAX_TEXT)] | None = None
+
+    def cleaned(self) -> Landing:
+        return landing(self.source, self.medium, self.campaign, self.referrer_host)
+
+
+def _landing(body: LandingBody | None) -> Landing | None:
+    return None if body is None else body.cleaned()
+
+
+class TrialBody(_Body):
+    landing: LandingBody | None = None
+
+
 class PurchaseBody(_Body):
     product_id: Annotated[str, StringConstraints(pattern=PRODUCT_PATTERN)]
     size_cents: StrictInt
@@ -907,6 +936,7 @@ class PurchaseBody(_Body):
         list[Annotated[str, StringConstraints(pattern=r"^[a-z0-9]{1,16}$")]],
         Field(max_length=3),
     ] = []
+    landing: LandingBody | None = None
 
 
 class DecisionBody(_Body):
@@ -2609,6 +2639,30 @@ def create_app(
             },
         )
 
+    @app.get("/staff/books/sales-by-source")
+    async def sales_by_source(
+        deps: D,
+        me: SettingsReader,
+        first: Annotated[str, Query(alias="from", pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")],
+        last: Annotated[str, Query(alias="to", pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")],
+    ) -> dict[str, Any]:
+        """Orders placed in the UTC months `from` to `to`, by where they came
+        from (D-15.52): channel, partner, source and campaign; free trials
+        left out, older orders as `unrecorded`. Most paid first."""
+        try:
+            start, end = month_span(first, last)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        if deps.sales_sources is None:
+            raise HTTPException(status_code=503, detail="sales by source is not configured")
+        lines = await deps.sales_sources.sales_by_source(start, end)
+        return {
+            "from": first,
+            "to": last,
+            "channels": list(SOURCE_CHANNELS),
+            "rows": [asdict(line) for line in lines],
+        }
+
     @app.get("/staff/books/entries")
     async def book_entries(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
         return await _books(deps).entries()
@@ -3856,6 +3910,7 @@ def create_app(
                     deps.clock(),
                     tuple(body.addons),
                     rail=rail,
+                    landing=_landing(body.landing),
                 )
             except CheckoutError as exc:
                 raise _refused(exc) from exc
@@ -3961,8 +4016,9 @@ def create_app(
         }
 
     @app.post("/me/trial", status_code=201)
-    async def start_trial(deps: D, me: Trader) -> dict[str, Any]:
-        """Open the trader's free trial: no payment, one per customer."""
+    async def start_trial(deps: D, me: Trader, body: TrialBody | None = None) -> dict[str, Any]:
+        """Open the trader's free trial: no payment, one per customer.
+        `landing` (optional): the visit that led to it (D-15.52)."""
         cif = await _cif(deps, me)
         if not (await _mode(deps)).selling:  # rule AC17
             raise _closed("maintenance", "trials do not start during maintenance")
@@ -3972,7 +4028,8 @@ def create_app(
                 detail={"code": "policies_pending", "message": "accept the updated policies"},
             )
         try:
-            order = await _checkout(deps).start_trial(cif, deps.clock())
+            landing_seen = None if body is None else _landing(body.landing)
+            order = await _checkout(deps).start_trial(cif, deps.clock(), landing_seen)
         except CheckoutError as exc:
             raise _refused(exc) from exc
         return order_view(order)

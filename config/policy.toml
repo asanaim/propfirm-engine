@@ -924,6 +924,25 @@ rows = 5
 on = true
 budgets_cents = [10000, 25000, 50000, 100000]  # $100, $250, $500, $1,000
 
+[sources]
+# Where each order came from (plan section 11, line 1; D-15.52): the
+# channel of the visit that led to it, from its link tags (utm_source,
+# utm_medium, utm_campaign) and the referring site. A referred customer's
+# orders are always `partner`. Then the link's medium: in `paid_mediums`
+# paid, `email_mediums` email, `social_mediums` social. Then the referring
+# host: `search_hosts` search, `social_hosts` social; an entry with a dot
+# is that domain and its subdomains, one without is any part of the host
+# (google matches google.co.uk). Anything else tagged: other; nothing:
+# direct. Reporting only: no rule, decision or price reads it.
+paid_mediums = ["cpc", "ppc", "paid", "paid_social", "display"]
+email_mediums = ["email", "newsletter"]
+social_mediums = ["social", "social_organic"]
+search_hosts = ["google", "bing", "duckduckgo", "yahoo", "yandex", "baidu"]
+social_hosts = [
+    "facebook.com", "instagram.com", "x.com", "twitter.com", "t.co", "youtube.com",
+    "tiktok.com", "reddit.com", "linkedin.com", "t.me", "discord.com",
+]
+
 [proof]
 # The public proof page, /proof (build plan step 6, D-15.45), read from the
 # records: how long paid payouts took from request to paid, reserve coverage

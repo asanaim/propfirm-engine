@@ -44,6 +44,7 @@ from propfirm.customers.notifications import (
     purchase_notice,
     wording,
 )
+from propfirm.customers.sources import OrderSource, SourceLine, sorted_lines
 from propfirm.customers.terms import Terms, terms_from_json, terms_json, terms_of
 from propfirm.pgschema import GUARD_DELETES, Conn, check_schema
 from propfirm.pgschema import migrate as _migrate
@@ -1574,6 +1575,28 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        48,
+        """
+        -- plan section 11, line 1, D-15.52: where each order came from, for
+        -- the sales by source report; one row per order, written with it
+        CREATE TABLE {s}.order_sources (
+            ord text PRIMARY KEY REFERENCES {s}.orders (ord),
+            channel text NOT NULL CHECK (channel IN
+                ('partner', 'paid', 'email', 'social', 'search', 'other', 'direct')),
+            partner text,
+            source text,
+            medium text,
+            campaign text,
+            referrer_host text,
+            recorded_at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.order_sources (channel, partner);
+        CREATE TRIGGER order_sources_append_only BEFORE UPDATE OR DELETE
+            ON {s}.order_sources FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 
@@ -2009,11 +2032,13 @@ class CustomerStore:
         hold_since: int = 0,
         addon_cents: int = 0,
         terms: Terms | None = None,
+        source: OrderSource | None = None,
     ) -> OrderRecord:
         """With `retake_of`, the order uses that breached order's retake;
         refused (RetakeTakenError) if another order placed since `hold_since`
         or paid already uses it. The breached order's row is locked, so two
-        orders cannot take one retake."""
+        orders cannot take one retake. With `source`, where the order came
+        from is kept with it, in the same transaction (D-15.52)."""
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
             if retake_of is not None:
@@ -2056,6 +2081,20 @@ class CustomerStore:
                 raise
             if terms is not None:
                 await self._keep_terms(conn, ord_id, terms, ts)
+            if source is not None:
+                await conn.execute(
+                    f"INSERT INTO {s}.order_sources (ord, channel, partner, source, medium, "
+                    f"campaign, referrer_host, recorded_at) "
+                    f"VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+                    ord_id,
+                    source.channel,
+                    source.partner,
+                    source.source,
+                    source.medium,
+                    source.campaign,
+                    source.referrer_host,
+                    ts,
+                )
             facts = {
                 "product_id": product_id,
                 "size_cents": size_cents,
@@ -2117,6 +2156,65 @@ class CustomerStore:
         async with self._pool.acquire() as conn, conn.transaction():
             await self._locked(conn, ord_id)
             return await self._append(conn, ord_id, "invoiced", ts, {"provider_ref": provider_ref})
+
+    async def referred_with(self, cif: str) -> str | None:
+        """The referral code the customer registered with (D-14.15), if any."""
+        code = await self._pool.fetchval(
+            f"SELECT code FROM {self._s}.referrals WHERE cif = $1", cif
+        )
+        return None if code is None else str(code)
+
+    async def order_source(self, ord_id: str) -> OrderSource | None:
+        """Where the order came from; None for orders placed before it was kept."""
+        row = await self._pool.fetchrow(
+            f"SELECT channel, partner, source, medium, campaign, referrer_host "
+            f"FROM {self._s}.order_sources WHERE ord = $1",
+            ord_id,
+        )
+        if row is None:
+            return None
+        return OrderSource(
+            channel=str(row["channel"]),
+            partner=row["partner"],
+            source=row["source"],
+            medium=row["medium"],
+            campaign=row["campaign"],
+            referrer_host=row["referrer_host"],
+        )
+
+    async def sales_by_source(self, start: int, end: int) -> list[SourceLine]:
+        """Orders placed from `start` (inclusive) to `end` (exclusive), ms UTC,
+        by channel, partner, source and campaign (D-15.52). Free trials are
+        left out; orders from before sources were kept count as
+        `unrecorded`. Paid: the order was paid, whatever came after."""
+        s = self._s
+        rows = await self._pool.fetch(
+            f"SELECT coalesce(x.channel, 'unrecorded') AS channel, x.partner, x.source, "
+            f"x.campaign, count(*) AS placed, "
+            f"count(*) FILTER (WHERE o.paid_at IS NOT NULL) AS paid, "
+            f"coalesce(sum(o.price_cents) FILTER (WHERE o.paid_at IS NOT NULL), 0) "
+            f"  AS paid_cents "
+            f"FROM {s}.orders o LEFT JOIN {s}.order_sources x ON x.ord = o.ord "
+            f"WHERE o.created_at >= $1 AND o.created_at < $2 "
+            f"AND o.rsv_id NOT LIKE '%-trial' "
+            f"GROUP BY 1, 2, 3, 4",
+            start,
+            end,
+        )
+        return sorted_lines(
+            [
+                SourceLine(
+                    channel=str(r["channel"]),
+                    partner=r["partner"],
+                    source=r["source"],
+                    campaign=r["campaign"],
+                    placed=int(r["placed"]),
+                    paid=int(r["paid"]),
+                    paid_cents=int(r["paid_cents"]),
+                )
+                for r in rows
+            ]
+        )
 
     async def order(self, ord_id: str) -> OrderRecord | None:
         row = await self._pool.fetchrow(f"SELECT * FROM {self._s}.orders WHERE ord = $1", ord_id)

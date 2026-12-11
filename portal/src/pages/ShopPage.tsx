@@ -5,6 +5,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { Problem } from "../components/Problem";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { HelpMeChoose } from "./HelpMeChoose";
+import { storedLanding } from "../lib/landing";
 import { lossKindLabel } from "../lib/lossLimit";
 import { formatCents, formatPercent, formatSize } from "../lib/money";
 import { navigate } from "../router";
@@ -231,7 +232,8 @@ export function ShopPage() {
     setError(null);
     setPaid(false);
     try {
-      const body = { product_id: product.id, size_cents: size, ...(addons.length > 0 ? { addons } : {}), ...(method === null ? {} : { method }) };
+      const landing = storedLanding(); // where the visit came from (D-15.52)
+      const body = { product_id: product.id, size_cents: size, ...(addons.length > 0 ? { addons } : {}), ...(method === null ? {} : { method }), ...(landing === null ? {} : { landing }) };
       setOrder(await api.post<PlacedOrder>("/orders", body));
     } catch (reason) {
       setError(reason);
@@ -252,7 +254,8 @@ export function ShopPage() {
     setBusy("trial");
     setError(null);
     try {
-      const started = await api.post<PlacedOrder>("/me/trial");
+      const landing = storedLanding();
+      const started = await api.post<PlacedOrder>("/me/trial", landing === null ? undefined : { landing });
       setTrialAcc(started.acc);
     } catch (reason) {
       setError(reason);
