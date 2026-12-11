@@ -7,7 +7,7 @@ import { Route, Routes, useLocation } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 import { CommandSearch, isOpenKey } from "./CommandSearch";
 import { ICONS } from "./icons";
-import { AREAS, PLACES, canOpen, filterAreas, recordHit, score, search } from "./places";
+import { AREAS, PLACES, canOpen, filterAreas, recordHit, recordPath, score, search } from "./places";
 import { screensFor } from "./screens";
 import { SettingsHub } from "./SettingsHub";
 
@@ -96,6 +96,8 @@ describe("Ctrl+K search (rule AC06)", () => {
     expect(recordHit("ONB00000001", ADMIN)?.path).toBe("/onboardings/ONB00000001/show");
     expect(recordHit("PRG00000001", ADMIN)?.path).toBe("/progressions/PRG00000001/show");
     expect(recordHit("CIF00000007", ADMIN)?.path).toBe(`/cases?filter=${encodeURIComponent('{"cif":"CIF00000007"}')}`);
+    expect(recordHit("ord00000003", ADMIN)).toEqual({ label: "Purchase ORD00000003", group: "Record", path: "/transactions?ref=ORD00000003", icon: "transactions" });
+    expect(recordPath("ORD00000003")).toBe("/transactions?ref=ORD00000003");
     expect(recordHit("PO123", ADMIN)).toBeNull();
     expect(recordHit("XX00000001", ADMIN)).toBeNull();
     expect(recordHit("PO00000042", screensFor([]))).toBeNull();
@@ -179,12 +181,29 @@ describe("search suggestions", () => {
   });
 
   it("groups results and bolds what matches", async () => {
-    const { grouped, highlight, traderHits } = await import("./CommandSearch");
+    const { grouped, highlight, traderHits } = await import("./SearchResults");
     const traders = traderHits([{ cif: "CIF00000001", full_name: "Ada Trader", email: "ada@example.com" }]);
     expect(traders[0]?.path).toBe("/traders?cif=CIF00000001");
     const order = grouped([{ label: "Payouts", group: "Page", path: "/payouts", icon: "payouts" }, ...traders]).map((h) => h.group);
     expect(order).toEqual(["Trader", "Page"]);
     render(<>{highlight("Payouts", "pay")}</>);
     expect(screen.getByText("Pay").tagName).toBe("STRONG");
+  });
+
+  it("looks up tickets by text and money movements by an exact amount (rule AC06)", async () => {
+    const { lookupUrls, ticketHits, transactionHits, wantedCents, grouped } = await import("./SearchResults");
+    expect(lookupUrls("chart", ADMIN)).toEqual({ traders: "/staff/traders?q=chart&limit=5", tickets: "/staff/tickets?q=chart&limit=5", transactions: null });
+    expect(lookupUrls("$250.50", ADMIN).transactions).toBe("/staff/reports/transactions?amount_cents=25050&limit=5");
+    expect(lookupUrls("chart", APPRENTICE).tickets).toBeNull();
+    expect(lookupUrls("250", screensFor(["news.desk"]))).toEqual({ traders: null, tickets: null, transactions: null });
+    expect(lookupUrls("c", ADMIN).tickets).toBeNull();
+    expect(wantedCents("12.345")).toBeNull();
+    expect(wantedCents("99999999999")).toBeNull();
+    const tickets = ticketHits([{ tkt: "TKT00000001", subject: "Chart does not load", status: "open" }]);
+    expect(tickets[0]).toEqual({ label: "TKT00000001 · Chart does not load · open", group: "Ticket", path: "/tickets?open=TKT00000001", icon: "tickets" });
+    const moves = transactionHits([{ ref: "PO00000002", type: "payout", cif: "CIF00000001", amount_cents: 25050, status: "paid" }]);
+    expect(moves[0]?.label).toBe("Payout PO00000002 · 250.50 USD · CIF00000001 · paid");
+    expect(moves[0]?.path).toBe("/transactions?ref=PO00000002");
+    expect(grouped([...tickets, ...moves]).map((h) => h.group)).toEqual(["Transaction", "Ticket"]);
   });
 });

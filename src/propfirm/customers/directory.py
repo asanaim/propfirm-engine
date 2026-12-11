@@ -220,6 +220,8 @@ class TxFilter:
         remark: str | None = None,
         since: int | None = None,
         until: int | None = None,
+        ref: str | None = None,
+        amount_cents: int | None = None,
     ) -> None:
         if type is not None and type not in TX_TYPES:
             raise ValueError(f"unknown type {type!r}")
@@ -227,6 +229,9 @@ class TxFilter:
             raise ValueError(f"unknown status {status!r}")
         self.type, self.status, self.cif = type, status, cif
         self.remark, self.since, self.until = remark, since, until
+        # rule AC06: one movement by its reference (ORD or PO), or every one of
+        # an exact amount in cents
+        self.ref, self.amount_cents = ref, amount_cents
 
     def where(self, first: int = 1) -> tuple[str, list[Any]]:
         """A WHERE clause built from constant text, and its arguments,
@@ -250,6 +255,10 @@ class TxFilter:
             add("at >= $?", self.since)
         if self.until is not None:
             add("at < $?", self.until)
+        if self.ref is not None:
+            add("ref = $?", self.ref)
+        if self.amount_cents is not None:
+            add("amount_cents = $?", self.amount_cents)
         return (" AND ".join(parts) or "TRUE"), args
 
 

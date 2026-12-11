@@ -1906,3 +1906,30 @@ Keycloak test login read the same setting. A test resolves the compose
 file with and without the settings. On the owner's PC the start script
 checks Windows' reserved ranges before starting and moves a movable port
 into `.env` by itself.
+
+D-15.36, Ctrl+K search over support tickets and money movements (11 Dec
+2026; rule AC06, build plan Table B). AC03 was already built (D-15.11 to
+D-15.14), so this is the next Table B item. Ctrl+K already found pages,
+settings, record references and traders by name, email or CIF; it now also
+finds:
+- Support tickets, by text of 2 to 80 characters: the subject holds it
+  (case is ignored; `%`, `_` and `\` match themselves) or the ticket's TKT,
+  CIF, ACC or PO reference is it. `GET /staff/tickets` takes `q` and `limit`
+  (1 to 200). Only for logins that open the tickets screen, so not for
+  apprentices (tickets are never masked).
+- Money movements, by one exact amount: "250", "250.50", "$1,234.56" or
+  "1234.56 USD". More than two decimals is no amount: nothing is rounded,
+  and the digits become integer cents as text, never through a float.
+  `GET /staff/reports/transactions` and its CSV export take `amount_cents`
+  (0 to 1,000,000,000,000 cents, a bound of 10 billion dollars) and `ref`
+  (ORD or PO and 8 digits). An amount matches only to the cent; no range or
+  near match, which would need a policy on tolerance that nobody has asked
+  for.
+- A purchase reference (ORD and 8 digits) opens the transaction log at that
+  one movement, as PO, CAS, ONB, PRG and TKT already opened their records.
+Each lookup waits for a 200 ms pause in typing and returns 5 hits at most.
+The transaction log gains Reference and Amount filters, and a link can name
+the reference (`/transactions?ref=...`). The search results are loaded only
+when Ctrl+K first opens, which keeps the Office's first download at 325,301
+bytes gzip (was 327,177; budget 330,000). Staff only: nothing reaches a
+trader, so the rule on serious emails (14 Nov) does not apply.

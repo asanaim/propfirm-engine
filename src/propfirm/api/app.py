@@ -1819,6 +1819,9 @@ TX_STATUS = Literal[
 ]  # fmt: skip
 assert set(get_args(TX_TYPE)) == set(TX_TYPES) and set(get_args(TX_STATUS)) == set(TX_STATUSES)
 EXPORT_LIMIT = 10_000
+# the largest amount the transaction log is searched for (10 billion dollars in
+# cents): a bound on the query, far above any fee or payout
+MAX_SEARCH_CENTS = 1_000_000_000_000
 SEGMENT = Literal[
     "all", "trading", "funded", "no_account", "kyc_pending", "kyc_declined", "open_case", "blocked"
 ]
@@ -4337,6 +4340,9 @@ def create_app(
             raise HTTPException(status_code=503, detail="reports not available")
         return deps.reports
 
+    TxRef = Annotated[str | None, Query(pattern=r"^(ORD|PO)[0-9]{8}$")]
+    TxAmount = Annotated[int | None, Query(ge=0, le=MAX_SEARCH_CENTS)]
+
     def _tx_filter(
         type: TX_TYPE | None,
         status: TX_STATUS | None,
@@ -4344,8 +4350,10 @@ def create_app(
         remark: str | None,
         since: int | None,
         until: int | None,
+        ref: str | None = None,
+        amount_cents: int | None = None,
     ) -> TxFilter:
-        return TxFilter(type, status, cif, remark, since, until)
+        return TxFilter(type, status, cif, remark, since, until, ref, amount_cents)
 
     @app.get("/staff/reports/transactions")
     async def transaction_log(
@@ -4357,14 +4365,16 @@ def create_app(
         remark: Annotated[str | None, Query(min_length=2, max_length=80)] = None,
         since: Annotated[int | None, Query(ge=0)] = None,
         until: Annotated[int | None, Query(ge=0)] = None,
+        ref: TxRef = None,
+        amount_cents: TxAmount = None,
         limit: Annotated[int, Query(ge=1, le=500)] = 100,
         offset: Annotated[int, Query(ge=0)] = 0,
     ) -> dict[str, Any]:
         """The transaction log (rule AC20): purchases (money in) and payouts
-        (money out), newest first, filtered by type, status, trader, remark
-        and time (epoch ms, `until` excluded); totals count money once
-        settled."""
-        f = _tx_filter(type, status, cif, remark, since, until)
+        (money out), newest first, filtered by type, status, trader, remark,
+        time (epoch ms, `until` excluded), reference (ORD or PO) and exact
+        amount in cents (rule AC06); totals count money once settled."""
+        f = _tx_filter(type, status, cif, remark, since, until, ref, amount_cents)
         return await _reports(deps).transactions(f, limit, offset)
 
     @app.get("/staff/reports/transactions/export")
@@ -4377,10 +4387,12 @@ def create_app(
         remark: Annotated[str | None, Query(min_length=2, max_length=80)] = None,
         since: Annotated[int | None, Query(ge=0)] = None,
         until: Annotated[int | None, Query(ge=0)] = None,
+        ref: TxRef = None,
+        amount_cents: TxAmount = None,
     ) -> Response:
         """The filtered transaction log as CSV, at most EXPORT_LIMIT rows
         (staff with full view; an apprentice does not export)."""
-        f = _tx_filter(type, status, cif, remark, since, until)
+        f = _tx_filter(type, status, cif, remark, since, until, ref, amount_cents)
         found = await _reports(deps).transactions(f, EXPORT_LIMIT + 1, 0)
         rows = found["rows"]
         if len(rows) > EXPORT_LIMIT:
@@ -5838,9 +5850,17 @@ def create_app(
 
     @app.get("/staff/tickets")
     async def staff_tickets(
-        deps: D, me: Staff, status: TicketStatus = None, category: TicketCategory = None
+        deps: D,
+        me: Staff,
+        status: TicketStatus = None,
+        category: TicketCategory = None,
+        q: Annotated[str | None, Query(min_length=2, max_length=80)] = None,
+        limit: Annotated[int | None, Query(ge=1, le=200)] = None,
     ) -> list[dict[str, Any]]:
-        return await _support(deps).tickets(None, status, category)
+        """Support tickets, newest first, by status and category; `q` keeps
+        those whose subject holds it or whose TKT, CIF, ACC or PO reference
+        is it (rule AC06)."""
+        return await _support(deps).tickets(None, status, category, q, limit)
 
     @app.get("/staff/tickets/{tkt}")
     async def staff_ticket(deps: D, me: Staff, tkt: TktId) -> dict[str, Any]:

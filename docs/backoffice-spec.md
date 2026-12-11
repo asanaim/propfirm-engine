@@ -133,11 +133,14 @@ extensions and maintenance say which rule builds them. The Security page
 lists the locked switches from `GET /admin/security`, read only. Ctrl+K
 (Cmd+K on a Mac), or the Search button in the top bar, opens a search from
 any screen over pages and settings the login may open, and opens a record
-from its full reference (PO, CAS, ONB, PRG, TKT and 8 digits; CIF opens
-that customer's cases). Menu, hub and search read one catalogue
-(`backoffice/src/places.ts`). Not yet: searching users, tickets and
-transactions by name or amount, now that the trader lists (AC19), tickets
-(AC21) and the transaction log (AC20) exist.
+from its full reference (PO, CAS, ONB, PRG, TKT, ORD and 8 digits; CIF
+opens that customer's cases; ORD opens the transaction log at that
+purchase). Menu, hub and search read one catalogue
+(`backoffice/src/places.ts`). It also looks up, for logins that may open
+each screen: traders by name, email or CIF; support tickets by subject or
+by TKT, CIF, ACC or PO reference; and money movements by one exact amount
+such as 250.50 (11 Dec 2026, D-15.36). The transaction log filters by
+reference and exact amount too.
 
 AC17 maintenance mode and registration closed page (8 Nov 2026). In place:
 the site mode (`maintenance`, `registration_open`), changed by a proposal a

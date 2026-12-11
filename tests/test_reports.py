@@ -45,3 +45,12 @@ def test_filters_number_their_arguments_and_refuse_unknown_values() -> None:
         TxFilter(type="refund")
     with pytest.raises(ValueError):
         TxFilter(status="x")
+
+
+def test_a_reference_and_an_exact_amount_narrow_the_log() -> None:
+    """Rule AC06: the Ctrl+K search finds a movement by its ORD or PO
+    reference, or every movement of one amount in whole cents."""
+    where, args = TxFilter(ref="ORD00000007", amount_cents=25_050).where()
+    assert where == "ref = $1 AND amount_cents = $2"
+    assert args == ["ORD00000007", 25_050]
+    assert TxFilter(amount_cents=0).where() == ("amount_cents = $1", [0])

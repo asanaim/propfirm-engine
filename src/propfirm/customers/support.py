@@ -158,6 +158,14 @@ _SUMMARY = (
 )
 
 
+def like_contains(text: str) -> str:
+    """A LIKE pattern (escape character backslash) that matches `text`
+    anywhere, in lower case; the wildcards % and _ in `text` match only
+    themselves."""
+    escaped = text.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 def _summary(r: Any, staff: bool) -> dict[str, Any]:
     out = {
         "tkt": r["tkt"],
@@ -567,16 +575,26 @@ class Support:
         cif: str | None = None,
         status: str | None = None,
         category: str | None = None,
+        q: str | None = None,
+        limit: int | None = None,
     ) -> list[dict[str, Any]]:
-        """Newest first: one trader's (`cif`), or all, for staff."""
+        """Newest first: one trader's (`cif`), or all, for staff. `q` keeps
+        tickets whose subject holds it (any case), or whose CIF, account or
+        payout reference is it (rule AC06); `limit` keeps the newest that many."""
+        text = None if q is None else q.strip()
         rows = await self._pool.fetch(
             f"{self._summary} WHERE ($1::text IS NULL OR t.cif = $1) "
-            f"AND ($2::text IS NULL OR t.category = $2) ORDER BY t.tkt DESC",
+            "AND ($2::text IS NULL OR t.category = $2) "
+            "AND ($3::text IS NULL OR lower(t.subject) LIKE $3 ESCAPE '\\' "
+            "OR upper($4) IN (t.tkt, t.cif, t.acc, t.po)) ORDER BY t.tkt DESC",
             cif,
             category,
+            None if not text else like_contains(text),
+            text,
         )
         out = [_summary(r, staff=cif is None) for r in rows]
-        return [t for t in out if status is None or t["status"] == status]
+        kept = [t for t in out if status is None or t["status"] == status]
+        return kept if limit is None else kept[:limit]
 
     async def ticket(self, tkt: str, cif: str | None = None, now: int = 0) -> dict[str, Any]:
         """One ticket with its thread and steps; a trader (`cif`) sees only

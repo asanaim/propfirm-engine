@@ -356,7 +356,7 @@ Called by staff in the Office (rights per role and grant).
 | POST | `/staff/refunds/{rfd}/decision` | Decide Refund |
 | GET | `/staff/reports/anomalies` | Approvals out of office hours and repeated maker-checker pairs (admins and owners; weekly by default). |
 | GET | `/staff/reports/emails` | Emails sent to traders (rule AC20), newest first, with the latest delivery state; subjects only, never bodies. |
-| GET | `/staff/reports/transactions` | The transaction log (rule AC20): purchases (money in) and payouts (money out), newest first, filtered by type, status, trader, remark and time (epoch ms, `until` excluded); totals count money once settled. |
+| GET | `/staff/reports/transactions` | The transaction log (rule AC20): purchases (money in) and payouts (money out), newest first, filtered by type, status, trader, remark, time (epoch ms, `until` excluded), reference (ORD or PO) and exact amount in cents (rule AC06); totals count money once settled. |
 | GET | `/staff/reports/transactions/export` | The filtered transaction log as CSV, at most EXPORT_LIMIT rows (staff with full view; an apprentice does not export). |
 | GET | `/staff/reserve/moves` | Reserve Moves |
 | POST | `/staff/reserve/moves` | Propose a top-up or a release; someone else decides. |
@@ -370,7 +370,7 @@ Called by staff in the Office (rights per role and grant).
 | GET | `/staff/threads` | The records discussed most recently. |
 | GET | `/staff/threads/{ref}` | Thread |
 | POST | `/staff/threads/{ref}` | An internal message on one record (never sent outside). |
-| GET | `/staff/tickets` | Staff Tickets |
+| GET | `/staff/tickets` | Support tickets, newest first, by status and category; `q` keeps those whose subject holds it or whose TKT, CIF, ACC or PO reference is it (rule AC06). |
 | GET | `/staff/tickets/{tkt}` | Staff Ticket |
 | POST | `/staff/tickets/{tkt}/close` | Close Ticket |
 | POST | `/staff/tickets/{tkt}/decision` | Decide a dispute (a specialist of the desk that made the call) or its appeal (a team lead of that desk, not the first decider). |

@@ -16359,7 +16359,7 @@
   },
   "/staff/reports/transactions": {
    "get": {
-    "description": "The transaction log (rule AC20): purchases (money in) and payouts\n(money out), newest first, filtered by type, status, trader, remark\nand time (epoch ms, `until` excluded); totals count money once\nsettled.",
+    "description": "The transaction log (rule AC20): purchases (money in) and payouts\n(money out), newest first, filtered by type, status, trader, remark,\ntime (epoch ms, `until` excluded), reference (ORD or PO) and exact\namount in cents (rule AC06); totals count money once settled.",
     "operationId": "transaction_log_staff_reports_transactions_get",
     "parameters": [
      {
@@ -16477,6 +16477,41 @@
         }
        ],
        "title": "Until"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ref",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(ORD|PO)[0-9]{8}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Ref"
+      }
+     },
+     {
+      "in": "query",
+      "name": "amount_cents",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 1000000000000,
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Amount Cents"
       }
      },
      {
@@ -16666,6 +16701,41 @@
         }
        ],
        "title": "Until"
+      }
+     },
+     {
+      "in": "query",
+      "name": "ref",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(ORD|PO)[0-9]{8}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Ref"
+      }
+     },
+     {
+      "in": "query",
+      "name": "amount_cents",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 1000000000000,
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Amount Cents"
       }
      },
      {
@@ -17396,6 +17466,7 @@
   },
   "/staff/tickets": {
    "get": {
+    "description": "Support tickets, newest first, by status and category; `q` keeps\nthose whose subject holds it or whose TKT, CIF, ACC or PO reference\nis it (rule AC06).",
     "operationId": "staff_tickets_staff_tickets_get",
     "parameters": [
      {
@@ -17430,6 +17501,42 @@
         }
        ],
        "title": "Category"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "minLength": 2,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 200,
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Limit"
       }
      },
      {
