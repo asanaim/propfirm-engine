@@ -150,7 +150,7 @@ from propfirm.customers.reserve import (
 from propfirm.customers.scaling import Scaling, ScalingRefused
 from propfirm.customers.sign_ins import SignIns, device_hash, tenths
 from propfirm.customers.sources import CHANNELS as SOURCE_CHANNELS
-from propfirm.customers.sources import MAX_TEXT, Landing, landing, month_span
+from propfirm.customers.sources import MAX_TEXT, Landing, SourceLine, landing, month_span
 from propfirm.customers.stale_price import StalePrice
 from propfirm.customers.statements import Statements
 from propfirm.customers.store import (
@@ -428,6 +428,10 @@ class SystemSource(Protocol):
     async def info(self) -> dict[str, Any]: ...
 
 
+class SalesSource(Protocol):
+    async def sales_by_source(self, start: int, end: int) -> list[SourceLine]: ...
+
+
 class AccountList(Protocol):
     """Every trading account, for the back office list."""
 
@@ -472,6 +476,7 @@ class Deps:
     payouts: Payouts | None = None  # payout wallets, requests and approvals
     traders: Traders | None = None  # traders by status, and each trader's file (AC19)
     reports: ReportSource | None = None  # transaction and email logs (AC20)
+    sales_sources: SalesSource | None = None  # sales by source (D-15.52)
     system: SystemSource | None = None  # versions and parts for admins (AC23)
     public_url: str | None = None  # the portal's address, for canonical links (D10)
     news: NewsDesk | None = None  # restricted-events calendar and the risk desk's actions
@@ -2648,7 +2653,9 @@ def create_app(
             start, end = month_span(first, last)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
-        lines = await deps.customers.sales_by_source(start, end)
+        if deps.sales_sources is None:
+            raise HTTPException(status_code=503, detail="sales by source is not configured")
+        lines = await deps.sales_sources.sales_by_source(start, end)
         return {
             "from": first,
             "to": last,

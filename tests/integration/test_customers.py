@@ -450,6 +450,7 @@ async def platform(
         payouts=payouts,
         traders=TraderDirectory(pool, config.customer_schema),
         reports=Reports(pool, config.customer_schema),
+        sales_sources=store,
         system=SystemProbe(pool, client, 1_000, "test-build", live.head),
         staff=staff,
         desk=desk,

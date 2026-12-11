@@ -704,6 +704,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             traders=directory,
             public_url=config.public_url,
             reports=Reports(pool, config.customer_schema),
+            sales_sources=customers,
             system=SystemProbe(
                 pool, client, now_ms(), os.environ.get("PIPRIDGE_REVISION", ""), live.head
             ),
