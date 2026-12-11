@@ -3,6 +3,7 @@ import { Title } from "react-admin";
 import { config } from "./config";
 import { Link } from "react-router-dom";
 import { useGet } from "./useGet";
+import { OfficePushSwitch } from "./OfficePush";
 
 interface StaffMe {
   access: { kind: string; tier: string | null; title: string | null; roles: string[]; sections: Record<string, string>; permissions: string[] };
@@ -63,6 +64,7 @@ export function StaffProfilePage() {
               </Button>
             </CardContent>
           </Card>
+          <OfficePushSwitch />
           <Card>
             <CardHeader slotProps={{ title: { component: "h2" } }} title="My grants" subheader="Tiers, acting roles and section powers given to me, with their dates. My work lists what waits for me." />
             <CardContent sx={{ pt: 0 }}>
