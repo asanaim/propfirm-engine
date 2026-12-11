@@ -270,10 +270,10 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             reason = {"reason": "checked"}
             no_ground = await staff(p, "POST", f"/staff/payouts/{second}/deny", "staff-1", reason)
             assert no_ground.status_code == 422  # every denial has a ground (D-15.47)
-            refused = reason | {"ground": "identity"}
-            denied = await staff(p, "POST", f"/staff/payouts/{second}/deny", "staff-1", refused)
+            grounded = reason | {"ground": "identity"}
+            denied = await staff(p, "POST", f"/staff/payouts/{second}/deny", "staff-1", grounded)
             assert (denied.json()["status"], denied.json()["failure"]) == ("denied", "checked")
-            event = (await p.payouts.store.history(second))[-1]  # type: ignore[union-attr]
+            event = (await p.payouts.store.history(second))[-1]
             assert (event.kind, event.detail["ground"]) == ("denied", "identity")
 
             # a senior passes, an admin authorises [decided 31 Oct 2026]; never
