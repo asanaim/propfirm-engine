@@ -404,17 +404,16 @@ class Referrals:
         """The partner area's statement of `cif`'s ledger (D-15.53)."""
         return statement_of(await self._all_entries(cif), now)
 
-    async def _all_entries(self, cif: str) -> list[asyncpg.Record]:
+    async def _all_entries(self, cif: str) -> list[dict[str, Any]]:
         """Every ledger entry of one referrer. At most one accrual and one
         clawback per referred customer, so the list stays short."""
         s = self._s
-        return list(
-            await self._pool.fetch(
-                f"SELECT ord, kind, amount_cents, available_at, ts FROM {s}.referral_entries "
-                f"WHERE referrer_cif = $1",
-                cif,
-            )
+        rows = await self._pool.fetch(
+            f"SELECT ord, kind, amount_cents, available_at, ts FROM {s}.referral_entries "
+            f"WHERE referrer_cif = $1",
+            cif,
         )
+        return [dict(r) for r in rows]
 
     async def entries(self, cif: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
         """Ledger entries, newest first; of one referrer with `cif`."""
