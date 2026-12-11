@@ -28,6 +28,8 @@ PERSONAL = frozenset(
         "phone",
         "verification_url",
         "residence_country",
+        "sign_in_country",  # login history (D-15.39): where a trader signed in
+        "place",
     }
 )
 

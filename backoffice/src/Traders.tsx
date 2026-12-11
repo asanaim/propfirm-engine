@@ -48,6 +48,36 @@ export interface TraderFile {
   /** what the trader holds: certificates with their check codes,
   agreements, invoices (D-15.26) */
   documents?: Row[];
+  /** the login history, newest first (D-15.39): when, the device as a short
+  hash, the country and the rough place; never the IP address */
+  sign_ins?: Row[];
+  sign_in_window?: SignInWindow;
+}
+/** The account sharing detector's window (D-14.35): how many devices and
+countries signed in over its last days, with its limits. */
+export interface SignInWindow {
+  recorded: boolean;
+  days: number;
+  since: number;
+  sign_ins: number;
+  devices: number;
+  max_devices: number;
+  countries: number;
+  max_countries: number;
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** The chip's words, and whether the window is over a limit. */
+export function signInSummary(w: SignInWindow): { label: string; over: boolean } {
+  if (!w.recorded) return { label: "Sign-ins: not recorded (sharing check off)", over: false };
+  const over = w.devices > w.max_devices || w.countries > w.max_countries;
+  const label =
+    `Sign-ins, last ${plural(w.days, "day", "days")}: ${plural(w.devices, "device", "devices")} ` +
+    `(limit ${w.max_devices}), ${plural(w.countries, "country", "countries")} (limit ${w.max_countries})`;
+  return { label, over };
 }
 
 /** The query path for a segment and a search (the API needs 2 to 80 characters). */
@@ -247,6 +277,7 @@ function TraderFilePage({ cif }: { cif: string }) {
 
 export function TraderFileView({ file }: { file: TraderFile }) {
   const t = file.trader;
+  const sharing = file.sign_in_window ? signInSummary(file.sign_in_window) : null;
   return (
     <>
       <Card>
@@ -262,6 +293,7 @@ export function TraderFileView({ file }: { file: TraderFile }) {
             <Chip label={`Identity: ${t.onboarding ?? "not started"}`} />
             <Chip label={`Paid out: ${money(t.paid_cents)}`} />
             {t.open_case ? <Chip color="warning" label={`Open case ${t.open_case}`} /> : null}
+            {sharing ? <Chip color={sharing.over ? "warning" : "default"} label={sharing.label} /> : null}
           </Stack>
         </CardContent>
       </Card>
@@ -272,6 +304,7 @@ export function TraderFileView({ file }: { file: TraderFile }) {
       <Section title="Payouts" rows={file.payouts} empty="No payouts." />
       <Section title="Emails sent" rows={file.notifications} empty="No emails sent." />
       <Section title="Registration events" rows={file.events} empty="No events." />
+      <Section title="Sign-ins" rows={file.sign_ins ?? []} empty="No sign-ins recorded." />
       <Section title="Documents" rows={file.documents ?? []} empty="No documents yet." />
     </>
   );
