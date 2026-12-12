@@ -1,4 +1,6 @@
+import type { Quote } from "../api/types";
 import { tk } from "./i18n";
+import { formatPrice } from "./money";
 /** Prices and volumes typed by the trader, read without floating point:
 "1.10005" with 5 digits is 110005 points; "0.10" lots is 10 hundredths. */
 
@@ -59,4 +61,27 @@ export const REJECTIONS: Record<string, string> = {
 
 export function rejection(reason: unknown): string {
   return typeof reason === "string" ? (REJECTIONS[reason] ?? `Refused: ${reason}.`) : tk("Refused.");
+}
+
+/** A quote's state in words: closed, no price, news window or open. */
+export function quoteState(q: Quote): string {
+  if (q.open === false) return tk("Market closed");
+  if (q.frozen) return tk("No price");
+  if (q.blocked) return tk("News window");
+  return tk("Open");
+}
+
+/** Points between bid and ask (the spread), or null with a side missing. */
+export function spreadPoints(q: Quote): number | null {
+  return q.bid === null || q.ask === null ? null : q.ask - q.bid;
+}
+
+/** The spread in the symbol's pip ("0.0001", 5 digits: 12 points is
+"1.2"), shown exactly: a pip is a whole power of ten points, so the
+division only moves the decimal point. Null when the pip is not (the
+caller then shows points). */
+export function spreadInPips(points: number, pip: string, digits: number): string | null {
+  const perPip = parsePrice(pip, digits);
+  if (perPip === null || !/^10*$/.test(String(perPip))) return null;
+  return formatPrice(points, String(perPip).length - 1);
 }

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { parseLots, parsePrice, REJECTIONS, rejection } from "./price";
+import type { Quote } from "../api/types";
+import { parseLots, parsePrice, quoteState, REJECTIONS, rejection, spreadInPips, spreadPoints } from "./price";
 
 it("reads prices as integer points with the symbol's digits", () => {
   expect(parsePrice("1.10005", 5)).toBe(110_005);
@@ -38,4 +39,30 @@ it("words every reason the engine refuses an order for", () => {
   const reasons = [...block.matchAll(/= "([a-z_]+)"/g)].map((m) => m[1]);
   expect(reasons.length).toBeGreaterThan(10);
   for (const r of reasons) expect(REJECTIONS[r ?? ""], r).toBeDefined();
+});
+
+const QUOTE: Quote = { symbol: "EUR/USD", bid: 109_655, ask: 109_667, mid: 109_661, source_ts: 1, digits: 5, frozen: false, open: true, blocked: false };
+
+it("gives the spread in points, and none with a side missing", () => {
+  expect(spreadPoints(QUOTE)).toBe(12);
+  expect(spreadPoints({ ...QUOTE, bid: null })).toBeNull();
+  expect(spreadPoints({ ...QUOTE, ask: null })).toBeNull();
+});
+
+it("gives the spread in pips exactly, moving only the decimal point", () => {
+  expect(spreadInPips(12, "0.0001", 5)).toBe("1.2"); // forex, 10 points a pip
+  expect(spreadInPips(3, "0.0001", 5)).toBe("0.3");
+  expect(spreadInPips(150, "0.01", 3)).toBe("15.0"); // USD/JPY, 10 points a pip
+  expect(spreadInPips(35, "0.01", 2)).toBe("35"); // gold or crypto, one point
+  expect(spreadInPips(12, "0.00025", 5)).toBeNull(); // not a power of ten: shown in points
+  expect(spreadInPips(12, "abc", 5)).toBeNull();
+});
+
+it("names a quote's state, closed first", () => {
+  expect(quoteState(QUOTE)).toBe("Open");
+  expect(quoteState({ ...QUOTE, blocked: true })).toBe("News window");
+  expect(quoteState({ ...QUOTE, frozen: true, blocked: true })).toBe("No price");
+  expect(quoteState({ ...QUOTE, open: false, frozen: true })).toBe("Market closed");
+  const older: Quote = { symbol: "EUR/USD", bid: 1, ask: 2, mid: null, source_ts: null, digits: 5, frozen: false, blocked: false };
+  expect(quoteState(older)).toBe("Open"); // older servers send no `open`
 });

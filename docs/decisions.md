@@ -3251,3 +3251,41 @@ not checked again here. The rates exist, so it costs nothing to run.
 Not built here: the swap-free add-on (D-14.12)
 in the calculator, swap columns on the symbols page (part B, line 2), and
 the other lines of part A (live ticker and the rest).
+
+D-15.72, live ticker on the symbols page for signed-in users (12 Dec
+2026; build plan section 9, part A, line 6, "Live ticker: bid, ask and
+spread per symbol (shows real sides once the feed delivers them, step 8)",
+step 6). The owner asked for the next open plan item, choosing where
+nothing is decided by profit, cost, sustainability and consistency with
+FTMO.
+- The symbols page (`/tools/symbols`) adds a "Live prices" table above the
+  specifications: per symbol in the tab or search shown, the bid, the ask,
+  the spread and the state (open, news window, no price, market closed).
+  The spread is ask minus bid, shown in the symbol's own pip ("1.2 pips"
+  for EUR/USD) where a pip is a whole power of ten points, so the figure
+  is exact (the decimal point moves, nothing is rounded); otherwise in
+  points. The price source line (Twelve Data's attribution) sits under it.
+- The prices are the engine's own quotes, the ones orders fill at, read
+  from the existing `GET /quotes` every 2 seconds while the page is in
+  view (none while the browser tab is hidden) and once for `GET /market`.
+  The feed sends one price, so the sides are the engine's spread model;
+  when the feed sends real sides the engine already widens to them
+  (D-13.10), and the ticker shows them with no change here. With no
+  Twelve Data key (development) it shows the synthetic prices; nothing
+  waits on a key.
+- Signed-in users only: the licence on record covers display to signed-in
+  users (D-15.60), so a visitor sees a sign-in button and the page asks
+  for no price. FTMO shows its ticker to visitors (spread benchmarks, 29
+  Oct); doing the same needs a display licence for the public, which is
+  not on record.
+- The account page's price table adds the spread in points.
+- A portal view only: no API change, no setting, no migration, nothing
+  recorded, no rule reads it.
+Why: the plan's comparison of screens (section 9) lists "symbols and
+ticker" in FTMO's client area, the signed-in place this one matches, and
+a trader looks at the spread before trading; FTMO's current pages were not
+checked again here. It runs on prices the platform
+already holds, so it costs one small read per signed-in viewer every 2
+seconds and no new provider or key. Not built here: swap columns on the
+symbols page (part B, line 2) and the other lines of part A (accounts list
+tabs and the rest).

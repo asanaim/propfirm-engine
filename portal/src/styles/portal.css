@@ -2566,6 +2566,11 @@ the headline (left) and toward the next section (bottom) */
   margin: 0;
 }
 
+/* the live ticker above the symbol specifications (D-15.72) */
+.live-ticker {
+  margin: var(--space-4) 0 var(--space-6);
+}
+
 .symbol-search {
   min-height: 40px;
   min-width: 240px;
