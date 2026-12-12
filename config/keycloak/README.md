@@ -9,7 +9,7 @@ database (`docker compose --profile platform up`). It defines:
   `dev-cli` (password grant, for tests and curl only). A portal token
   carries only `trader`; a back-office token carries only `staff` and
   `admin`; so each app gets its own view of the API (see
-  `src/propfirm/api/app.py`). A `dev-cli` token carries every role the
+  `src/propfirm/api/common.py`). A `dev-cli` token carries every role the
   user has;
 - every access token carries the audience `propfirm-api`, which the API
   requires;

@@ -2,12 +2,13 @@
 description and a readable index of every operation, generated from the
 application itself.
 
-    uv run python scripts/api_reference.py            # check both files
+    uv run python scripts/api_reference.py            # check the three files
     uv run python scripts/api_reference.py --write    # rewrite them
 
-Writes docs/api/openapi.json (OpenAPI 3, for tools) and
+Writes docs/api/openapi.json (OpenAPI 3, for tools), docs/api/openapi-v1.json
+(the published part, served at GET /v1/openapi.json, D-15.64) and
 docs/api-reference.md (one line per operation). The check exits 1 when
-either differs from the code, so neither can fall behind a route
+any differs from the code, so none can fall behind a route
 (tests/test_api_reference.py). No database or network is needed.
 """
 
@@ -18,9 +19,12 @@ from pathlib import Path
 from typing import Any
 
 from propfirm.api.app import create_app
+from propfirm.api.routes.published import PATH as PUBLISHED_PATH
+from propfirm.api.routes.published import UNPUBLISHED, public_description
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "docs" / "api" / "openapi.json"
+SPEC_V1 = ROOT / "docs" / "api" / "openapi-v1.json"
 INDEX = ROOT / "docs" / "api-reference.md"
 METHODS = ("get", "post", "put", "patch", "delete")
 
@@ -49,6 +53,10 @@ def _summary(operation: dict[str, Any]) -> str:
     return str(operation.get("summary", "")).replace("|", "\\|")
 
 
+def _count(document: dict[str, Any]) -> int:
+    return sum(1 for item in document["paths"].values() for m in METHODS if m in item)
+
+
 def index(document: dict[str, Any]) -> str:
     groups: dict[str, list[str]] = {}
     count = 0
@@ -71,6 +79,9 @@ def index(document: dict[str, Any]) -> str:
         f"{document['openapi']}. Behind the edge every path is served under `/api`",
         "on the site's address (`deploy/README.md`). Money is in integer cents,",
         "prices in integer points, times in UTC milliseconds (`CLAUDE.md`).",
+        f"Published: `GET /api{PUBLISHED_PATH}` serves the {_count(public_description(document))}",
+        "public and trader operations (copy: `docs/api/openapi-v1.json`); paths",
+        f"under {', '.join(f'`{p.rstrip(chr(47))}`' for p in UNPUBLISHED)} are left out (D-15.64).",
         "Authentication: a bearer token from the sign in server; staff routes",
         "also check the member's rights and, for approvals, a recent second",
         "factor.",
@@ -88,13 +99,17 @@ def rendered() -> dict[Path, str]:
     document = spec()
     return {
         SPEC: json.dumps(document, indent=1, sort_keys=True, ensure_ascii=False) + "\n",
+        SPEC_V1: json.dumps(
+            public_description(document), indent=1, sort_keys=True, ensure_ascii=False
+        )
+        + "\n",
         INDEX: index(document),
     }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--write", action="store_true", help="rewrite the two files")
+    parser.add_argument("--write", action="store_true", help="rewrite the three files")
     args = parser.parse_args()
     stale = []
     for path, text in rendered().items():
