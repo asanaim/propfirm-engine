@@ -124,7 +124,8 @@ Status: built (step 6, 29 Nov 2026; D-15.7).
 
 D-13.14, tests. A nightly full run in CI with real services, a coverage
 figure and a browser test that opens every back office screen; pytest,
-Vitest and Playwright only. Status: not built (step 7).
+Vitest and Playwright only. Status: built weekly, not nightly (step 7,
+12 Dec 2026; D-15.63).
 
 D-13.15, ownership. A proprietary licence notice naming the owner and an
 ownership record listing every contributor and AI tool. Status: step 0.
@@ -2913,3 +2914,45 @@ small table, so it costs nothing to run; showing the payout ratio per
 partner finds the partners whose traders cost more than they pay, and a
 stop that one person can apply at once limits the loss, while two people
 to resume keeps one person from restarting commission alone.
+
+D-15.63, the full run and the browser pass over every Office screen (12
+Dec 2026; build plan step 7, "Nightly full test run, coverage figure,
+Playwright pass over every back office screen"; D-13.14). The owner asked
+for the next open plan item, choosing where nothing is decided by profit,
+cost, sustainability and consistency with FTMO. Step 7's first four lines
+(backups with pgBackRest, metrics and alerts, rate limits at Caddy, the
+staging profile) change the deployment, which the owner's request leaves
+out, so this line comes next.
+- The browser pass (`backoffice/e2e`, Playwright 1.66.0, Apache-2.0, a
+  development package only): the platform as `docker compose --profile
+  platform up` starts it (synthetic prices, sandbox payments, the built
+  Office behind Caddy with the production Content-Security-Policy), the
+  demo data, then a demo owner signs in at Keycloak with the password and
+  an authenticator code and Chromium opens the dashboard, the 11 resource
+  lists, the 39 other screens and the first record of each of the 5 lists
+  with a record screen when the demo data has one.
+- A screen fails on a script error, a console error (a request the
+  Content-Security-Policy blocks included), an API answer of 400 or more,
+  a call that fails, the error page, a sign-out, or a screen still loading
+  after 15 seconds. Every problem of every screen is reported together.
+- `src/e2eScreens.test.ts` holds the pass's list of screens to the routes
+  of `src/App.tsx` on every pull request, so a new screen cannot be left
+  out of a pass that does not run on pull requests.
+- When: Mondays, in the run that already scans for new advisories, only
+  when `main` has changed since the last scheduled run that passed (a job
+  of a few seconds asks GitHub); and on "Run workflow". The full test run
+  (pytest with PostgreSQL, Valkey and Keycloak, and the coverage floor)
+  runs in the same scheduled run, on `main` after its merges, which closes
+  the risk D-14.11 accepted (a pull request merged without updating to the
+  latest main is not retested).
+- Weekly, not nightly: this repository's Actions minutes are the free 2,000
+  a month (D-14.11, budget $0), and 1 to 12 December already used about
+  1,420 of them in pull request runs. A nightly run would cost about 550
+  minutes a month (a test run and a browser pass of about ten minutes
+  each); weekly costs about 80, and nothing when `main` did not change.
+  Nightly is a one line change of the schedule.
+Why: a buyer's technical review asks for proof that every screen works
+against the real services, and the unit tests render screens against
+stand-ins only; the pass uses the compose file, the demo seed and the
+realm already in the repository, so it costs no new service, key or
+licence, and running it weekly keeps it inside the free minutes.
