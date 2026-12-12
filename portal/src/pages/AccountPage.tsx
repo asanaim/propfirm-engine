@@ -6,6 +6,7 @@ import { useAccountStream } from "../api/useAccountStream";
 import { useAuth } from "../auth/AuthProvider";
 import { Attribution } from "../components/Attribution";
 import { BreachReplay } from "../components/BreachReplay";
+import { DailyResults } from "../components/DailyResults";
 import { BalanceCurve, balancePoints, type CurvePoint, type Level, Ring } from "../components/Gauges";
 import { OrderTicket } from "../components/OrderTicket";
 import { PendingRow, PositionRow, TrailingRow } from "../components/PositionRow";
@@ -544,6 +545,7 @@ export function AccountPage({ acc }: { acc: string }) {
         <ResetCard account={account} now={now} />
         <BestDay acc={acc} account={account} />
       </div>
+      <DailyResults acc={acc} account={account} />
       {market !== null && <Chart market={market} quotes={live.quotes} />}
       {market !== null && (
         <OrderTicket acc={acc} market={market} quotes={live.quotes} disabled={!canTrade} />

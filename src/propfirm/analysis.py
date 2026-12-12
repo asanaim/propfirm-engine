@@ -96,7 +96,8 @@ def _month(ts: int) -> str:
     return datetime.fromtimestamp(ts / 1000, UTC).strftime("%Y-%m")
 
 
-def _summary(trades: list[Trade]) -> dict[str, Any]:
+def summary(trades: list[Trade]) -> dict[str, Any]:
+    """The statistics of `trades`: counts, win rate, averages and ratios."""
     results = [t.result_cents for t in trades]
     wins = [r for r in results if r > 0]
     losses = [r for r in results if r < 0]
@@ -145,7 +146,7 @@ def analyse(trades: Iterable[Trade], since: int = 0, until: int | None = None) -
     for m in sorted(by_month):
         ts = by_month[m]
         held = [t.closed - t.opened for t in ts]
-        s = _summary(ts)
+        s = summary(ts)
         months.append(
             {
                 "month": m,
@@ -162,7 +163,7 @@ def analyse(trades: Iterable[Trade], since: int = 0, until: int | None = None) -
             }
         )
     return {
-        "summary": _summary(chosen),
+        "summary": summary(chosen),
         "cumulative": cumulative,
         "symbols": symbols,
         "months": months,

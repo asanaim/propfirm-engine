@@ -39,6 +39,7 @@ from propfirm.api.deps import (
 )
 from propfirm.api.views import _answer
 from propfirm.customers.best_day import best_day_meter
+from propfirm.customers.daily_results import account_results
 from propfirm.customers.loss_warnings import with_warnings
 from propfirm.customers.replay import bars_in, bars_request, breach_replay
 from propfirm.customers.request_rate import RequestRateExceeded
@@ -230,6 +231,28 @@ def register(app: FastAPI) -> None:
                 break
             after = int(page[-1]["seq"])
         return {"meter": best_day_meter(found, events, policy)}
+
+    @app.get("/accounts/{account_id}/days")
+    async def days(deps: D, me: Me, account_id: Ident) -> dict[str, Any]:
+        """The account's statistics and daily results (D-15.67): the
+        statistics of its closed trades, and one row per trading day (17:00
+        New York) with its closes, lots and the engine's daily result, for
+        the summary table and the month calendar.
+
+        Readable by its owner and by employees. No price is in the answer."""
+        await _may_read(deps, me, account_id)
+        found = await deps.live.account(account_id)
+        if found is None:
+            raise HTTPException(status_code=404, detail="unknown account")
+        events: list[dict[str, Any]] = []
+        after = 0
+        while True:
+            page = await deps.history.account_events(account_id, after, 1_000)
+            events += page
+            if len(page) < 1_000:
+                break
+            after = int(page[-1]["seq"])
+        return account_results(found, events)
 
     @app.get("/accounts/{account_id}/replay")
     async def replay(deps: D, me: Me, account_id: Ident, response: Response) -> dict[str, Any]:

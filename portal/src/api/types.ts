@@ -331,6 +331,34 @@ export interface BestDayMeter {
   symbols: (BestDayRow & { symbol: string })[];
 }
 
+/** GET /accounts/{acc}/days (D-15.67): the account's statistics and one row
+per trading day, named by the New York date it closes on. */
+export interface DailyResults {
+  stats: {
+    trades: number;
+    wins: number;
+    losses: number;
+    win_rate_percent: string | null;
+    net_cents: number;
+    avg_profit_cents: number;
+    avg_loss_cents: number;
+    reward_to_risk: string | null;
+    profit_factor: string | null;
+    expectancy_cents: number;
+    sharpe_per_trade: string | null;
+    lots: number; // hundredths of a lot
+  };
+  days: {
+    day: number; // the day's 17:00 New York start, ms UTC
+    date: string; // "YYYY-MM-DD", the New York date it closes on
+    trades: number;
+    wins: number;
+    losses: number;
+    lots: number;
+    result_cents: number; // the engine's daily figure: closes, commissions and swaps
+  }[];
+}
+
 /** One fill in the breach replay: an opening or a close (prices in points). */
 export interface ReplayTrade {
   ts: number;

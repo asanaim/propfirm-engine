@@ -5,6 +5,7 @@ import { Problem } from "../components/Problem";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatCents } from "../lib/money";
 import { useT } from "../components/Language";
+import { Tile } from "../components/StatTile";
 
 /** GET /me/analysis: figures from the trader's own closed trades. */
 export interface Analysis {
@@ -29,15 +30,6 @@ export interface Analysis {
 
 const W = 720;
 const H = 220;
-
-function Tile({ label, value, tone, hint }: { label: string; value: string; tone?: "up" | "down" | undefined; hint?: string }) {
-  return (
-    <div className="stat-tile" title={hint}>
-      <span className="muted">{label}</span>
-      <strong className={tone === undefined ? undefined : `tone-${tone}`}>{value}</strong>
-    </div>
-  );
-}
 
 const money = (c: number) => formatCents(c);
 const sign = (c: number): "up" | "down" | undefined => (c > 0 ? "up" : c < 0 ? "down" : undefined);

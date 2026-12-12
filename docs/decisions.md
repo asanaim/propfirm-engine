@@ -3072,3 +3072,41 @@ Why: a buyer who wants live execution or a platform (Q1: the platform is
 sold or licensed) needs a seam to plug into, and drawing it now adds no running cost and
 changes no behaviour. Which platforms FTMO offers today was not checked;
 the interface keeps every platform option of D-13.12 open.
+
+D-15.67, statistics tiles, a daily summary and a month calendar on the
+account page (12 Dec 2026; build plan section 9, part A, line 1, "Account
+page: statistics tiles, a daily summary table and a month calendar of
+daily results", step 6). The owner asked for the next open plan item,
+choosing where nothing is decided by profit, cost, sustainability and
+consistency with FTMO.
+- `GET /accounts/{acc}/days` (owner and employees, as the best day meter)
+  answers the account's statistics and one row per trading day. The
+  statistics are the trader's analysis (`analysis.summary`) over the
+  account's closed trades, with the lots traded: trades, wins, losses, win
+  rate, average profit and loss, reward to risk, profit factor, expectancy,
+  Sharpe per trade, lots in hundredths.
+- A day is the 17:00 New York trading day, named by the New York date it
+  closes on (the portal's `tradingDayLabel` already did so). Its result is
+  the engine's own daily figure (`day_pnl`: closes, commissions and
+  swaps), the figure the daily loss and best day rules read, so the day
+  shown is the day the rules saw; its trades, wins, losses and lots count
+  the closes in it. A day with only a commission or a swap shows with no
+  trades. Without a daily figure (an older view) the closes' results are
+  summed.
+- The portal's account page shows, under the cards: eight tiles (trades,
+  lots, win rate, average profit, average loss, reward to risk, profit
+  factor, expectancy); the daily summary, newest first, ten days and a
+  button for all; a calendar of one month, Monday first, each day with its
+  result and trades, green above zero and red below, the month's total
+  beside its name, and buttons to the months that have trading days. It
+  is fetched again when the balance moves. Weekday and month names follow
+  the browser's language; the other texts are language keys.
+- A portal view only: nothing is recorded, no rule reads it, no setting,
+  no migration, and no price is in the answer.
+Why: the plan's comparison with the FTMO and FundedNext screens (section
+9, 14 Nov) lists these three parts as missing from our account page;
+FTMO's current page was not checked again here. The figures already exist
+(the engine's daily results, the analysis), so it costs one read of the
+account's journal per balance change and nothing to run. Not built here:
+the other lines of part A (more analysis filters, reports by weekday and
+hour, and the rest).

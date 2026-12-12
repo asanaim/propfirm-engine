@@ -1068,6 +1068,65 @@
     "summary": "Best Day"
    }
   },
+  "/accounts/{account_id}/days": {
+   "get": {
+    "description": "The account's statistics and daily results (D-15.67): the\nstatistics of its closed trades, and one row per trading day (17:00\nNew York) with its closes, lots and the engine's daily result, for\nthe summary table and the month calendar.\n\nReadable by its owner and by employees. No price is in the answer.",
+    "operationId": "days_accounts__account_id__days_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Days Accounts  Account Id  Days Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Days"
+   }
+  },
   "/accounts/{account_id}/history": {
    "get": {
     "operationId": "history_accounts__account_id__history_get",
