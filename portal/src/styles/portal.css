@@ -2212,6 +2212,30 @@ the headline (left) and toward the next section (bottom) */
   border-bottom: 2px solid var(--warn);
   color: var(--text);
 }
+/* D-15.58: the consent banner before keeping where a visit came from */
+.consent-banner {
+  position: fixed;
+  inset-inline: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 20;
+  max-width: 40rem;
+  margin-inline: auto;
+  padding: var(--space-3) var(--space-4);
+  font-size: 0.9rem;
+  text-align: start;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow-raised);
+}
+.consent-banner p {
+  margin: 0 0 var(--space-3);
+}
+.footer .link-button {
+  margin-inline-start: var(--space-3);
+  font-weight: inherit;
+}
 .closed-page {
   text-align: center;
   padding: 3rem 0 1.5rem;

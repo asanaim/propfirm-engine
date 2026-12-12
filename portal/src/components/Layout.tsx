@@ -5,6 +5,7 @@ import { PolicyGate, PolicyLinks } from "../pages/PolicyPages";
 import { Link, usePath } from "../router";
 import { NewsletterForm } from "./Newsletter";
 import { PushInvite } from "./PushInvite";
+import { TrackingConsent } from "./TrackingConsent";
 import { useBrand } from "./Brand";
 import { LanguagePicker, useT } from "./Language";
 import { ACCOUNT_NAV, Dropdown, isCurrent, MainNav, NAV, PUBLIC_NAV, stagger } from "./NavMenu";
@@ -114,6 +115,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <Link href="/proof">{t("Proof")}</Link>
           <PolicyLinks />
           <Link href="/notices">{t("Open-source notices")}</Link>
+          <TrackingConsent />
         </p>
       </footer>
     </>
