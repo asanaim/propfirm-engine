@@ -131,6 +131,7 @@ from propfirm.customers.marketing import Marketing, MarketingRefused
 from propfirm.customers.networks import NETWORKS
 from propfirm.customers.newsletter import CampaignRefused, Newsletter
 from propfirm.customers.onboarding_store import OnboardingRecord, OnboardingStateError
+from propfirm.customers.partners import PartnerRefused, Partners, QualityLine, StopState
 from propfirm.customers.payout_flow import payout_state
 from propfirm.customers.payout_service import Payouts
 from propfirm.customers.payout_store import PayoutRecord, PayoutRefused, Wallet
@@ -535,6 +536,7 @@ class Deps:
     marketing: Marketing | None = None  # marketing messages and choices (D-15.54)
     reviews: ReviewRequests | None = None  # review requests (D-15.56, D-15.57)
     unpaid: UnpaidReminders | None = None  # unpaid order reminder (D-15.61)
+    partners: Partners | None = None  # partner quality report and commission stop (D-15.62)
     captcha: Verifier = turnstile  # captcha verification (AC22)
     erasures: Erasures | None = None  # erasure of personal data (AC27, D-15.5)
     claims: Claims | None = None  # live figures and testimonials (AC09, D-15.6)
@@ -910,6 +912,12 @@ class ExpenseDecision(_Body):
 
 class ClawbackBody(_Body):
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+
+
+class PartnerSwitchBody(_Body):
+    """Why a partner's commission is stopped or resumed (D-15.62)."""
+
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]
 
 
 class ClawbackDecisionBody(_Body):
@@ -2271,6 +2279,23 @@ async def _owns(deps: Deps, me: Principal, account_id: str) -> None:
         raise HTTPException(status_code=404, detail="unknown account")
 
 
+def _stop_view(state: StopState) -> dict[str, Any]:
+    return {
+        "stopped": state.stopped,
+        "since": state.since,
+        "stopped_by": state.stopped_by,
+        "reason": state.reason,
+        "asked_by": state.asked_by,
+        "ask_reason": state.ask_reason,
+    }
+
+
+def _quality_view(line: QualityLine) -> dict[str, Any]:
+    view = asdict(line)
+    view["stop"] = _stop_view(line.stop)
+    return view
+
+
 def _refused(exc: CheckoutError) -> HTTPException:
     status = {
         "refused": 403,
@@ -2283,6 +2308,7 @@ def _refused(exc: CheckoutError) -> HTTPException:
         "trial_off": 404,
         "commission_off": 409,  # D-15.59
         "not_enough_commission": 409,
+        "commission_stopped": 409,  # D-15.62
     }.get(exc.code, 422)
     return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
 
@@ -3243,6 +3269,7 @@ def create_app(
                 [] if found is None else [_cashout_view(c) for c in await found.cashouts(cif)]
             ),
             "spends": [] if found is None else await found.spends(cif),
+            "stopped": False if used is None else used.stopped,  # D-15.62
         }
 
     def _commission(deps: Deps) -> Commission:
@@ -3316,6 +3343,54 @@ def create_app(
         except CommissionRefused as exc:
             raise _commission_refused(exc) from exc
         return _staff_cashout_view(found)
+
+    def _partners(deps: Deps) -> Partners:
+        if deps.partners is None:
+            raise HTTPException(status_code=503, detail="the partner report is not configured")
+        return deps.partners
+
+    @app.get("/staff/partners/quality")
+    async def partner_quality(deps: D, me: SettingsReader) -> dict[str, Any]:
+        """The partner quality report (D-15.62), all time, costliest first:
+        per partner, the referred customers' sales, refunds, chargebacks,
+        detector hits, payouts and payout ratio (basis points, rounded
+        down), the commission, any open cohort alarm and the stop switch."""
+        return {"rows": [_quality_view(line) for line in await _partners(deps).quality()]}
+
+    def _partner_refused(exc: PartnerRefused) -> HTTPException:
+        status = {"unknown": 404, "own": 403}.get(exc.code, 409)
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    @app.post("/staff/partners/{cif}/stop")
+    async def partner_stop(
+        deps: D,
+        me: CaseWorker,
+        cif: Annotated[str, Path(pattern=r"^CIF[0-9]{8}$")],
+        body: PartnerSwitchBody,
+    ) -> dict[str, Any]:
+        """Stop a partner's commission at once (one person, with a reason):
+        nothing accrues, nothing is spent or cashed out until it is resumed;
+        a customer whose first order is paid meanwhile never earns."""
+        try:
+            got = await _partners(deps).stop(cif, me.subject, body.reason, deps.clock())
+        except PartnerRefused as exc:
+            raise _partner_refused(exc) from exc
+        return {"cif": cif, **_stop_view(got)}
+
+    @app.post("/staff/partners/{cif}/resume")
+    async def partner_resume(
+        deps: D,
+        me: CaseWorker,
+        cif: Annotated[str, Path(pattern=r"^CIF[0-9]{8}$")],
+        body: PartnerSwitchBody,
+    ) -> dict[str, Any]:
+        """Ask to resume a stopped partner's commission, or confirm another
+        person's ask (two people)."""
+        try:
+            got = await _partners(deps).resume(cif, me.subject, body.reason, deps.clock())
+        except PartnerRefused as exc:
+            raise _partner_refused(exc) from exc
+        return {"cif": cif, **_stop_view(got)}
 
     @app.get("/staff/referrals")
     async def staff_referrals(deps: D, me: SettingsReader) -> list[dict[str, Any]]:

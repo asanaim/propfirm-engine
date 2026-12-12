@@ -109,6 +109,9 @@ function Partner({ r, onChange }: { r: Referrals; onChange: () => void }) {
   const link = `${window.location.origin}/?ref=${r.code}`;
   return (
     <>
+      {r.stopped ? (
+        <Notice tone="error">{t("Your commission is stopped. Traders who pay while it is stopped earn you nothing, and you cannot spend or cash out commission. Commission you already earned is kept. Contact support to talk about it.")}</Notice>
+      ) : null}
       <Card title={t("Your link")}>
         <CopyField label={t("Link")} value={link} />
         <p>{t("When a new trader signs up through your link, you earn {commission_percent} % of what they pay for their first paid account, once. Free trials and later accounts earn nothing. The link counts when they sign up in the same browser visit.", { commission_percent: r.commission_percent })}</p>
@@ -136,7 +139,7 @@ function Partner({ r, onChange }: { r: Referrals; onChange: () => void }) {
           <dd>{formatCents(Math.max(r.usable_cents, 0))}</dd>
         </dl>
         <p className="muted">{t("Commission is kept in US dollars and does not expire.")}{" "}
-          {r.spend ? t("You can pay for a whole challenge with it in the shop.") : null}</p>
+          {r.spend && !r.stopped ? t("You can pay for a whole challenge with it in the shop.") : null}</p>
       </Card>
       <CashOut r={r} onChange={onChange} />
       <Card title={t("Commission statement")}>
@@ -257,7 +260,7 @@ function CashOut({ r, onChange }: { r: Referrals; onChange: () => void }) {
             />
           </label>
           <p className="muted">{t("At least {min}, at most what is usable now. Sent in USDT to your payout wallet after a one-time identity check and a review by two members of staff. It needs your authenticator code.", { min: formatCents(r.cashout_min_cents) })}</p>
-          <Button type="submit" busy={busy} disabled={cents === null || cents < r.cashout_min_cents || cents > r.usable_cents}>
+          <Button type="submit" busy={busy} disabled={cents === null || cents < r.cashout_min_cents || cents > r.usable_cents || r.stopped}>
             {t("Cash out")}
           </Button>
         </form>

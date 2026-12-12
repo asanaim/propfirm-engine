@@ -451,6 +451,9 @@ export interface Referrals {
   usable_cents: number; // available less spent less cashed out
   cashouts: CommissionCashout[];
   spends: CommissionSpend[];
+  /** staff stopped this partner's commission (D-15.62): nothing new is
+  earned, spent or cashed out until two of them resume it */
+  stopped: boolean;
 }
 
 /** A partner's USDT cash out of commission (D-15.59). */

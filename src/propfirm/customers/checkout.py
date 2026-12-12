@@ -305,7 +305,10 @@ class Checkout:
             raise CheckoutError("commission_off", "commission cannot be spent on a challenge")
         if price_cents <= 0:
             raise CheckoutError("commission", "this order has nothing to pay")
-        usable = int((await commission.usable(cif, ts)).usable_cents)
+        got = await commission.usable(cif, ts)
+        if getattr(got, "stopped", False):
+            raise CheckoutError("commission_stopped", "your commission is stopped; contact support")
+        usable = int(got.usable_cents)
         if usable < price_cents:
             raise CheckoutError(
                 "not_enough_commission",
@@ -552,7 +555,11 @@ class Checkout:
         return len(pending)
 
 
-_COMMISSION_CODES = {"not_enough": "not_enough_commission", "spend_off": "commission_off"}
+_COMMISSION_CODES = {
+    "not_enough": "not_enough_commission",
+    "spend_off": "commission_off",
+    "stopped": "commission_stopped",
+}
 
 
 def opened(events: Any, acc: str) -> bool:

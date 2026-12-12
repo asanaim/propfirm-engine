@@ -1701,6 +1701,23 @@
     "title": "OrderBody",
     "type": "object"
    },
+   "PartnerSwitchBody": {
+    "additionalProperties": false,
+    "description": "Why a partner's commission is stopped or resumed (D-15.62).",
+    "properties": {
+     "reason": {
+      "maxLength": 500,
+      "minLength": 3,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "title": "PartnerSwitchBody",
+    "type": "object"
+   },
    "PayoutDenialBody": {
     "additionalProperties": false,
     "properties": {
@@ -16841,6 +16858,193 @@
      }
     },
     "summary": "Propose Refund"
+   }
+  },
+  "/staff/partners/quality": {
+   "get": {
+    "description": "The partner quality report (D-15.62), all time, costliest first:\nper partner, the referred customers' sales, refunds, chargebacks,\ndetector hits, payouts and payout ratio (basis points, rounded\ndown), the commission, any open cohort alarm and the stop switch.",
+    "operationId": "partner_quality_staff_partners_quality_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Partner Quality Staff Partners Quality Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Partner Quality"
+   }
+  },
+  "/staff/partners/{cif}/resume": {
+   "post": {
+    "description": "Ask to resume a stopped partner's commission, or confirm another\nperson's ask (two people).",
+    "operationId": "partner_resume_staff_partners__cif__resume_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cif",
+      "required": true,
+      "schema": {
+       "pattern": "^CIF[0-9]{8}$",
+       "title": "Cif",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PartnerSwitchBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Partner Resume Staff Partners  Cif  Resume Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Partner Resume"
+   }
+  },
+  "/staff/partners/{cif}/stop": {
+   "post": {
+    "description": "Stop a partner's commission at once (one person, with a reason):\nnothing accrues, nothing is spent or cashed out until it is resumed;\na customer whose first order is paid meanwhile never earns.",
+    "operationId": "partner_stop_staff_partners__cif__stop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cif",
+      "required": true,
+      "schema": {
+       "pattern": "^CIF[0-9]{8}$",
+       "title": "Cif",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PartnerSwitchBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Partner Stop Staff Partners  Cif  Stop Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Partner Stop"
    }
   },
   "/staff/payouts": {

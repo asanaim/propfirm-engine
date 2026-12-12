@@ -27,7 +27,7 @@ const ME: Me = {
 };
 
 /** commission not used yet, cash out not open (D-15.59) */
-const UNUSED = { spend: true, cashout: false, cashout_min_cents: 5_000, spent_cents: 0, cashed_cents: 0, usable_cents: 0, cashouts: [], spends: [] };
+const UNUSED = { spend: true, cashout: false, cashout_min_cents: 5_000, spent_cents: 0, cashed_cents: 0, usable_cents: 0, cashouts: [], spends: [], stopped: false };
 
 
 describe("the client area pages", () => {
