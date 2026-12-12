@@ -153,6 +153,7 @@ from propfirm.customers.reserve import (
     k_text,
     limits,
 )
+from propfirm.customers.reviews import ReviewRefused, ReviewRequests
 from propfirm.customers.scaling import Scaling, ScalingRefused
 from propfirm.customers.sign_ins import SignIns, device_hash, tenths
 from propfirm.customers.sources import CHANNELS as SOURCE_CHANNELS
@@ -528,6 +529,7 @@ class Deps:
     subscribers: Subscribers | None = None  # newsletter consents (AC25)
     newsletter: Newsletter | None = None  # newsletter campaigns (D-15.2)
     marketing: Marketing | None = None  # marketing messages and choices (D-15.54)
+    reviews: ReviewRequests | None = None  # review requests (D-15.56, D-15.57)
     captcha: Verifier = turnstile  # captcha verification (AC22)
     erasures: Erasures | None = None  # erasure of personal data (AC27, D-15.5)
     claims: Claims | None = None  # live figures and testimonials (AC09, D-15.6)
@@ -722,6 +724,14 @@ class MarketingBody(_Body):
     title: Annotated[str, StringConstraints(min_length=3, max_length=MARKETING_TITLE_MAX)]
     body: Annotated[str, StringConstraints(min_length=10, max_length=MARKETING_BODY_MAX)]
     link: Annotated[str, StringConstraints(max_length=40)]  # one of marketing.LINKS
+
+
+class ReviewAnswerBody(_Body):
+    answer: Literal["opened", "dismissed"]
+
+
+class ReviewChoiceBody(_Body):
+    wanted: StrictBool
 
 
 class MarketingChoiceBody(_Body):
@@ -5802,6 +5812,59 @@ def create_app(
         if deps.marketing is None:
             return []
         return await deps.marketing.shown(cif.cif, deps.clock())
+
+    @app.get("/me/review-request")
+    async def my_review_request(deps: D, me: Trader) -> dict[str, Any]:
+        """The review request the portal shows me now (D-15.56, D-15.57):
+        my latest paid payout or account that ended in a breach, and the
+        firm's review page, or `request` null. Null while the firm has set
+        no review page, while I turned requests off, once I answered for
+        that payout or account, and for a while after any answer."""
+        cif = await _cif(deps, me)
+        if deps.reviews is None:
+            return {"request": None}
+        return {"request": await deps.reviews.shown(cif.cif, deps.clock())}
+
+    @app.post("/me/review-request/{ref}")
+    async def answer_review_request(
+        deps: D,
+        me: Trader,
+        ref: Annotated[str, Path(pattern=r"^(PO|ACC)[0-9]{8}$")],
+        body: ReviewAnswerBody,
+    ) -> dict[str, Any]:
+        """Record that I opened the review page or dismissed the request
+        for this paid payout or ended account of mine; the first answer
+        stands."""
+        cif = await _cif(deps, me)
+        if deps.reviews is None:
+            raise HTTPException(status_code=503, detail="review requests are not configured")
+        try:
+            written = await deps.reviews.answer(cif.cif, ref, body.answer, deps.clock())
+        except ReviewRefused as exc:
+            status = {"unknown": 404, "not_paid": 409, "not_ended": 409}.get(exc.code, 422)
+            raise HTTPException(
+                status_code=status, detail={"code": exc.code, "message": str(exc)}
+            ) from exc
+        return {"ref": ref, "answer": body.answer, "recorded": written}
+
+    @app.get("/me/review-choice")
+    async def my_review_choice(deps: D, me: Trader) -> dict[str, Any]:
+        """Whether I am asked for reviews (D-15.57); `offered` is false
+        while the firm asks nobody."""
+        cif = await _cif(deps, me)
+        if deps.reviews is None:
+            return {"offered": False, "wanted": False}
+        offered = (await _policy(deps)).reviews.on
+        return {"offered": offered, "wanted": await deps.reviews.wanted(cif.cif)}
+
+    @app.put("/me/review-choice")
+    async def set_my_review_choice(deps: D, me: Trader, body: ReviewChoiceBody) -> dict[str, Any]:
+        """Turn review requests on or off for me; kept as a record."""
+        cif = await _cif(deps, me)
+        if deps.reviews is None:
+            raise HTTPException(status_code=503, detail="review requests are not configured")
+        await deps.reviews.choose(cif.cif, body.wanted, deps.clock())
+        return {"wanted": await deps.reviews.wanted(cif.cif)}
 
     @app.get("/site/status")
     async def site_status(deps: D) -> dict[str, Any]:

@@ -2633,13 +2633,78 @@ than the reach lost; consented readers also respond better. The two
 settings stay in the policy file, so the choice can be changed later
 without new code.
 
+D-15.56, review request after a paid payout (11 Dec 2026; build plan
+section 11, "Review request after a paid payout: a portal notice with the
+link, no reward offered"). The owner asked for the next open plan item,
+choosing where nothing is decided by profit, cost, sustainability and
+consistency with FTMO.
+- Policy `[reviews]`: `url`, the firm's public review page (https, a host
+  and a plain path; no query, fragment or credentials, so the link carries
+  nothing about the trader), `show_days` (14, 1 to 60) and `gap_days` (90,
+  0 to 365). `url` is empty in the policy file, so no trader is asked until
+  an owner sets the page.
+- The portal's home page asks about the trader's most recently paid
+  payout while it was paid within `show_days`. It is a portal notice only:
+  no email and no push (emails only for serious matters, 14 Nov 2026).
+- The notice names the payout's amount, asks for an honest review, good or
+  bad, and says nothing is offered for it. It opens the review page in a
+  new tab or is set aside with "Not now".
+- Either answer is an append-only record, one per payout (migration 50,
+  `review_answers`; the first answer stands). A payout with an answer is
+  never asked about again, and after any answer no new request shows for
+  `gap_days`, so a trader paid often is not asked after every payout.
+- The request is worked out from the payouts and the answers when the
+  portal asks; nothing is written before the trader answers. It is not a
+  marketing message (D-15.54): it offers nothing and shows only in the
+  signed in portal, so the marketing choices do not switch it off.
+- Left open for the owner: which review page to use, and whether to ask
+  every trader whose account ended as well (decided in D-15.57). The large
+  review sites (Google and Trustpilot among them) forbid asking only the
+  customers likely to be pleased, and asking only after a paid payout may
+  be read that way.
+Why: a trader who was just paid is the most likely to write a review, and
+public reviews are the cheapest trust signal a new firm can earn. Nothing
+is paid or offered, so no review is bought and the cost is nil. The pause after each answer keeps the request
+from becoming a nuisance, and an empty page setting keeps it off until the
+owner chooses the site.
+
+D-15.57, review requests also after an account ends, with the trader's
+choice (owner, 11 Dec 2026: "Also ask ended accounts and keep an optional
+consent.", answering the question left open in D-15.56).
+- An account that ended in a breach is an occasion for the request, as a
+  paid payout is: the home page asks about the trader's latest occasion of
+  either kind within `show_days`. The account ended when the engine's
+  breach reached the customer records (the `account_breached` notice, at
+  the time it was written). The notice reads "Your account ACC... has
+  ended." with the same honest-review wording and nothing offered.
+- A void (rule abuse) is not an occasion: it ends in a finding against the
+  trader, not in trading, and the dispute route is the place for it.
+- Answers are one per payout or per account (`review_answers` now holds
+  `po` or `acc`, exactly one of them). An answer about either kind starts
+  the `gap_days` pause for both.
+- The optional consent: a trader can turn review requests off, and back on,
+  on the profile page, or with "Don't ask again" on the notice itself. Each
+  choice is an append-only record (`review_choices`), the latest stands;
+  turning off hides the request at once. `[reviews] ask_default` (true) is
+  what applies to a trader who never chose: asked until they turn it off.
+  Set it to false to ask only traders who turned requests on.
+- Both tables are in migration 50, which was not yet merged, so no second
+  migration is needed.
+Why: asking after a breach too keeps the request from being selective,
+which the review sites forbid and could remove reviews for; a firm whose
+reviews are removed loses more than a few critical reviews cost. The
+request is a notice inside the signed in portal, not an email or a push,
+so it is not electronic marketing and needs no prior consent; asking by
+default with an easy way to stop keeps the number of reviews up at no
+cost, and the setting lets the owner switch to asking only those who opt
+in.
+
 D-15.58, a consent banner before keeping where a visit came from (owner,
 12 Dec 2026: "Banner, tags and codes", choosing a banner for EU and UK
 visitors covering link tags and referral codes; then "so build them").
 Until now every page load kept the link's tags, the referring site
 (D-15.52) and a `?ref=` code (D-14.15) in the browser's session storage,
-with no question. (D-15.56 and D-15.57 are taken by the review request
-change, open as PR #216.)
+with no question.
 - The portal reads the tags, the referring site and the code on each page
   load and holds them in memory only. They are kept in session storage, as
   before, at once when the visitor allowed it earlier, or when the engine

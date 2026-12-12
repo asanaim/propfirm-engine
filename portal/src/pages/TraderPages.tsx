@@ -450,6 +450,53 @@ export function MarketingSwitch() {
   );
 }
 
+/** Whether the trader is asked for a review after a paid payout or an
+account that ended (D-15.57). Shown only while the firm asks for reviews. */
+export function ReviewSwitch() {
+  const t = useT();
+  const api = useApi();
+  const [r, setR] = useState<{ offered: boolean; wanted: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.get<{ offered: boolean; wanted: boolean }>("/me/review-choice").then(
+      (got) => {
+        if (live) setR(got);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  if (r === null || !r.offered) return null;
+  const change = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const got = await api.put<{ wanted: boolean }>("/me/review-choice", { wanted: !r.wanted });
+      setR({ ...r, wanted: got.wanted });
+    } catch {
+      setError(t("The change was not saved. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title={t("Review requests")}>
+      <p>{t("After a payout is paid or an account ends, we may ask you for an honest review on a public review site. Nothing is offered for it.")}</p>
+      <p>
+        <strong>{r.wanted ? t("On") : t("Off")}</strong>{" "}
+        <Button variant="secondary" disabled={busy} onClick={() => void change()}>
+          {r.wanted ? t("Turn off") : t("Turn on")}
+        </Button>
+      </p>
+      {error === null ? null : <Notice tone="error">{error}</Notice>}
+    </Card>
+  );
+}
+
 /** The trader's referral link and what it has earned (D-14.15). */
 export function ReferralsCard() {
   const t = useT();
@@ -538,6 +585,7 @@ export function ProfilePage() {
           {m.accounts.length > 0 ? <StatementSwitch /> : null}
           <PushSwitch />
           <MarketingSwitch />
+          <ReviewSwitch />
           {m.accounts.length > 0 ? <TestimonialCard /> : null}
           <ReferralsCard />
           <Card title={t("Billing and certificates")}>
