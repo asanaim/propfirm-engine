@@ -149,7 +149,7 @@ Called by a signed in trader.
 | --- | --- | --- |
 | GET | `/me` | Me |
 | POST | `/me` | Register |
-| GET | `/me/analysis` | Trader's analysis: figures from the trader's own closed trades, over all their accounts or one, in [since, until) (ms UTC). |
+| GET | `/me/analysis` | Trader's analysis: figures from the trader's own closed trades in [since, until) (ms UTC), over all their accounts or one, narrowed by product, stage and outcome (ongoing, passed, failed), less the accounts in `exclude` (D-15.68). |
 | GET | `/me/api-tokens` | The trader's personal tokens, newest first (never a token itself), and the limits they are made under (D-15.65). |
 | POST | `/me/api-tokens` | A new personal token. |
 | POST | `/me/api-tokens/{tok}/revoke` | Revoke one of the trader's tokens; at once and for good. |

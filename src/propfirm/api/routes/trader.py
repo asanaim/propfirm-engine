@@ -1,10 +1,10 @@
 """A signed in trader's own settings, statements, analysis and messages."""
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query
 
-from propfirm.analysis import analyse, trades_from
+from propfirm.analysis import account_result, analyse, trades_from
 from propfirm.api.bodies import (
     PushOffBody,
     PushOnBody,
@@ -120,27 +120,53 @@ def register(app: FastAPI) -> None:
         account: Annotated[str | None, Query(pattern=r"^ACC[0-9]{8}$")] = None,
         since: Annotated[int, Query(ge=0)] = 0,
         until: Annotated[int | None, Query(ge=0)] = None,
+        product: Annotated[str | None, Query(pattern=r"^[a-z0-9-]{1,32}$")] = None,
+        stage: Literal["s1", "s2", "funded"] | None = None,
+        result: Literal["ongoing", "passed", "failed"] | None = None,
+        exclude: Annotated[list[str] | None, Query()] = None,
     ) -> dict[str, Any]:
-        """Trader's analysis: figures from the trader's own closed trades,
-        over all their accounts or one, in [since, until) (ms UTC)."""
+        """Trader's analysis: figures from the trader's own closed trades in
+        [since, until) (ms UTC), over all their accounts or one, narrowed by
+        product, stage and outcome (ongoing, passed, failed), less the
+        accounts in `exclude` (D-15.68). `choices` lists every account the
+        trader owns with its product, stage and outcome; `accounts` the ones
+        counted."""
         cif = await _cif(deps, me)
-        owned = (
-            [a.acc for a in await deps.customers.accounts_for(cif.cif)] if deps.customers else []
-        )
-        if account is not None:
-            if account not in owned:
-                raise HTTPException(status_code=404, detail="unknown account")
-            owned = [account]
+        records = await deps.customers.accounts_for(cif.cif) if deps.customers else []
+        owned = {a.acc for a in records}
+        left_out = set(exclude or [])
+        if (account is not None and account not in owned) or not left_out <= owned:
+            raise HTTPException(status_code=404, detail="unknown account")
+        choices: list[dict[str, Any]] = []
         events: list[dict[str, Any]] = []
-        for acc in owned:
+        counted: list[str] = []
+        for a in records:
+            mine: list[dict[str, Any]] = []
             after = 0
             while True:
-                page = await deps.history.account_events(acc, after, 1_000)
-                events += page
+                page = await deps.history.account_events(a.acc, after, 1_000)
+                mine += page
                 if len(page) < 1_000:
                     break
                 after = int(page[-1]["seq"])
-        return {"accounts": owned, **analyse(trades_from(events), since, until)}
+            outcome = account_result(mine)
+            choices.append(
+                {"acc": a.acc, "product_id": a.product_id, "stage": a.stage, "result": outcome}
+            )
+            if (
+                (account is None or a.acc == account)
+                and (product is None or a.product_id == product)
+                and (stage is None or a.stage == stage)
+                and (result is None or outcome == result)
+                and a.acc not in left_out
+            ):
+                counted.append(a.acc)
+                events += mine
+        return {
+            "accounts": counted,
+            "choices": choices,
+            **analyse(trades_from(events), since, until),
+        }
 
     @app.get("/me/retakes")
     async def my_retakes(deps: D, me: Trader) -> list[dict[str, Any]]:

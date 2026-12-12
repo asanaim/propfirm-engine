@@ -92,6 +92,30 @@ def trades_from(events: Iterable[Mapping[str, Any]]) -> list[Trade]:
     return out
 
 
+# An account's outcome, as FTMO's analysis filters accounts ("successful,
+# unsuccessful, or just the ones you are still trading on"), read from the
+# rule events in its journal: the last of these decides.
+ONGOING, PASSED, FAILED = "ongoing", "passed", "failed"
+RESULTS = (ONGOING, PASSED, FAILED)
+_OUTCOME = {
+    "StagePassed": PASSED,
+    "AccountBreached": FAILED,
+    "AccountVoided": FAILED,
+    "AccountExpired": FAILED,
+    "AccountReinstated": ONGOING,  # a breach from a bad price undone (D-14.4)
+}
+
+
+def account_result(events: Iterable[Mapping[str, Any]]) -> str:
+    """One account's outcome: passed (a stage passed), failed (breached,
+    voided or expired) or ongoing (none of these, or reinstated after). The
+    events are one account's, in journal order."""
+    result = ONGOING
+    for e in events:
+        result = _OUTCOME.get(str(e.get("type")), result)
+    return result
+
+
 def _month(ts: int) -> str:
     return datetime.fromtimestamp(ts / 1000, UTC).strftime("%Y-%m")
 

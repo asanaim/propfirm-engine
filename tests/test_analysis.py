@@ -5,8 +5,9 @@ from typing import Any
 
 import httpx
 
-from propfirm.analysis import Trade, analyse, trades_from
+from propfirm.analysis import Trade, account_result, analyse, trades_from
 from propfirm.api.app import Deps, create_app
+from propfirm.customers.store import AccountRecord
 from tests.auth_rig import FakeCustomers, bearer, verifier
 from tests.test_service import NOW, FakeGateway, FakeLive
 
@@ -96,7 +97,7 @@ class History:
         return []
 
 
-def ask(url: str, user: str = "user-1") -> httpx.Response:
+def ask(url: str, user: str = "user-1", customers: FakeCustomers | None = None) -> httpx.Response:
     history = History({
         "ACC00000001": [opened("P1", T0), closed("P1", T0 + DAY, 5_000)],
         "ACC00000002": [opened("P2", T0, acc="ACC00000002"),
@@ -104,7 +105,7 @@ def ask(url: str, user: str = "user-1") -> httpx.Response:
         "ACC00000003": [opened("P3", T0, acc="ACC00000003"),
                         closed("P3", T0 + DAY, 99_999, acc="ACC00000003")],
     })  # fmt: skip
-    customers = FakeCustomers(
+    customers = customers or FakeCustomers(
         cifs={"user-1": "CIF00000001", "user-2": "CIF00000002"},
         owners={"ACC00000001": "CIF00000001", "ACC00000002": "CIF00000001",
                 "ACC00000003": "CIF00000002"},
@@ -128,3 +129,105 @@ def test_a_trader_sees_their_own_accounts_only() -> None:
     one = ask("/me/analysis?account=ACC00000002").json()
     assert one["summary"]["net_cents"] == -1_000
     assert ask("/me/analysis?account=ACC00000003").status_code == 404
+
+
+def test_an_accounts_outcome_is_its_last_decisive_rule_event() -> None:
+    def kinds(*names: str) -> list[dict[str, Any]]:
+        return [{"type": n} for n in names]
+
+    assert account_result([]) == "ongoing"
+    assert account_result(kinds("DayStarted", "PositionClosed")) == "ongoing"
+    assert account_result(kinds("DayStarted", "StagePassed")) == "passed"
+    for end in ("AccountBreached", "AccountVoided", "AccountExpired"):
+        assert account_result(kinds("DayStarted", end, "PositionClosed")) == "failed"
+    assert account_result(kinds("AccountBreached", "AccountReinstated")) == "ongoing"
+    assert account_result(kinds("AccountBreached", "AccountReinstated", "StagePassed")) == "passed"
+
+
+class Mixed(FakeCustomers):
+    """Three accounts of one trader: products and stages differ."""
+
+    async def accounts_for(self, cif: str) -> list[AccountRecord]:
+        made = {
+            "ACC00000001": ("lite", "s1"),
+            "ACC00000002": ("classic", "funded"),
+            "ACC00000004": ("classic", "s2"),
+        }
+        return [
+            AccountRecord(acc, cif, f"ORD-{acc}", p, f"{p}-{s}-v1", 1_000_000, 0, s)
+            for acc, (p, s) in made.items()
+            if self.owners.get(acc) == cif
+        ]
+
+
+def mixed(url: str) -> dict[str, Any]:
+    customers = Mixed(
+        cifs={"user-1": "CIF00000001", "user-2": "CIF00000002"},
+        owners={"ACC00000001": "CIF00000001", "ACC00000002": "CIF00000001",
+                "ACC00000003": "CIF00000002", "ACC00000004": "CIF00000001"},
+    )  # fmt: skip
+    response = ask(url, customers=customers)
+    assert response.status_code == 200, response.text
+    body: dict[str, Any] = response.json()
+    return body
+
+
+def test_the_filters_narrow_the_accounts_counted() -> None:
+    # ACC1 lite s1 +5,000 ongoing; ACC2 classic funded -1,000 ongoing;
+    # ACC4 classic s2, no trades and no rule events (ongoing)
+    every = mixed("/me/analysis")
+    assert every["accounts"] == ["ACC00000001", "ACC00000002", "ACC00000004"]
+    assert every["choices"] == [
+        {"acc": "ACC00000001", "product_id": "lite", "stage": "s1", "result": "ongoing"},
+        {"acc": "ACC00000002", "product_id": "classic", "stage": "funded", "result": "ongoing"},
+        {"acc": "ACC00000004", "product_id": "classic", "stage": "s2", "result": "ongoing"},
+    ]
+    assert every["summary"]["net_cents"] == 4_000
+    classic = mixed("/me/analysis?product=classic")
+    assert classic["accounts"] == ["ACC00000002", "ACC00000004"]
+    assert classic["summary"]["net_cents"] == -1_000
+    assert len(classic["choices"]) == 3  # the choices never narrow
+    assert mixed("/me/analysis?stage=s1")["summary"]["net_cents"] == 5_000
+    left = mixed("/me/analysis?exclude=ACC00000001&exclude=ACC00000004")
+    assert left["accounts"] == ["ACC00000002"] and left["summary"]["net_cents"] == -1_000
+    none = mixed("/me/analysis?result=passed")
+    assert none["accounts"] == [] and none["summary"]["trades"] == 0
+    assert mixed("/me/analysis?result=ongoing&product=lite")["accounts"] == ["ACC00000001"]
+
+
+def test_the_outcome_filter_reads_each_accounts_journal() -> None:
+    history = {
+        "ACC00000001": [opened("P1", T0), closed("P1", T0 + DAY, 5_000),
+                        {"type": "StagePassed", "ts": T0 + DAY}],
+        "ACC00000002": [opened("P2", T0, acc="ACC00000002"),
+                        closed("P2", T0 + DAY, -1_000, acc="ACC00000002"),
+                        {"type": "AccountBreached", "ts": T0 + DAY}],
+    }  # fmt: skip
+    customers = FakeCustomers(
+        cifs={"user-1": "CIF00000001"},
+        owners={"ACC00000001": "CIF00000001", "ACC00000002": "CIF00000001"},
+    )
+    deps = Deps(FakeLive(), History(history), FakeGateway(), verifier(), customers,
+                clock=lambda: NOW)  # fmt: skip
+    app = create_app(deps)
+
+    async def go(url: str) -> dict[str, Any]:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://api"
+        ) as c:
+            body: dict[str, Any] = (await c.get(url, headers=bearer("user-1", ("trader",)))).json()
+            return body
+
+    passed = asyncio.run(go("/me/analysis?result=passed"))
+    assert passed["accounts"] == ["ACC00000001"] and passed["summary"]["net_cents"] == 5_000
+    failed = asyncio.run(go("/me/analysis?result=failed"))
+    assert failed["accounts"] == ["ACC00000002"] and failed["summary"]["net_cents"] == -1_000
+    assert [c["result"] for c in failed["choices"]] == ["passed", "failed"]
+
+
+def test_another_traders_account_cannot_be_named_or_left_out() -> None:
+    assert ask("/me/analysis?exclude=ACC00000003").status_code == 404
+    assert ask("/me/analysis?exclude=ACCOUNT").status_code == 404
+    assert ask("/me/analysis?result=won").status_code == 422
+    assert ask("/me/analysis?stage=s3").status_code == 422
+    assert ask("/me/analysis?product=Lite%20X").status_code == 422

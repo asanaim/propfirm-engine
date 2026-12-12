@@ -7514,7 +7514,7 @@
   },
   "/me/analysis": {
    "get": {
-    "description": "Trader's analysis: figures from the trader's own closed trades,\nover all their accounts or one, in [since, until) (ms UTC).",
+    "description": "Trader's analysis: figures from the trader's own closed trades in\n[since, until) (ms UTC), over all their accounts or one, narrowed by\nproduct, stage and outcome (ongoing, passed, failed), less the\naccounts in `exclude` (D-15.68). `choices` lists every account the\ntrader owns with its product, stage and outcome; `accounts` the ones\ncounted.",
     "operationId": "my_analysis_me_analysis_get",
     "parameters": [
      {
@@ -7560,6 +7560,84 @@
         }
        ],
        "title": "Until"
+      }
+     },
+     {
+      "in": "query",
+      "name": "product",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[a-z0-9-]{1,32}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Product"
+      }
+     },
+     {
+      "in": "query",
+      "name": "stage",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "s1",
+          "s2",
+          "funded"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Stage"
+      }
+     },
+     {
+      "in": "query",
+      "name": "result",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "ongoing",
+          "passed",
+          "failed"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Result"
+      }
+     },
+     {
+      "in": "query",
+      "name": "exclude",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "string"
+         },
+         "type": "array"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Exclude"
       }
      },
      {
