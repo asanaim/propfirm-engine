@@ -60,6 +60,8 @@ export interface PlacedOrder extends Order {
   /** a method paid by hand (a bank transfer): how to pay, and the reference to quote (D-14.24) */
   pay_instructions?: string;
   pay_reference?: string;
+  /** paid at once with the partner's commission (D-15.59) */
+  paid_with?: "commission";
 }
 
 export interface AccountRecord {
@@ -440,6 +442,33 @@ export interface Referrals {
   accrued_cents: number; // earned less taken back
   available_cents: number;
   entries: ReferralLine[];
+  /** commission used (D-15.59): spent on challenges, cashed out in USDT */
+  spend: boolean;
+  cashout: boolean;
+  cashout_min_cents: number;
+  spent_cents: number; // less refunds returned as commission
+  cashed_cents: number; // cash outs not denied or cancelled
+  usable_cents: number; // available less spent less cashed out
+  cashouts: CommissionCashout[];
+  spends: CommissionSpend[];
+}
+
+/** A partner's USDT cash out of commission (D-15.59). */
+export interface CommissionCashout {
+  cco: string;
+  amount_cents: number;
+  requested_at: number;
+  status: "requested" | "approved" | "denied" | "cancelled" | "sent" | "paid";
+  waiting_for_second: boolean;
+  history: { kind: string; ts: number }[];
+}
+
+/** An order paid with commission, and what a refund returned of it. */
+export interface CommissionSpend {
+  ord: string;
+  amount_cents: number;
+  ts: number;
+  returned_cents: number;
 }
 
 /** The free trial on offer (D-13.17). */
