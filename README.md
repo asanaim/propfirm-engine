@@ -587,6 +587,25 @@ uv run ruff check .
 uv run mypy
 ```
 
+## The browser pass over every Office screen
+
+`backoffice/e2e` signs in as a demo owner (password and authenticator code)
+and opens every screen of the Office, and the first record of each list
+that has a record screen, against the running platform with the demo data.
+A screen fails when the browser reports a script error or a console error
+(a blocked request under the Content-Security-Policy included), when the API
+answers one of its calls with 400 or more, or when it shows the error page.
+CI runs it on Mondays when `main` changed since the last scheduled run that
+passed, and on "Run workflow" (D-15.63); `src/e2eScreens.test.ts`, run on
+every pull request, fails when a route is added to `src/App.tsx` without
+being added to `e2e/screens.ts`.
+
+```sh
+docker compose --profile platform up -d --build --wait
+docker compose --profile platform run --rm demo-seed
+cd backoffice && npm ci && npx playwright install chromium && npm run e2e
+```
+
 ## Event journal
 
 Every input (price, order, close, clock tick, account opening) reaches the
