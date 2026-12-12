@@ -163,7 +163,13 @@ def analyse(trades: Iterable[Trade], since: int = 0, until: int | None = None) -
         by_symbol[t.symbol].append(t)
         by_month[_month(t.closed)].append(t)
     symbols = [
-        {"symbol": s, "trades": len(ts), "net_cents": sum(t.result_cents for t in ts)}
+        {
+            "symbol": s,
+            "trades": len(ts),
+            # the symbol's share of the trades, as a percent (D-15.69)
+            "share_percent": _ratio(100 * len(ts), len(chosen)),
+            "net_cents": sum(t.result_cents for t in ts),
+        }
         for s, ts in sorted(by_symbol.items(), key=lambda kv: (-len(kv[1]), kv[0]))
     ]
     months = []
@@ -175,6 +181,7 @@ def analyse(trades: Iterable[Trade], since: int = 0, until: int | None = None) -
             {
                 "month": m,
                 "trades": s["trades"],
+                "wins": s["wins"],
                 "net_cents": s["net_cents"],
                 "win_rate_percent": s["win_rate_percent"],
                 "reward_to_risk": s["reward_to_risk"],

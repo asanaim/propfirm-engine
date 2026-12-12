@@ -3146,3 +3146,34 @@ Why: FTMO offers these filters and a trader compares the accounts they
 passed with the ones they lost; the figures exist, so it costs reads only
 and nothing to run. Not built here: the other lines of part A (monthly
 charts of every figure, reports by weekday and hour, and the rest).
+
+D-15.69, charts by month and each symbol's share of trades on the trader's
+analysis (12 Dec 2026; build plan section 9, part A, line 3, "Analysis
+charts by month: number of trades, win rate, reward to risk, expectancy,
+average holding time; share of trades by symbol", step 6). The owner asked
+for the next open plan item, choosing where nothing is decided by profit,
+cost, sustainability and consistency with FTMO.
+- `GET /me/analysis` already answered, per UTC calendar month, the trades,
+  result, win rate, reward to risk, expectancy and average holding time
+  (minutes, rounded half-even). Each month now also carries `wins`, and
+  each symbol `share_percent`: its trades as a percent of all trades in
+  the answer, rounded half-even to two places (each on its own, so the
+  shares need not add up to exactly 100). No parameter changed.
+- The portal's analysis page replaces "Result by month" with "By month":
+  a figure picker (result, number of trades, win rate, reward to risk,
+  expectancy, average holding time) and one bar per month, named in the
+  browser's language, with the month's trades under it. A month with no
+  winning trade shows "None" for reward to risk and draws no bar, as the
+  reward to risk tile does. A new "Share of trades by symbol" card sits
+  beside "Result by symbol". Bar lengths are drawn from the figures for
+  the eye only; the text shown is the answer's own. New texts are language
+  keys.
+- The filters of D-15.68 and the date range apply to the charts as to
+  every other figure on the page.
+- A portal view only: nothing is recorded, no rule reads it, no setting, no
+  migration, no price in the answer.
+Why: the plan's comparison with the FTMO and FundedNext screens (section 9,
+14 Nov) lists these charts as missing; FTMO's current page was not checked
+again here. The figures exist, so it costs nothing to run. Not built here:
+the other lines of part A (reports by weekday, hour, side, holding time and
+lot size, and the rest).
