@@ -12,11 +12,11 @@ import pytest
 
 from propfirm.policy import Policy, load_policy
 from tests.integration.test_customers import ADULT, LITE_10K, Platform, platform
+from tests.integration.test_payouts import USDT  # a test wallet address
 
 pytestmark = pytest.mark.integration
 
 ADMIN = ("admin",)
-USDT = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
 
 
 def quick(cashout: bool = False) -> Policy:
