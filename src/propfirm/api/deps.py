@@ -13,6 +13,7 @@ from fastapi import Path
 
 from propfirm.api.auth import AppClients, TokenVerifier
 from propfirm.audit.store import AuditStore
+from propfirm.customers.api_tokens import ApiTokens, Throttle
 from propfirm.customers.books import Books
 from propfirm.customers.captcha import Verifier, turnstile
 from propfirm.customers.casework import Casework
@@ -303,6 +304,8 @@ class Deps:
     marketing: Marketing | None = None  # marketing messages and choices (D-15.54)
     reviews: ReviewRequests | None = None  # review requests (D-15.56, D-15.57)
     unpaid: UnpaidReminders | None = None  # unpaid order reminder (D-15.61)
+    api_tokens: ApiTokens | None = None  # personal tokens of the trader API (D-15.65)
+    api_throttle: Throttle = field(default_factory=Throttle)  # per token and minute
     partners: Partners | None = None  # partner quality report and commission stop (D-15.62)
     captcha: Verifier = turnstile  # captcha verification (AC22)
     erasures: Erasures | None = None  # erasure of personal data (AC27, D-15.5)

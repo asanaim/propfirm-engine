@@ -46,6 +46,7 @@ from propfirm.api.auth import AppClients, JwksKeys, TokenVerifier
 from propfirm.api.system import SystemProbe
 from propfirm.audit.store import AuditStore
 from propfirm.audit.store import migrate as migrate_audit
+from propfirm.customers.api_tokens import ApiTokens
 from propfirm.customers.books import Books
 from propfirm.customers.cases_store import CaseStore
 from propfirm.customers.casework import Casework
@@ -759,6 +760,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             marketing=marketing,
             reviews=reviews,
             unpaid=unpaid,
+            api_tokens=ApiTokens(pool, config.customer_schema),
             partners=partners,
             erasures=erasures,
             claims=claims,

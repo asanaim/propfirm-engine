@@ -1014,6 +1014,21 @@ ask_default = true
 on = true
 remind_days = 7
 
+[trader_api]
+# The read-only trader API (plan section 10, line 6; D-15.65). A trader makes
+# a personal token on the portal's profile page and reads, with it, their own
+# accounts, each account's objectives, its closed trades and its payouts
+# under /api/v1; nothing can be changed through it, and no price is given.
+# A trader holds at most `max_tokens` (1 to 20) live tokens; each lives
+# `days` (1 to 365) and can be revoked at any time. A token may make
+# `per_minute` (1 to 600) requests a minute; past that the API answers 429
+# until the minute ends. A trader who is not registered (blocked, erased)
+# is refused. `on = false` makes no token and refuses every one.
+on = true
+max_tokens = 5
+days = 90
+per_minute = 60
+
 [tracking]
 # The consent banner before the portal keeps where a visit came from (owner
 # decision 12 Dec 2026, "Banner, tags and codes"; D-15.58). A visitor from

@@ -546,6 +546,169 @@ export function ReferralsCard() {
   );
 }
 
+/** Personal tokens for the read-only trader API (plan section 10, line 6;
+D-15.65): a program reads the trader's accounts, objectives, closed trades
+and payouts with one. A new token is shown once; the platform keeps only
+its hash. Shown only while the API is switched on. */
+export interface ApiToken {
+  tok: string;
+  name: string;
+  hint: string;
+  created_at: number;
+  expires_at: number;
+  revoked_at: number | null;
+  last_used_day: number | null;
+  state: "active" | "expired" | "revoked";
+}
+
+interface ApiTokens {
+  on: boolean;
+  max_tokens: number;
+  days: number;
+  per_minute: number;
+  tokens: ApiToken[];
+}
+
+const TOKEN_STATES: Record<ApiToken["state"], string> = {
+  active: tk("Active"),
+  expired: tk("Expired"),
+  revoked: tk("Revoked"),
+};
+
+export function ApiTokensCard() {
+  const t = useT();
+  const api = useApi();
+  const [k, setK] = useState<ApiTokens | null>(null);
+  const [name, setName] = useState("");
+  const [shown, setShown] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.get<ApiTokens>("/me/api-tokens").then(
+      (got) => {
+        if (live) setK(got);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  if (k === null || !k.on) return null;
+  const make = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const made = await api.post<ApiToken & { token: string }>("/me/api-tokens", { name: name.trim() });
+      const { token, ...record } = made;
+      setK({ ...k, tokens: [record, ...k.tokens] });
+      setShown(token);
+      setCopied(false);
+      setName("");
+    } catch (e) {
+      setError(
+        e instanceof ApiError && e.code === "too_many"
+          ? t("You hold {max_tokens} live tokens, the most allowed. Revoke one first.", { max_tokens: k.max_tokens })
+          : t("The token was not made. Try again."),
+      );
+    } finally {
+      setBusy(false);
+    }
+  };
+  const revoke = async (tok: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const got = await api.post<ApiToken>(`/me/api-tokens/${tok}/revoke`, {});
+      setK({ ...k, tokens: k.tokens.map((x) => (x.tok === tok ? got : x)) });
+    } catch {
+      setError(t("The token was not revoked. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title={t("API tokens")}>
+      <p>{t("A program you run can read your accounts, objectives, closed trades and payouts with a token. It cannot trade, pay or change anything. Prices are not included.")}</p>
+      <p className="muted small">
+        {t("A token lasts {days} days, makes up to {per_minute} requests a minute, and you can hold {max_tokens}. Send it as: Authorization: Bearer followed by the token.", { days: k.days, per_minute: k.per_minute, max_tokens: k.max_tokens })}
+      </p>
+      {shown === null ? null : (
+        <Notice tone="ok">
+          <p>{t("Copy your token now. It is not shown again.")}</p>
+          <p className="referral-link">
+            <code>{shown}</code>{" "}
+            <Button
+              variant="secondary"
+              onClick={() => {
+                void navigator.clipboard.writeText(shown).then(
+                  () => {
+                    setCopied(true);
+                  },
+                  () => {
+                    setCopied(false);
+                  },
+                );
+              }}
+            >
+              {copied ? t("Copied") : t("Copy token")}
+            </Button>{" "}
+            <Button
+              variant="quiet"
+              onClick={() => {
+                setShown(null);
+              }}
+            >
+              {t("Done")}
+            </Button>
+          </p>
+        </Notice>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void make();
+        }}
+      >
+        <label>
+          {t("Token name")}{" "}
+          <input value={name} maxLength={40} onChange={(e) => {
+              setName(e.target.value);
+            }} />
+        </label>{" "}
+        <Button type="submit" disabled={busy || name.trim() === ""}>
+          {t("Make a token")}
+        </Button>
+      </form>
+      {k.tokens.length === 0 ? null : (
+        <ul className="choice-list">
+          {k.tokens.map((x) => (
+            <li key={x.tok}>
+              <strong>{x.name}</strong> <code>{x.hint}…</code>{" "}
+              <span className="muted">{t(TOKEN_STATES[x.state])}</span>
+              <p className="muted small">
+                {t("Made {made}, ends {ends}. Last used: {used}.", {
+                  made: formatDate(x.created_at),
+                  ends: formatDate(x.expires_at),
+                  used: x.last_used_day === null ? t("never") : formatDate(x.last_used_day),
+                })}
+              </p>
+              {x.state === "active" ? (
+                <Button variant="secondary" disabled={busy} onClick={() => void revoke(x.tok)}>
+                  {t("Revoke")}
+                </Button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+      {error === null ? null : <Notice tone="error">{error}</Notice>}
+    </Card>
+  );
+}
+
 export function ProfilePage() {
   const t = useT();
   const me = useMe();
@@ -588,6 +751,7 @@ export function ProfilePage() {
           <ReviewSwitch />
           {m.accounts.length > 0 ? <TestimonialCard /> : null}
           <ReferralsCard />
+          {m.accounts.length > 0 ? <ApiTokensCard /> : null}
           <Card title={t("Billing and certificates")}>
             <p>{t("{link}: your orders and invoices. {link2}: your certificates, signed agreements and invoices.", { link: <Link href="/billing">{t("Billing")}</Link>, link2: <Link href="/documents">{t("Documents")}</Link> })}</p>
           </Card>

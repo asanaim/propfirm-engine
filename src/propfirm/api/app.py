@@ -92,6 +92,7 @@ from propfirm.api.routes import (
     staff,
     support,
     trader,
+    trader_api,
     trading,
     website,
 )
@@ -124,6 +125,7 @@ ROUTES = (
     support,
     news,
     staff,
+    trader_api,  # D-15.65, added after the split
     published,
 )
 

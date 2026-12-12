@@ -210,6 +210,12 @@ class StatementChoiceBody(_Body):
     wanted: StrictBool
 
 
+class ApiTokenBody(_Body):
+    """A new personal token for the trader API (D-15.65): its name."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+
+
 class PushOnBody(_Body):
     endpoint: Annotated[str, StringConstraints(min_length=1, max_length=2048)]
     p256dh: Annotated[str, StringConstraints(min_length=1, max_length=200)]

@@ -36,6 +36,7 @@ AREAS = {
     "me": "a signed in trader",
     "site": "anyone (the public site)",
     "verify": "anyone (certificate checks)",
+    "v1": "a trader's program with a personal token, reads only (D-15.65)",
 }
 
 
@@ -84,7 +85,8 @@ def index(document: dict[str, Any]) -> str:
         f"under {', '.join(f'`{p.rstrip(chr(47))}`' for p in UNPUBLISHED)} are left out (D-15.64).",
         "Authentication: a bearer token from the sign in server; staff routes",
         "also check the member's rights and, for approvals, a recent second",
-        "factor.",
+        "factor. `/v1` routes take a trader's personal token instead",
+        "(`Authorization: Bearer pip_...`, made under `/me/api-tokens`).",
         "",
     ]
     for area in sorted(groups):
