@@ -26,8 +26,10 @@ DESCRIPTION = (
     "The public and trader operations of the platform API, version 1. Paths are "
     "relative to /api on the site's address. Money is in integer cents, prices "
     "in integer points with a number of digits per symbol, volumes in "
-    "hundredths of a lot, times in UTC milliseconds; floats are refused. A "
-    "trader's operations need a bearer token from the sign in server. Staff "
+    "hundredths of a lot, times in UTC milliseconds; floats are refused. The "
+    "read-only trader API under /v1 takes a personal token the trader makes on "
+    "the portal's profile page (Authorization: Bearer pip_...); the portal's "
+    "own operations need a bearer token from the sign in server. Staff "
     "operations are not listed."
 )
 

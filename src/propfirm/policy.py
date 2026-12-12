@@ -607,6 +607,35 @@ class UnpaidPolicy:
             raise PolicyError(f"unpaid.remind_days: 1 to {MAX_UNPAID_REMIND_DAYS}")
 
 
+MAX_API_TOKENS = 20  # the most live tokens a trader may hold
+MAX_API_TOKEN_DAYS = 365  # the longest a token lives
+MAX_API_PER_MINUTE = 600  # the most requests a token may make in a minute
+
+
+@dataclass(frozen=True, slots=True)
+class TraderApiPolicy:
+    """The read-only trader API (build plan section 10, line 6; D-15.65): a
+    trader's personal tokens read their own accounts, objectives, closed
+    trades and payouts under `/v1`. `on`: whether tokens are made and
+    accepted (off: every token is refused, none is deleted). `max_tokens`:
+    live tokens one trader may hold, 1 to 20. `days`: how long a token
+    lives, 1 to 365. `per_minute`: requests one token may make in a minute,
+    1 to 600; past that the API answers 429 until the minute ends."""
+
+    on: bool = True
+    max_tokens: int = 5
+    days: int = 90
+    per_minute: int = 60
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.max_tokens <= MAX_API_TOKENS:
+            raise PolicyError(f"trader_api.max_tokens: 1 to {MAX_API_TOKENS}")
+        if not 1 <= self.days <= MAX_API_TOKEN_DAYS:
+            raise PolicyError(f"trader_api.days: 1 to {MAX_API_TOKEN_DAYS}")
+        if not 1 <= self.per_minute <= MAX_API_PER_MINUTE:
+            raise PolicyError(f"trader_api.per_minute: 1 to {MAX_API_PER_MINUTE}")
+
+
 @dataclass(frozen=True, slots=True)
 class SourcesPolicy:
     """How an order's channel is read from the visitor's landing (build plan
@@ -918,6 +947,7 @@ class Policy:
     tracking: TrackingPolicy = field(default_factory=TrackingPolicy)
     reviews: ReviewsPolicy = field(default_factory=ReviewsPolicy)
     unpaid: UnpaidPolicy = field(default_factory=UnpaidPolicy)
+    trader_api: TraderApiPolicy = field(default_factory=TraderApiPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
         """Each product's stages, in order."""
@@ -1220,6 +1250,11 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
             ),
             reviews=_reviews(root.table("reviews")) if root.has("reviews") else ReviewsPolicy(),
             unpaid=_unpaid(root.table("unpaid")) if root.has("unpaid") else UnpaidPolicy(),
+            trader_api=(
+                _trader_api(root.table("trader_api"))
+                if root.has("trader_api")
+                else TraderApiPolicy()
+            ),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, PolicyError):
@@ -1429,6 +1464,17 @@ def _reviews(t: _Table) -> ReviewsPolicy:
 
 def _unpaid(t: _Table) -> UnpaidPolicy:
     policy = UnpaidPolicy(on=t.boolean("on"), remind_days=t.integer("remind_days", 1))
+    t.done()
+    return policy
+
+
+def _trader_api(t: _Table) -> TraderApiPolicy:
+    policy = TraderApiPolicy(
+        on=t.boolean("on"),
+        max_tokens=t.integer("max_tokens", 1),
+        days=t.integer("days", 1),
+        per_minute=t.integer("per_minute", 1),
+    )
     t.done()
     return policy
 

@@ -2989,3 +2989,50 @@ turning off the framework pages removes that map from the public site.
 Operation texts name decision numbers (for example D-15.59); those are
 internal references, not secrets, and say nothing about how a decision
 is reached.
+
+D-15.65, read-only trader API with personal tokens the trader can revoke
+(12 Dec 2026; build plan section 10, line 6, "Read only trader API with a
+personal token that the trader can revoke: accounts, trades, objectives,
+payouts (after step 7)"). The owner asked for the next open plan item,
+choosing where nothing is decided by profit, cost, sustainability and
+consistency with FTMO.
+- A trader makes a token on the portal's profile page (`POST
+  /me/api-tokens`, a name of 1 to 40 characters) and sees it once: `pip_`
+  and 32 random bytes. The platform keeps its SHA-256, its name and its
+  first eight characters only, so a token can be recognised but never read
+  back. `POST /me/api-tokens/{tok}/revoke` ends it at once; a revocation is
+  a row of its own and the first one stands (migration 54, append-only).
+- With a token (`Authorization: Bearer pip_...`) a program reads the
+  trader's own records, and nothing else: `GET /v1/accounts`, `GET
+  /v1/accounts/{acc}` (objectives and limits now: target and what is left,
+  daily and maximum loss floors with the room above them, trading days,
+  consistency), `GET /v1/accounts/{acc}/trades` (closed trades in a time
+  window, 1,000 a page at most) and `GET /v1/accounts/{acc}/payouts`.
+  Every `/v1` route is a read: none trades, asks for a payout or changes a
+  setting. Another trader's account answers 404. A personal token is
+  accepted on `/v1` only, and a sign in token is not accepted there.
+- No price is in any answer: no fill, quote or position price, and no open
+  positions. The Twelve Data licence covers display to signed in users,
+  not a feed to a program, and counsel question C8 on files with fill
+  prices is open; trades give symbol, times, volume, result and reason.
+- Policy `[trader_api]`: `on` (default true; off refuses every token and
+  makes none, deleting nothing), `max_tokens` live per trader (default 5,
+  1 to 20), `days` a token lives (default 90, 1 to 365), `per_minute`
+  requests per token (default 60, 1 to 600; past it 429 with Retry-After
+  until the minute ends). The per-minute count is kept in the API
+  process's memory: it shapes load and decides nothing.
+- A token stops working when it is revoked or expires, while the API is
+  off, and whenever its trader is not registered (blocked, or erased).
+  Staff get no token screen: blocking the trader stops every token.
+- The first use of a token each UTC day is recorded (one row per day), so
+  the trader sees when each token was last used and can revoke one used
+  where they did not expect.
+- Making a token needs a signed in trader, not a recent second factor:
+  a token reads only what the portal already shows that trader, and
+  cannot move money. The paths carry the version (`/v1`) so a later
+  change can be `/v2` beside it.
+Why: a read-only API costs nothing to run beyond requests already capped
+per token, lets traders build their own journals and dashboards on their
+own figures, and keeps price data and every write out of reach. Whether
+FTMO offers traders such an API was not checked; reading only, the API
+gives nothing the client area does not already show.

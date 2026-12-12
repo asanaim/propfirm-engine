@@ -11,7 +11,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | --- | --- | --- |
 | `engine` | 7 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
-| `customers` | 89 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
+| `customers` | 92 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
@@ -279,6 +279,63 @@ Indexes:
 - `INDEX ON customers.alerts USING btree (cif)`
 
 Triggers: `alerts_append_only`, `alerts_no_truncate`.
+
+### `customers.api_token_days`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `tok` | text | no |  |
+| `day` | bigint | no |  |
+| `first_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (tok, day)`
+- foreign key: `FOREIGN KEY (tok) REFERENCES customers.api_tokens(tok)`
+
+Triggers: `api_token_days_append_only`, `api_token_days_no_truncate`.
+
+### `customers.api_token_revocations`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `tok` | text | no |  |
+| `by_whom` | text | no |  |
+| `ts` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (tok)`
+- foreign key: `FOREIGN KEY (tok) REFERENCES customers.api_tokens(tok)`
+
+Triggers: `api_token_revocations_append_only`, `api_token_revocations_no_truncate`.
+
+### `customers.api_tokens`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `tok` | text | no |  |
+| `cif` | text | no |  |
+| `name` | text | no |  |
+| `hash` | text | no |  |
+| `hint` | text | no |  |
+| `created_at` | bigint | no |  |
+| `expires_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (tok)`
+- unique: `UNIQUE (hash)`
+- foreign key: `FOREIGN KEY (cif) REFERENCES customers.cif(cif)`
+- check: `CHECK (((length(name) >= 1) AND (length(name) <= 40)))`
+- check: `CHECK ((expires_at > created_at))`
+- check: `CHECK ((hash ~ '^[0-9a-f]{64}$'::text))`
+
+Indexes:
+
+- `INDEX ON customers.api_tokens USING btree (cif)`
+
+Triggers: `api_tokens_append_only`, `api_tokens_no_truncate`.
 
 ### `customers.campaign_audience`
 

@@ -1760,6 +1760,44 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        54,
+        """
+        -- plan section 10, line 6, D-15.65: a trader's personal tokens for
+        -- the read-only trader API. Only the token's SHA-256 is kept, never
+        -- the token; a revocation is a row of its own, and each day a token
+        -- was used is one row (its first use that day)
+        CREATE SEQUENCE {s}.tok_seq;
+        CREATE TABLE {s}.api_tokens (
+            tok text PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            name text NOT NULL CHECK (length(name) BETWEEN 1 AND 40),
+            hash text NOT NULL UNIQUE CHECK (hash ~ '^[0-9a-f]{{64}}$'),
+            hint text NOT NULL,
+            created_at bigint NOT NULL,
+            expires_at bigint NOT NULL CHECK (expires_at > created_at)
+        );
+        CREATE INDEX ON {s}.api_tokens (cif);
+        CREATE TRIGGER api_tokens_append_only BEFORE UPDATE OR DELETE
+            ON {s}.api_tokens FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TABLE {s}.api_token_revocations (
+            tok text PRIMARY KEY REFERENCES {s}.api_tokens (tok),
+            by_whom text NOT NULL,
+            ts bigint NOT NULL
+        );
+        CREATE TRIGGER api_token_revocations_append_only BEFORE UPDATE OR DELETE
+            ON {s}.api_token_revocations FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TABLE {s}.api_token_days (
+            tok text NOT NULL REFERENCES {s}.api_tokens (tok),
+            day bigint NOT NULL,
+            first_at bigint NOT NULL,
+            PRIMARY KEY (tok, day)
+        );
+        CREATE TRIGGER api_token_days_append_only BEFORE UPDATE OR DELETE
+            ON {s}.api_token_days FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

@@ -16,6 +16,23 @@
     "title": "AcceptPolicyBody",
     "type": "object"
    },
+   "ApiTokenBody": {
+    "additionalProperties": false,
+    "description": "A new personal token for the trader API (D-15.65): its name.",
+    "properties": {
+     "name": {
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "ApiTokenBody",
+    "type": "object"
+   },
    "AppealBody": {
     "additionalProperties": false,
     "properties": {
@@ -907,7 +924,7 @@
   }
  },
  "info": {
-  "description": "The public and trader operations of the platform API, version 1. Paths are relative to /api on the site's address. Money is in integer cents, prices in integer points with a number of digits per symbol, volumes in hundredths of a lot, times in UTC milliseconds; floats are refused. A trader's operations need a bearer token from the sign in server. Staff operations are not listed.",
+  "description": "The public and trader operations of the platform API, version 1. Paths are relative to /api on the site's address. Money is in integer cents, prices in integer points with a number of digits per symbol, volumes in hundredths of a lot, times in UTC milliseconds; floats are refused. The read-only trader API under /v1 takes a personal token the trader makes on the portal's profile page (Authorization: Bearer pip_...); the portal's own operations need a bearer token from the sign in server. Staff operations are not listed.",
   "title": "pipridge platform API",
   "version": "0.2.0"
  },
@@ -2351,6 +2368,171 @@
      }
     },
     "summary": "My Analysis"
+   }
+  },
+  "/me/api-tokens": {
+   "get": {
+    "description": "The trader's personal tokens, newest first (never a token itself),\nand the limits they are made under (D-15.65).",
+    "operationId": "my_api_tokens_me_api_tokens_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Api Tokens Me Api Tokens Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Api Tokens"
+   },
+   "post": {
+    "description": "A new personal token. `token` is in this answer only: the\nplatform keeps its hash, so it cannot be shown again.",
+    "operationId": "make_api_token_me_api_tokens_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ApiTokenBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Make Api Token Me Api Tokens Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Make Api Token"
+   }
+  },
+  "/me/api-tokens/{tok}/revoke": {
+   "post": {
+    "description": "Revoke one of the trader's tokens; at once and for good.",
+    "operationId": "revoke_api_token_me_api_tokens__tok__revoke_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tok",
+      "required": true,
+      "schema": {
+       "pattern": "^TOK[0-9]{8}$",
+       "title": "Tok",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Revoke Api Token Me Api Tokens  Tok  Revoke Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Revoke Api Token"
    }
   },
   "/me/commission/cashouts": {
@@ -5727,6 +5909,295 @@
      }
     },
     "summary": "Trial Offer"
+   }
+  },
+  "/v1/accounts": {
+   "get": {
+    "description": "The token's trader's accounts, with each one's status now.",
+    "operationId": "api_accounts_v1_accounts_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "items": {
+           "additionalProperties": true,
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "title": "Response Api Accounts V1 Accounts Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Accounts"
+   }
+  },
+  "/v1/accounts/{acc}": {
+   "get": {
+    "description": "One account's objectives and limits now: profit target, daily and\nmaximum loss floors with the room left, trading days, consistency.\n`objectives` is null while the engine holds no live state for it.",
+    "operationId": "api_objectives_v1_accounts__acc__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "acc",
+      "required": true,
+      "schema": {
+       "pattern": "^ACC[0-9]{8}$",
+       "title": "Acc",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Api Objectives V1 Accounts  Acc  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Objectives"
+   }
+  },
+  "/v1/accounts/{acc}/payouts": {
+   "get": {
+    "description": "The account's payouts, as the portal lists them.",
+    "operationId": "api_payouts_v1_accounts__acc__payouts_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "acc",
+      "required": true,
+      "schema": {
+       "pattern": "^ACC[0-9]{8}$",
+       "title": "Acc",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "items": {
+           "additionalProperties": true,
+           "type": "object"
+          },
+          "type": "array"
+         },
+         "title": "Response Api Payouts V1 Accounts  Acc  Payouts Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Payouts"
+   }
+  },
+  "/v1/accounts/{acc}/trades": {
+   "get": {
+    "description": "The account's closed trades in [since, until) (ms UTC), in closing\norder, `limit` from `offset`; `next_offset` reads the next page (null:\nno more). A position closed in parts is one line per part.",
+    "operationId": "api_trades_v1_accounts__acc__trades_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "acc",
+      "required": true,
+      "schema": {
+       "pattern": "^ACC[0-9]{8}$",
+       "title": "Acc",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Since",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "until",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Until"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Api Trades V1 Accounts  Acc  Trades Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Api Trades"
    }
   },
   "/verify/{code}": {
