@@ -1682,6 +1682,47 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        51,
+        """
+        -- D-15.59: partner commission used. A spend pays the whole price of
+        -- one order with commission; a cash out sends commission to the
+        -- partner's payout wallet in USDT, from request to paid in its own
+        -- append-only history. Neither row ever changes
+        CREATE TABLE {s}.commission_spends (
+            ord text PRIMARY KEY REFERENCES {s}.orders (ord),
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+            ts bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.commission_spends (cif);
+        CREATE TRIGGER commission_spends_append_only BEFORE UPDATE OR DELETE
+            ON {s}.commission_spends FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE SEQUENCE {s}.cco_seq;
+        CREATE TABLE {s}.commission_cashouts (
+            cco text PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            wal text NOT NULL REFERENCES {s}.wallets (wal),
+            amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+            requested_at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.commission_cashouts (cif);
+        CREATE TRIGGER commission_cashouts_append_only BEFORE UPDATE OR DELETE
+            ON {s}.commission_cashouts FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TABLE {s}.commission_cashout_events (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            cco text NOT NULL REFERENCES {s}.commission_cashouts (cco),
+            kind text NOT NULL CHECK (kind IN ('requested', 'proposed', 'proposal_rejected',
+                'approved', 'denied', 'cancelled', 'sent', 'send_failed', 'paid')),
+            ts bigint NOT NULL,
+            detail jsonb NOT NULL
+        );
+        CREATE INDEX ON {s}.commission_cashout_events (cco, id);
+        CREATE TRIGGER commission_cashout_events_append_only BEFORE UPDATE OR DELETE
+            ON {s}.commission_cashout_events FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 
@@ -2473,6 +2514,15 @@ class CustomerStore:
         )
         assert row is not None
         return _order(row)
+
+    async def spent_unpaid(self) -> list[str]:
+        """Orders whose price was spent from commission (D-15.59) and that are
+        still pending: a crash came between the spend and the payment."""
+        rows = await self._pool.fetch(
+            f"SELECT o.ord FROM {self._s}.orders o JOIN {self._s}.commission_spends p "
+            f"ON p.ord = o.ord WHERE o.status = 'pending' ORDER BY o.ord"
+        )
+        return [str(r["ord"]) for r in rows]
 
     async def unprovisioned(self) -> list[OrderRecord]:
         rows = await self._pool.fetch(

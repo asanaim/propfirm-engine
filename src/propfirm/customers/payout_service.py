@@ -178,6 +178,11 @@ class Payouts:
 
     # --- the trader -----------------------------------------------------------------
 
+    async def check_mfa(self, mfa: bool, auth_time: int | None, now: int, cif: str) -> None:
+        """The payout MFA rule, for other money leaving to a customer (a
+        partner's commission cash out, D-15.59); PayoutRefused otherwise."""
+        await self._mfa(mfa, auth_time, now, cif)
+
     async def _mfa(
         self, mfa: bool, auth_time: int | None, now: int, cif: str | None = None
     ) -> None:

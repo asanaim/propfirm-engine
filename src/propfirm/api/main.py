@@ -54,6 +54,7 @@ from propfirm.customers.claims import Claims
 from propfirm.customers.classes import Classes
 from propfirm.customers.clusters import Clusters
 from propfirm.customers.cohorts import Cohorts
+from propfirm.customers.commission import Commission
 from propfirm.customers.corrections import Corrections
 from propfirm.customers.detectors import Detectors
 from propfirm.customers.directory import Reports, TraderDirectory
@@ -213,6 +214,7 @@ async def _lifecycle_forever(
     pushes: Pushes | None = None,
     staff_pushes: StaffPushes | None = None,
     loss_pushes: LossPushes | None = None,
+    commission: Commission | None = None,
 ) -> None:
     while True:
         await asyncio.sleep(LIFECYCLE_S)
@@ -301,6 +303,11 @@ async def _lifecycle_forever(
                 await referrals.accrue(now_ms())
             except Exception:
                 log.exception("referral accrual failed")
+        if commission is not None:
+            try:  # partners' approved commission cash outs, sent and confirmed (D-15.59)
+                await commission.advance(now_ms())
+            except Exception:
+                log.exception("commission cash out round failed")
         if books is not None:
             try:  # the operator ledger from the source records (D-14.16)
                 await books.sync(now_ms())
@@ -539,6 +546,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 scaling=scaling,
                 withdrawals=withdrawals,
             )
+        # D-15.59: partner commission spent on a challenge or cashed out in
+        # USDT; cash out stays off by policy until the USDT payouts are set up
+        commission = Commission(
+            pool,
+            config.customer_schema,
+            settings,
+            customers,
+            payout_store,
+            SandboxPayouts() if config.sandbox else NoPayoutRail(),
+            SandboxScreener() if config.sandbox else screener,
+            identity=onboardings,
+        )
         cohorts = Cohorts(
             pool, config.customer_schema, config.read_schema, settings, cases, desk, live
         )
@@ -656,6 +675,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                     pushes,
                     staff_pushes,
                     LossPushes(LossPushStore(pool, config.customer_schema), settings, live, pushes),
+                    commission,
                 )
             )
         )
@@ -673,6 +693,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             leaderboard=customers,
             codes=customers,
             referrals=referrals,
+            commission=commission,
             books=books,
             liabilities=liabilities,
             evaluations=evaluations,

@@ -11,8 +11,9 @@
   clawback is a new negative entry linked to the same order, made when a
   second person approves the proposal (audit pass 3, D03: one proposes,
   another decides).
-- Paying commission out is not built here; it comes with the affiliate
-  programme (KYC or KYB first, M27).
+- Using commission (cash out in USDT, or paying for a challenge) is in
+  `customers.commission` (D-15.59). An order paid with commission earns
+  no commission for anyone.
 - The partner area (D-15.53) reads `statement_of`: each entry with its
   state, and the totals the trader is shown.
 """
@@ -207,6 +208,8 @@ class Referrals:
             f"AS disputed "
             f"FROM {s}.orders o JOIN {s}.referrals r ON r.cif = o.cif "
             f"WHERE o.status IN ('paid', 'provisioned') AND o.rsv_id NOT LIKE '%-trial' "
+            # an order paid with commission brought no new money (D-15.59)
+            f"AND o.provider <> 'commission' "
             f"AND NOT EXISTS (SELECT 1 FROM {s}.referral_entries e "
             f"WHERE e.referred_cif = o.cif AND e.kind = 'accrued') "
             # an affiliate whose cohort is alarmed accrues nothing until it is

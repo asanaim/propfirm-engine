@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useApi, useMe } from "../api/ApiProvider";
-import type { PlacedOrder, Product, RetakeOffer, Stage, TrialOffer } from "../api/types";
+import type { PlacedOrder, Product, Referrals, RetakeOffer, Stage, TrialOffer } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
 import { Problem } from "../components/Problem";
 import { Button, Card, Loading, Notice } from "../components/ui";
@@ -194,6 +194,9 @@ export function ShopPage() {
   const [retakes, setRetakes] = useState<RetakeOffer[]>([]);
   const [trial, setTrial] = useState<TrialOffer | null>(null);
   const [trialAcc, setTrialAcc] = useState<string | null>(null);
+  // a partner's usable commission pays a whole challenge (D-15.59)
+  const [usable, setUsable] = useState(0);
+  const [withCommission, setWithCommission] = useState(false);
   const ready = me.status === "ready";
 
   useEffect(() => {
@@ -217,7 +220,16 @@ export function ShopPage() {
     api.get<RetakeOffer[]>("/me/retakes").then(setRetakes, () => {
       setRetakes([]); // no offer shown when the list cannot be read
     });
+    api.get<Referrals>("/me/referrals").then(
+      (r) => {
+        setUsable(r.on && r.spend ? Math.max(r.usable_cents, 0) : 0);
+      },
+      () => {
+        setUsable(0); // no commission choice when it cannot be read
+      },
+    );
   }, [api, ready, order]);
+  const commission = withCommission && usable > 0;
 
   const buy = async (product: Product, size: number, addons: string[] = []) => {
     if (auth.status !== "signed_in") {
@@ -233,7 +245,7 @@ export function ShopPage() {
     setPaid(false);
     try {
       const landing = storedLanding(); // where the visit came from (D-15.52)
-      const body = { product_id: product.id, size_cents: size, ...(addons.length > 0 ? { addons } : {}), ...(method === null ? {} : { method }), ...(landing === null ? {} : { landing }) };
+      const body = { product_id: product.id, size_cents: size, ...(addons.length > 0 ? { addons } : {}), ...(commission ? { commission: true } : method === null ? {} : { method }), ...(landing === null ? {} : { landing }) };
       setOrder(await api.post<PlacedOrder>("/orders", body));
     } catch (reason) {
       setError(reason);
@@ -281,7 +293,7 @@ export function ShopPage() {
       <h1>{t("Challenges")}</h1>
       <p className="lead">{t("Pass the evaluation, then trade a funded account and keep most of the profit.")}</p>
       {error !== null && <Problem error={error} />}
-      {methods.length > 0 && (
+      {methods.length > 0 && !commission && (
         <fieldset className="segmented pay-methods" aria-label={t("Pay with")}>
           <legend className="visually-hidden">{t("Pay with")}</legend>
           {methods.map((m) => (
@@ -299,12 +311,26 @@ export function ShopPage() {
           ))}
         </fieldset>
       )}
+      {usable > 0 && (
+        <label className="field check">
+          <input
+            type="checkbox"
+            checked={withCommission}
+            onChange={(e) => {
+              setWithCommission(e.target.checked);
+            }}
+          />{" "}
+          {t("Pay with my commission ({usable} usable)", { usable: formatCents(usable) })}
+        </label>
+      )}
       {order !== null && (
         <Card title={`Order ${order.ord}`}>
           <p>
             {formatSize(order.size_cents)} {order.product_id}: {formatCents(order.price_cents)}
           </p>
-          {paid ? (
+          {order.paid_with === "commission" ? (
+            <Notice tone="ok">{t("Paid with your commission. Your account opens in a moment under Accounts.")}</Notice>
+          ) : paid ? (
             <Notice tone="ok">{t("Payment received. Your account opens in a moment under Accounts.")}</Notice>
           ) : SANDBOX_PAYMENT.test(order.pay_url) ? (
             <Button onClick={() => void pay(order)}>{t("Complete payment (sandbox)")}</Button>

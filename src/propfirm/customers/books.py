@@ -17,6 +17,10 @@ twice posts once:
 - `payout-paid:<PO>`: the payout was sent. Payouts payable against cash.
 - `referral:<id>`: commission accrued (expense against commission
   payable) or clawed back (the reverse).
+- `commission-paid:<CCO>`: a partner's commission cash out sent and
+  confirmed (D-15.59): commissions payable against cash. An order paid
+  with commission takes its price from commissions payable instead of
+  cash, and a refund of it returns the amount there.
 - `expense:<EXP>`: an operating expense, proposed by one member of staff
   and approved by another; against cash if paid, else against payables.
 - `refund:<RFD>`: an approved refund (D-14.22): refunds (contra income)
@@ -158,7 +162,8 @@ def order_entry(row: dict[str, Any]) -> Entry | None:
     off = math.floor(listed * share)  # as checkout priced it
     addons = price - (listed - off)
     product = str(row["product_id"])
-    postings = [Posting(CASH, price), Posting(fee_income(product), -(listed + addons))]
+    paid_from = COMMISSIONS_PAYABLE if row.get("provider") == "commission" else CASH
+    postings = [Posting(paid_from, price), Posting(fee_income(product), -(listed + addons))]
     if off:
         postings.append(Posting(discounts(product), off))
     return Entry(
@@ -170,12 +175,26 @@ def refund_entry(row: dict[str, Any]) -> Entry:
     """An approved refund; the reference is the order, so the statement
     finds its product."""
     amount = int(row["amount_cents"])
+    # an order paid with commission is refunded as commission (D-15.59)
+    to = COMMISSIONS_PAYABLE if row.get("provider") == "commission" else CASH
     return Entry(
         f"refund:{row['rfd']}",
         int(row["decided_at"]),
         "order_refunded",
-        (Posting(refunds(str(row["product_id"])), amount), Posting(CASH, -amount)),
+        (Posting(refunds(str(row["product_id"])), amount), Posting(to, -amount)),
         str(row["ord"]),
+    )
+
+
+def commission_paid_entry(row: dict[str, Any]) -> Entry:
+    """A partner's commission cash out, confirmed sent (D-15.59)."""
+    amount = int(row["amount_cents"])
+    return Entry(
+        f"commission-paid:{row['cco']}",
+        int(row["ts"]),
+        "commission_paid",
+        (Posting(COMMISSIONS_PAYABLE, amount), Posting(CASH, -amount)),
+        str(row["cco"]),
     )
 
 
@@ -389,7 +408,7 @@ class Books:
         s = self._s
         orders = await self._pool.fetch(
             f"SELECT o.ord, o.product_id, o.list_price_cents, o.discount, o.price_cents, "
-            f"o.paid_at FROM {s}.orders o WHERE o.status IN ('paid', 'provisioned') "
+            f"o.paid_at, o.provider FROM {s}.orders o WHERE o.status IN ('paid', 'provisioned') "
             f"AND o.paid_at IS NOT NULL AND o.price_cents > 0 "
             f"AND NOT EXISTS (SELECT 1 FROM {s}.ops_entries e "
             f"WHERE e.entry_id = 'order:' || o.ord) ORDER BY o.paid_at, o.ord"
@@ -411,6 +430,12 @@ class Books:
             f"WHERE NOT EXISTS (SELECT 1 FROM {s}.ops_entries e "
             f"WHERE e.entry_id = 'referral:' || r.id) ORDER BY r.id"
         )
+        cashed = await self._pool.fetch(
+            f"SELECT c.cco, c.amount_cents, e.ts FROM {s}.commission_cashouts c "
+            f"JOIN {s}.commission_cashout_events e ON e.cco = c.cco AND e.kind = 'paid' "
+            f"WHERE NOT EXISTS (SELECT 1 FROM {s}.ops_entries x "
+            f"WHERE x.entry_id = 'commission-paid:' || c.cco) ORDER BY e.ts, c.cco"
+        )
         expenses = await self._pool.fetch(
             f"SELECT * FROM {s}.ops_expenses x WHERE x.status = 'approved' "
             f"AND NOT EXISTS (SELECT 1 FROM {s}.ops_entries e "
@@ -430,6 +455,7 @@ class Books:
             if row["status"] == "paid" and row["paid_at"] is not None:
                 entries.append(payout_paid_entry(row))
         entries += [referral_entry(dict(r)) for r in referrals]
+        entries += [commission_paid_entry(dict(r)) for r in cashed]
         entries += [expense_entry(dict(r)) for r in expenses]
         entries += await self._dispute_entries()
         entries += await self._reserve_entries()
@@ -439,7 +465,7 @@ class Books:
         """Approved refunds and chargebacks not yet in the book (D-14.22)."""
         s = self._s
         approved = await self._pool.fetch(
-            f"SELECT r.rfd, r.ord, r.amount_cents, r.decided_at, o.product_id "
+            f"SELECT r.rfd, r.ord, r.amount_cents, r.decided_at, o.product_id, o.provider "
             f"FROM {s}.refunds r JOIN {s}.orders o ON o.ord = r.ord "
             f"WHERE r.status = 'approved' AND NOT EXISTS (SELECT 1 FROM {s}.ops_entries e "
             f"WHERE e.entry_id = 'refund:' || r.rfd) ORDER BY r.decided_at, r.rfd"
