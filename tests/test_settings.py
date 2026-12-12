@@ -14,7 +14,7 @@ from typing import Any
 import httpx
 import pytest
 
-from propfirm.api import app as app_module
+from propfirm.api import common as api_common
 from propfirm.api.app import Deps, create_app
 from propfirm.journal.conditions import conditions_digest, described
 from propfirm.journal.inputs import AddRuleSet, Input
@@ -1211,7 +1211,7 @@ def _in_force(monkeypatch: pytest.MonkeyPatch, symbols: dict[str, Any]) -> None:
     async def published(deps: Deps) -> dict[str, Any]:
         return {"config_version": "trading-old", "symbols": symbols} if symbols else {}
 
-    monkeypatch.setattr(app_module, "_engine_conditions", published)
+    monkeypatch.setattr(api_common, "_engine_conditions", published)
 
 
 def test_a_trading_notice_is_proposed_approved_and_published(
@@ -1275,7 +1275,7 @@ def test_public_calculators_show_the_conditions_in_force(monkeypatch: pytest.Mon
     async def held(deps: Deps) -> dict[str, Any]:
         return {"symbols": {"EUR/USD": {"leverage": "7/1", "commission": "0/1"}}}
 
-    monkeypatch.setattr(app_module, "_engine_conditions", held)
+    monkeypatch.setattr(api_common, "_engine_conditions", held)
     got = {i["symbol"]: i for i in api("GET", "/tools/instruments", signed_in=False).json()}
     assert (got["EUR/USD"]["leverage"], got["EUR/USD"]["commission_percent"]) == ("7/1", "0")
 

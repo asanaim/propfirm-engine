@@ -1,0 +1,5820 @@
+{
+ "components": {
+  "schemas": {
+   "AcceptPolicyBody": {
+    "additionalProperties": false,
+    "properties": {
+     "version": {
+      "minimum": 1.0,
+      "title": "Version",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "version"
+    ],
+    "title": "AcceptPolicyBody",
+    "type": "object"
+   },
+   "AppealBody": {
+    "additionalProperties": false,
+    "properties": {
+     "reason": {
+      "maxLength": 5000,
+      "minLength": 1,
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "reason"
+    ],
+    "title": "AppealBody",
+    "type": "object"
+   },
+   "CashoutBody": {
+    "additionalProperties": false,
+    "description": "A partner's commission cash out in USDT (D-15.59), in cents.",
+    "properties": {
+     "amount_cents": {
+      "title": "Amount Cents",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "amount_cents"
+    ],
+    "title": "CashoutBody",
+    "type": "object"
+   },
+   "CloseBody": {
+    "additionalProperties": false,
+    "properties": {
+     "volume": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Volume"
+     }
+    },
+    "title": "CloseBody",
+    "type": "object"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "title": "Detail",
+      "type": "array"
+     }
+    },
+    "title": "HTTPValidationError",
+    "type": "object"
+   },
+   "LandingBody": {
+    "additionalProperties": false,
+    "description": "The visit that led to an order, as the portal saw it (D-15.52). Any\ntext is accepted and cleaned; a value that is not a short tag or host\nname is dropped, so a bad link never stops a purchase.",
+    "properties": {
+     "campaign": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Campaign"
+     },
+     "medium": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Medium"
+     },
+     "referrer_host": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Referrer Host"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source"
+     }
+    },
+    "title": "LandingBody",
+    "type": "object"
+   },
+   "LeaderboardBody": {
+    "additionalProperties": false,
+    "properties": {
+     "visible": {
+      "title": "Visible",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "visible"
+    ],
+    "title": "LeaderboardBody",
+    "type": "object"
+   },
+   "MarketingChoiceBody": {
+    "additionalProperties": false,
+    "properties": {
+     "channel": {
+      "enum": [
+       "notice",
+       "push",
+       "email"
+      ],
+      "title": "Channel",
+      "type": "string"
+     },
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     },
+     "version": {
+      "pattern": "^[0-9a-f]{12}$",
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "channel",
+     "on",
+     "version"
+    ],
+    "title": "MarketingChoiceBody",
+    "type": "object"
+   },
+   "OrderBody": {
+    "additionalProperties": false,
+    "properties": {
+     "level": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Level"
+     },
+     "order_id": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Za-z0-9_-]{1,64}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Order Id"
+     },
+     "side": {
+      "enum": [
+       "buy",
+       "sell"
+      ],
+      "title": "Side",
+      "type": "string"
+     },
+     "stop_loss": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stop Loss"
+     },
+     "symbol": {
+      "title": "Symbol",
+      "type": "string"
+     },
+     "take_profit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Take Profit"
+     },
+     "type": {
+      "enum": [
+       "market",
+       "limit",
+       "stop"
+      ],
+      "title": "Type",
+      "type": "string"
+     },
+     "volume": {
+      "title": "Volume",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "symbol",
+     "side",
+     "type",
+     "volume"
+    ],
+    "title": "OrderBody",
+    "type": "object"
+   },
+   "PayoutRequestBody": {
+    "additionalProperties": false,
+    "description": "The withdrawal method a payout goes through (D-14.25).",
+    "properties": {
+     "method": {
+      "anyOf": [
+       {
+        "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Method"
+     }
+    },
+    "title": "PayoutRequestBody",
+    "type": "object"
+   },
+   "PurchaseBody": {
+    "additionalProperties": false,
+    "properties": {
+     "addons": {
+      "default": [],
+      "items": {
+       "pattern": "^[a-z0-9]{1,16}$",
+       "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Addons",
+      "type": "array"
+     },
+     "code": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Z0-9-]{3,32}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Code"
+     },
+     "commission": {
+      "default": false,
+      "title": "Commission",
+      "type": "boolean"
+     },
+     "landing": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LandingBody"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "method": {
+      "anyOf": [
+       {
+        "pattern": "^[a-z0-9][a-z0-9-]{0,39}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Method"
+     },
+     "product_id": {
+      "pattern": "^[a-z][a-z0-9-]{0,30}$",
+      "title": "Product Id",
+      "type": "string"
+     },
+     "size_cents": {
+      "title": "Size Cents",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "product_id",
+     "size_cents"
+    ],
+    "title": "PurchaseBody",
+    "type": "object"
+   },
+   "PushOffBody": {
+    "additionalProperties": false,
+    "properties": {
+     "endpoint": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "title": "Endpoint",
+      "type": "string"
+     }
+    },
+    "required": [
+     "endpoint"
+    ],
+    "title": "PushOffBody",
+    "type": "object"
+   },
+   "PushOnBody": {
+    "additionalProperties": false,
+    "properties": {
+     "auth": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Auth",
+      "type": "string"
+     },
+     "endpoint": {
+      "maxLength": 2048,
+      "minLength": 1,
+      "title": "Endpoint",
+      "type": "string"
+     },
+     "p256dh": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "P256Dh",
+      "type": "string"
+     }
+    },
+    "required": [
+     "endpoint",
+     "p256dh",
+     "auth"
+    ],
+    "title": "PushOnBody",
+    "type": "object"
+   },
+   "RegisterBody": {
+    "additionalProperties": false,
+    "properties": {
+     "date_of_birth": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "title": "Date Of Birth",
+      "type": "string"
+     },
+     "full_name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Full Name",
+      "type": "string"
+     },
+     "ref": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Za-z0-9]{8}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref"
+     },
+     "residence_country": {
+      "pattern": "^[A-Z]{2}$",
+      "title": "Residence Country",
+      "type": "string"
+     }
+    },
+    "required": [
+     "full_name",
+     "date_of_birth",
+     "residence_country"
+    ],
+    "title": "RegisterBody",
+    "type": "object"
+   },
+   "ReviewAnswerBody": {
+    "additionalProperties": false,
+    "properties": {
+     "answer": {
+      "enum": [
+       "opened",
+       "dismissed"
+      ],
+      "title": "Answer",
+      "type": "string"
+     }
+    },
+    "required": [
+     "answer"
+    ],
+    "title": "ReviewAnswerBody",
+    "type": "object"
+   },
+   "ReviewChoiceBody": {
+    "additionalProperties": false,
+    "properties": {
+     "wanted": {
+      "title": "Wanted",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "wanted"
+    ],
+    "title": "ReviewChoiceBody",
+    "type": "object"
+   },
+   "SignBody": {
+    "additionalProperties": false,
+    "properties": {
+     "full_name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Full Name",
+      "type": "string"
+     },
+     "sha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "title": "Sha256",
+      "type": "string"
+     }
+    },
+    "required": [
+     "full_name",
+     "sha256"
+    ],
+    "title": "SignBody",
+    "type": "object"
+   },
+   "StatementChoiceBody": {
+    "additionalProperties": false,
+    "properties": {
+     "wanted": {
+      "title": "Wanted",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "wanted"
+    ],
+    "title": "StatementChoiceBody",
+    "type": "object"
+   },
+   "StopsBody": {
+    "additionalProperties": false,
+    "properties": {
+     "stop_loss": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stop Loss"
+     },
+     "take_profit": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Take Profit"
+     }
+    },
+    "required": [
+     "stop_loss",
+     "take_profit"
+    ],
+    "title": "StopsBody",
+    "type": "object"
+   },
+   "SubscribeBody": {
+    "additionalProperties": false,
+    "properties": {
+     "captcha": {
+      "anyOf": [
+       {
+        "maxLength": 2048,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Captcha"
+     },
+     "email": {
+      "maxLength": 320,
+      "minLength": 3,
+      "title": "Email",
+      "type": "string"
+     },
+     "source": {
+      "maxLength": 20,
+      "minLength": 1,
+      "title": "Source",
+      "type": "string"
+     },
+     "version": {
+      "maxLength": 12,
+      "minLength": 12,
+      "title": "Version",
+      "type": "string"
+     }
+    },
+    "required": [
+     "email",
+     "source",
+     "version"
+    ],
+    "title": "SubscribeBody",
+    "type": "object"
+   },
+   "TestimonialBody": {
+    "additionalProperties": false,
+    "properties": {
+     "consent": {
+      "pattern": "^[0-9a-f]{12}$",
+      "title": "Consent",
+      "type": "string"
+     },
+     "quote": {
+      "maxLength": 600,
+      "minLength": 1,
+      "title": "Quote",
+      "type": "string"
+     }
+    },
+    "required": [
+     "quote",
+     "consent"
+    ],
+    "title": "TestimonialBody",
+    "type": "object"
+   },
+   "TicketBody": {
+    "additionalProperties": false,
+    "properties": {
+     "acc": {
+      "anyOf": [
+       {
+        "pattern": "^ACC[0-9]{8}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Acc"
+     },
+     "body": {
+      "maxLength": 5000,
+      "minLength": 1,
+      "title": "Body",
+      "type": "string"
+     },
+     "category": {
+      "enum": [
+       "general",
+       "billing",
+       "technical",
+       "rules",
+       "kyc",
+       "payout",
+       "access",
+       "complaint",
+       "breach_dispute",
+       "payout_dispute"
+      ],
+      "title": "Category",
+      "type": "string"
+     },
+     "files": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/TicketFileBody"
+      },
+      "maxItems": 3,
+      "title": "Files",
+      "type": "array"
+     },
+     "po": {
+      "anyOf": [
+       {
+        "pattern": "^PO[0-9]{8}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Po"
+     },
+     "subject": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Subject",
+      "type": "string"
+     }
+    },
+    "required": [
+     "category",
+     "subject",
+     "body"
+    ],
+    "title": "TicketBody",
+    "type": "object"
+   },
+   "TicketFileBody": {
+    "additionalProperties": false,
+    "properties": {
+     "data": {
+      "maxLength": 5592408,
+      "minLength": 4,
+      "title": "Data",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "data"
+    ],
+    "title": "TicketFileBody",
+    "type": "object"
+   },
+   "TicketReplyBody": {
+    "additionalProperties": false,
+    "properties": {
+     "body": {
+      "maxLength": 5000,
+      "minLength": 1,
+      "title": "Body",
+      "type": "string"
+     },
+     "files": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/TicketFileBody"
+      },
+      "maxItems": 3,
+      "title": "Files",
+      "type": "array"
+     }
+    },
+    "required": [
+     "body"
+    ],
+    "title": "TicketReplyBody",
+    "type": "object"
+   },
+   "TokenBody": {
+    "additionalProperties": false,
+    "properties": {
+     "token": {
+      "maxLength": 100,
+      "minLength": 10,
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "token"
+    ],
+    "title": "TokenBody",
+    "type": "object"
+   },
+   "TrailingEntryBody": {
+    "additionalProperties": false,
+    "description": "A trailing buy or sell: distance and step in whole points (>= 1; the\nengine rejects smaller values with a recorded reason).",
+    "properties": {
+     "distance": {
+      "title": "Distance",
+      "type": "integer"
+     },
+     "order_id": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Za-z0-9_-]{1,64}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Order Id"
+     },
+     "side": {
+      "enum": [
+       "buy",
+       "sell"
+      ],
+      "title": "Side",
+      "type": "string"
+     },
+     "step": {
+      "title": "Step",
+      "type": "integer"
+     },
+     "symbol": {
+      "title": "Symbol",
+      "type": "string"
+     },
+     "volume": {
+      "title": "Volume",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "symbol",
+     "side",
+     "volume",
+     "distance",
+     "step"
+    ],
+    "title": "TrailingEntryBody",
+    "type": "object"
+   },
+   "TrailingStopBody": {
+    "additionalProperties": false,
+    "properties": {
+     "distance": {
+      "title": "Distance",
+      "type": "integer"
+     },
+     "order_id": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Za-z0-9_-]{1,64}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Order Id"
+     },
+     "step": {
+      "title": "Step",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "distance",
+     "step"
+    ],
+    "title": "TrailingStopBody",
+    "type": "object"
+   },
+   "TrialBody": {
+    "additionalProperties": false,
+    "properties": {
+     "landing": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/LandingBody"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "title": "TrialBody",
+    "type": "object"
+   },
+   "ValidationError": {
+    "properties": {
+     "ctx": {
+      "title": "Context",
+      "type": "object"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "title": "Location",
+      "type": "array"
+     },
+     "msg": {
+      "title": "Message",
+      "type": "string"
+     },
+     "type": {
+      "title": "Error Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError",
+    "type": "object"
+   },
+   "WalletBody": {
+    "additionalProperties": false,
+    "properties": {
+     "address": {
+      "maxLength": 42,
+      "minLength": 34,
+      "title": "Address",
+      "type": "string"
+     },
+     "network": {
+      "default": "TRC20",
+      "enum": [
+       "TRC20",
+       "ERC20",
+       "BEP20",
+       "POLYGON"
+      ],
+      "title": "Network",
+      "type": "string"
+     }
+    },
+    "required": [
+     "address"
+    ],
+    "title": "WalletBody",
+    "type": "object"
+   }
+  }
+ },
+ "info": {
+  "description": "The public and trader operations of the platform API, version 1. Paths are relative to /api on the site's address. Money is in integer cents, prices in integer points with a number of digits per symbol, volumes in hundredths of a lot, times in UTC milliseconds; floats are refused. A trader's operations need a bearer token from the sign in server. Staff operations are not listed.",
+  "title": "pipridge platform API",
+  "version": "0.2.0"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/access": {
+   "get": {
+    "description": "The minimum age to register (country gating is admin-only).",
+    "operationId": "access_access_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Access Access Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Access"
+   }
+  },
+  "/accounts/{account_id}": {
+   "get": {
+    "operationId": "account_accounts__account_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Account Accounts  Account Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Account"
+   }
+  },
+  "/accounts/{account_id}/best-day": {
+   "get": {
+    "description": "The best day rule meter (D-15.49): the best day's share of the\nprofit the consistency rule reads, and the days and symbols that\ncarry it.\n\n`meter` is null when the account's rule set has no consistency rule\nor the meter is off. Readable by its owner and by employees.",
+    "operationId": "best_day_accounts__account_id__best_day_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Best Day Accounts  Account Id  Best Day Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Best Day"
+   }
+  },
+  "/accounts/{account_id}/history": {
+   "get": {
+    "operationId": "history_accounts__account_id__history_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "after",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "After",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response History Accounts  Account Id  History Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "History"
+   }
+  },
+  "/accounts/{account_id}/orders": {
+   "post": {
+    "operationId": "place_accounts__account_id__orders_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OrderBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Place"
+   }
+  },
+  "/accounts/{account_id}/orders/{order_id}": {
+   "delete": {
+    "operationId": "cancel_accounts__account_id__orders__order_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "order_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Order Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel"
+   }
+  },
+  "/accounts/{account_id}/payout": {
+   "get": {
+    "description": "The account's payable profit and every payout eligibility check,\nnow. Readable by its owner and by employees.",
+    "operationId": "payout_accounts__account_id__payout_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Payout Accounts  Account Id  Payout Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Payout"
+   }
+  },
+  "/accounts/{account_id}/payouts": {
+   "get": {
+    "operationId": "account_payouts_accounts__account_id__payouts_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Account Payouts Accounts  Account Id  Payouts Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Account Payouts"
+   },
+   "post": {
+    "description": "Ask for the payout the eligibility shows now (MFA login, by policy),\nthrough a withdrawal method when any is offered (D-14.25): its limits\nare checked and its charge taken now.",
+    "operationId": "request_payout_accounts__account_id__payouts_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PayoutRequestBody"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Request Payout Accounts  Account Id  Payouts Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Request Payout"
+   }
+  },
+  "/accounts/{account_id}/positions/{position_id}/close": {
+   "post": {
+    "operationId": "close_accounts__account_id__positions__position_id__close_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "position_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Position Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CloseBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Close"
+   }
+  },
+  "/accounts/{account_id}/positions/{position_id}/stops": {
+   "put": {
+    "operationId": "stops_accounts__account_id__positions__position_id__stops_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "position_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Position Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StopsBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Stops"
+   }
+  },
+  "/accounts/{account_id}/positions/{position_id}/trailing-stop": {
+   "put": {
+    "description": "Set the position's trailing stop, replacing any it has; removed\nwith DELETE .../orders/{order_id}.",
+    "operationId": "trailing_stop_accounts__account_id__positions__position_id__trailing_stop_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "position_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Position Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TrailingStopBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Trailing Stop"
+   }
+  },
+  "/accounts/{account_id}/replay": {
+   "get": {
+    "description": "The breach replay (D-15.60): the one minute prices around the\naccount's breach, its fills in that window and the limit figures,\nfor the portal's screen only.\n\n`replay` is null when the account has no breach in its history (none\nhappened, or the licensed prices were purged) or the replay is off.\nReadable by its owner and by employees; never cached (price\nlicence: display to signed in users).",
+    "operationId": "replay_accounts__account_id__replay_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Replay Accounts  Account Id  Replay Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Replay"
+   }
+  },
+  "/accounts/{account_id}/stream": {
+   "get": {
+    "description": "Server-sent events: `account` (the live state) and `quotes`\nwhenever they change, a comment every 15 s otherwise, and `end`\nafter `stream_max_s` (the client connects again with a fresh token).",
+    "operationId": "stream_accounts__account_id__stream_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Stream"
+   }
+  },
+  "/accounts/{account_id}/trailing-orders": {
+   "post": {
+    "description": "A trailing buy (follows the ask) or trailing sell (follows the bid);\ncancelled like any order (DELETE .../orders/{order_id}).",
+    "operationId": "place_trailing_accounts__account_id__trailing_orders_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TrailingEntryBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Place Trailing"
+   }
+  },
+  "/bars": {
+   "get": {
+    "description": "Bars of one symbol from the firm's own prices (points; `time`:\nthe bar's start, ms UTC). Signed-in users only (price licence).",
+    "operationId": "bars_bars_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "symbol",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Z0-9]{2,10}/[A-Z0-9]{2,10}$",
+       "title": "Symbol",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "interval",
+      "required": false,
+      "schema": {
+       "default": "1m",
+       "pattern": "^(1m|5m|15m|1h|4h|1d)$",
+       "title": "Interval",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 300,
+       "maximum": 1000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "before",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Before"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": {
+           "type": "integer"
+          },
+          "type": "object"
+         },
+         "title": "Response Bars Bars Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bars"
+   }
+  },
+  "/calendar": {
+   "get": {
+    "description": "The restricted-events calendar, public (it is the firm's published\nrule, as other firms publish theirs): the events not over yet, as the\nengine holds them, with `release_ts` (ms UTC), the window\n[`start_ts`, `end_ts`), the symbols, a title, the currency and the\npublisher's schedule page where the firm's calendar files name them.",
+    "operationId": "calendar_calendar_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Calendar Calendar Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Calendar"
+   }
+  },
+  "/catalogue": {
+   "get": {
+    "description": "Products on sale: sizes on sale, prices, terms, targets and loss\nlimits (review D4: products and sizes switched off are not shown).",
+    "operationId": "catalogue_catalogue_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Catalogue Catalogue Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Catalogue"
+   }
+  },
+  "/health": {
+   "get": {
+    "operationId": "health_health_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Health Health Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Health"
+   }
+  },
+  "/inputs/{entry_id}": {
+   "get": {
+    "operationId": "outcome_inputs__entry_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "entry_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9]+-[0-9]+$",
+       "title": "Entry Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Outcome"
+   }
+  },
+  "/leaderboard": {
+   "get": {
+    "description": "The public leaderboard: active funded accounts by gain on the\nstarting balance (first name and initial, country); refreshed at\nmost once a minute. Traders who opted out are left off.",
+    "operationId": "leaderboard_leaderboard_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Leaderboard Leaderboard Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Leaderboard"
+   }
+  },
+  "/market": {
+   "get": {
+    "description": "Where prices come from (to name beside every chart and price\ntable), the symbols, and the bar sizes.",
+    "operationId": "market_market_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Market Market Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Market"
+   }
+  },
+  "/me": {
+   "get": {
+    "operationId": "me_me_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Me Me Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Me"
+   },
+   "post": {
+    "operationId": "register_me_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RegisterBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Register Me Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Register"
+   }
+  },
+  "/me/analysis": {
+   "get": {
+    "description": "Trader's analysis: figures from the trader's own closed trades,\nover all their accounts or one, in [since, until) (ms UTC).",
+    "operationId": "my_analysis_me_analysis_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "account",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^ACC[0-9]{8}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Account"
+      }
+     },
+     {
+      "in": "query",
+      "name": "since",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Since",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "until",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Until"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Analysis Me Analysis Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Analysis"
+   }
+  },
+  "/me/commission/cashouts": {
+   "post": {
+    "description": "Cash out usable commission in USDT to the payout wallet (D-15.59):\nMFA as for payouts; identity and sanctions checks first; two members\nof staff decide.",
+    "operationId": "request_cashout_me_commission_cashouts_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CashoutBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Request Cashout Me Commission Cashouts Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Request Cashout"
+   }
+  },
+  "/me/commission/cashouts/{cco}/cancel": {
+   "post": {
+    "operationId": "cancel_cashout_me_commission_cashouts__cco__cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cco",
+      "required": true,
+      "schema": {
+       "pattern": "^CCO[0-9]{8}$",
+       "title": "Cco",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Cancel Cashout Me Commission Cashouts  Cco  Cancel Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel Cashout"
+   }
+  },
+  "/me/documents": {
+   "get": {
+    "description": "The trader's documents (D-15.26): certificates of each stage\npassed, each funded account opened and each payout paid, with the\ncode anyone can check them by; signed agreements; invoices.",
+    "operationId": "my_documents_me_documents_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Documents Me Documents Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Documents"
+   }
+  },
+  "/me/leaderboard": {
+   "get": {
+    "operationId": "my_leaderboard_me_leaderboard_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Leaderboard Me Leaderboard Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Leaderboard"
+   },
+   "put": {
+    "description": "Show or hide me on the public lists: my funded accounts on the\nleaderboard and my paid payouts on the proof page (D-15.46).",
+    "operationId": "set_my_leaderboard_me_leaderboard_put",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LeaderboardBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set My Leaderboard Me Leaderboard Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set My Leaderboard"
+   }
+  },
+  "/me/marketing": {
+   "get": {
+    "description": "My marketing choices per channel, with the wording each stands\non (D-15.54); `email_offered` is false while the firm sends none.",
+    "operationId": "my_marketing_me_marketing_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Marketing Me Marketing Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Marketing"
+   },
+   "put": {
+    "description": "Turn one channel on or off; kept with the wording version I saw.",
+    "operationId": "set_my_marketing_me_marketing_put",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MarketingChoiceBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set My Marketing Me Marketing Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set My Marketing"
+   }
+  },
+  "/me/messages": {
+   "get": {
+    "description": "The marketing messages the portal shows me now, newest first;\nnone while my portal notice choice is off.",
+    "operationId": "my_messages_me_messages_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response My Messages Me Messages Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Messages"
+   }
+  },
+  "/me/onboardings/{onb}": {
+   "get": {
+    "operationId": "my_onboarding_me_onboardings__onb__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "onb",
+      "required": true,
+      "schema": {
+       "pattern": "^ONB[0-9]{8}$",
+       "title": "Onb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Onboarding Me Onboardings  Onb  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Onboarding"
+   }
+  },
+  "/me/onboardings/{onb}/contract": {
+   "get": {
+    "description": "The agreement to read before signing (and after).",
+    "operationId": "contract_me_onboardings__onb__contract_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "onb",
+      "required": true,
+      "schema": {
+       "pattern": "^ONB[0-9]{8}$",
+       "title": "Onb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Contract Me Onboardings  Onb  Contract Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Contract"
+   }
+  },
+  "/me/onboardings/{onb}/sign": {
+   "post": {
+    "description": "Sign as the verified person: type the name on the identity document\nand confirm the SHA-256 of the text read.",
+    "operationId": "sign_me_onboardings__onb__sign_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "onb",
+      "required": true,
+      "schema": {
+       "pattern": "^ONB[0-9]{8}$",
+       "title": "Onb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SignBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Sign Me Onboardings  Onb  Sign Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sign"
+   }
+  },
+  "/me/onboardings/{onb}/verification": {
+   "post": {
+    "description": "Open (or return) the identity check; answers where to complete it.",
+    "operationId": "start_verification_me_onboardings__onb__verification_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "onb",
+      "required": true,
+      "schema": {
+       "pattern": "^ONB[0-9]{8}$",
+       "title": "Onb",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Start Verification Me Onboardings  Onb  Verification Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Start Verification"
+   }
+  },
+  "/me/payouts/{po}/cancel": {
+   "post": {
+    "operationId": "cancel_payout_me_payouts__po__cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "po",
+      "required": true,
+      "schema": {
+       "pattern": "^PO[0-9]{8}$",
+       "title": "Po",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Cancel Payout Me Payouts  Po  Cancel Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel Payout"
+   }
+  },
+  "/me/policies/pending": {
+   "get": {
+    "description": "The pages in force this login has not accepted yet.",
+    "operationId": "pending_policies_me_policies_pending_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Pending Policies Me Policies Pending Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Pending Policies"
+   }
+  },
+  "/me/policies/{slug}/accept": {
+   "post": {
+    "operationId": "accept_policy_me_policies__slug__accept_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "slug",
+      "required": true,
+      "schema": {
+       "pattern": "[a-z0-9][a-z0-9-]{0,39}",
+       "title": "Slug",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AcceptPolicyBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Accept Policy Me Policies  Slug  Accept Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Accept Policy"
+   }
+  },
+  "/me/push": {
+   "get": {
+    "description": "The key a browser turns notifications on with (null while push\nis off), and in how many of my browsers they are on (AC12, D-15.42).",
+    "operationId": "my_push_me_push_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Push Me Push Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Push"
+   },
+   "post": {
+    "description": "Turn notifications on in this browser: its push address and keys,\nas the browser gave them.",
+    "operationId": "push_on_me_push_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PushOnBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Push On Me Push Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Push On"
+   }
+  },
+  "/me/push/off": {
+   "post": {
+    "description": "Turn notifications off in one browser (no error if they were off).",
+    "operationId": "push_off_me_push_off_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PushOffBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Push Off Me Push Off Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Push Off"
+   }
+  },
+  "/me/referrals": {
+   "get": {
+    "description": "The trader's referral code, what it has earned and the ledger\n(D-14.15).",
+    "operationId": "my_referrals_me_referrals_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Referrals Me Referrals Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Referrals"
+   }
+  },
+  "/me/retakes": {
+   "get": {
+    "description": "Breached accounts the trader may retake at the retake price (D-13.6).",
+    "operationId": "my_retakes_me_retakes_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response My Retakes Me Retakes Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Retakes"
+   }
+  },
+  "/me/review-choice": {
+   "get": {
+    "description": "Whether I am asked for reviews (D-15.57); `offered` is false\nwhile the firm asks nobody.",
+    "operationId": "my_review_choice_me_review_choice_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Review Choice Me Review Choice Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Review Choice"
+   },
+   "put": {
+    "description": "Turn review requests on or off for me; kept as a record.",
+    "operationId": "set_my_review_choice_me_review_choice_put",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReviewChoiceBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set My Review Choice Me Review Choice Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set My Review Choice"
+   }
+  },
+  "/me/review-request": {
+   "get": {
+    "description": "The review request the portal shows me now (D-15.56, D-15.57):\nmy latest paid payout or account that ended in a breach, and the\nfirm's review page, or `request` null. Null while the firm has set\nno review page, while I turned requests off, once I answered for\nthat payout or account, and for a while after any answer.",
+    "operationId": "my_review_request_me_review_request_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Review Request Me Review Request Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Review Request"
+   }
+  },
+  "/me/review-request/{ref}": {
+   "post": {
+    "description": "Record that I opened the review page or dismissed the request\nfor this paid payout or ended account of mine; the first answer\nstands.",
+    "operationId": "answer_review_request_me_review_request__ref__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "ref",
+      "required": true,
+      "schema": {
+       "pattern": "^(PO|ACC)[0-9]{8}$",
+       "title": "Ref",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReviewAnswerBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Answer Review Request Me Review Request  Ref  Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Answer Review Request"
+   }
+  },
+  "/me/statements": {
+   "get": {
+    "description": "Whether the weekly account statement is emailed (D-15.10).",
+    "operationId": "my_statements_me_statements_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Statements Me Statements Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Statements"
+   },
+   "put": {
+    "operationId": "set_my_statements_me_statements_put",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StatementChoiceBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set My Statements Me Statements Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set My Statements"
+   }
+  },
+  "/me/testimonials": {
+   "get": {
+    "operationId": "my_testimonials_me_testimonials_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response My Testimonials Me Testimonials Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Testimonials"
+   },
+   "post": {
+    "description": "Write a testimonial with consent; the editors choose which are\nshown, and the site shows them only while consent stands.",
+    "operationId": "write_testimonial_me_testimonials_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TestimonialBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Write Testimonial Me Testimonials Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Write Testimonial"
+   }
+  },
+  "/me/testimonials/{tid}/withdraw": {
+   "post": {
+    "description": "Withdraw consent: the testimonial leaves the site at once.",
+    "operationId": "withdraw_testimonial_me_testimonials__tid__withdraw_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tid",
+      "required": true,
+      "schema": {
+       "title": "Tid",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Withdraw Testimonial Me Testimonials  Tid  Withdraw Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Withdraw Testimonial"
+   }
+  },
+  "/me/tickets": {
+   "get": {
+    "operationId": "my_tickets_me_tickets_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response My Tickets Me Tickets Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Tickets"
+   },
+   "post": {
+    "operationId": "open_ticket_me_tickets_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TicketBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Open Ticket Me Tickets Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Open Ticket"
+   }
+  },
+  "/me/tickets/disputable": {
+   "get": {
+    "description": "Breaches and denied payouts the trader may still dispute.",
+    "operationId": "my_disputable_me_tickets_disputable_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response My Disputable Me Tickets Disputable Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Disputable"
+   }
+  },
+  "/me/tickets/{tkt}": {
+   "get": {
+    "operationId": "my_ticket_me_tickets__tkt__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tkt",
+      "required": true,
+      "schema": {
+       "pattern": "^TKT[0-9]{8}$",
+       "title": "Tkt",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Ticket Me Tickets  Tkt  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Ticket"
+   }
+  },
+  "/me/tickets/{tkt}/appeal": {
+   "post": {
+    "description": "Appeal a dispute's decision once; a team lead decides it.",
+    "operationId": "appeal_ticket_me_tickets__tkt__appeal_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tkt",
+      "required": true,
+      "schema": {
+       "pattern": "^TKT[0-9]{8}$",
+       "title": "Tkt",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppealBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Appeal Ticket Me Tickets  Tkt  Appeal Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Appeal Ticket"
+   }
+  },
+  "/me/tickets/{tkt}/close": {
+   "post": {
+    "operationId": "close_my_ticket_me_tickets__tkt__close_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tkt",
+      "required": true,
+      "schema": {
+       "pattern": "^TKT[0-9]{8}$",
+       "title": "Tkt",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Close My Ticket Me Tickets  Tkt  Close Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Close My Ticket"
+   }
+  },
+  "/me/tickets/{tkt}/files/{fid}": {
+   "get": {
+    "description": "A file of the ticket (base64), for the portal to save.",
+    "operationId": "my_ticket_file_me_tickets__tkt__files__fid__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tkt",
+      "required": true,
+      "schema": {
+       "pattern": "^TKT[0-9]{8}$",
+       "title": "Tkt",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "fid",
+      "required": true,
+      "schema": {
+       "title": "Fid",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Ticket File Me Tickets  Tkt  Files  Fid  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Ticket File"
+   }
+  },
+  "/me/tickets/{tkt}/messages": {
+   "post": {
+    "operationId": "reply_ticket_me_tickets__tkt__messages_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "tkt",
+      "required": true,
+      "schema": {
+       "pattern": "^TKT[0-9]{8}$",
+       "title": "Tkt",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TicketReplyBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Reply Ticket Me Tickets  Tkt  Messages Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Reply Ticket"
+   }
+  },
+  "/me/trial": {
+   "post": {
+    "description": "Open the trader's free trial: no payment, one per customer.\n`landing` (optional): the visit that led to it (D-15.52).",
+    "operationId": "start_trial_me_trial_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/TrialBody"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Start Trial Me Trial Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Start Trial"
+   }
+  },
+  "/me/unpaid-order": {
+   "get": {
+    "description": "The unpaid order reminder the portal shows me now (D-15.61): my\nlatest order still waiting for payment, placed within the policy's\n`remind_days`, with where to pay it (`pay_url`; empty for a method\npaid by hand, with its instructions and the reference to quote), or\n`order` null. Null once I paid or bought since, set it aside, while\nchallenges are not on sale, purchases are held, or the order could\nnot be placed today (not on sale, over a limit).",
+    "operationId": "my_unpaid_order_me_unpaid_order_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Unpaid Order Me Unpaid Order Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Unpaid Order"
+   }
+  },
+  "/me/unpaid-order/{ord_id}/not-now": {
+   "post": {
+    "description": "Set the reminder for this unpaid order of mine aside: it is not\nshown again. The order itself stays as it is.",
+    "operationId": "set_unpaid_order_aside_me_unpaid_order__ord_id__not_now_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "ord_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Ord Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set Unpaid Order Aside Me Unpaid Order  Ord Id  Not Now Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set Unpaid Order Aside"
+   }
+  },
+  "/me/wallet": {
+   "get": {
+    "operationId": "my_wallet_me_wallet_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Wallet Me Wallet Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Wallet"
+   },
+   "post": {
+    "description": "A new payout wallet (USDT, on an open network, D-14.26): used after\nthe cooling-off period; replaces the one in use (MFA login, by\npolicy).",
+    "operationId": "add_wallet_me_wallet_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WalletBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Add Wallet Me Wallet Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Add Wallet"
+   }
+  },
+  "/news": {
+   "get": {
+    "description": "Restricted events not over yet (M13): no trade opens or closes on\ntheir symbols from `start_ts` to `end_ts` (ms UTC); `title` from the\ncalendar or the risk desk (null if neither names the event).",
+    "operationId": "news_news_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response News News Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "News"
+   }
+  },
+  "/orders": {
+   "post": {
+    "operationId": "purchase_orders_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PurchaseBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Purchase Orders Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Purchase"
+   }
+  },
+  "/orders/{ord_id}": {
+   "get": {
+    "operationId": "get_order_orders__ord_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "ord_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Ord Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Order Orders  Ord Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Order"
+   }
+  },
+  "/payment-methods": {
+   "get": {
+    "description": "The enabled methods of one kind, with limits and charges (public).",
+    "operationId": "payment_methods_payment_methods_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "payment",
+       "enum": [
+        "payment",
+        "withdrawal"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Payment Methods Payment Methods Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Payment Methods"
+   }
+  },
+  "/payout-networks": {
+   "get": {
+    "description": "The networks a payout wallet may be added on now (D-14.26).",
+    "operationId": "payout_networks_payout_networks_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "title": "Response Payout Networks Payout Networks Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Payout Networks"
+   }
+  },
+  "/policies": {
+   "get": {
+    "description": "The policy pages in force (public): their latest versions.",
+    "operationId": "policies_policies_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Policies Policies Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Policies"
+   }
+  },
+  "/policies/{slug}": {
+   "get": {
+    "description": "One page: the version in force, or an earlier one (public).",
+    "operationId": "policy_page_policies__slug__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "slug",
+      "required": true,
+      "schema": {
+       "pattern": "[a-z0-9][a-z0-9-]{0,39}",
+       "title": "Slug",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "version",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 1,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Version"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Policy Page Policies  Slug  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Policy Page"
+   }
+  },
+  "/quotes": {
+   "get": {
+    "operationId": "quotes_quotes_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Quotes Quotes Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Quotes"
+   }
+  },
+  "/robots.txt": {
+   "get": {
+    "operationId": "robots_robots_txt_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Robots"
+   }
+  },
+  "/seo/body": {
+   "get": {
+    "description": "The page's text before any script runs (public pages only).",
+    "operationId": "seo_body_seo_body_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "maxLength": 2000,
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Seo Body"
+   }
+  },
+  "/seo/head": {
+   "get": {
+    "description": "The page's title, description, robots, canonical link and social\ncard, for the web server to put in its <head> (public).",
+    "operationId": "seo_head_seo_head_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "maxLength": 2000,
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Seo Head"
+   }
+  },
+  "/site": {
+   "get": {
+    "description": "The home page text approved for each section (sections not edited\nare absent: the site keeps its own wording; the About and payouts\npages' own words are served here, D-15.40), with every product figure\nfilled from the products and policy in force (public). With `lang`, a\nlanguage switched on, each text with an approved translation is\nshown translated (rule AC18); figures are filled after.",
+    "operationId": "site_site_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "lang",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Lang"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Site Site Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Site"
+   }
+  },
+  "/site/brand": {
+   "get": {
+    "description": "The brand in force (rule AC30, public): name, colours, font, logos,\nand the tokens the portal sets (null: the built-in look).",
+    "operationId": "site_brand_site_brand_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Site Brand Site Brand Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Site Brand"
+   }
+  },
+  "/site/chooser": {
+   "get": {
+    "description": "The \"Help me choose\" questions on the challenges page (build plan\nsection 10, D-15.51): the answers offered and, for every\ncombination, one product and size on sale, with why it differs\nfrom the answers (public).\n\nRead from the products and sizes on sale and their list prices;\n`on` is false, with no questions, when switched off or nothing is\non sale. Advice only: an order placed from it is checked as any\nother.",
+    "operationId": "chooser_site_chooser_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Chooser Site Chooser Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Chooser"
+   }
+  },
+  "/site/extensions": {
+   "get": {
+    "description": "Live chat, captcha and analytics switched on, with their public\nids (public; rule AC22). Never a secret.",
+    "operationId": "site_extensions_site_extensions_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Site Extensions Site Extensions Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Site Extensions"
+   }
+  },
+  "/site/images/{file}": {
+   "get": {
+    "description": "An uploaded image, served only while an approved setting in force\nnames it (public; rule AC17). Its address names its content, so it\nnever changes; it is cached for a day, so one taken out of use stops\nbeing shown within that.",
+    "operationId": "public_site_image_site_images__file__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "file",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{64}\\.(png|jpg|webp)$",
+       "title": "File",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Public Site Image"
+   }
+  },
+  "/site/languages": {
+   "get": {
+    "description": "The language picker (rule AC18, public): English first, then each\nlanguage switched on.",
+    "operationId": "site_languages_site_languages_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": {
+           "type": "string"
+          },
+          "type": "object"
+         },
+         "title": "Response Site Languages Site Languages Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Site Languages"
+   }
+  },
+  "/site/languages/{code}": {
+   "get": {
+    "description": "A language's approved translations of the texts the portal shows\n(public). English needs none; a language switched off is not served.",
+    "operationId": "site_language_site_languages__code__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "code",
+      "required": true,
+      "schema": {
+       "title": "Code",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Site Language Site Languages  Code  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Site Language"
+   }
+  },
+  "/site/proof": {
+   "get": {
+    "description": "The public proof page (build plan step 6, D-15.45): how long paid\npayouts took, reserve coverage and the rule versions in force, read\nfrom the records at most once a minute; and the last payouts paid,\nwith their transaction hashes (plan section 10, D-15.46); and the\nmonthly transparency report of the last completed months (D-15.47).",
+    "operationId": "proof_site_proof_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Proof Site Proof Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Proof"
+   }
+  },
+  "/site/status": {
+   "get": {
+    "description": "Whether the site is under maintenance and registration is open\n(rule AC17, public); the pages' text is in `/site`.",
+    "operationId": "site_status_site_status_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Site Status Site Status Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Site Status"
+   }
+  },
+  "/site/tracking": {
+   "get": {
+    "description": "Whether this visitor is asked before the portal keeps where the\nvisit came from (owner decision 12 Dec 2026; D-15.58; public). The\ncountry is the proxy's (`PROPFIRM_COUNTRY_HEADER`), never one the\nbrowser names; with no proxy country the policy's `ask_unknown`\ndecides. While no policy is loaded the default applies, which asks\nEU and UK visitors and those whose country is unknown. Not stored:\nthe answer differs per visitor, and no country is kept.",
+    "operationId": "tracking_site_tracking_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Tracking"
+   }
+  },
+  "/sitemap.xml": {
+   "get": {
+    "description": "The public pages, for search engines (an editor's noindex left out).",
+    "operationId": "sitemap_sitemap_xml_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Sitemap"
+   }
+  },
+  "/subscribe": {
+   "get": {
+    "description": "The wording shown beside the newsletter button and its version\n(public): a subscription names the version the visitor saw.",
+    "operationId": "subscribe_wording_subscribe_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Subscribe Wording Subscribe Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Subscribe Wording"
+   }
+  },
+  "/subscribers": {
+   "post": {
+    "description": "Ask for the newsletter (public): a confirmation email follows.\nThe answer is the same whether or not the address is known.",
+    "operationId": "subscribe_subscribers_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SubscribeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Subscribe Subscribers Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Subscribe"
+   }
+  },
+  "/subscribers/confirm": {
+   "post": {
+    "description": "Follow the emailed link: the address joins the list (public).",
+    "operationId": "subscribe_confirm_subscribers_confirm_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TokenBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Subscribe Confirm Subscribers Confirm Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Subscribe Confirm"
+   }
+  },
+  "/subscribers/unsubscribe": {
+   "post": {
+    "description": "Leave the list by the emailed link (public).",
+    "operationId": "subscribe_leave_subscribers_unsubscribe_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TokenBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Subscribe Leave Subscribers Unsubscribe Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Subscribe Leave"
+   }
+  },
+  "/testimonials/consent": {
+   "get": {
+    "description": "The consent a trader ticks to have a testimonial shown (public).",
+    "operationId": "testimonial_consent_testimonials_consent_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Testimonial Consent Testimonials Consent Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Testimonial Consent"
+   }
+  },
+  "/tools/instruments": {
+   "get": {
+    "description": "What the public trading calculators need per symbol: contract size,\nleverage, quote currency and the size of one pip (forex: the fourth\ndecimal, or the second for JPY pairs; others: one point). No prices:\nthose are licensed to signed-in users only.",
+    "operationId": "tool_instruments_tools_instruments_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Tool Instruments Tools Instruments Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Tool Instruments"
+   }
+  },
+  "/trading/notices": {
+   "get": {
+    "description": "Every published notice of a trading condition change, the latest\neffective first (rule AC03, public).",
+    "operationId": "public_trading_notices_trading_notices_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Public Trading Notices Trading Notices Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Public Trading Notices"
+   }
+  },
+  "/trial": {
+   "get": {
+    "description": "The free trial on offer (D-13.17); public.",
+    "operationId": "trial_offer_trial_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Trial Offer Trial Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Trial Offer"
+   }
+  },
+  "/verify/{code}": {
+   "get": {
+    "description": "Check a certificate by its code (public, D-15.26): what it\ncertifies, to whom (first name and initial) and when, as the records\nstand now. A code that is not genuine, or whose record no longer\nqualifies (a payout reversed, a pass denied), is not found.",
+    "operationId": "verify_verify__code__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "code",
+      "required": true,
+      "schema": {
+       "maxLength": 40,
+       "title": "Code",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Verify Verify  Code  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Verify"
+   }
+  },
+  "/verify/{code}/qr.svg": {
+   "get": {
+    "description": "A QR code of the certificate's check page (public), for the\nprinted certificate. Made only for a genuine code.",
+    "operationId": "verify_qr_verify__code__qr_svg_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "code",
+      "required": true,
+      "schema": {
+       "maxLength": 40,
+       "title": "Code",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Verify Qr"
+   }
+  }
+ },
+ "servers": [
+  {
+   "url": "/api"
+  }
+ ]
+}

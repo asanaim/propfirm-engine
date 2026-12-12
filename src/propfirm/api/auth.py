@@ -5,7 +5,7 @@ Every request except the public ones (/health, /catalogue, /access) carries
 token itself: RS256 signature against the realm's published keys, issuer,
 audience ("propfirm-api"), expiry and subject. Roles come from the realm
 roles in the token: `trader` (default for self-registered users), `staff`
-(employees) and `admin`; what each may see is decided in `propfirm.api.app`,
+(employees) and `admin`; what each may see is decided in `propfirm.api.common`,
 for employees by the staff directory (`propfirm.staff`).
 
 The app a token was issued to (`azp`) binds it (D-14.19): a portal token

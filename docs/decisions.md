@@ -2913,3 +2913,36 @@ small table, so it costs nothing to run; showing the payout ratio per
 partner finds the partners whose traders cost more than they pay, and a
 stop that one person can apply at once limits the loss, while two people
 to resume keeps one person from restarting commission alone.
+
+D-15.64, API split by domain and a published API description under /v1
+(12 Dec 2026; build plan step 7.7, "Split `api/app.py` by domain; publish
+OpenAPI under `/v1`"). The owner asked for the next open plan item,
+choosing where nothing is decided by profit, cost, sustainability and
+consistency with FTMO.
+- `api/app.py` keeps `create_app` and the two middlewares only. Routes
+  move, code unchanged, into 18 modules under `api/routes/` (public,
+  trader, payouts, risk, finance, partners, public_lists, onboarding,
+  checkout, trading, cases, records, settings, website, marketing,
+  support, news, staff), each with `register(app)`; shared pieces sit in
+  `api/deps.py`, `api/bodies.py`, `api/views.py` and `api/common.py`.
+  Modules are added in the order their routes were first added before, so
+  where two routes match one path the same one answers; the full API
+  description is byte for byte the same (`docs/api/openapi.json`).
+- The framework's own `/openapi.json`, `/docs` and `/redoc` are off: they
+  listed every staff, admin and sandbox route to anyone who asked.
+- `GET /v1/openapi.json` (through the site: `/api/v1/openapi.json`) serves
+  the published description: every path except those under `/staff`,
+  `/admin`, `/dev` and `/webhooks`, only the schemas those paths use, and
+  the server `/api`. Today that is 99 operations on 89 paths. A copy is
+  kept in `docs/api/openapi-v1.json`, rewritten by
+  `scripts/api_reference.py --write` and checked in CI with the rest.
+- The routes themselves keep their present paths; `/v1` is only where the
+  description lives. Versioned route paths come with the read-only trader
+  API (plan step 7), if it needs them.
+Why: smaller files cost nothing to run and make each later change touch
+one domain; publishing the public and trader part lets partners and
+traders build on the API without opening the back office's map, and
+turning off the framework pages removes that map from the public site.
+Operation texts name decision numbers (for example D-15.59); those are
+internal references, not secrets, and say nothing about how a decision
+is reached.

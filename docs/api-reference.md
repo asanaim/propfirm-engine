@@ -5,6 +5,9 @@ application; do not edit by hand. The full description (request and
 response schemas) is `docs/api/openapi.json`, OpenAPI 3.1.0. Behind the edge every path is served under `/api`
 on the site's address (`deploy/README.md`). Money is in integer cents,
 prices in integer points, times in UTC milliseconds (`CLAUDE.md`).
+Published: `GET /api/v1/openapi.json` serves the 99
+public and trader operations (copy: `docs/api/openapi-v1.json`); paths
+under `/staff`, `/admin`, `/dev`, `/webhooks` are left out (D-15.64).
 Authentication: a bearer token from the sign in server; staff routes
 also check the member's rights and, for approvals, a recent second
 factor.
