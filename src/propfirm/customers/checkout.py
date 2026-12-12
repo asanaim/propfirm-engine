@@ -36,6 +36,11 @@ Payment and provisioning, a saga with a retry (outline M08, M09):
 An order for a funded account (Instant) opens its account only after
 funded onboarding: Tier 2 verification and the signed agreement
 (`customers.funding`). Until then it stays paid, with its onboarding.
+
+Paid with commission (D-15.59): a partner may pay the whole price with
+their usable commission (`customers.commission`). The order's provider is
+`commission`; it gets no invoice and is paid at once. A crash between the
+spend and the payment is finished by `reconcile`.
 """
 
 from dataclasses import dataclass
@@ -45,6 +50,9 @@ from typing import Any, Protocol
 
 from propfirm.access.gating import age_on, check_country
 from propfirm.customers.casework import Casework
+from propfirm.customers.commission import PROVIDER as COMMISSION
+from propfirm.customers.commission import CommissionRefused
+from propfirm.customers.notifications import usd
 from propfirm.customers.pricing import DiscountKind, PricingError, price
 from propfirm.customers.providers import PaymentProvider, Screener
 from propfirm.customers.sources import Landing, OrderSource, classify
@@ -93,6 +101,14 @@ class FundedGate(Protocol):
     async def order_ready(self, ord_id: str) -> bool: ...
 
     async def for_order(self, order: OrderRecord, ts: int) -> object: ...
+
+
+class CommissionPay(Protocol):
+    """Partner commission, as an order paid with it sees it (D-15.59)."""
+
+    async def usable(self, cif: str, now: int) -> Any: ...
+
+    async def spend(self, cif: str, ord_id: str, amount_cents: int, now: int) -> None: ...
 
 
 class CheckoutError(Exception):
@@ -187,12 +203,15 @@ class Checkout:
         addons: tuple[str, ...] = (),
         rail: PaymentProvider | None = None,
         landing: Landing | None = None,
+        commission: CommissionPay | None = None,
     ) -> tuple[OrderRecord, str]:
         """Create an order and its invoice; return (order, payment URL).
         `addons`: add-on ids (D-13.18); the account opens on its stage's
         rule set with them. `rail`: the payment method's rail (D-14.24);
         None: this checkout's own provider. `landing`: the visit that led
-        to the order, kept with it as its source (D-15.52)."""
+        to the order, kept with it as its source (D-15.52). `commission`:
+        pay the whole price with the customer's usable commission (D-15.59):
+        no invoice, paid at once, and the payment URL is empty."""
         payments = rail if rail is not None else self._payments
         if cif.status != "registered":
             raise CheckoutError("blocked", "this customer cannot buy")
@@ -234,6 +253,8 @@ class Checkout:
             raise CheckoutError("pricing", str(exc)) from exc
         if quote.discount_kind is not DiscountKind.RETAKE:
             basis = None
+        if commission is not None:
+            await self._commission_covers(policy, commission, cif.cif, quote.price_cents, ts)
         first_stage = product.rule_sets[0]
         try:
             order = await self._store.create_order(
@@ -246,7 +267,7 @@ class Checkout:
                 discount_code=code if quote.discount_kind is DiscountKind.CODE else None,
                 price_cents=quote.price_cents,
                 rsv_id=with_addons(first_stage.rsv_id, quote.addons),
-                provider=payments.name,
+                provider=COMMISSION if commission is not None else payments.name,
                 ts=ts,
                 retake_of=basis,
                 hold_since=hold_since,
@@ -256,6 +277,13 @@ class Checkout:
             )
         except RetakeTakenError:
             raise CheckoutError("retake_taken", "this breach's retake is already in use") from None
+        if commission is not None:
+            try:  # the order stays pending, never paid, when another use came first
+                await commission.spend(cif.cif, order.ord, order.price_cents, ts)
+            except CommissionRefused as exc:
+                raise CheckoutError(_COMMISSION_CODES.get(exc.code, exc.code), str(exc)) from exc
+            await self._store.mark_paid(order.ord, ts)
+            return await self.provision(order.ord, ts), ""
         try:
             invoice = await payments.create_invoice(order.ord, order.price_cents)
         except Exception as exc:  # the order stays pending, with no invoice: never paid
@@ -264,6 +292,24 @@ class Checkout:
             ) from exc
         stored = await self._store.set_provider_ref(order.ord, invoice.provider_ref, ts)
         return stored, invoice.pay_url
+
+    @staticmethod
+    async def _commission_covers(
+        policy: Policy, commission: CommissionPay, cif: str, price_cents: int, ts: int
+    ) -> None:
+        """Refuse before any order is made when commission cannot pay this
+        price: spending is off, nothing is to pay, or too little is usable."""
+        if not (policy.referrals.on and policy.referrals.spend):
+            raise CheckoutError("commission_off", "commission cannot be spent on a challenge")
+        if price_cents <= 0:
+            raise CheckoutError("commission", "this order has nothing to pay")
+        usable = int((await commission.usable(cif, ts)).usable_cents)
+        if usable < price_cents:
+            raise CheckoutError(
+                "not_enough_commission",
+                f"your usable commission ({usd(max(usable, 0))}) does not cover "
+                f"this price ({usd(price_cents)})",
+            )
 
     async def _source(self, policy: Policy, cif: str, landing: Landing | None) -> OrderSource:
         """Where the order came from: the partner from the customer's own
@@ -465,11 +511,18 @@ class Checkout:
         return updated
 
     async def reconcile(self, ts: int) -> int:
-        """Retry every paid order not yet provisioned; return how many."""
+        """Retry every paid order not yet provisioned; return how many. An
+        order whose price was spent from commission but not yet marked paid
+        (a crash between the two) is marked paid first."""
+        for ord_id in await self._store.spent_unpaid():
+            await self._store.mark_paid(ord_id, ts)
         pending = await self._store.unprovisioned()
         for order in pending:
             await self.provision(order.ord, ts)
         return len(pending)
+
+
+_COMMISSION_CODES = {"not_enough": "not_enough_commission", "spend_off": "commission_off"}
 
 
 def opened(events: Any, acc: str) -> bool:

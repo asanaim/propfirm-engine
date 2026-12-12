@@ -96,6 +96,7 @@ from propfirm.customers.cohorts import ClearRefused as CohortClearRefused
 from propfirm.customers.cohorts import Cohorts
 from propfirm.customers.cohorts import alarmed as cohort_alarmed
 from propfirm.customers.cohorts import percent as cohort_percent
+from propfirm.customers.commission import Commission, CommissionRefused
 from propfirm.customers.corrections import CorrectionRefused, Corrections
 from propfirm.customers.countries import alpha2
 from propfirm.customers.directory import (
@@ -500,6 +501,7 @@ class Deps:
     leaderboard: LeaderboardStore | None = None  # the public leaderboard and its opt-outs
     codes: CodeStore | None = None  # the coupons screen (D-14.14)
     referrals: Referrals | None = None  # the referral ledger (D-14.15)
+    commission: Commission | None = None  # partner commission cash out and spend (D-15.59)
     books: Books | None = None  # the operator ledger (D-14.16)
     app_clients: AppClients | None = None  # token-to-app binding (D-14.19); None: off
     liabilities: Liabilities | None = None  # the liability desk (D-14.18)
@@ -969,6 +971,15 @@ class PurchaseBody(_Body):
         Field(max_length=3),
     ] = []
     landing: LandingBody | None = None
+    # D-15.59: pay the whole price with the partner's usable commission
+    # (no method, no invoice)
+    commission: StrictBool = False
+
+
+class CashoutBody(_Body):
+    """A partner's commission cash out in USDT (D-15.59), in cents."""
+
+    amount_cents: StrictInt
 
 
 class DecisionBody(_Body):
@@ -1486,6 +1497,31 @@ def cif_view(c: CifRecord) -> dict[str, Any]:
     }
 
 
+def _cashout_view(c: dict[str, Any]) -> dict[str, Any]:
+    """A commission cash out as the partner sees it (D-15.59): no staff
+    names, only the steps."""
+    return {
+        "cco": c["cco"],
+        "amount_cents": c["amount_cents"],
+        "requested_at": c["requested_at"],
+        "status": c["status"],
+        "waiting_for_second": c["proposal"] is not None,
+        "history": [{"kind": e["kind"], "ts": e["ts"]} for e in c["history"]],
+    }
+
+
+def _staff_cashout_view(c: dict[str, Any]) -> dict[str, Any]:
+    """A cash out for staff: the partner's CIF, the wallet, the open
+    proposal and every step with who took it."""
+    return {
+        **_cashout_view(c),
+        "cif": c["cif"],
+        "wal": c["wal"],
+        "proposal": c["proposal"],
+        "history": c["history"],
+    }
+
+
 def order_view(o: OrderRecord) -> dict[str, Any]:
     return {
         "ord": o.ord,
@@ -1952,6 +1988,8 @@ IdentityReviewer = Annotated[Principal, Depends(_can("onboarding.decide"))]
 CaseWorker = Annotated[Principal, Depends(_can("case.work"))]
 CorrectionApprover = Annotated[Principal, Depends(_can("correction.approve"))]
 PayoutDenier = Annotated[Principal, Depends(_can("payout.deny"))]
+PayoutPasser = Annotated[Principal, Depends(_can("payout.pass"))]
+CcoId = Annotated[str, Path(pattern=r"^CCO[0-9]{8}$")]
 NewsDesker = Annotated[Principal, Depends(_can("news.desk"))]
 NewsCanceller = Annotated[Principal, Depends(_can("news.cancel"))]
 SettingsReader = Annotated[Principal, Depends(_can("settings.view"))]
@@ -2241,6 +2279,8 @@ def _refused(exc: CheckoutError) -> HTTPException:
         "unknown_payment": 404,
         "trial_used": 409,
         "trial_off": 404,
+        "commission_off": 409,  # D-15.59
+        "not_enough_commission": 409,
     }.get(exc.code, 422)
     return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
 
@@ -3180,7 +3220,100 @@ def create_app(
             "accrued_cents": got.net_cents,
             "available_cents": got.available_cents,
             "entries": list(got.lines[:REFERRAL_LINES]),
+            **(await _commission_use(deps, cif.cif, now)),
         }
+
+    async def _commission_use(deps: Deps, cif: str, now: int) -> dict[str, Any]:
+        """What the partner used and may use (D-15.59): the switches, the
+        cash out minimum, the amounts, their cash outs and their orders
+        paid with commission."""
+        policy = (await _policy(deps)).referrals
+        found = deps.commission
+        used = None if found is None else await found.usable(cif, now)
+        return {
+            "spend": policy.spend and found is not None,
+            "cashout": policy.cashout and found is not None,
+            "cashout_min_cents": policy.cashout_min_cents,
+            "spent_cents": 0 if used is None else used.spent_cents,
+            "cashed_cents": 0 if used is None else used.cashed_cents,
+            "usable_cents": 0 if used is None else used.usable_cents,
+            "cashouts": (
+                [] if found is None else [_cashout_view(c) for c in await found.cashouts(cif)]
+            ),
+            "spends": [] if found is None else await found.spends(cif),
+        }
+
+    def _commission(deps: Deps) -> Commission:
+        if deps.commission is None:
+            raise HTTPException(status_code=503, detail="commission is not configured")
+        return deps.commission
+
+    def _commission_refused(exc: CommissionRefused) -> HTTPException:
+        status = {
+            "unknown": 404,
+            "own_cashout": 403,
+            "same_person": 403,
+            "blocked": 403,
+            "screening": 403,
+            "below_minimum": 422,
+        }.get(exc.code, 409)
+        return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+    @app.post("/me/commission/cashouts", status_code=201)
+    async def request_cashout(deps: D, me: Trader, body: CashoutBody) -> dict[str, Any]:
+        """Cash out usable commission in USDT to the payout wallet (D-15.59):
+        MFA as for payouts; identity and sanctions checks first; two members
+        of staff decide."""
+        cif = await _cif(deps, me)
+        commission = _commission(deps)
+        try:
+            await _payouts(deps).check_mfa(me.mfa, me.auth_time, deps.clock(), cif.cif)
+        except PayoutRefused as exc:
+            raise _payout_refused(exc) from exc
+        try:
+            found = await commission.request_cashout(
+                cif.cif, me.subject, body.amount_cents, deps.clock()
+            )
+        except CommissionRefused as exc:
+            raise _commission_refused(exc) from exc
+        return _cashout_view(found)
+
+    @app.post("/me/commission/cashouts/{cco}/cancel")
+    async def cancel_cashout(deps: D, me: Trader, cco: CcoId) -> dict[str, Any]:
+        cif = await _cif(deps, me)
+        try:
+            found = await _commission(deps).cancel(cco, cif.cif, me.subject, deps.clock())
+        except CommissionRefused as exc:
+            raise _commission_refused(exc) from exc
+        return _cashout_view(found)
+
+    @app.get("/staff/commission/cashouts")
+    async def staff_cashouts(
+        deps: D,
+        me: PayoutPasser,
+        status: Annotated[
+            str | None,
+            Query(pattern=r"^(requested|approved|denied|cancelled|sent|paid)$"),
+        ] = None,
+    ) -> list[dict[str, Any]]:
+        """Partners' commission cash outs, newest first (D-15.59)."""
+        statuses = None if status is None else (status,)
+        found = await _commission(deps).cashouts(statuses=statuses)
+        return [_staff_cashout_view(c) for c in found]
+
+    @app.post("/staff/commission/cashouts/{cco}/decision")
+    async def decide_cashout(
+        deps: D, me: PayoutPasser, cco: CcoId, body: ClawbackDecisionBody
+    ) -> dict[str, Any]:
+        """Approve or deny a cash out: one member of staff proposes, a second
+        who agrees carries it out (rule AC00); never one's own."""
+        try:
+            found = await _commission(deps).decide(
+                cco, body.approve, me.subject, me.email, body.reason, deps.clock()
+            )
+        except CommissionRefused as exc:
+            raise _commission_refused(exc) from exc
+        return _staff_cashout_view(found)
 
     @app.get("/staff/referrals")
     async def staff_referrals(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
@@ -3900,7 +4033,16 @@ def create_app(
                 status_code=409,
                 detail={"code": "policies_pending", "message": "accept the updated policies"},
             )
-        await check_method(deps, body)
+        if body.commission:  # D-15.59: paid with commission, no method or invoice
+            if body.method is not None:
+                raise HTTPException(
+                    status_code=422,
+                    detail={"code": "method", "message": "pay with commission or a method"},
+                )
+            if deps.commission is None:
+                raise HTTPException(status_code=503, detail="commission is not configured")
+        else:
+            await check_method(deps, body)
         # one order at a time per product from the cap check to the insert
         cap = (
             deps.reserve.instant_lock(body.product_id)
@@ -3945,10 +4087,13 @@ def create_app(
                     tuple(body.addons),
                     rail=rail,
                     landing=_landing(body.landing),
+                    commission=deps.commission if body.commission else None,
                 )
             except CheckoutError as exc:
                 raise _refused(exc) from exc
         placed = {**order_view(order), "pay_url": pay_url}
+        if body.commission:
+            placed["paid_with"] = "commission"
         if instructions is not None:  # a manual method: pay by hand, quoting the order
             placed["pay_instructions"] = instructions
             placed["pay_reference"] = order.ord
