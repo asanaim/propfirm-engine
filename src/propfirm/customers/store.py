@@ -1648,6 +1648,40 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        50,
+        """
+        -- plan section 11, line 4, D-15.56 and D-15.57: the trader's answer
+        -- to a review request, one per paid payout or per account that ended
+        -- in a breach: they opened the review page or dismissed the request.
+        -- No reward is offered, so none is recorded
+        CREATE TABLE {s}.review_answers (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            po text UNIQUE REFERENCES {s}.payouts (po),
+            acc text UNIQUE REFERENCES {s}.accounts (acc),
+            answer text NOT NULL CHECK (answer IN ('opened', 'dismissed')),
+            ts bigint NOT NULL,
+            CHECK ((po IS NULL) <> (acc IS NULL))
+        );
+        CREATE INDEX ON {s}.review_answers (cif, ts);
+        CREATE TRIGGER review_answers_append_only BEFORE UPDATE OR DELETE
+            ON {s}.review_answers FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        -- D-15.57: the trader's choice to be asked for reviews or not, from
+        -- the profile page or the request's own button; the latest stands,
+        -- none means the policy's `ask_default`
+        CREATE TABLE {s}.review_choices (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            wanted boolean NOT NULL,
+            ts bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.review_choices (cif, id);
+        CREATE TRIGGER review_choices_append_only BEFORE UPDATE OR DELETE
+            ON {s}.review_choices FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

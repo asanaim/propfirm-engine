@@ -963,6 +963,23 @@ push_default = false
 email = false
 keep_days = 30
 
+[reviews]
+# A review request after a paid payout or an account that ended in a
+# breach (plan section 11, line 4; D-15.56, D-15.57): a portal notice with
+# the link to the firm's public review page, no reward offered. Asking
+# after a breach too keeps the request from going only to traders likely to
+# be pleased, which review sites forbid. `url`: that page (https, a host and
+# a path, no query); empty asks nobody, so it stays empty until an owner
+# sets the firm's page. The notice shows for `show_days` (1 to 60) after
+# the payout was paid or the account ended; once a trader opens or
+# dismisses one, none is shown again for `gap_days` (0 to 365). A trader
+# can turn requests off on the profile page; `ask_default` is what applies
+# to a trader who never chose (true: asked until they turn it off).
+url = ""
+show_days = 14
+gap_days = 90
+ask_default = true
+
 [proof]
 # The public proof page, /proof (build plan step 6, D-15.45), read from the
 # records: how long paid payouts took from request to paid, reserve coverage

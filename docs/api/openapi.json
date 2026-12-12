@@ -2134,6 +2134,24 @@
     "title": "ReserveMoveDecision",
     "type": "object"
    },
+   "ReviewAnswerBody": {
+    "additionalProperties": false,
+    "properties": {
+     "answer": {
+      "enum": [
+       "opened",
+       "dismissed"
+      ],
+      "title": "Answer",
+      "type": "string"
+     }
+    },
+    "required": [
+     "answer"
+    ],
+    "title": "ReviewAnswerBody",
+    "type": "object"
+   },
    "ReviewBody": {
     "additionalProperties": false,
     "properties": {
@@ -2157,6 +2175,20 @@
      "note"
     ],
     "title": "ReviewBody",
+    "type": "object"
+   },
+   "ReviewChoiceBody": {
+    "additionalProperties": false,
+    "properties": {
+     "wanted": {
+      "title": "Wanted",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "wanted"
+    ],
+    "title": "ReviewChoiceBody",
     "type": "object"
    },
    "SandboxKycBody": {
@@ -8401,6 +8433,230 @@
      }
     },
     "summary": "My Retakes"
+   }
+  },
+  "/me/review-choice": {
+   "get": {
+    "description": "Whether I am asked for reviews (D-15.57); `offered` is false\nwhile the firm asks nobody.",
+    "operationId": "my_review_choice_me_review_choice_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Review Choice Me Review Choice Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Review Choice"
+   },
+   "put": {
+    "description": "Turn review requests on or off for me; kept as a record.",
+    "operationId": "set_my_review_choice_me_review_choice_put",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReviewChoiceBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set My Review Choice Me Review Choice Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set My Review Choice"
+   }
+  },
+  "/me/review-request": {
+   "get": {
+    "description": "The review request the portal shows me now (D-15.56, D-15.57):\nmy latest paid payout or account that ended in a breach, and the\nfirm's review page, or `request` null. Null while the firm has set\nno review page, while I turned requests off, once I answered for\nthat payout or account, and for a while after any answer.",
+    "operationId": "my_review_request_me_review_request_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Review Request Me Review Request Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Review Request"
+   }
+  },
+  "/me/review-request/{ref}": {
+   "post": {
+    "description": "Record that I opened the review page or dismissed the request\nfor this paid payout or ended account of mine; the first answer\nstands.",
+    "operationId": "answer_review_request_me_review_request__ref__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "ref",
+      "required": true,
+      "schema": {
+       "pattern": "^(PO|ACC)[0-9]{8}$",
+       "title": "Ref",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ReviewAnswerBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Answer Review Request Me Review Request  Ref  Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Answer Review Request"
    }
   },
   "/me/statements": {

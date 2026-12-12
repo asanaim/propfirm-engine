@@ -461,6 +461,52 @@ class MarketingPolicy:
             raise PolicyError(f"marketing.keep_days: 1 to {MAX_MARKETING_KEEP_DAYS}")
 
 
+MAX_REVIEW_SHOW_DAYS = 60  # days a review request stays on the portal
+MAX_REVIEW_GAP_DAYS = 365  # the longest pause between two requests
+# the review page: https, a host and a plain path; no query, fragment or
+# credentials, so the link carries nothing about the trader
+REVIEW_URL = re.compile(
+    rf"^https://(?=[^/]{{1,253}}(/|$)){_LABEL}(\.{_LABEL})+(/[A-Za-z0-9._~%-]+)*/?$"
+)
+MAX_REVIEW_URL = 200
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewsPolicy:
+    """A request for a review after a paid payout or an account that ended
+    in a breach (build plan section 11, line 4; D-15.56, D-15.57): a portal
+    notice with the link, no reward offered. `url`: the public review page
+    the notice opens; empty, the default, asks nobody, so nothing shows
+    until an owner sets the firm's page. `show_days`: how long after the
+    payout was paid or the account ended the notice shows, 1 to 60.
+    `gap_days`: after a trader opens or dismisses a request, no new one for
+    this many days, 0 to 365. `ask_default`: whether a trader who never
+    chose on the profile page is asked (true: asked until they turn it
+    off; false: asked only once they turn it on)."""
+
+    url: str = ""
+    show_days: int = 14
+    gap_days: int = 90
+    ask_default: bool = True
+
+    @property
+    def on(self) -> bool:
+        return bool(self.url)
+
+    def __post_init__(self) -> None:
+        if self.url and (
+            len(self.url) > MAX_REVIEW_URL or not REVIEW_URL.fullmatch(self.url.lower())
+        ):
+            raise PolicyError(
+                "reviews.url: empty, or an https address with a host and a path "
+                f"(no query or fragment), at most {MAX_REVIEW_URL} characters"
+            )
+        if not 1 <= self.show_days <= MAX_REVIEW_SHOW_DAYS:
+            raise PolicyError(f"reviews.show_days: 1 to {MAX_REVIEW_SHOW_DAYS}")
+        if not 0 <= self.gap_days <= MAX_REVIEW_GAP_DAYS:
+            raise PolicyError(f"reviews.gap_days: 0 to {MAX_REVIEW_GAP_DAYS}")
+
+
 @dataclass(frozen=True, slots=True)
 class SourcesPolicy:
     """How an order's channel is read from the visitor's landing (build plan
@@ -768,6 +814,7 @@ class Policy:
     chooser: ChooserPolicy = field(default_factory=ChooserPolicy)
     sources: SourcesPolicy = field(default_factory=SourcesPolicy)
     marketing: MarketingPolicy = field(default_factory=MarketingPolicy)
+    reviews: ReviewsPolicy = field(default_factory=ReviewsPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
         """Each product's stages, in order."""
@@ -1064,6 +1111,7 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
             marketing=(
                 _marketing(root.table("marketing")) if root.has("marketing") else MarketingPolicy()
             ),
+            reviews=_reviews(root.table("reviews")) if root.has("reviews") else ReviewsPolicy(),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, PolicyError):
@@ -1228,6 +1276,17 @@ def _marketing(t: _Table) -> MarketingPolicy:
         push_default=t.boolean("push_default"),
         email=t.boolean("email"),
         keep_days=t.integer("keep_days", 1),
+    )
+    t.done()
+    return policy
+
+
+def _reviews(t: _Table) -> ReviewsPolicy:
+    policy = ReviewsPolicy(
+        url=t.text("url", allow_empty=True),
+        show_days=t.integer("show_days", 1),
+        gap_days=t.integer("gap_days"),
+        ask_default=t.boolean("ask_default"),
     )
     t.done()
     return policy

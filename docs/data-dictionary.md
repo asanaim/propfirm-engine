@@ -11,7 +11,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | --- | --- | --- |
 | `engine` | 7 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
-| `customers` | 82 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
+| `customers` | 84 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
@@ -1725,6 +1725,54 @@ Indexes:
 - `INDEX ON customers.retakes USING btree (of_ord)`
 
 Triggers: `retakes_no_delete`, `retakes_no_truncate`.
+
+### `customers.review_answers`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `cif` | text | no |  |
+| `po` | text | yes |  |
+| `acc` | text | yes |  |
+| `answer` | text | no |  |
+| `ts` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- unique: `UNIQUE (acc)`
+- unique: `UNIQUE (po)`
+- foreign key: `FOREIGN KEY (acc) REFERENCES customers.accounts(acc)`
+- foreign key: `FOREIGN KEY (cif) REFERENCES customers.cif(cif)`
+- foreign key: `FOREIGN KEY (po) REFERENCES customers.payouts(po)`
+- check: `CHECK (((po IS NULL) <> (acc IS NULL)))`
+- check: `CHECK ((answer = ANY (ARRAY['opened'::text, 'dismissed'::text])))`
+
+Indexes:
+
+- `INDEX ON customers.review_answers USING btree (cif, ts)`
+
+Triggers: `review_answers_append_only`, `review_answers_no_truncate`.
+
+### `customers.review_choices`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `cif` | text | no |  |
+| `wanted` | boolean | no |  |
+| `ts` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- foreign key: `FOREIGN KEY (cif) REFERENCES customers.cif(cif)`
+
+Indexes:
+
+- `INDEX ON customers.review_choices USING btree (cif, id)`
+
+Triggers: `review_choices_append_only`, `review_choices_no_truncate`.
 
 ### `customers.scaling_steps`
 
