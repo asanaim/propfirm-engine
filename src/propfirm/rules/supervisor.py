@@ -9,7 +9,7 @@ Every input goes through `_run`:
    therefore breaches at the reset itself.
 2. Pass the input to the engine.
    At each boundary the engine first charges the overnight swaps of open
-   positions (`TradingEngine.rollover`); they count in the closing day's P&L.
+   positions (`Venue.rollover`); they count in the closing day's P&L.
 3. Record trading days and realized P&L per day from the engine's fills.
 4. Check every active account: update the equity high-water mark (trailing
    max loss), then breach and pass in the order the tie rule sets (D11:
@@ -60,7 +60,7 @@ from propfirm.rules.events import (
     StagePassed,
 )
 from propfirm.rules.products import MaxLossKind, RuleSet, TargetBasis, TieRule
-from propfirm.trading.engine import TradingEngine, correction_entry, payout_entry, scaling_entry
+from propfirm.trading.engine import correction_entry, payout_entry, scaling_entry
 from propfirm.trading.events import (
     CloseReason,
     CommissionCharged,
@@ -72,6 +72,7 @@ from propfirm.trading.events import (
 from propfirm.trading.instruments import InstrumentSpec
 from propfirm.trading.orders import OrderRequest, Side
 from propfirm.trading.risk import RiskLimits
+from propfirm.trading.venue import Venue
 
 type Event = EngineEvent | RuleEvent
 
@@ -136,7 +137,7 @@ class SupervisorState:
 
 
 class RuleSupervisor:
-    def __init__(self, engine: TradingEngine, clock: TradingClock = NEW_YORK_17) -> None:
+    def __init__(self, engine: Venue, clock: TradingClock = NEW_YORK_17) -> None:
         self._engine = engine
         self._clock = clock
         self._accounts: dict[str, _State] = {}
@@ -319,7 +320,7 @@ class RuleSupervisor:
     # --- queries ------------------------------------------------------------
 
     @property
-    def engine(self) -> TradingEngine:
+    def engine(self) -> Venue:
         return self._engine
 
     def void_account(self, account_id: str, case: str, ts: int) -> list[Event]:
