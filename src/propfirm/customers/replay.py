@@ -120,7 +120,7 @@ def breach_replay(
     closed = [e for e in fills if e["type"] == "PositionClosed" and first <= int(e["ts"]) <= end]
     starts = [int(opened[p]["ts"]) for p in {str(e["position_id"]) for e in closed} if p in opened]
     start, end = replay_window(at, min(starts) if starts else None, policy)
-    closed = {
+    closed_ids = {
         str(e["position_id"])
         for e in fills
         if e["type"] == "PositionClosed" and start <= int(e["ts"]) <= end
@@ -129,7 +129,7 @@ def breach_replay(
         _fill(e)
         for e in fills
         if start <= int(e["ts"]) <= end
-        or (e["type"] == "PositionOpened" and str(e["position_id"]) in closed)
+        or (e["type"] == "PositionOpened" and str(e["position_id"]) in closed_ids)
     ]
     return {
         "breach": {
