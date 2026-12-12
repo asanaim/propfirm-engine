@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PAGES, RESOURCES, WITH_SHOW, screenPaths } from "../e2e/screens";
