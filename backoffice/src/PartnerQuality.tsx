@@ -60,7 +60,8 @@ commission (build plan section 11, line 6; D-15.62). One person stops it;
 two resume it (one asks, another confirms). */
 export function PartnerQuality() {
   const { api } = useBackOffice();
-  const { result, reload } = useGet<{ rows: QualityRow[] }>("/staff/partners/quality");
+  const { result, reload } = useGet<{ rows?: QualityRow[] }>("/staff/partners/quality");
+  const rows = result.state === "ready" ? (result.data.rows ?? []) : [];
   const [reason, setReason] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const { busy, once } = useInFlight();
@@ -99,8 +100,8 @@ export function PartnerQuality() {
         ) : null}
         {result.state === "loading" ? <Typography color="text.secondary">Loading…</Typography> : null}
         {result.state === "error" ? <Alert severity="error">The partner report could not be read.</Alert> : null}
-        {result.state === "ready" && result.data.rows.length === 0 ? <Typography color="text.secondary">No partner has referred anyone yet.</Typography> : null}
-        {result.state === "ready" && result.data.rows.length > 0 ? (
+        {result.state === "ready" && rows.length === 0 ? <Typography color="text.secondary">No partner has referred anyone yet.</Typography> : null}
+        {result.state === "ready" && rows.length > 0 ? (
           <>
             <TextField
               label="Reason to stop or resume"
@@ -128,7 +129,7 @@ export function PartnerQuality() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {result.data.rows.map((r) => {
+                {rows.map((r) => {
                   const next = switchAction(r.stop);
                   return (
                     <TableRow key={r.cif}>
