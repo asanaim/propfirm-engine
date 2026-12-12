@@ -2,7 +2,7 @@ import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Me } from "../api/types";
-import { captureRef, clearRef, storedRef } from "../lib/referral";
+import { clearRef, keepRef, refOf, storedRef } from "../lib/referral";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { BillingPage, gainText, identityState, InvoicePage, LeaderboardPage, MarketingSwitch, ProfilePage, PushSwitch, StatementSwitch, TestimonialCard } from "./TraderPages";
 import { MarketingNotices } from "./OverviewPage";
@@ -170,9 +170,9 @@ describe("referrals (D-14.15)", () => {
 
   it("keeps a code from a link and drops a malformed one", () => {
     clearRef();
-    captureRef("?ref=bad");
-    expect(storedRef()).toBeNull();
-    captureRef("?x=1&ref=abcd2345");
+    expect(refOf("?ref=bad")).toBeNull();
+    expect(refOf("?x=1&ref=abcd2345")).toBe("ABCD2345");
+    keepRef("ABCD2345");
     expect(storedRef()).toBe("ABCD2345");
     clearRef();
     expect(storedRef()).toBeNull();

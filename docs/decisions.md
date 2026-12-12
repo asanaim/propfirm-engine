@@ -2632,3 +2632,50 @@ person's consent first, and a complaint or a regulator's finding costs more
 than the reach lost; consented readers also respond better. The two
 settings stay in the policy file, so the choice can be changed later
 without new code.
+
+D-15.58, a consent banner before keeping where a visit came from (owner,
+12 Dec 2026: "Banner, tags and codes", choosing a banner for EU and UK
+visitors covering link tags and referral codes; then "so build them").
+Until now every page load kept the link's tags, the referring site
+(D-15.52) and a `?ref=` code (D-14.15) in the browser's session storage,
+with no question. (D-15.56 and D-15.57 are taken by the review request
+change, open as PR #216.)
+- The portal reads the tags, the referring site and the code on each page
+  load and holds them in memory only. They are kept in session storage, as
+  before, at once when the visitor allowed it earlier, or when the engine
+  says this visitor is not asked; for a visitor who is asked, only after
+  they pick Allow. Decline, or leaving before choosing, keeps nothing, and
+  their orders count as direct sales and their sign up as unreferred.
+- Who is asked: `GET /site/tracking` (public, not cached) answers `ask`
+  from the policy's `[tracking]` table and the visitor's country as the
+  proxy gives it (`PROPFIRM_COUNTRY_HEADER`; on Cloudflare `cf-ipcountry`,
+  free with the "Add visitor location headers" managed transform, already
+  used by D-14.35). `ask_countries` is the EU 27 and the UK; a visitor
+  whose country the proxy does not give is asked (`ask_unknown = true`),
+  so nothing is kept without a yes where the country is not known. The
+  browser can never name its own country. While no policy is loaded the
+  defaults apply. No country is stored.
+- A page with nothing to keep asks nothing and calls nothing, so direct
+  visitors never see the banner. If the engine cannot be reached the
+  visitor is asked.
+- Allow and Decline are the same size and equally easy. The choice is kept
+  in local storage with its expiry (`remember_days`, 180, at most 395),
+  then asked again; it holds no data about the visit. Raising the portal's
+  `CHOICE_VERSION` asks everyone again after a change of wording. Once a
+  visitor has chosen, "Tracking choices" in the footer opens the banner to
+  change it; a change to Decline removes what an earlier Allow kept.
+- Changed with it: a first page with nothing to keep no longer leaves an
+  empty marker in the session, so a later tagged page in the same session
+  counts (before, the empty first page won).
+- Not covered, left for the owner: the live chat extension (AC22, Crisp),
+  which may set its own cookies once switched on, and Cloudflare Web
+  Analytics, which Cloudflare describes as cookieless.
+Why: in the EU and UK, keeping information in a visitor's browser that is
+not needed for the service they asked for needs their consent first
+(ePrivacy Directive art. 5(3), UK PECR reg. 6), and a complaint or a
+regulator's finding costs more than the attribution lost. Asking only
+visitors from those countries, and only when there is something to keep,
+leaves attribution unchanged everywhere else, costs nothing to run (a
+header the proxy already gives, no consent vendor, no cookie) and needs no
+key. The countries, the switch and the time a choice is kept are in the
+policy file, so they can change without new code.

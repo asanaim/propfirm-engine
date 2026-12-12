@@ -2,7 +2,8 @@
 browser session opened (utm_source, utm_medium, utm_campaign) and the
 referring site's host when it is another site. Kept for the session, across
 the sign-in redirect, and sent with each order and trial. The first page
-wins, so coming back from sign in never replaces it. The engine cleans each
+wins, so coming back from sign in never replaces it. Kept only once the
+visitor may be tracked (D-15.58, `lib/tracking`). The engine cleans each
 value and drops what is not a short tag or host name. Storage can be
 missing or refused; then the order counts as direct. No cookie is set. */
 
@@ -42,14 +43,20 @@ export function landingOf(search: string, referrer: string, ownHosts: string[]):
   return found;
 }
 
-/** Keep this page's landing unless the session already has one. */
-export function captureLanding(search: string, referrer: string, ownHosts: string[]): void {
+/** Keep a landing unless the session already has one. Only once the
+visitor may be tracked (D-15.58): `lib/tracking` decides when. */
+export function keepLanding(landing: Landing): void {
   try {
     if (sessionStorage.getItem(KEY) !== null) return;
-    sessionStorage.setItem(KEY, JSON.stringify(landingOf(search, referrer, ownHosts)));
+    sessionStorage.setItem(KEY, JSON.stringify(landing));
   } catch {
     // storage refused: the order counts as direct
   }
+}
+
+/** Keep this page's landing unless the session already has one. */
+export function captureLanding(search: string, referrer: string, ownHosts: string[]): void {
+  keepLanding(landingOf(search, referrer, ownHosts));
 }
 
 /** The session's landing, or null when there is nothing to send. */

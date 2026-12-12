@@ -461,6 +461,50 @@ class MarketingPolicy:
             raise PolicyError(f"marketing.keep_days: 1 to {MAX_MARKETING_KEEP_DAYS}")
 
 
+# The countries where a visitor is asked before link tags and referral codes
+# are kept in their browser (D-15.58): the 27 EU member states and the
+# United Kingdom, as ISO 3166-1 alpha-2 codes (Greece is GR, the UK is GB).
+EU_AND_UK = (
+    "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU",
+    "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK", "GB",
+)  # fmt: skip
+COUNTRY = re.compile(r"^[A-Z]{2}$")
+MAX_TRACKING_REMEMBER_DAYS = 395  # about 13 months, the longest a choice is kept
+
+
+@dataclass(frozen=True, slots=True)
+class TrackingPolicy:
+    """The consent banner before the portal keeps where a visit came from
+    (owner decision 12 Dec 2026, "Banner, tags and codes"; D-15.58). A
+    visitor from a country in `ask_countries` is asked first, and nothing
+    (link tags, referring site, referral code) is kept in their browser
+    until they pick Allow; one who declines counts as a direct sale. A
+    visitor whose country the proxy does not give is asked when
+    `ask_unknown` is true. Everyone else is not asked and nothing changes
+    for them. `on = false` asks no one. `remember_days`: how long the
+    browser keeps the visitor's choice before asking again, 1 to 395."""
+
+    on: bool = True
+    ask_countries: frozenset[str] = frozenset(EU_AND_UK)
+    ask_unknown: bool = True
+    remember_days: int = 180
+
+    def __post_init__(self) -> None:
+        bad = sorted(c for c in self.ask_countries if not COUNTRY.fullmatch(c))
+        if bad:
+            raise PolicyError(f"tracking.ask_countries: two capital letters each, not {bad}")
+        if not 1 <= self.remember_days <= MAX_TRACKING_REMEMBER_DAYS:
+            raise PolicyError(f"tracking.remember_days: 1 to {MAX_TRACKING_REMEMBER_DAYS}")
+
+    def asks(self, country: str | None) -> bool:
+        """Whether a visitor from `country` (None: not known) is asked."""
+        if not self.on:
+            return False
+        if country is None:
+            return self.ask_unknown
+        return country in self.ask_countries
+
+
 @dataclass(frozen=True, slots=True)
 class SourcesPolicy:
     """How an order's channel is read from the visitor's landing (build plan
@@ -768,6 +812,7 @@ class Policy:
     chooser: ChooserPolicy = field(default_factory=ChooserPolicy)
     sources: SourcesPolicy = field(default_factory=SourcesPolicy)
     marketing: MarketingPolicy = field(default_factory=MarketingPolicy)
+    tracking: TrackingPolicy = field(default_factory=TrackingPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
         """Each product's stages, in order."""
@@ -1064,6 +1109,9 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
             marketing=(
                 _marketing(root.table("marketing")) if root.has("marketing") else MarketingPolicy()
             ),
+            tracking=(
+                _tracking(root.table("tracking")) if root.has("tracking") else TrackingPolicy()
+            ),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, PolicyError):
@@ -1228,6 +1276,17 @@ def _marketing(t: _Table) -> MarketingPolicy:
         push_default=t.boolean("push_default"),
         email=t.boolean("email"),
         keep_days=t.integer("keep_days", 1),
+    )
+    t.done()
+    return policy
+
+
+def _tracking(t: _Table) -> TrackingPolicy:
+    policy = TrackingPolicy(
+        on=t.boolean("on"),
+        ask_countries=frozenset(t.texts("ask_countries")),
+        ask_unknown=t.boolean("ask_unknown"),
+        remember_days=t.integer("remember_days", 1),
     )
     t.done()
     return policy

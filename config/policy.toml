@@ -963,6 +963,25 @@ push_default = false
 email = false
 keep_days = 30
 
+[tracking]
+# The consent banner before the portal keeps where a visit came from (owner
+# decision 12 Dec 2026, "Banner, tags and codes"; D-15.58). A visitor from
+# a country in `ask_countries` (the EU 27 and the UK) is asked first, and
+# nothing (link tags, referring site, referral code) is kept in their
+# browser until they pick Allow; one who declines counts as a direct sale.
+# The country is the one the proxy gives (PROPFIRM_COUNTRY_HEADER, on
+# Cloudflare `cf-ipcountry`); with `ask_unknown = true` a visitor whose
+# country is not given is asked too. Everyone else is not asked. The
+# browser keeps the visitor's choice for `remember_days` (1 to 395), then
+# asks again. `on = false` asks no one.
+on = true
+ask_countries = [
+    "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU",
+    "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK", "GB",
+]
+ask_unknown = true
+remember_days = 180
+
 [proof]
 # The public proof page, /proof (build plan step 6, D-15.45), read from the
 # records: how long paid payouts took from request to paid, reserve coverage
