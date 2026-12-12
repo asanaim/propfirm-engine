@@ -923,6 +923,20 @@ push = true
 on = true
 rows = 5
 
+[replay]
+# The breach replay in the portal (owner decision 12 Dec 2026, "Replay view
+# in the portal"; D-15.60): on a breached account's page, the one minute
+# prices around the breach, the account's trades and the limit figures, on
+# screen only, with no download (the price licence covers display to
+# signed in users). The window starts `minutes_before` the breach, earlier
+# when a position closed in it was opened earlier, but at most
+# `max_minutes` before (1 to 900), and ends `minutes_after` it (0 to 60).
+# A portal view only: no rule, decision or record reads it.
+on = true
+minutes_before = 60
+max_minutes = 720
+minutes_after = 10
+
 [chooser]
 # "Help me choose" on the challenges page (plan section 10, line 8;
 # D-15.51): stages wanted, whether a few big days carry the profit, and a

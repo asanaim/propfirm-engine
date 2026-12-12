@@ -30,6 +30,7 @@ factor.
 | POST | `/accounts/{account_id}/positions/{position_id}/close` | Close |
 | PUT | `/accounts/{account_id}/positions/{position_id}/stops` | Stops |
 | PUT | `/accounts/{account_id}/positions/{position_id}/trailing-stop` | Set the position's trailing stop, replacing any it has; removed with DELETE .../orders/{order_id}. |
+| GET | `/accounts/{account_id}/replay` | The breach replay (D-15.60): the one minute prices around the account's breach, its fills in that window and the limit figures, for the portal's screen only. |
 | GET | `/accounts/{account_id}/stream` | Server-sent events: `account` (the live state) and `quotes` whenever they change, a comment every 15 s otherwise, and `end` after `stream_max_s` (the client connects again with a fresh token). |
 | POST | `/accounts/{account_id}/trailing-orders` | A trailing buy (follows the ask) or trailing sell (follows the bid); cancelled like any order (DELETE .../orders/{order_id}). |
 

@@ -5,6 +5,7 @@ import type { Attribution as AttributionSource, Bar, BestDayMeter as Meter, Live
 import { useAccountStream } from "../api/useAccountStream";
 import { useAuth } from "../auth/AuthProvider";
 import { Attribution } from "../components/Attribution";
+import { BreachReplay } from "../components/BreachReplay";
 import { BalanceCurve, balancePoints, type CurvePoint, type Level, Ring } from "../components/Gauges";
 import { OrderTicket } from "../components/OrderTicket";
 import { PendingRow, PositionRow, TrailingRow } from "../components/PositionRow";
@@ -506,6 +507,7 @@ export function AccountPage({ acc }: { acc: string }) {
         </span>
       </div>
       <LossWarnings account={account} />
+      {account.status === "breached" && <BreachReplay acc={acc} market={market} />}
       <div className="dash-hero">
         <Curve acc={acc} account={account} now={now} />
         <Objectives account={account} />

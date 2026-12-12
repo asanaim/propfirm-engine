@@ -191,8 +191,9 @@ EVENTS: Mapping[str, Event] = {
                 "Account {acc} reached {reason} on {time}. Its positions were closed",
                 "and it can no longer trade.",
                 "",
-                "Every trade and the limit are in the account's history. If you think",
-                "the rule was applied wrongly, open Support and dispute the breach.",
+                "Sign in and open the account to replay the prices, your trades and",
+                "the limits around the breach. If you think the rule was applied",
+                "wrongly, open Support and dispute the breach.",
             ]
         ),
         sample={

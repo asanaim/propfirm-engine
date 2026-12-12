@@ -411,6 +411,35 @@ class BestDayPolicy:
             raise PolicyError(f"best_day.rows: 1 to {MAX_BEST_DAY_ROWS}")
 
 
+MAX_REPLAY_MINUTES = 900  # one minute bars a breach replay may span before the breach
+MAX_REPLAY_AFTER = 60  # minutes it may show after the breach
+
+
+@dataclass(frozen=True, slots=True)
+class ReplayPolicy:
+    """The breach replay in the portal (owner, 12 Dec 2026: "Replay view in
+    the portal"; D-15.60): on a breached account's page, the one minute
+    prices around the breach, the account's trades and the limit figures,
+    on screen only. The window starts `minutes_before` the breach, earlier
+    when a position closed in it opened earlier, but never more than
+    `max_minutes` before (1 to 900), and ends `minutes_after` it (0 to 60).
+    `on = false` shows no replay. A portal view of records the platform
+    already keeps: no rule, decision or record reads it."""
+
+    on: bool = True
+    minutes_before: int = 60
+    max_minutes: int = 720
+    minutes_after: int = 10
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.max_minutes <= MAX_REPLAY_MINUTES:
+            raise PolicyError(f"replay.max_minutes: 1 to {MAX_REPLAY_MINUTES}")
+        if not 1 <= self.minutes_before <= self.max_minutes:
+            raise PolicyError("replay.minutes_before: 1 to max_minutes")
+        if not 0 <= self.minutes_after <= MAX_REPLAY_AFTER:
+            raise PolicyError(f"replay.minutes_after: 0 to {MAX_REPLAY_AFTER}")
+
+
 MAX_CHOOSER_BUDGETS = 6  # budget answers "Help me choose" offers, before "no limit"
 
 
@@ -864,6 +893,7 @@ class Policy:
     feeds: FeedsPolicy = field(default_factory=FeedsPolicy)
     warnings: WarningsPolicy = field(default_factory=WarningsPolicy)
     best_day: BestDayPolicy = field(default_factory=BestDayPolicy)
+    replay: ReplayPolicy = field(default_factory=ReplayPolicy)
     chooser: ChooserPolicy = field(default_factory=ChooserPolicy)
     sources: SourcesPolicy = field(default_factory=SourcesPolicy)
     marketing: MarketingPolicy = field(default_factory=MarketingPolicy)
@@ -1160,6 +1190,7 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
             best_day=(
                 _best_day(root.table("best_day")) if root.has("best_day") else BestDayPolicy()
             ),
+            replay=_replay(root.table("replay")) if root.has("replay") else ReplayPolicy(),
             chooser=_chooser(root.table("chooser")) if root.has("chooser") else ChooserPolicy(),
             sources=_sources(root.table("sources")) if root.has("sources") else SourcesPolicy(),
             marketing=(
@@ -1309,6 +1340,17 @@ def _warnings(t: _Table) -> WarningsPolicy:
 
 def _best_day(t: _Table) -> BestDayPolicy:
     policy = BestDayPolicy(on=t.boolean("on"), rows=t.integer("rows"))
+    t.done()
+    return policy
+
+
+def _replay(t: _Table) -> ReplayPolicy:
+    policy = ReplayPolicy(
+        on=t.boolean("on"),
+        minutes_before=t.integer("minutes_before"),
+        max_minutes=t.integer("max_minutes"),
+        minutes_after=t.integer("minutes_after"),
+    )
     t.done()
     return policy
 

@@ -4002,6 +4002,65 @@
     "summary": "Trailing Stop"
    }
   },
+  "/accounts/{account_id}/replay": {
+   "get": {
+    "description": "The breach replay (D-15.60): the one minute prices around the\naccount's breach, its fills in that window and the limit figures,\nfor the portal's screen only.\n\n`replay` is null when the account has no breach in its history (none\nhappened, or the licensed prices were purged) or the replay is off.\nReadable by its owner and by employees; never cached (price\nlicence: display to signed in users).",
+    "operationId": "replay_accounts__account_id__replay_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "account_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Account Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Replay Accounts  Account Id  Replay Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Replay"
+   }
+  },
   "/accounts/{account_id}/stream": {
    "get": {
     "description": "Server-sent events: `account` (the live state) and `quotes`\nwhenever they change, a comment every 15 s otherwise, and `end`\nafter `stream_max_s` (the client connects again with a fresh token).",
