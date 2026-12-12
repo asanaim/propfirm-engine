@@ -2745,6 +2745,52 @@ header the proxy already gives, no consent vendor, no cookie) and needs no
 key. The countries, the switch and the time a choice is kept are in the
 policy file, so they can change without new code.
 
+D-15.59, partner commission spent on a challenge or cashed out in USDT
+(owner, 12 Dec 2026, build plan section 11, line 2 follow-up: "USDT payout
+on request and Credit toward next challenge, he choose one"; "credit: we
+can offer them point, which can be cashed or buy challange"; on its value
+and expiry "follow ftmo on thi sregard"; then "Keep the spend option").
+- No points: commission stays in US dollars (cents), as FTMO keeps its
+  affiliate commission in money, and it does not expire. What a partner
+  may use is what is available on their statement (past the holdback, not
+  taken back, D-15.53) less what they spent and cashed out (`usable`).
+- Spend (`[referrals] spend`, on): the partner pays the whole price of one
+  challenge with usable commission ("Pay with my commission" in the shop,
+  `commission: true` on `POST /orders`). The order's provider is
+  `commission`; it has no invoice, is paid at once and opens like any paid
+  order. A part payment with the rest at the crypto checkout is not offered:
+  pending orders never lapse, so commission held against an unpaid
+  invoice could stay locked. An order paid with commission earns no
+  referral commission for anyone, since no new money came in. A refund of
+  it returns the amount as commission, not cash; a clawback after a spend
+  can leave the usable amount below zero until new commission covers it.
+- Cash out (`[referrals] cashout`, off until the USDT payout provider,
+  NOWPayments C6, is set up): USDT to the partner's payout wallet, from
+  `cashout_min_cents` ($50, FTMO's affiliate minimum is EUR 50) up to what
+  is usable, one request at a time, with the authenticator code as for
+  payouts. First an approved identity check on record (Tier 2) and a clear
+  sanctions screening (screened once if none is on record; a hit blocks
+  the customer, as at a first purchase); the wallet must be past its
+  cooling-off period. Two members of staff decide it (rule AC00: one
+  proposes, a second carries it out; never one's own record); the partner
+  may cancel it until then. Approved cash outs are sent by the payout
+  provider (idempotent on the CCO id) and confirmed paid.
+- The books: an order paid with commission debits commissions payable, not
+  cash; its refund credits commissions payable; a paid cash out moves cash
+  to commissions payable (`commission-paid:CCO...`). The reserve sweep
+  still takes its share of such an order, since its account can reach a
+  funded payout like any other.
+- Records are append-only: `commission_spends`, `commission_cashouts` and
+  their events (migration 51).
+Open: the identity check exists today only within funded onboarding, so a
+partner who never reached a funded account has no way yet to pass it; a
+partner identity check route is needed before cash out is switched on.
+Why: spending on a challenge costs the firm no cash and keeps the partner
+trading with the firm, so it is the cheapest use and is on now; cash out
+matches FTMO's cash commission and is ready to switch on with the USDT
+payouts, with the same identity, sanctions and two-person checks as trader
+payouts so the referral program cannot be used to move money out.
+
 D-15.60, the breach replay in the portal (owner, 12 Dec 2026: "Replay view
 in the portal", choosing it over a replay file; then "so build them").
 D-15.45 left the plan line's "replay file offered with every breach notice"
@@ -2793,51 +2839,6 @@ it costs nothing to run (no new storage, provider or key) and stays inside
 the price licence because the prices only reach a signed in user's screen.
 It changes no rule a trader trades under, so it stays consistent with the
 FTMO-like rules.
-D-15.59, partner commission spent on a challenge or cashed out in USDT
-(owner, 12 Dec 2026, build plan section 11, line 2 follow-up: "USDT payout
-on request and Credit toward next challenge, he choose one"; "credit: we
-can offer them point, which can be cashed or buy challange"; on its value
-and expiry "follow ftmo on thi sregard"; then "Keep the spend option").
-- No points: commission stays in US dollars (cents), as FTMO keeps its
-  affiliate commission in money, and it does not expire. What a partner
-  may use is what is available on their statement (past the holdback, not
-  taken back, D-15.53) less what they spent and cashed out (`usable`).
-- Spend (`[referrals] spend`, on): the partner pays the whole price of one
-  challenge with usable commission ("Pay with my commission" in the shop,
-  `commission: true` on `POST /orders`). The order's provider is
-  `commission`; it has no invoice, is paid at once and opens like any paid
-  order. A part payment with the rest at the crypto checkout is not offered:
-  pending orders never lapse, so commission held against an unpaid
-  invoice could stay locked. An order paid with commission earns no
-  referral commission for anyone, since no new money came in. A refund of
-  it returns the amount as commission, not cash; a clawback after a spend
-  can leave the usable amount below zero until new commission covers it.
-- Cash out (`[referrals] cashout`, off until the USDT payout provider,
-  NOWPayments C6, is set up): USDT to the partner's payout wallet, from
-  `cashout_min_cents` ($50, FTMO's affiliate minimum is EUR 50) up to what
-  is usable, one request at a time, with the authenticator code as for
-  payouts. First an approved identity check on record (Tier 2) and a clear
-  sanctions screening (screened once if none is on record; a hit blocks
-  the customer, as at a first purchase); the wallet must be past its
-  cooling-off period. Two members of staff decide it (rule AC00: one
-  proposes, a second carries it out; never one's own record); the partner
-  may cancel it until then. Approved cash outs are sent by the payout
-  provider (idempotent on the CCO id) and confirmed paid.
-- The books: an order paid with commission debits commissions payable, not
-  cash; its refund credits commissions payable; a paid cash out moves cash
-  to commissions payable (`commission-paid:CCO...`). The reserve sweep
-  still takes its share of such an order, since its account can reach a
-  funded payout like any other.
-- Records are append-only: `commission_spends`, `commission_cashouts` and
-  their events (migration 51).
-Open: the identity check exists today only within funded onboarding, so a
-partner who never reached a funded account has no way yet to pass it; a
-partner identity check route is needed before cash out is switched on.
-Why: spending on a challenge costs the firm no cash and keeps the partner
-trading with the firm, so it is the cheapest use and is on now; cash out
-matches FTMO's cash commission and is ready to switch on with the USDT
-payouts, with the same identity, sanctions and two-person checks as trader
-payouts so the referral program cannot be used to move money out.
 
 D-15.61, unpaid order reminder (12 Dec 2026; build plan section 11,
 "Unpaid order reminder: shown in the portal on the next sign in, no
