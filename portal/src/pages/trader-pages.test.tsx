@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { Me } from "../api/types";
 import { clearRef, keepRef, refOf, storedRef } from "../lib/referral";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
-import { BillingPage, gainText, identityState, InvoicePage, LeaderboardPage, MarketingSwitch, ProfilePage, PushSwitch, StatementSwitch, TestimonialCard } from "./TraderPages";
-import { MarketingNotices } from "./OverviewPage";
+import { BillingPage, gainText, identityState, InvoicePage, LeaderboardPage, MarketingSwitch, ProfilePage, PushSwitch, ReviewSwitch, StatementSwitch, TestimonialCard } from "./TraderPages";
+import { MarketingNotices, ReviewNotice } from "./OverviewPage";
 import { PushDenied, type PushAddress, type PushBrowser } from "../lib/push";
 import { PartnerPage } from "./PartnerPage";
 
@@ -284,6 +284,80 @@ describe("staff logins (D-14.19)", () => {
       await new Promise((done) => setTimeout(done, 10));
     });
     expect(screen.queryByText("New Lite size")).not.toBeInTheDocument();
+  });
+
+  it("asks for an honest review after a paid payout and records the answer", async () => {
+    const request = { kind: "payout", ref: "PO00000004", at: 0, amount_cents: 125_000, url: "https://www.trustpilot.com/evaluate/pipridge.com" };
+    const fetcher = fakeFetch([
+      ["GET", "/me/review-request", 200, { request }],
+      ["POST", "/me/review-request/PO00000004", 200, { ref: "PO00000004", answer: "dismissed", recorded: true }],
+    ]);
+    renderWith(<ReviewNotice />, fakeAuth(), fetcher);
+    expect(await screen.findByText("Your payout of $1,250.00 was paid.")).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is offered for it/)).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Write a review" });
+    expect(link).toHaveAttribute("href", request.url);
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await userEvent.click(screen.getByRole("button", { name: "Not now" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Your payout of $1,250.00 was paid.")).not.toBeInTheDocument();
+    });
+    const post = fetcher.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(post?.[0]).toBe("/api/me/review-request/PO00000004");
+    expect(JSON.parse(post?.[1]?.body as string)).toEqual({ answer: "dismissed" });
+  });
+
+  it("asks after an account ended too, and can stop asking", async () => {
+    const request = { kind: "account", ref: "ACC00000009", at: 0, amount_cents: null, url: "https://www.trustpilot.com/evaluate/pipridge.com" };
+    const fetcher = fakeFetch([
+      ["GET", "/me/review-request", 200, { request }],
+      ["PUT", "/me/review-choice", 200, { wanted: false }],
+    ]);
+    renderWith(<ReviewNotice />, fakeAuth(), fetcher);
+    expect(await screen.findByText("Your account ACC00000009 has ended.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Don't ask again" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Your account ACC00000009 has ended.")).not.toBeInTheDocument();
+    });
+    const put = fetcher.mock.calls.find(([, init]) => init?.method === "PUT");
+    expect(put?.[0]).toBe("/api/me/review-choice");
+    expect(JSON.parse(put?.[1]?.body as string)).toEqual({ wanted: false });
+  });
+
+  it("lets the trader turn review requests off on the profile page", async () => {
+    const fetcher = fakeFetch([
+      ["GET", "/me/review-choice", 200, { offered: true, wanted: true }],
+      ["PUT", "/me/review-choice", 200, { wanted: false }],
+    ]);
+    renderWith(<ReviewSwitch />, fakeAuth(), fetcher);
+    await userEvent.click(await screen.findByRole("button", { name: "Turn off" }));
+    expect(await screen.findByRole("button", { name: "Turn on" })).toBeInTheDocument();
+    const put = fetcher.mock.calls.find(([, init]) => init?.method === "PUT");
+    expect(JSON.parse(put?.[1]?.body as string)).toEqual({ wanted: false });
+  });
+
+  it("hides the review switch while the firm asks for no reviews", async () => {
+    const fetcher = fakeFetch([["GET", "/me/review-choice", 200, { offered: false, wanted: true }]]);
+    const { container } = renderWith(<ReviewSwitch />, fakeAuth(), fetcher);
+    await waitFor(() => {
+      expect(fetcher).toHaveBeenCalled();
+    });
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 10));
+    });
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("shows no review request when there is none", async () => {
+    const fetcher = fakeFetch([["GET", "/me/review-request", 200, { request: null }]]);
+    const { container } = renderWith(<ReviewNotice />, fakeAuth(), fetcher);
+    await waitFor(() => {
+      expect(fetcher).toHaveBeenCalled();
+    });
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 10));
+    });
+    expect(container).toBeEmptyDOMElement();
   });
 
   const KEY = "B" + "A".repeat(86);

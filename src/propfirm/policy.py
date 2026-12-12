@@ -461,48 +461,50 @@ class MarketingPolicy:
             raise PolicyError(f"marketing.keep_days: 1 to {MAX_MARKETING_KEEP_DAYS}")
 
 
-# The countries where a visitor is asked before link tags and referral codes
-# are kept in their browser (D-15.58): the 27 EU member states and the
-# United Kingdom, as ISO 3166-1 alpha-2 codes (Greece is GR, the UK is GB).
-EU_AND_UK = (
-    "AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE", "ES", "FI", "FR", "GR", "HR", "HU",
-    "IE", "IT", "LT", "LU", "LV", "MT", "NL", "PL", "PT", "RO", "SE", "SI", "SK", "GB",
-)  # fmt: skip
-COUNTRY = re.compile(r"^[A-Z]{2}$")
-MAX_TRACKING_REMEMBER_DAYS = 395  # about 13 months, the longest a choice is kept
+MAX_REVIEW_SHOW_DAYS = 60  # days a review request stays on the portal
+MAX_REVIEW_GAP_DAYS = 365  # the longest pause between two requests
+# the review page: https, a host and a plain path; no query, fragment or
+# credentials, so the link carries nothing about the trader
+REVIEW_URL = re.compile(
+    rf"^https://(?=[^/]{{1,253}}(/|$)){_LABEL}(\.{_LABEL})+(/[A-Za-z0-9._~%-]+)*/?$"
+)
+MAX_REVIEW_URL = 200
 
 
 @dataclass(frozen=True, slots=True)
-class TrackingPolicy:
-    """The consent banner before the portal keeps where a visit came from
-    (owner decision 12 Dec 2026, "Banner, tags and codes"; D-15.58). A
-    visitor from a country in `ask_countries` is asked first, and nothing
-    (link tags, referring site, referral code) is kept in their browser
-    until they pick Allow; one who declines counts as a direct sale. A
-    visitor whose country the proxy does not give is asked when
-    `ask_unknown` is true. Everyone else is not asked and nothing changes
-    for them. `on = false` asks no one. `remember_days`: how long the
-    browser keeps the visitor's choice before asking again, 1 to 395."""
+class ReviewsPolicy:
+    """A request for a review after a paid payout or an account that ended
+    in a breach (build plan section 11, line 4; D-15.56, D-15.57): a portal
+    notice with the link, no reward offered. `url`: the public review page
+    the notice opens; empty, the default, asks nobody, so nothing shows
+    until an owner sets the firm's page. `show_days`: how long after the
+    payout was paid or the account ended the notice shows, 1 to 60.
+    `gap_days`: after a trader opens or dismisses a request, no new one for
+    this many days, 0 to 365. `ask_default`: whether a trader who never
+    chose on the profile page is asked (true: asked until they turn it
+    off; false: asked only once they turn it on)."""
 
-    on: bool = True
-    ask_countries: frozenset[str] = frozenset(EU_AND_UK)
-    ask_unknown: bool = True
-    remember_days: int = 180
+    url: str = ""
+    show_days: int = 14
+    gap_days: int = 90
+    ask_default: bool = True
+
+    @property
+    def on(self) -> bool:
+        return bool(self.url)
 
     def __post_init__(self) -> None:
-        bad = sorted(c for c in self.ask_countries if not COUNTRY.fullmatch(c))
-        if bad:
-            raise PolicyError(f"tracking.ask_countries: two capital letters each, not {bad}")
-        if not 1 <= self.remember_days <= MAX_TRACKING_REMEMBER_DAYS:
-            raise PolicyError(f"tracking.remember_days: 1 to {MAX_TRACKING_REMEMBER_DAYS}")
-
-    def asks(self, country: str | None) -> bool:
-        """Whether a visitor from `country` (None: not known) is asked."""
-        if not self.on:
-            return False
-        if country is None:
-            return self.ask_unknown
-        return country in self.ask_countries
+        if self.url and (
+            len(self.url) > MAX_REVIEW_URL or not REVIEW_URL.fullmatch(self.url.lower())
+        ):
+            raise PolicyError(
+                "reviews.url: empty, or an https address with a host and a path "
+                f"(no query or fragment), at most {MAX_REVIEW_URL} characters"
+            )
+        if not 1 <= self.show_days <= MAX_REVIEW_SHOW_DAYS:
+            raise PolicyError(f"reviews.show_days: 1 to {MAX_REVIEW_SHOW_DAYS}")
+        if not 0 <= self.gap_days <= MAX_REVIEW_GAP_DAYS:
+            raise PolicyError(f"reviews.gap_days: 0 to {MAX_REVIEW_GAP_DAYS}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -812,7 +814,7 @@ class Policy:
     chooser: ChooserPolicy = field(default_factory=ChooserPolicy)
     sources: SourcesPolicy = field(default_factory=SourcesPolicy)
     marketing: MarketingPolicy = field(default_factory=MarketingPolicy)
-    tracking: TrackingPolicy = field(default_factory=TrackingPolicy)
+    reviews: ReviewsPolicy = field(default_factory=ReviewsPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
         """Each product's stages, in order."""
@@ -1109,9 +1111,7 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
             marketing=(
                 _marketing(root.table("marketing")) if root.has("marketing") else MarketingPolicy()
             ),
-            tracking=(
-                _tracking(root.table("tracking")) if root.has("tracking") else TrackingPolicy()
-            ),
+            reviews=_reviews(root.table("reviews")) if root.has("reviews") else ReviewsPolicy(),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, PolicyError):
@@ -1281,12 +1281,12 @@ def _marketing(t: _Table) -> MarketingPolicy:
     return policy
 
 
-def _tracking(t: _Table) -> TrackingPolicy:
-    policy = TrackingPolicy(
-        on=t.boolean("on"),
-        ask_countries=frozenset(t.texts("ask_countries")),
-        ask_unknown=t.boolean("ask_unknown"),
-        remember_days=t.integer("remember_days", 1),
+def _reviews(t: _Table) -> ReviewsPolicy:
+    policy = ReviewsPolicy(
+        url=t.text("url", allow_empty=True),
+        show_days=t.integer("show_days", 1),
+        gap_days=t.integer("gap_days"),
+        ask_default=t.boolean("ask_default"),
     )
     t.done()
     return policy
