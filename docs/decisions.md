@@ -2744,3 +2744,52 @@ leaves attribution unchanged everywhere else, costs nothing to run (a
 header the proxy already gives, no consent vendor, no cookie) and needs no
 key. The countries, the switch and the time a choice is kept are in the
 policy file, so they can change without new code.
+
+D-15.60, the breach replay in the portal (owner, 12 Dec 2026: "Replay view
+in the portal", choosing it over a replay file; then "so build them").
+D-15.45 left the plan line's "replay file offered with every breach notice"
+to the owner, because a file the trader keeps holds the licensed prices,
+and the licence on record covers display to signed in users and
+non-display use, with storage only while subscribed (CC-5; whether a file
+is covered is part of counsel question C8). Built as a view on screen:
+- On a breached account's page the portal shows a "Breach replay" card:
+  the breach's time and rule, the equity at the breach, the daily and
+  maximum floors it was judged against, the day's start (time and level)
+  and the rule set version; the one minute candles of each symbol traded
+  in the window, with every fill marked at its exact price and the breach
+  marked on its minute; and a table of the fills (time, opened or closed,
+  symbol, side, lots, price, profit, close reason).
+- The window: from `minutes_before` (60) the breach, moved earlier to the
+  opening of any position closed in it (the losing trade is often older),
+  never more than `max_minutes` (720) before; to `minutes_after` (10) after.
+  A position opened before the window is listed with its opening in the
+  table; the chart shows the window only. Every figure is an integer the
+  records hold; nothing is rounded.
+- Nothing new is stored. The view reads the two projections the platform
+  already keeps and shows signed in traders (the account's journal events,
+  the one minute bars), both deleted by a licensed-data purge, so the replay
+  ends with the licence; after a purge the card says no replay is kept.
+  There is no download, export or print view, and the answer is sent with
+  `Cache-Control: no-store`.
+- The API adds `GET /accounts/{acc}/replay` (owner and employees), which
+  returns `{"replay": ...}`, null when the account has no breach in its
+  history or the replay is off. Staff can read the same view for a
+  dispute.
+- The breach email now says to sign in and open the account to replay the
+  prices, the trades and the limits; it carries no link and no prices.
+  An email template an admin already edited keeps its own words.
+- `[replay]` in the policy file: `on`, `minutes_before` (1 to
+  `max_minutes`), `max_minutes` (1 to 900), `minutes_after` (0 to 60), so
+  the longest window fits one read of at most 1,000 bars.
+- A portal view only: no rule, decision or record reads it, so replays of
+  rule outcomes are unchanged.
+- Noted, not changed: the History page's "Export CSV" of closed trades
+  already gives the trader a file with open and close prices, which the
+  licence (fill prices count as reconstructable prices) may treat as a
+  file of licensed prices; that is for the same counsel question C8.
+Why: a trader who sees the prices, the trades and the floor side by side
+can check the breach for themselves, which cuts disputes and support time;
+it costs nothing to run (no new storage, provider or key) and stays inside
+the price licence because the prices only reach a signed in user's screen.
+It changes no rule a trader trades under, so it stays consistent with the
+FTMO-like rules.

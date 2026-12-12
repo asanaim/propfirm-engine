@@ -329,6 +329,37 @@ export interface BestDayMeter {
   symbols: (BestDayRow & { symbol: string })[];
 }
 
+/** One fill in the breach replay: an opening or a close (prices in points). */
+export interface ReplayTrade {
+  ts: number;
+  fill: "open" | "close";
+  position_id: string;
+  symbol: string;
+  side: "buy" | "sell";
+  volume: number;
+  price: number;
+  pnl_cents: number | null;
+  reason: string | null;
+}
+
+/** The breach replay (D-15.60): the one minute prices around a breach, the
+fills and the limit figures, for the screen only (no download). */
+export interface BreachReplay {
+  breach: {
+    ts: number;
+    reasons: string[];
+    equity_cents: number;
+    daily_floor_cents: number;
+    max_floor_cents: number;
+    rsv_id: string;
+  };
+  day: { ts: number; base_cents: number; daily_floor_cents: number; max_floor_cents: number } | null;
+  window: { start: number; end: number };
+  interval: string;
+  trades: ReplayTrade[];
+  prices: { symbol: string; digits: number | null; bars: Bar[] }[];
+}
+
 /** One answer set of "Help me choose" (D-15.51) and the product and size it leads to.
 `budget_cents` 0: no limit. `reasons`: why the pick differs from the answers. */
 export interface ChooserPick {

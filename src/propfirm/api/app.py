@@ -142,6 +142,7 @@ from propfirm.customers.rails import RailRejected, Rails, RailUnavailable
 from propfirm.customers.receipts import ReceiptRefused, Receipts
 from propfirm.customers.reconciliation import Reconciliations, StatementRefused
 from propfirm.customers.referrals import ReferralRefused, Referrals
+from propfirm.customers.replay import bars_in, bars_request, breach_replay
 from propfirm.customers.request_rate import RequestRate, RequestRateExceeded
 from propfirm.customers.reserve import (
     Coverage,
@@ -4234,6 +4235,43 @@ def create_app(
                 break
             after = int(page[-1]["seq"])
         return {"meter": best_day_meter(found, events, policy)}
+
+    @app.get("/accounts/{account_id}/replay")
+    async def replay(deps: D, me: Me, account_id: Ident, response: Response) -> dict[str, Any]:
+        """The breach replay (D-15.60): the one minute prices around the
+        account's breach, its fills in that window and the limit figures,
+        for the portal's screen only.
+
+        `replay` is null when the account has no breach in its history (none
+        happened, or the licensed prices were purged) or the replay is off.
+        Readable by its owner and by employees; never cached (price
+        licence: display to signed in users)."""
+        await _may_read(deps, me, account_id)
+        response.headers["Cache-Control"] = "no-store"
+        policy = await _policy(deps)
+        events: list[dict[str, Any]] = []
+        found: dict[str, Any] | None = None
+        if policy.replay.on:
+            after = 0
+            while True:
+                page = await deps.history.account_events(account_id, after, 1_000)
+                events += page
+                if len(page) < 1_000:
+                    break
+                after = int(page[-1]["seq"])
+            found = breach_replay(events, policy.replay)
+        if found is None:
+            return {"replay": None}
+        digits = {i.name: i.digits for i in policy.trading.instruments}
+        start, end = found["window"]["start"], found["window"]["end"]
+        limit, before = bars_request(start, end)
+        prices: list[dict[str, Any]] = []
+        for symbol in found.pop("symbols"):
+            bars = await deps.history.bars(symbol, "1m", limit, before) if symbol in digits else []
+            prices.append(
+                {"symbol": symbol, "digits": digits.get(symbol), "bars": bars_in(bars, start, end)}
+            )
+        return {"replay": {**found, "prices": prices}}
 
     @app.get("/accounts/{account_id}/payout")
     async def payout(deps: D, me: Me, account_id: Ident) -> dict[str, Any]:
