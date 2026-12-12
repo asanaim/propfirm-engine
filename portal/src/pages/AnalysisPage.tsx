@@ -33,9 +33,22 @@ export interface Analysis {
     sharpe_per_trade: string | null;
   };
   cumulative: { ts: number; cents: number }[];
-  symbols: { symbol: string; trades: number; net_cents: number }[];
-  months: { month: string; trades: number; net_cents: number; win_rate_percent: string | null; reward_to_risk: string | null; expectancy_cents: number; avg_hold_minutes: number }[];
+  /** Each symbol's trades, their share of all trades (a percent, two places) and result. */
+  symbols: { symbol: string; trades: number; share_percent: string | null; net_cents: number }[];
+  /** One row per UTC month with a closed trade. */
+  months: { month: string; trades: number; wins: number; net_cents: number; win_rate_percent: string | null; reward_to_risk: string | null; expectancy_cents: number; avg_hold_minutes: number }[];
 }
+
+/** The figures the month chart can draw (plan 9 A line 3, D-15.69). */
+type Figure = "net" | "trades" | "win" | "rr" | "expectancy" | "hold";
+const FIGURES: Record<Figure, string> = {
+  net: tk("Result"),
+  trades: tk("Number of trades"),
+  win: tk("Win rate"),
+  rr: tk("Reward to risk"),
+  expectancy: tk("Expectancy"),
+  hold: tk("Average holding time"),
+};
 
 const W = 720;
 const H = 220;
@@ -60,26 +73,56 @@ function CumulativeChart({ points }: { points: Analysis["cumulative"] }) {
   );
 }
 
-function Bars({ rows, label }: { rows: { key: string; cents: number; note: string }[]; label: string }) {
-  const most = Math.max(1, ...rows.map((r) => Math.abs(r.cents)));
+const trades = (n: number) => `${n.toString()} trade${n === 1 ? "" : "s"}`;
+const hold = (m: number) => (m >= 60 ? `${(m / 60).toFixed(1)} h` : `${m.toString()} min`);
+
+type Tone = "up" | "down" | "level";
+
+/** Horizontal bars: one per row, as long as its value against the largest
+(a value of null draws no bar). Lengths are for the eye only; the text shown
+is the row's own. */
+function Bars({ rows, label }: { rows: { key: string; value: number | null; text: string; tone: Tone; note?: string }[]; label: string }) {
+  const most = Math.max(0, ...rows.map((r) => Math.abs(r.value ?? 0))) || 1;
   return (
     <ul className="an-bars" aria-label={label}>
       {rows.map((r) => (
         <li key={r.key}>
           <span className="an-key">{r.key}</span>
           <span className="an-track">
-            <span className={`an-bar ${r.cents < 0 ? "down" : "up"}`} style={{ width: `${((Math.abs(r.cents) / most) * 100).toFixed(1)}%` }} />
+            {r.value === null ? null : <span className={`an-bar ${r.tone}`} style={{ width: `${((Math.abs(r.value) / most) * 100).toFixed(1)}%` }} />}
           </span>
-          <span className={`an-value tone-${r.cents < 0 ? "down" : "up"}`}>{money(r.cents)}</span>
-          <span className="muted small">{r.note}</span>
+          <span className={`an-value${r.tone === "level" ? "" : ` tone-${r.tone}`}`}>{r.text}</span>
+          {r.note === undefined ? null : <span className="muted small">{r.note}</span>}
         </li>
       ))}
     </ul>
   );
 }
 
-const trades = (n: number) => `${n.toString()} trade${n === 1 ? "" : "s"}`;
-const hold = (m: number) => (m >= 60 ? `${(m / 60).toFixed(1)} h` : `${m.toString()} min`);
+const toneOf = (c: number): Tone => (c < 0 ? "down" : "up");
+
+/** The month named in the browser's language, e.g. "Oct 2026" ("2026-10" is UTC). */
+const monthName = (m: string) => new Intl.DateTimeFormat(undefined, { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${m}-01T00:00:00Z`));
+
+/** One month's value of `f`: the number the bar is drawn from and the text shown. */
+function monthFigure(m: Analysis["months"][number], f: Figure, none: string): { value: number | null; text: string; tone: Tone } {
+  switch (f) {
+    case "net":
+      return { value: m.net_cents, text: money(m.net_cents), tone: toneOf(m.net_cents) };
+    case "trades":
+      return { value: m.trades, text: m.trades.toLocaleString("en-US"), tone: "level" };
+    case "win":
+      return m.win_rate_percent === null ? { value: null, text: none, tone: "level" } : { value: Number(m.win_rate_percent), text: `${m.win_rate_percent} %`, tone: "level" };
+    case "rr":
+      // as the tile: no win, no ratio to show
+      return m.wins === 0 || m.reward_to_risk === null ? { value: null, text: none, tone: "level" } : { value: Number(m.reward_to_risk), text: m.reward_to_risk, tone: "level" };
+    case "expectancy":
+      return { value: m.expectancy_cents, text: money(m.expectancy_cents), tone: toneOf(m.expectancy_cents) };
+    case "hold":
+      return { value: m.avg_hold_minutes, text: hold(m.avg_hold_minutes), tone: "level" };
+  }
+}
+
 const day = (s: string): number | null => (s === "" ? null : Date.parse(`${s}T00:00:00Z`));
 
 /** Trader's analysis (as FTMO shows): the trader's own results over all
@@ -96,6 +139,7 @@ export function AnalysisPage() {
   const [stage, setStage] = useState("");
   const [result, setResult] = useState("");
   const [left, setLeft] = useState<string[]>([]);
+  const [figure, setFigure] = useState<Figure>("net");
   const [data, setData] = useState<Analysis | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
   const ready = me.status === "ready";
@@ -233,12 +277,27 @@ export function AnalysisPage() {
             <CumulativeChart points={data.cumulative} />
             <p className="muted small">{t("Net {money} over {count} trades.", { money: money(s.net_cents), count: s.trades.toString() })}</p>
           </Card>
+          <Card title={t("By month")}>
+            <label className="field an-figure">
+              <span>{t("Figure")}</span>
+              <select value={figure} onChange={(e) => { setFigure(e.target.value as Figure); }}>
+                {Object.entries(FIGURES).map(([k, v]) => (
+                  <option key={k} value={k}>{t(v)}</option>
+                ))}
+              </select>
+            </label>
+            <Bars
+              label={t("{figure} by month", { figure: t(FIGURES[figure]) })}
+              rows={data.months.map((m) => ({ key: monthName(m.month), ...monthFigure(m, figure, t("None")), note: trades(m.trades) }))}
+            />
+            <p className="muted small">{t("Months are calendar months in UTC. Holding time is from the open of a position to the close of each part.")}</p>
+          </Card>
           <div className="grid">
-            <Card title={t("Result by month")}>
-              <Bars label={t("Result by month")} rows={data.months.map((m) => ({ key: m.month, cents: m.net_cents, note: `${trades(m.trades)}, win rate ${m.win_rate_percent ?? "none"} %, held ${hold(m.avg_hold_minutes)}` }))} />
+            <Card title={t("Share of trades by symbol")}>
+              <Bars label={t("Share of trades by symbol")} rows={data.symbols.map((x) => ({ key: x.symbol, value: x.share_percent === null ? null : Number(x.share_percent), text: x.share_percent === null ? t("None") : `${x.share_percent} %`, tone: "level", note: trades(x.trades) }))} />
             </Card>
             <Card title={t("Result by symbol")}>
-              <Bars label={t("Result by symbol")} rows={data.symbols.map((x) => ({ key: x.symbol, cents: x.net_cents, note: trades(x.trades) }))} />
+              <Bars label={t("Result by symbol")} rows={data.symbols.map((x) => ({ key: x.symbol, value: x.net_cents, text: money(x.net_cents), tone: toneOf(x.net_cents), note: trades(x.trades) }))} />
             </Card>
           </div>
         </>

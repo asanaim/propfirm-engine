@@ -62,14 +62,53 @@ def test_the_summary_follows_the_industry_definitions() -> None:
     assert s["sharpe_per_trade"] == "0.31"  # mean 7,500 / population sd 23,848.5
     assert [c["cents"] for c in out["cumulative"]] == [40_000, 20_000, 40_000, 30_000]
     assert out["symbols"] == [
-        {"symbol": "EUR/USD", "trades": 3, "net_cents": 50_000},
-        {"symbol": "XAU/USD", "trades": 1, "net_cents": -20_000},
+        {"symbol": "EUR/USD", "trades": 3, "share_percent": "75.00", "net_cents": 50_000},
+        {"symbol": "XAU/USD", "trades": 1, "share_percent": "25.00", "net_cents": -20_000},
     ]
     assert [(m["month"], m["trades"], m["net_cents"]) for m in out["months"]] == [
         ("2026-10", 3, 40_000),
         ("2026-11", 1, -10_000),
     ]
     assert out["months"][0]["avg_hold_minutes"] == 1_460  # (1 h + 24 h + 48 h) / 3 = 24 h 20 min
+
+
+def test_each_month_carries_the_figures_its_charts_draw() -> None:
+    # Plan 9 A line 3 (D-15.69): trades, win rate, reward to risk, expectancy
+    # and average holding time per month, from that month's trades alone.
+    oct_, nov = T0, T0 + 31 * DAY
+    trades = [
+        Trade("A", "1", "EUR/USD", oct_, oct_ + 600_000, 100, 30_000),  # 10 min
+        Trade("A", "2", "EUR/USD", oct_, oct_ + 1_800_000, 100, -10_000),  # 30 min
+        Trade("A", "3", "EUR/USD", oct_, oct_ + 2_700_000, 100, 20_000),  # 45 min
+        Trade("A", "4", "GBP/USD", nov, nov + 60_000, 100, -5_000),  # 1 min
+    ]
+    months = analyse(trades)["months"]
+    assert months == [
+        {"month": "2026-10", "trades": 3, "wins": 2, "net_cents": 40_000,
+         "win_rate_percent": "66.67", "reward_to_risk": "2.50", "expectancy_cents": 13_333,
+         "avg_hold_minutes": 28},
+        {"month": "2026-11", "trades": 1, "wins": 0, "net_cents": -5_000,
+         "win_rate_percent": "0.00", "reward_to_risk": "0.00", "expectancy_cents": -5_000,
+         "avg_hold_minutes": 1},
+    ]  # fmt: skip
+    # No win: the ratio is 0.00 as the summary's; the portal shows "None" for
+    # it, as its tile does, read from `wins`.
+
+
+def test_a_symbols_share_of_trades_is_rounded_half_even() -> None:
+    # Three symbols with one trade each: 33.333... rounds to 33.33; the shares
+    # are rounded each on its own, so they need not add up to 100 exactly.
+    trades = [
+        Trade("A", str(i), sym, T0, T0 + DAY, 1, 100)
+        for i, sym in enumerate(["AUD/USD", "EUR/USD", "GBP/USD"])
+    ]
+    assert [s["share_percent"] for s in analyse(trades)["symbols"]] == ["33.33"] * 3
+    # 1 of 8 is 12.5 exactly; 1 of 16 is 6.25; 1 of 1,600 is 0.0625 -> 0.06 (half even)
+    many = [Trade("A", str(i), "EUR/USD", T0, T0 + DAY, 1, 100) for i in range(1_599)]
+    many.append(Trade("A", "x", "XAU/USD", T0, T0 + DAY, 1, 100))
+    shares = {s["symbol"]: s["share_percent"] for s in analyse(many)["symbols"]}
+    assert shares == {"EUR/USD": "99.94", "XAU/USD": "0.06"}
+    assert analyse([])["symbols"] == []
 
 
 def test_no_trades_and_a_date_range() -> None:

@@ -2806,6 +2806,15 @@ table.calendar td {
   background: var(--danger);
 }
 
+.an-bar.level {
+  background: var(--summit);
+}
+
+.an-figure {
+  max-width: 16rem;
+  margin-bottom: var(--space-3);
+}
+
 .an-value {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
