@@ -1129,12 +1129,29 @@ def test_the_calculators_get_each_symbols_specs_without_prices() -> None:
         "symbol": "EUR/USD", "asset_class": "forex", "digits": 5, "contract_size": 100_000,
         "leverage": "100/1", "quote_currency": "USD", "pip": "0.0001", "pip_name": "pip",
         "commission_percent": "0", "close_only": False,
+        # EUR 2.5 %, USD 4 %: long pays 1 % markup + 1.5 % difference, short none
+        "swap": {"long_percent": "2.5", "short_percent": "0", "nights": [1, 1, 3, 1, 1, 0, 0]},
     }  # fmt: skip
     crypto = [i for i in got.json() if i["asset_class"] == "crypto"]
     assert crypto and all(i["commission_percent"] != "0" for i in crypto)
     assert by["USD/JPY"]["pip"] == "0.01" and by["USD/JPY"]["quote_currency"] == "JPY"
     assert by["XAU/USD"]["pip_name"] == "point" and by["XAU/USD"]["contract_size"] == 100
     assert not any("bid" in i or "price" in i for i in got.json())
+
+
+def test_the_swap_calculator_gets_the_swap_in_force_per_symbol() -> None:
+    """D-15.71: the public swap calculator reads each symbol's swap terms."""
+    by = {i["symbol"]: i for i in api("GET", "/tools/instruments", signed_in=False).json()}
+    assert by["XAU/USD"]["swap"] == {
+        "long_percent": "5", "short_percent": "0", "nights": [1, 1, 3, 1, 1, 0, 0],
+    }  # fmt: skip
+    crypto = [i["swap"] for i in by.values() if i["asset_class"] == "crypto"]
+    assert crypto and all(
+        s == {"long_percent": "15", "short_percent": "15", "nights": [1] * 7} for s in crypto
+    )
+    # USD 4 %, JPY 1.25 %: long receives nothing and pays nothing, short pays 3.75 %
+    assert by["USD/JPY"]["swap"]["long_percent"] == "0"
+    assert by["USD/JPY"]["swap"]["short_percent"] == "3.75"
 
 
 # --- rule AC09: statistics only with evidence on file, never shown publicly ---------------

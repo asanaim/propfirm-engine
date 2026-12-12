@@ -1,5 +1,6 @@
 /**
- * The public trading calculators (position size, pip value, margin, profit).
+ * The public trading calculators (position size, pip value, margin, profit,
+ * overnight swap).
  * Account currency is US dollars. These are estimates for planning trades:
  * the platform's own figures (fills, margin, P/L) come from the engine.
  * Rounding is explicit: lot sizes round down to 0.01 lot (never above the
@@ -17,6 +18,16 @@ export interface ToolInstrument {
   pip_name: "pip" | "point";
   commission_percent: string; // "0", or e.g. "0.0525"
   close_only?: boolean; // being removed (rule AC03)
+  swap?: SwapTerms | null; // null: the symbol has no swap (D-15.71)
+}
+
+/** A symbol's overnight swap as the engine charges it (D-13.19): annual
+rates per side as percent text, and the nights each 17:00 New York close
+charges by its New York weekday, Monday first. */
+export interface SwapTerms {
+  long_percent: string; // "2.5", or an exact fraction such as "1/3"
+  short_percent: string;
+  nights: number[]; // 7 whole numbers, Monday first
 }
 
 export function leverageOf(spec: ToolInstrument): number {
@@ -56,6 +67,55 @@ export function margin(spec: ToolInstrument, lots: number, price: number, usd: n
 export function profit(spec: ToolInstrument, side: "buy" | "sell", lots: number, open: number, close: number, usd: number): number {
   const move = side === "buy" ? close - open : open - close;
   return move * spec.contract_size * lots * usd;
+}
+
+/** A percent sent as exact text ("2.5", or "1/3" for a share that is not a
+finite decimal) as a share: "2.5" -> 0.025. */
+export function shareOf(percent: string): number {
+  const [n, d] = percent.split("/").map(Number);
+  return (n ?? 0) / (d ?? 1) / 100;
+}
+
+/** Dollars to whole cents, half to even, as the engine rounds each swap
+charge (`cents_half_even`). A tolerance absorbs the float error of the
+estimate, so 0.125 dollars is a tie and gives 12 cents. */
+export function centsHalfEven(dollars: number): number {
+  const x = dollars * 100;
+  const floor = Math.floor(x);
+  const rest = x - floor;
+  if (Math.abs(rest - 0.5) < 1e-7) return floor % 2 === 0 ? floor : floor + 1;
+  return rest < 0.5 ? floor : floor + 1;
+}
+
+/** The nights charged at each of `closes` daily 17:00 New York closes,
+the first falling on New York weekday `first` (0 Monday to 6 Sunday). */
+export function swapNights(terms: SwapTerms, first: number, closes: number): number[] {
+  return Array.from({ length: closes }, (_, k) => terms.nights[(first + k) % 7] ?? 0);
+}
+
+/** The swap, in whole cents, on `lots` lots held through `closes` daily
+closes from weekday `first`, at `price` throughout: each close charges the
+position value x annual rate x nights / 360, rounded half to even to the
+cent, as the engine does (D-13.19); never credited. */
+export function swapCharge(
+  spec: ToolInstrument,
+  terms: SwapTerms,
+  side: "buy" | "sell",
+  lots: number,
+  price: number,
+  usd: number,
+  first: number,
+  closes: number,
+): { nights: number; cents: number } {
+  const value = lots * spec.contract_size * price * usd;
+  const rate = shareOf(side === "buy" ? terms.long_percent : terms.short_percent);
+  let nights = 0;
+  let cents = 0;
+  for (const n of swapNights(terms, first, closes)) {
+    nights += n;
+    cents += centsHalfEven((value * rate * n) / 360);
+  }
+  return { nights, cents };
 }
 
 /** A number typed by the trader, or null when blank or not a number. */
