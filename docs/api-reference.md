@@ -451,7 +451,7 @@ Called by staff in the Office (rights per role and grant).
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/tools/instruments` | What the public trading calculators need per symbol: contract size, leverage, quote currency and the size of one pip (forex: the fourth decimal, or the second for JPY pairs; others: one point). |
+| GET | `/tools/instruments` | What the public trading calculators need per symbol: contract size, leverage, quote currency, the size of one pip (forex: the fourth decimal, or the second for JPY pairs; others: one point) and the overnight swap. |
 
 ## /trading
 

@@ -124,9 +124,16 @@ def register(app: FastAPI) -> None:
     @app.get("/tools/instruments")
     async def tool_instruments(deps: D) -> list[dict[str, Any]]:
         """What the public trading calculators need per symbol: contract size,
-        leverage, quote currency and the size of one pip (forex: the fourth
-        decimal, or the second for JPY pairs; others: one point). No prices:
-        those are licensed to signed-in users only."""
+        leverage, quote currency, the size of one pip (forex: the fourth
+        decimal, or the second for JPY pairs; others: one point) and the
+        overnight swap. No prices: those are licensed to signed-in users
+        only.
+
+        `swap` (D-15.71) is the swap in force, or None for a symbol with
+        none: the annual charge rate per side as exact percent text, and the
+        nights each 17:00 New York close charges by its New York weekday,
+        Monday first (`propfirm.trading.swaps`). Swap rates change at once
+        (no notice), so the policy's own terms are shown."""
         out = []
         held = (await common._engine_conditions(deps)).get("symbols", {})
         for i in (await _policy(deps)).trading.instruments:
@@ -152,6 +159,13 @@ def register(app: FastAPI) -> None:
                     # charged once when a position opens, as a share of the notional
                     "commission_percent": f"{pct.normalize():f}",
                     "close_only": close_only,  # being removed (rule AC03)
+                    "swap": None
+                    if i.swap is None
+                    else {
+                        "long_percent": percent_text(i.swap.long_rate),
+                        "short_percent": percent_text(i.swap.short_rate),
+                        "nights": list(i.swap.nights),
+                    },
                 }
             )
         return out

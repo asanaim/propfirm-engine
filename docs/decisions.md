@@ -3220,3 +3220,34 @@ figures exist, so it costs nothing to run. The browser's zone is used
 because a trader's profile time zone is a later line of part A (line 9);
 when it is built the portal can send it instead. Not built here: the
 other lines of part A (swap calculator, live ticker and the rest).
+
+D-15.71, swap calculator on the public tools page (12 Dec 2026; build plan
+section 9, part A, line 5, "Swap calculator; the rates exist since pull
+request 95", step 6). The owner asked for the next open plan item,
+choosing where nothing is decided by profit, cost, sustainability and
+consistency with FTMO.
+- `GET /tools/instruments` (public) adds `swap` per symbol: the swap in
+  force (D-13.19), or null for a symbol with none. `long_percent` and
+  `short_percent` are the annual charge rates as exact percent text;
+  `nights` the nights each 17:00 New York close charges, by its New York
+  weekday, Monday first (forex, metals, oil 1, 1, 3, 1, 1, 0, 0; crypto 1
+  every day). These are the firm's own settings, worked out from central
+  bank rates and markups, not licensed prices, so they are public (part
+  B, line 2 already plans them on the public symbols page). Swap rates change at once (no notice,
+  rule AC03), so the policy's own terms are shown.
+- The calculators page adds an "Overnight swap" tab: symbol, lots,
+  direction, the price the trader types (no licensed price is shown, as
+  for the margin tab), the weekday of the first close held through and
+  the number of daily closes held (1 to 3,650). The answer is the swap in
+  dollars and the nights charged: each close charges value x annual rate
+  x nights / 360, rounded half to even to the cent per close, as the
+  engine does, never credited. The note under it gives the rates per side
+  and the nights per weekday. An estimate: the engine values each close
+  at that close's midpoint.
+- No rule reads it, nothing is recorded, no setting, no migration.
+Why: the plan's comparison with the FTMO and FundedNext screens (section
+9, 14 Nov) lists the swap calculator as missing; FTMO's current page was
+not checked again here. The rates exist, so it costs nothing to run.
+Not built here: the swap-free add-on (D-14.12)
+in the calculator, swap columns on the symbols page (part B, line 2), and
+the other lines of part A (live ticker and the rest).
