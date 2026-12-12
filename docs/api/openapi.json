@@ -9672,6 +9672,114 @@
     "summary": "Start Trial"
    }
   },
+  "/me/unpaid-order": {
+   "get": {
+    "description": "The unpaid order reminder the portal shows me now (D-15.61): my\nlatest order still waiting for payment, placed within the policy's\n`remind_days`, with where to pay it (`pay_url`; empty for a method\npaid by hand, with its instructions and the reference to quote), or\n`order` null. Null once I paid or bought since, set it aside, while\nchallenges are not on sale, purchases are held, or the order could\nnot be placed today (not on sale, over a limit).",
+    "operationId": "my_unpaid_order_me_unpaid_order_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Unpaid Order Me Unpaid Order Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Unpaid Order"
+   }
+  },
+  "/me/unpaid-order/{ord_id}/not-now": {
+   "post": {
+    "description": "Set the reminder for this unpaid order of mine aside: it is not\nshown again. The order itself stays as it is.",
+    "operationId": "set_unpaid_order_aside_me_unpaid_order__ord_id__not_now_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "ord_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Ord Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set Unpaid Order Aside Me Unpaid Order  Ord Id  Not Now Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set Unpaid Order Aside"
+   }
+  },
   "/me/wallet": {
    "get": {
     "operationId": "my_wallet_me_wallet_get",

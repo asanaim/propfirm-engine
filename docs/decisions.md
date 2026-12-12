@@ -2838,3 +2838,42 @@ trading with the firm, so it is the cheapest use and is on now; cash out
 matches FTMO's cash commission and is ready to switch on with the USDT
 payouts, with the same identity, sanctions and two-person checks as trader
 payouts so the referral program cannot be used to move money out.
+
+D-15.61, unpaid order reminder (12 Dec 2026; build plan section 11,
+"Unpaid order reminder: shown in the portal on the next sign in, no
+email"). The owner asked for the next open plan item, choosing where
+nothing is decided by profit, cost, sustainability and consistency with
+FTMO.
+- A notice on the portal's home page, worked out when the portal asks
+  (`GET /me/unpaid-order`); no email and no push, so it costs nothing to
+  send and needs no consent. It replaces the home page's old "Complete
+  payment" step, which pointed at the shop and could not resume the order.
+- It is for the trader's latest order still waiting for payment, placed
+  within `[unpaid] remind_days` (7, 1 to 30). Not for an order paid with
+  commission (paid at once), not once an order placed after it was paid
+  (the trader bought since), and not once the trader chose "Not now" for
+  it (`POST /me/unpaid-order/{ord}/not-now`; one record per order,
+  append-only, `unpaid_dismissals`, migration 52). `[unpaid] on` switches
+  it off.
+- It brings the trader back to the same order and the same payment: the
+  provider's page is now kept with the invoice record (`pay_url` in the
+  `invoiced` event's detail), or, for a method paid by hand, its
+  instructions and the order number as the reference. Price, discount and
+  invoice are unchanged. An order invoiced before this change has no kept
+  link and gets no reminder.
+- Shown only while the order could be placed again today: its product and
+  size on sale, and within the allocation cap and the one Instant account
+  rule, leaving the order itself out (`Checkout.placeable`). An unpaid
+  order keeps room under the cap only for `unpaid_hold_hours`, so a late
+  payment must not take the trader over a limit. Also not shown while
+  challenges are not on sale or the trader's purchases are held (an open
+  or lost chargeback).
+Open: whether the payment provider's invoice is still payable after
+several days is not confirmed; the provider's help page says an invoice
+can be used more than once and states no lifetime. If invoices turn out to
+expire, `remind_days` can be shortened in the policy.
+Why: the order and its payment link already exist, so bringing a trader
+who started paying back to it is the cheapest way to recover the sale; a
+portal notice needs no email provider, no consent record and reaches only
+traders who sign in again. A week is a default kept in the policy, and
+"Not now" stops the notice for that order.

@@ -42,7 +42,8 @@ describe("nextStep", () => {
   it("puts the most urgent thing first", () => {
     expect(nextStep(ME, {}).action).toBe("Choose a challenge");
     const order = { ord: "O1", product_id: "lite", size_cents: 500_000, status: "pending" } as Me["orders"][number];
-    expect(nextStep({ ...ME, orders: [order] }, {}).action).toBe("Complete payment");
+    // an unpaid order is the reminder's to show, with its own payment (D-15.61)
+    expect(nextStep({ ...ME, orders: [order] }, {}).action).toBe("Choose a challenge");
     const acc = { acc: "ACC1" } as Me["accounts"][number];
     const step = nextStep({ ...ME, accounts: [acc] }, { ACC1: live({}) });
     expect(step).toEqual({ text: "ACC1: $200.00 to the profit target.", href: "/accounts/ACC1", action: "Open the account" });

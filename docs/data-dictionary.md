@@ -11,7 +11,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | --- | --- | --- |
 | `engine` | 7 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
-| `customers` | 87 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
+| `customers` | 88 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
@@ -2166,6 +2166,26 @@ Indexes:
 - `UNIQUE INDEX ON customers.tickets USING btree (po) WHERE (category = 'payout_dispute'::text)`
 
 Triggers: `tickets_append_only`, `tickets_no_truncate`.
+
+### `customers.unpaid_dismissals`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `ord` | text | no |  |
+| `cif` | text | no |  |
+| `ts` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (ord)`
+- foreign key: `FOREIGN KEY (cif) REFERENCES customers.cif(cif)`
+- foreign key: `FOREIGN KEY (ord) REFERENCES customers.orders(ord)`
+
+Indexes:
+
+- `INDEX ON customers.unpaid_dismissals USING btree (cif)`
+
+Triggers: `unpaid_dismissals_append_only`, `unpaid_dismissals_no_truncate`.
 
 ### `customers.wallets`
 

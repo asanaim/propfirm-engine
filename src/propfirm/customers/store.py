@@ -1723,6 +1723,23 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        52,
+        """
+        -- plan section 11, line 5, D-15.61: an unpaid order the trader set
+        -- aside with "Not now" on the home page reminder, one per order; the
+        -- order is not reminded of again. The order itself is unchanged
+        CREATE TABLE {s}.unpaid_dismissals (
+            ord text PRIMARY KEY REFERENCES {s}.orders (ord),
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            ts bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.unpaid_dismissals (cif);
+        CREATE TRIGGER unpaid_dismissals_append_only BEFORE UPDATE OR DELETE
+            ON {s}.unpaid_dismissals FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 
@@ -2277,11 +2294,32 @@ class CustomerStore:
                     done += 1
         return done
 
-    async def set_provider_ref(self, ord_id: str, provider_ref: str, ts: int) -> OrderRecord:
-        """The invoice exists: record the provider's reference."""
+    async def set_provider_ref(
+        self, ord_id: str, provider_ref: str, ts: int, pay_url: str | None = None
+    ) -> OrderRecord:
+        """The invoice exists: record the provider's reference, and the
+        page the buyer pays on when given ("" for a method with no page, a
+        bank transfer), so an unpaid order can be paid later (D-15.61)."""
+        detail = {"provider_ref": provider_ref}
+        if pay_url is not None:
+            detail["pay_url"] = pay_url
         async with self._pool.acquire() as conn, conn.transaction():
             await self._locked(conn, ord_id)
-            return await self._append(conn, ord_id, "invoiced", ts, {"provider_ref": provider_ref})
+            return await self._append(conn, ord_id, "invoiced", ts, detail)
+
+    async def pay_link(self, ord_id: str) -> str | None:
+        """Where the order is paid, from its latest invoice: the provider's
+        page, "" for a method with no page (a bank transfer), or None when
+        no page was kept (orders invoiced before D-15.61)."""
+        detail = await self._pool.fetchval(
+            f"SELECT detail::text FROM {self._s}.order_events "
+            f"WHERE ord = $1 AND kind = 'invoiced' ORDER BY id DESC LIMIT 1",
+            ord_id,
+        )
+        if detail is None:
+            return None
+        url = json.loads(detail).get("pay_url")
+        return url if isinstance(url, str) else None
 
     async def referred_with(self, cif: str) -> str | None:
         """The referral code the customer registered with (D-14.15), if any."""

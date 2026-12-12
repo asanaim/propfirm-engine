@@ -5,7 +5,7 @@ import type { Me } from "../api/types";
 import { clearRef, keepRef, refOf, storedRef } from "../lib/referral";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { BillingPage, gainText, identityState, InvoicePage, LeaderboardPage, MarketingSwitch, ProfilePage, PushSwitch, ReviewSwitch, StatementSwitch, TestimonialCard } from "./TraderPages";
-import { MarketingNotices, ReviewNotice } from "./OverviewPage";
+import { MarketingNotices, ReviewNotice, UnpaidNotice } from "./OverviewPage";
 import { PushDenied, type PushAddress, type PushBrowser } from "../lib/push";
 import { PartnerPage } from "./PartnerPage";
 
@@ -355,6 +355,59 @@ describe("staff logins (D-14.19)", () => {
       await new Promise((done) => setTimeout(done, 10));
     });
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("reminds the trader of an unpaid order and sends them to its payment page", async () => {
+    const order = { ord: "ORD00000007", product_id: "lite", size_cents: 1_000_000, price_cents: 5_500, created_at: 0, provider: "nowpayments", pay_url: "https://nowpayments.io/payment/?iid=123" };
+    const fetcher = fakeFetch([
+      ["GET", "/me/unpaid-order", 200, { order }],
+      ["POST", "/me/unpaid-order/ORD00000007/not-now", 200, { ord: "ORD00000007", recorded: true }],
+    ]);
+    renderWith(<UnpaidNotice />, fakeAuth(), fetcher);
+    expect(await screen.findByText("Your $10K lite order ORD00000007 is waiting for payment.")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Go to payment" });
+    expect(link).toHaveAttribute("href", order.pay_url);
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    await userEvent.click(screen.getByRole("button", { name: "Not now" }));
+    await waitFor(() => {
+      expect(screen.queryByText(/is waiting for payment/)).not.toBeInTheDocument();
+    });
+    const post = fetcher.mock.calls.find(([, init]) => init?.method === "POST");
+    expect(post?.[0]).toBe("/api/me/unpaid-order/ORD00000007/not-now");
+  });
+
+  it("shows how to pay an unpaid order paid by hand", async () => {
+    const order = { ord: "ORD00000008", product_id: "lite", size_cents: 1_000_000, price_cents: 5_500, created_at: 0, provider: "bank", pay_url: "", pay_instructions: "Bank transfer to the firm's account", pay_reference: "ORD00000008" };
+    renderWith(<UnpaidNotice />, fakeAuth(), fakeFetch([["GET", "/me/unpaid-order", 200, { order }]]));
+    expect(await screen.findByText("Bank transfer to the firm's account")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Go to payment" })).not.toBeInTheDocument();
+  });
+
+  it("completes a sandbox payment from the reminder", async () => {
+    const order = { ord: "ORD00000009", product_id: "lite", size_cents: 1_000_000, price_cents: 5_500, created_at: 0, provider: "sandbox", pay_url: "/dev/payments/ORD00000009/complete" };
+    const fetcher = fakeFetch([
+      ["GET", "/me/unpaid-order", 200, { order }],
+      ["POST", "/dev/payments/ORD00000009/complete", 200, { status: "provisioned" }],
+    ]);
+    renderWith(<UnpaidNotice />, fakeAuth(), fetcher);
+    await userEvent.click(await screen.findByRole("button", { name: "Complete payment (sandbox)" }));
+    expect(await screen.findByText("Payment received. Your account opens in a moment under Accounts.")).toBeInTheDocument();
+  });
+
+  it("shows no reminder for a link it cannot use, or when there is none", async () => {
+    const order = { ord: "ORD00000010", product_id: "lite", size_cents: 1_000_000, price_cents: 5_500, created_at: 0, provider: "x", pay_url: "http://pay.example.com/invoice" };
+    for (const body of [{ order }, { order: null }]) {
+      cleanup();
+      const fetcher = fakeFetch([["GET", "/me/unpaid-order", 200, body]]);
+      const { container } = renderWith(<UnpaidNotice />, fakeAuth(), fetcher);
+      await waitFor(() => {
+        expect(fetcher).toHaveBeenCalled();
+      });
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 10));
+      });
+      expect(container).toBeEmptyDOMElement();
+    }
   });
 
   it("shows no review request when there is none", async () => {

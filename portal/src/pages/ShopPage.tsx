@@ -17,7 +17,7 @@ import { outsideLink, SANDBOX_PAYMENT } from "../lib/links";
 /** The split ladder in a line, or null for a product without one (Instant). */
 /** A method paid by hand (D-14.24): how to pay, and the reference to quote.
 The account opens once two members of staff have seen the money. */
-export function ManualPayment({ order }: { order: PlacedOrder }) {
+export function ManualPayment({ order }: { order: Pick<PlacedOrder, "ord" | "price_cents" | "pay_instructions" | "pay_reference"> }) {
   const t = useT();
   return (
     <div className="manual-payment">

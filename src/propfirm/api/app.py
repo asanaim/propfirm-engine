@@ -179,6 +179,7 @@ from propfirm.customers.transparency import (
     report_months,
     report_span,
 )
+from propfirm.customers.unpaid import UnpaidRefused, UnpaidReminders
 from propfirm.journal.conditions import changes_in_words, conditions_digest
 from propfirm.journal.inputs import (
     CancelOrder,
@@ -533,6 +534,7 @@ class Deps:
     newsletter: Newsletter | None = None  # newsletter campaigns (D-15.2)
     marketing: Marketing | None = None  # marketing messages and choices (D-15.54)
     reviews: ReviewRequests | None = None  # review requests (D-15.56, D-15.57)
+    unpaid: UnpaidReminders | None = None  # unpaid order reminder (D-15.61)
     captcha: Verifier = turnstile  # captcha verification (AC22)
     erasures: Erasures | None = None  # erasure of personal data (AC27, D-15.5)
     claims: Claims | None = None  # live figures and testimonials (AC09, D-15.6)
@@ -6048,6 +6050,49 @@ def create_app(
             raise HTTPException(status_code=503, detail="review requests are not configured")
         await deps.reviews.choose(cif.cif, body.wanted, deps.clock())
         return {"wanted": await deps.reviews.wanted(cif.cif)}
+
+    @app.get("/me/unpaid-order")
+    async def my_unpaid_order(deps: D, me: Trader) -> dict[str, Any]:
+        """The unpaid order reminder the portal shows me now (D-15.61): my
+        latest order still waiting for payment, placed within the policy's
+        `remind_days`, with where to pay it (`pay_url`; empty for a method
+        paid by hand, with its instructions and the reference to quote), or
+        `order` null. Null once I paid or bought since, set it aside, while
+        challenges are not on sale, purchases are held, or the order could
+        not be placed today (not on sale, over a limit)."""
+        cif = await _cif(deps, me)
+        if deps.unpaid is None or deps.checkout is None or not (await _mode(deps)).selling:
+            return {"order": None}
+        if deps.disputes is not None and await deps.disputes.blocks_purchase(cif.cif):
+            return {"order": None}
+        shown = await deps.unpaid.shown(cif.cif, deps.clock(), deps.checkout.placeable)
+        if shown is not None and shown["pay_url"] == "":
+            instructions = None
+            if deps.rails is not None:
+                try:  # a manual method: pay by hand, quoting the order (D-14.24)
+                    instructions = (await deps.rails.method(shown["provider"])).instructions
+                except RailUnavailable:
+                    instructions = None
+            if instructions is None:
+                return {"order": None}  # no way to pay is known
+            shown = {**shown, "pay_instructions": instructions, "pay_reference": shown["ord"]}
+        return {"order": shown}
+
+    @app.post("/me/unpaid-order/{ord_id}/not-now")
+    async def set_unpaid_order_aside(deps: D, me: Trader, ord_id: Ident) -> dict[str, Any]:
+        """Set the reminder for this unpaid order of mine aside: it is not
+        shown again. The order itself stays as it is."""
+        cif = await _cif(deps, me)
+        if deps.unpaid is None:
+            raise HTTPException(status_code=503, detail="unpaid order reminders are not configured")
+        try:
+            written = await deps.unpaid.set_aside(cif.cif, ord_id, deps.clock())
+        except UnpaidRefused as exc:
+            status = {"unknown": 404, "not_pending": 409}.get(exc.code, 422)
+            raise HTTPException(
+                status_code=status, detail={"code": exc.code, "message": str(exc)}
+            ) from exc
+        return {"ord": ord_id, "recorded": written}
 
     @app.get("/site/status")
     async def site_status(deps: D) -> dict[str, Any]:
