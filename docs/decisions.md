@@ -3177,3 +3177,46 @@ Why: the plan's comparison with the FTMO and FundedNext screens (section 9,
 again here. The figures exist, so it costs nothing to run. Not built here:
 the other lines of part A (reports by weekday, hour, side, holding time and
 lot size, and the rest).
+
+D-15.70, reports from closed trades by weekday, hour, side, holding time
+and lot size on the trader's analysis (12 Dec 2026; build plan section 9,
+part A, line 4, "Reports from closed trades: by weekday, hour, side,
+holding time and lot size", step 6). The owner asked for the next open
+plan item, choosing where nothing is decided by profit, cost,
+sustainability and consistency with FTMO.
+- `GET /me/analysis` adds `reports`: the trades grouped five ways, each
+  group with its trades, wins, win rate, result and expectancy, the same
+  figures and rounding as the summary. Only groups with trades are listed,
+  in their own order.
+- Weekday (Monday 1 to Sunday 7) and hour (0 to 23) are those of the
+  position's open, the moment the trader chose to trade; every part
+  closed counts as a trade, as everywhere on the page. They are read in
+  the time zone the new `tz` parameter names (IANA, UTC by default); the
+  portal sends the browser's own zone. A well formed zone this server's
+  pinned time-zone data does not know is read as UTC, and
+  `reports.zone` names the zone used, so the page never fails on a newer
+  browser; a malformed name is refused (422). Months stay UTC calendar
+  months, as D-15.69 decided.
+- Side is the position's, buy or sell, from the close event.
+- Holding time, open to the close of the part, in seven bands: under 1
+  minute (the short-hold default of D-13.8), 1 to 15 minutes, 15 minutes
+  to 1 hour, 1 to 4 hours, 4 to 24 hours, 1 to 7 days, 7 days or more.
+  Lot size, of the part closed, in six bands: 0.01 to 0.09, 0.10 to 0.49,
+  0.50 to 0.99, 1.00 to 4.99, 5.00 to 9.99, 10.00 or more. The bands are
+  fixed in code; they decide no rule and change no figure, only how the
+  page groups them.
+- The portal's analysis page adds a "Reports" card: a report picker
+  (weekday of the open, hour of the open, side, holding time, lot size), a
+  figure picker (result, number of trades, win rate, expectancy) and one
+  bar per group. Weekday names follow the browser's language; the other
+  texts are language keys. The note under the card names the zone used.
+- A portal view only: nothing is recorded, no rule reads it, no setting,
+  no migration, no price in the answer.
+Why: the plan's comparison with the FTMO and FundedNext screens (section
+9, 14 Nov) lists these reports as missing, and section 9's "left out"
+table keeps the gauges of Funded Trader Markets out because this line
+covers their content; FTMO's current page was not checked again here. The
+figures exist, so it costs nothing to run. The browser's zone is used
+because a trader's profile time zone is a later line of part A (line 9);
+when it is built the portal can send it instead. Not built here: the
+other lines of part A (swap calculator, live ticker and the rest).

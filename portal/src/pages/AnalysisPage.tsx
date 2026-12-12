@@ -7,7 +7,7 @@ import { formatCents } from "../lib/money";
 import { useT } from "../components/Language";
 import { Tile } from "../components/StatTile";
 import { productName } from "./TraderPages";
-import { tk } from "../lib/i18n";
+import { tk, type Translate } from "../lib/i18n";
 
 type Result = "ongoing" | "passed" | "failed";
 const STAGES: Record<string, string> = { s1: tk("Stage 1"), s2: tk("Stage 2"), funded: tk("Funded") };
@@ -37,7 +37,51 @@ export interface Analysis {
   symbols: { symbol: string; trades: number; share_percent: string | null; net_cents: number }[];
   /** One row per UTC month with a closed trade. */
   months: { month: string; trades: number; wins: number; net_cents: number; win_rate_percent: string | null; reward_to_risk: string | null; expectancy_cents: number; avg_hold_minutes: number }[];
+  /** The trades grouped by the weekday and hour of their open (in `zone`),
+  side, holding time and lot size; groups with trades only (D-15.70). */
+  reports: {
+    zone: string;
+    weekday: (ReportRow & { weekday: number })[];
+    hour: (ReportRow & { hour: number })[];
+    side: (ReportRow & { side: string })[];
+    hold: (ReportRow & { from_seconds: number; to_seconds: number | null })[];
+    lots: (ReportRow & { from_lots: number; to_lots: number | null })[];
+  };
 }
+
+/** One group's figures in a report. */
+export interface ReportRow {
+  trades: number;
+  wins: number;
+  win_rate_percent: string | null;
+  net_cents: number;
+  expectancy_cents: number;
+}
+
+/** The browser's time zone, sent so weekdays and hours are the trader's own;
+UTC when the browser names none the server would take. */
+export function browserZone(): string {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return zone.length <= 64 && /^[A-Za-z0-9_+-]+(\/[A-Za-z0-9_+-]+)*$/.test(zone) ? zone : "UTC";
+}
+
+/** The reports from closed trades (plan 9 A line 4, D-15.70). */
+type Report = "weekday" | "hour" | "side" | "hold" | "lots";
+const REPORTS: Record<Report, string> = {
+  weekday: tk("Weekday of the open"),
+  hour: tk("Hour of the open"),
+  side: tk("Side"),
+  hold: tk("Holding time"),
+  lots: tk("Lot size"),
+};
+type ReportFigure = "net" | "trades" | "win" | "expectancy";
+const REPORT_FIGURES: Record<ReportFigure, string> = {
+  net: tk("Result"),
+  trades: tk("Number of trades"),
+  win: tk("Win rate"),
+  expectancy: tk("Expectancy"),
+};
+const SIDES: Record<string, string> = { buy: tk("Buy"), sell: tk("Sell") };
 
 /** The figures the month chart can draw (plan 9 A line 3, D-15.69). */
 type Figure = "net" | "trades" | "win" | "rr" | "expectancy" | "hold";
@@ -123,6 +167,44 @@ function monthFigure(m: Analysis["months"][number], f: Figure, none: string): { 
   }
 }
 
+/** A report group's value of `f`: the number the bar is drawn from and the text shown. */
+function reportFigure(r: ReportRow, f: ReportFigure, none: string): { value: number | null; text: string; tone: Tone } {
+  switch (f) {
+    case "net":
+      return { value: r.net_cents, text: money(r.net_cents), tone: toneOf(r.net_cents) };
+    case "trades":
+      return { value: r.trades, text: r.trades.toLocaleString("en-US"), tone: "level" };
+    case "win":
+      return r.win_rate_percent === null ? { value: null, text: none, tone: "level" } : { value: Number(r.win_rate_percent), text: `${r.win_rate_percent} %`, tone: "level" };
+    case "expectancy":
+      return { value: r.expectancy_cents, text: money(r.expectancy_cents), tone: toneOf(r.expectancy_cents) };
+  }
+}
+
+/** Monday is 1, as ISO; named in the browser's language (1 Jan 2024 was a Monday). */
+const weekdayName = (d: number) => new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, d)));
+const hourName = (h: number) => `${h.toString().padStart(2, "0")}:00`;
+/** A whole number of seconds as minutes, hours or days. */
+const span = (s: number) => (s < 3_600 ? `${(s / 60).toString()} min` : s < 86_400 ? `${(s / 3_600).toString()} h` : `${(s / 86_400).toString()} ${s === 86_400 ? "day" : "days"}`);
+const lot = (hundredths: number) => (hundredths / 100).toFixed(2);
+
+/** Each group of the report picked: its name and its figures. */
+function reportRows(r: Analysis["reports"], which: Report, t: Translate): { key: string; row: ReportRow }[] {
+  const band = (from: string, to: string | null, first: boolean) => (to === null ? t("{from} or more", { from }) : first ? t("Under {to}", { to }) : t("{from} to {to}", { from, to }));
+  switch (which) {
+    case "weekday":
+      return r.weekday.map((x) => ({ key: weekdayName(x.weekday), row: x }));
+    case "hour":
+      return r.hour.map((x) => ({ key: hourName(x.hour), row: x }));
+    case "side":
+      return r.side.map((x) => ({ key: t(SIDES[x.side] ?? x.side), row: x }));
+    case "hold":
+      return r.hold.map((x) => ({ key: band(span(x.from_seconds), x.to_seconds === null ? null : span(x.to_seconds), x.from_seconds === 0), row: x }));
+    case "lots":
+      return r.lots.map((x) => ({ key: band(lot(x.from_lots), x.to_lots === null ? null : lot(x.to_lots - 1), false), row: x }));
+  }
+}
+
 const day = (s: string): number | null => (s === "" ? null : Date.parse(`${s}T00:00:00Z`));
 
 /** Trader's analysis (as FTMO shows): the trader's own results over all
@@ -140,6 +222,8 @@ export function AnalysisPage() {
   const [result, setResult] = useState("");
   const [left, setLeft] = useState<string[]>([]);
   const [figure, setFigure] = useState<Figure>("net");
+  const [report, setReport] = useState<Report>("weekday");
+  const [reportOf, setReportOf] = useState<ReportFigure>("net");
   const [data, setData] = useState<Analysis | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
   const ready = me.status === "ready";
@@ -155,6 +239,7 @@ export function AnalysisPage() {
     if (stage !== "") q.set("stage", stage);
     if (result !== "") q.set("result", result);
     for (const acc of left) q.append("exclude", acc);
+    q.set("tz", browserZone());
     let live = true;
     api.get<Analysis>(`/me/analysis?${q.toString()}`).then(
       (a) => {
@@ -300,6 +385,31 @@ export function AnalysisPage() {
               <Bars label={t("Result by symbol")} rows={data.symbols.map((x) => ({ key: x.symbol, value: x.net_cents, text: money(x.net_cents), tone: toneOf(x.net_cents), note: trades(x.trades) }))} />
             </Card>
           </div>
+          <Card title={t("Reports")}>
+            <div className="tool-grid">
+              <label className="field">
+                <span>{t("Report")}</span>
+                <select value={report} onChange={(e) => { setReport(e.target.value as Report); }}>
+                  {Object.entries(REPORTS).map(([k, v]) => (
+                    <option key={k} value={k}>{t(v)}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>{t("Report figure")}</span>
+                <select value={reportOf} onChange={(e) => { setReportOf(e.target.value as ReportFigure); }}>
+                  {Object.entries(REPORT_FIGURES).map(([k, v]) => (
+                    <option key={k} value={k}>{t(v)}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <Bars
+              label={t("{figure} by {report}", { figure: t(REPORT_FIGURES[reportOf]), report: t(REPORTS[report]) })}
+              rows={reportRows(data.reports, report, t).map(({ key, row }) => ({ key, ...reportFigure(row, reportOf, t("None")), note: trades(row.trades) }))}
+            />
+            <p className="muted small">{t("Weekdays and hours are those of each position's open, in {zone}. Holding time and lot size are those of each part closed.", { zone: data.reports.zone })}</p>
+          </Card>
         </>
       ) : null}
     </div>
