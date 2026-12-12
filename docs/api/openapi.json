@@ -10315,6 +10315,23 @@
     "summary": "Site Status"
    }
   },
+  "/site/tracking": {
+   "get": {
+    "description": "Whether this visitor is asked before the portal keeps where the\nvisit came from (owner decision 12 Dec 2026; D-15.58; public). The\ncountry is the proxy's (`PROPFIRM_COUNTRY_HEADER`), never one the\nbrowser names; with no proxy country the policy's `ask_unknown`\ndecides. While no policy is loaded the default applies, which asks\nEU and UK visitors and those whose country is unknown. Not stored:\nthe answer differs per visitor, and no country is kept.",
+    "operationId": "tracking_site_tracking_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Tracking"
+   }
+  },
   "/sitemap.xml": {
    "get": {
     "description": "The public pages, for search engines (an editor's noindex left out).",

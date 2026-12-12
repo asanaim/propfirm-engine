@@ -202,6 +202,7 @@ from propfirm.policy import (
     ReservePolicy,
     SharingPolicy,
     StaffPolicy,
+    TrackingPolicy,
     TradingPolicy,
     WarningsPolicy,
     all_sizes,
@@ -5890,6 +5891,22 @@ def create_app(
             "payouts_delayed": delayed,
             "payouts_delayed_since": since,
         }
+
+    @app.get("/site/tracking")
+    async def tracking(request: Request, deps: D) -> JSONResponse:
+        """Whether this visitor is asked before the portal keeps where the
+        visit came from (owner decision 12 Dec 2026; D-15.58; public). The
+        country is the proxy's (`PROPFIRM_COUNTRY_HEADER`), never one the
+        browser names; with no proxy country the policy's `ask_unknown`
+        decides. While no policy is loaded the default applies, which asks
+        EU and UK visitors and those whose country is unknown. Not stored:
+        the answer differs per visitor, and no country is kept."""
+        policy = TrackingPolicy() if deps.policy is None else (await deps.policy.current()).tracking
+        country = header_country(request.headers, deps.country_header)
+        return JSONResponse(
+            {"ask": policy.asks(country), "remember_days": policy.remember_days},
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.get("/site/chooser")
     async def chooser(deps: D) -> dict[str, Any]:

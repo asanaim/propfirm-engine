@@ -9,8 +9,7 @@ import { AuthProvider } from "./auth/AuthProvider";
 import { createManager } from "./auth/session";
 import { config } from "./config";
 import "./styles/portal.css";
-import { captureRef } from "./lib/referral";
-import { captureLanding } from "./lib/landing";
+import { startTracking } from "./lib/tracking";
 
 // the web server writes each page's own title (review D10); in development
 // there is none, so the app's name
@@ -22,10 +21,16 @@ if (window.location.pathname === "/silent") {
   // the hidden frame of a silent sign-in: hand the answer to the portal, no UI
   void manager.signinSilentCallback();
 } else {
-  captureRef(window.location.search); // a referral link (D-14.15)
-  // where the visit came from (D-15.52); this site and its sign-in server are not referrers
-  captureLanding(window.location.search, document.referrer, [window.location.hostname, new URL(config.authority, window.location.href).hostname]);
-const root = document.getElementById("root");
+  // a referral link (D-14.15) and where the visit came from (D-15.52), kept
+  // only once the visitor may be tracked (D-15.58); this site and its sign-in
+  // server are not referrers
+  startTracking(
+    window.location.search,
+    document.referrer,
+    [window.location.hostname, new URL(config.authority, window.location.href).hostname],
+    Date.now(),
+  );
+  const root = document.getElementById("root");
   if (root === null) throw new Error("no #root");
   createRoot(root).render(
     <StrictMode>

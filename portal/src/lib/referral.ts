@@ -6,11 +6,17 @@ which only loses the attribution. */
 const KEY = "pipridge.ref";
 const CODE = /^[A-Za-z0-9]{8}$/;
 
-export function captureRef(search: string): void {
+/** The referral code of this page's link, upper case, or null. */
+export function refOf(search: string): string | null {
   const ref = new URLSearchParams(search).get("ref");
-  if (ref === null || !CODE.test(ref)) return;
+  return ref === null || !CODE.test(ref) ? null : ref.toUpperCase();
+}
+
+/** Keep a code for the session. Only once the visitor may be tracked
+(D-15.58): `lib/tracking` decides when. */
+export function keepRef(ref: string): void {
   try {
-    sessionStorage.setItem(KEY, ref.toUpperCase());
+    sessionStorage.setItem(KEY, ref);
   } catch {
     // storage refused: no attribution
   }
