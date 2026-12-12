@@ -41,8 +41,8 @@ it("narrows by product, stage and result and leaves accounts out", async () => {
     ["GET", "/me/analysis?product=classic&stage=funded&result=failed&exclude=ACC00000002", 200, DATA],
   ]);
   renderWith(<AnalysisPage />, fakeAuth(), fetcher);
-  const product = await screen.findByLabelText("Product");
-  expect(screen.getByRole("option", { name: "Classic" })).toBeInTheDocument();
+  expect(await screen.findByRole("option", { name: "Classic" })).toBeInTheDocument(); // once the choices arrive
+  const product = screen.getByLabelText("Product");
   expect(screen.getByRole("option", { name: "Lite" })).toBeInTheDocument();
   fireEvent.change(product, { target: { value: "classic" } });
   fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "funded" } });
