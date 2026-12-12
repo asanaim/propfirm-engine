@@ -2618,6 +2618,73 @@ the headline (left) and toward the next section (bottom) */
   margin-top: var(--space-4);
 }
 
+/* --- account statistics and daily results (D-15.67) ---------------------- */
+.daily-results {
+  margin-top: var(--space-6);
+}
+
+.daily-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: var(--space-5);
+}
+
+.calendar-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.calendar-month {
+  margin: 0;
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+
+table.calendar {
+  table-layout: fixed;
+  width: 100%;
+  min-width: 420px;
+}
+
+table.calendar th,
+table.calendar td {
+  text-align: start;
+  vertical-align: top;
+}
+
+.calendar-day {
+  height: 4.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-day strong,
+.calendar-day .muted {
+  display: block;
+  font-size: 0.8rem;
+}
+
+.calendar-date {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.calendar-up {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+}
+
+.calendar-down {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+}
+
+.calendar-even {
+  background: color-mix(in srgb, var(--border) 30%, transparent);
+}
+
 /* --- trader's analysis --------------------------------------------------- */
 .stat-grid {
   display: grid;
