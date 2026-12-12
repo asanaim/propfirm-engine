@@ -24,16 +24,41 @@ on:
       - "backoffice/package-lock.json"
       - ".github/workflows/ci.yml"
   schedule:
-    - cron: "17 3 * * 1"  # Mondays: the security job alone, for advisories published since
-  workflow_dispatch:
+    # Mondays: the security job, for advisories published since; and, when
+    # main changed since the last Monday run that passed, the full test run
+    # and the browser pass over every Office screen (D-15.63)
+    - cron: "17 3 * * 1"
+  workflow_dispatch:  # "Run workflow": every job, the browser pass included
 
 concurrency:  # a newer push to the same pull request cancels the older run
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Mondays only: has main changed since the last scheduled run that passed?
+  # (build plan step 7's nightly run, made weekly for the Actions minutes of
+  # D-14.11; D-15.63)
+  changed:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=schedule&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // ""')
+          if [ "$last" = "$GITHUB_SHA" ]; then run=false; else run=true; fi
+          echo "main $GITHUB_SHA, last passed scheduled run ${last:-none}: run=$run"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   test:
-    if: github.event_name != 'schedule'
+    needs: [changed]
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.changed.outputs.run == 'true') }}
     runs-on: ubuntu-24.04
     services:
       valkey:
@@ -133,3 +158,36 @@ jobs:
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$GRYPE" \
             pipridge-runtime:ci --only-fixed --fail-on high
           test "$(docker run --rm pipridge-runtime:ci id -u)" = 10001
+
+  # The browser pass (build plan step 7, D-15.63): the platform as
+  # `docker compose --profile platform up` runs it (synthetic prices,
+  # sandbox payments), the demo data, then every Office screen opened in
+  # Chromium as an owner (backoffice/e2e). Weekly and on "Run workflow",
+  # never on a pull request: it takes about ten minutes.
+  screens:
+    needs: [changed]
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.changed.outputs.run == 'true') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the platform
+        run: docker compose --profile platform up -d --build --wait
+      - name: Demo data
+        run: docker compose --profile platform run --rm demo-seed
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22.23.4"
+          cache: npm
+          cache-dependency-path: backoffice/package-lock.json
+      - name: Playwright and Chromium
+        working-directory: backoffice
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Open every Office screen
+        working-directory: backoffice
+        run: npm run e2e
+      - name: Platform logs
+        if: failure()
+        run: docker compose --profile platform logs --no-color --tail 300

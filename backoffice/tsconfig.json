@@ -28,6 +28,8 @@
   "include": [
     "src",
     "scripts",
+    "e2e",
+    "playwright.config.ts",
     "vite.config.ts",
     "eslint.config.js"
   ]
