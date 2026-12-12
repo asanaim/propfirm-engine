@@ -104,10 +104,17 @@ async function signIn(page: Page): Promise<void> {
   if (left < 5_000) await page.waitForTimeout(left + 500);
   await page.locator("#otp").fill(totp(TOTP_SECRET, Date.now()));
   await page.locator("#kc-login").click();
-  // back at the Office, the sign-in answer redeemed
-  await page.waitForURL((u) => u.origin === OFFICE.origin && u.pathname === "/" && u.hash.startsWith("#/"), {
-    timeout: 30_000,
-  });
+  // back at the Office, the sign-in answer redeemed: the top bar's home
+  // link shows only when signed in (the URL alone can't tell, since a
+  // callback that could not be redeemed also lands on "/")
+  try {
+    await page.getByRole("link", { name: "pipridge Office home" }).waitFor({ timeout: 30_000 });
+  } catch {
+    const text = (await page.locator("body").innerText()).replace(/\s+/g, " ").slice(0, 400);
+    const at = new URL(page.url());
+    const site = at.origin === OFFICE.origin ? "the Office" : "the sign-in server";
+    throw new Error(`not signed in; on ${site} at ${at.pathname}: ${text}`);
+  }
 }
 
 async function open(page: Page, watch: Watch, path: string): Promise<void> {
