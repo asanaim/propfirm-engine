@@ -589,6 +589,24 @@ class ReviewsPolicy:
             raise PolicyError(f"reviews.gap_days: 0 to {MAX_REVIEW_GAP_DAYS}")
 
 
+MAX_UNPAID_REMIND_DAYS = 30  # the longest an unpaid order is reminded of
+
+
+@dataclass(frozen=True, slots=True)
+class UnpaidPolicy:
+    """The unpaid order reminder (build plan section 11, line 5; D-15.61): a
+    portal notice on the home page, no email. `on`: whether it shows.
+    `remind_days`: how long after the order was placed it is shown, 1 to
+    30; past that the order is no longer brought up."""
+
+    on: bool = True
+    remind_days: int = 7
+
+    def __post_init__(self) -> None:
+        if not 1 <= self.remind_days <= MAX_UNPAID_REMIND_DAYS:
+            raise PolicyError(f"unpaid.remind_days: 1 to {MAX_UNPAID_REMIND_DAYS}")
+
+
 @dataclass(frozen=True, slots=True)
 class SourcesPolicy:
     """How an order's channel is read from the visitor's landing (build plan
@@ -899,6 +917,7 @@ class Policy:
     marketing: MarketingPolicy = field(default_factory=MarketingPolicy)
     tracking: TrackingPolicy = field(default_factory=TrackingPolicy)
     reviews: ReviewsPolicy = field(default_factory=ReviewsPolicy)
+    unpaid: UnpaidPolicy = field(default_factory=UnpaidPolicy)
 
     def rule_sets(self) -> tuple[RuleSet, ...]:
         """Each product's stages, in order."""
@@ -1200,6 +1219,7 @@ def parse_policy(data: Mapping[str, Any]) -> Policy:
                 _tracking(root.table("tracking")) if root.has("tracking") else TrackingPolicy()
             ),
             reviews=_reviews(root.table("reviews")) if root.has("reviews") else ReviewsPolicy(),
+            unpaid=_unpaid(root.table("unpaid")) if root.has("unpaid") else UnpaidPolicy(),
         )
     except (TypeError, ValueError) as exc:
         if isinstance(exc, PolicyError):
@@ -1403,6 +1423,12 @@ def _reviews(t: _Table) -> ReviewsPolicy:
         gap_days=t.integer("gap_days"),
         ask_default=t.boolean("ask_default"),
     )
+    t.done()
+    return policy
+
+
+def _unpaid(t: _Table) -> UnpaidPolicy:
+    policy = UnpaidPolicy(on=t.boolean("on"), remind_days=t.integer("remind_days", 1))
     t.done()
     return policy
 

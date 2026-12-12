@@ -1003,6 +1003,17 @@ show_days = 14
 gap_days = 90
 ask_default = true
 
+[unpaid]
+# The unpaid order reminder (plan section 11, line 5; D-15.61): a notice on
+# the portal's home page for the trader's latest order not yet paid, with
+# its payment link or bank transfer instructions; no email. Shown for
+# `remind_days` (1 to 30) after the order was placed, only while the order
+# could still be placed today (its product and size on sale, inside the
+# allocation cap and the one Instant account rule), until it is paid, the
+# trader buys something else or sets it aside with "Not now".
+on = true
+remind_days = 7
+
 [tracking]
 # The consent banner before the portal keeps where a visit came from (owner
 # decision 12 Dec 2026, "Banner, tags and codes"; D-15.58). A visitor from

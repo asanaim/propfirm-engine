@@ -2,7 +2,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { useApi, useMe } from "../api/ApiProvider";
 import type { AccountRecord, LiveAccount, Me, Product } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
-import { Card, Loading, Notice } from "../components/ui";
+import { Button, Card, Loading, Notice } from "../components/ui";
 import { Ridge } from "../components/Ridge";
 import { Terrain } from "../components/Terrain";
 import { formatCents, formatPercent, formatSize } from "../lib/money";
@@ -14,6 +14,8 @@ import { RegisterForm } from "./RegisterForm";
 import { ClosedPage, useSiteStatus } from "../components/SiteStatus";
 import { useSitePath, useT } from "../components/Language";
 import { tk } from "../lib/i18n";
+import { outsideLink, SANDBOX_PAYMENT } from "../lib/links";
+import { ManualPayment } from "./ShopPage";
 
 export function OverviewPage() {
   const t = useT();
@@ -57,10 +59,10 @@ export function OverviewPage() {
 
 type Step = { text: string; href: string; action: string };
 
-/** The one thing to do next, most urgent first. */
+/** The one thing to do next, most urgent first. An order waiting for
+payment is not one: the unpaid order reminder above it brings the trader
+back to that order's own payment (D-15.61). */
 export function nextStep(me: Me, live: Record<string, LiveAccount | undefined>): Step {
-  const pending = me.orders.find((o) => o.status === "pending");
-  if (pending) return { text: `Your ${formatSize(pending.size_cents)} ${pending.product_id} order is waiting for payment.`, href: "/shop", action: tk("Complete payment") };
   const onboarding = me.onboardings.find((o) => ["verification", "verification_declined", "contract", "signature"].includes(o.status));
   if (onboarding) return { text: tk("You passed. Finish your funded onboarding to get your funded account."), href: "/funded", action: tk("Continue onboarding") };
   const passed = me.accounts.find((a) => live[a.acc]?.status === "passed");
@@ -342,6 +344,96 @@ export function ReviewNotice() {
   );
 }
 
+/** An order the trader placed and has not paid (D-15.61), with where to pay
+it: the provider's page, or a method paid by hand. */
+export interface UnpaidOrder {
+  ord: string;
+  product_id: string;
+  size_cents: number;
+  price_cents: number;
+  created_at: number;
+  provider: string;
+  pay_url: string;
+  pay_instructions?: string;
+  pay_reference?: string;
+}
+
+/** The payment link is usable here: the API's own sandbox route, a method
+paid by hand (no link, with instructions), or an https page. */
+function payable(o: UnpaidOrder): boolean {
+  if (SANDBOX_PAYMENT.test(o.pay_url)) return true;
+  if (o.pay_url === "") return typeof o.pay_instructions === "string" && o.pay_instructions !== "";
+  return outsideLink(o.pay_url) !== null;
+}
+
+/** The unpaid order reminder on the home page (plan section 11, line 5;
+D-15.61): shown on the next sign in after an order was placed and not paid,
+no email. It brings the trader back to the same order and its payment; "Not
+now" is recorded, so it is not shown again for that order. */
+export function UnpaidNotice() {
+  const t = useT();
+  const api = useApi();
+  const [order, setOrder] = useState<UnpaidOrder | null>(null);
+  const [paid, setPaid] = useState(false);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.get<{ order: UnpaidOrder | null }>("/me/unpaid-order").then(
+      ({ order: o }) => {
+        if (live && o && payable(o)) setOrder(o);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  if (paid) return <Notice tone="ok">{t("Payment received. Your account opens in a moment under Accounts.")}</Notice>;
+  if (order === null) return null;
+  const notNow = () => {
+    setOrder(null);
+    api.post(`/me/unpaid-order/${order.ord}/not-now`).catch(() => undefined);
+  };
+  const paySandbox = async () => {
+    setFailed(false);
+    try {
+      await api.post(order.pay_url); // sandbox: completes the payment
+      setOrder(null);
+      setPaid(true);
+    } catch {
+      setFailed(true);
+    }
+  };
+  const later = (
+    <button type="button" className="button button-secondary" onClick={notNow}>
+      {t("Not now")}
+    </button>
+  );
+  return (
+    <Notice tone="info">
+      <strong>{t("Your {size} {product} order {ord} is waiting for payment.", { size: formatSize(order.size_cents), product: order.product_id, ord: order.ord })}</strong>
+      {failed && <p>{t("The payment could not be completed. Please try again.")}</p>}
+      {SANDBOX_PAYMENT.test(order.pay_url) ? (
+        <p>
+          <Button onClick={() => void paySandbox()}>{t("Complete payment (sandbox)")}</Button> {later}
+        </p>
+      ) : order.pay_url === "" ? (
+        <>
+          <ManualPayment order={order} />
+          <p>{later}</p>
+        </>
+      ) : (
+        <p>
+          <a className="button button-primary" href={order.pay_url} rel="noopener noreferrer">
+            {t("Go to payment")}
+          </a>{" "}
+          {later}
+        </p>
+      )}
+    </Notice>
+  );
+}
+
 /** The signed-in home: the next thing to do, each account at a glance, the
 next restricted releases. */
 function Home({ me, mfa }: { me: Me; mfa: boolean }) {
@@ -378,6 +470,7 @@ function Home({ me, mfa }: { me: Me; mfa: boolean }) {
       {!mfa && (
         <Notice tone="info">{t("Two-factor authentication is off for this sign-in. {link} before you request a payout.", { link: <Link href="/security">{t("Turn it on")}</Link> })}</Notice>
       )}
+      <UnpaidNotice />
       <ReviewNotice />
       <MarketingNotices />
       <div className="home-grid">

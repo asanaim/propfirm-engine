@@ -290,7 +290,9 @@ class Checkout:
             raise CheckoutError(
                 "payment_unavailable", "payment is not available right now; try again later"
             ) from exc
-        stored = await self._store.set_provider_ref(order.ord, invoice.provider_ref, ts)
+        stored = await self._store.set_provider_ref(
+            order.ord, invoice.provider_ref, ts, invoice.pay_url
+        )
         return stored, invoice.pay_url
 
     @staticmethod
@@ -444,18 +446,46 @@ class Checkout:
                 held.append(order)
         return held
 
+    async def placeable(self, order: OrderRecord, now: int) -> bool:
+        """Whether this unpaid order could be placed again now (D-15.61):
+        its product and size on sale, and, leaving the order itself out of
+        what the trader holds, inside the allocation cap and the one Instant
+        account rule. An order past its unpaid hold no longer keeps room, so
+        paying it later must not take the trader over either limit."""
+        policy = await self._policy.current()
+        if all(p.id != order.product_id for p in policy.products):
+            return False
+        try:
+            await self._check_offer(
+                policy, order.cif, order.product_id, order.size_cents, now, leave_out=order.ord
+            )
+        except CheckoutError:
+            return False
+        return True
+
     async def _check_offer(
-        self, policy: Policy, cif: str, product_id: str, size_cents: int, ts: int
+        self,
+        policy: Policy,
+        cif: str,
+        product_id: str,
+        size_cents: int,
+        ts: int,
+        leave_out: str | None = None,
     ) -> None:
         """Refuse what is not on sale, over the allocation cap, or a second
-        Instant account (review D4)."""
+        Instant account (review D4). `leave_out`: an order of the trader's
+        not counted as held (the order being checked again)."""
         catalogue = policy.catalogue
         product = policy.product(product_id)
         if product.id in catalogue.products_off:
             raise CheckoutError("not_on_sale", f"{product.name} is not on sale")
         if size_cents in catalogue.sizes_off:
             raise CheckoutError("size_off", "this account size is not on sale")
-        held = await self.committed(cif, ts, catalogue.unpaid_hold_hours)
+        held = [
+            o
+            for o in await self.committed(cif, ts, catalogue.unpaid_hold_hours)
+            if o.ord != leave_out
+        ]
         if catalogue.one_instant_funding_per_trader and instant_funding(product):
             for order in held:
                 other = next((p for p in policy.products if p.id == order.product_id), None)

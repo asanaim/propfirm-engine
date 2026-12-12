@@ -106,6 +106,7 @@ from propfirm.customers.support import Support
 from propfirm.customers.transfers import NoPayoutRail, Transfers, WithdrawalRails
 from propfirm.customers.transparency import Transparency
 from propfirm.customers.trials import Trials
+from propfirm.customers.unpaid import UnpaidReminders
 from propfirm.customers.webpush import SandboxPushSender, subject_from
 from propfirm.journal.stream import InputStreamWriter
 from propfirm.newsfeed.alerts import SourceAlerts, SourceStore
@@ -579,6 +580,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         )
         marketing = Marketing(pool, config.customer_schema, settings, config.public_url)
         reviews = ReviewRequests(pool, config.customer_schema, settings)
+        unpaid = UnpaidReminders(pool, config.customer_schema, customers, settings)
         claims = Claims(pool, config.customer_schema)
         support = Support(pool, config.customer_schema, settings, live)
         statements = Statements(pool, config.customer_schema, live, settings)
@@ -754,6 +756,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             newsletter=newsletter,
             marketing=marketing,
             reviews=reviews,
+            unpaid=unpaid,
             erasures=erasures,
             claims=claims,
             proof=Proof(pool, config.customer_schema),

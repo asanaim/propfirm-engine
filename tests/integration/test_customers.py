@@ -73,6 +73,7 @@ from propfirm.customers.support import Support
 from propfirm.customers.terms import terms_of
 from propfirm.customers.transfers import Transfers, WithdrawalRails
 from propfirm.customers.transparency import Transparency
+from propfirm.customers.unpaid import UnpaidReminders
 from propfirm.customers.webpush import SandboxPushSender
 from propfirm.journal.stream import InputStreamWriter
 from propfirm.market.types import PriceUpdate
@@ -162,6 +163,7 @@ class Platform:
     newsletter: Newsletter | None = None  # newsletter campaigns (D-15.2)
     marketing: Marketing | None = None  # marketing messages and choices (D-15.54)
     reviews: ReviewRequests | None = None  # review request after a paid payout (D-15.56)
+    unpaid: UnpaidReminders | None = None  # unpaid order reminder (D-15.61)
     push: Pushes | None = None  # browser notifications (AC12, D-15.42)
     push_sender: SandboxPushSender | None = None  # what push would have sent
     staff_push: StaffPushes | None = None  # the Office's browser notifications (D-15.43)
@@ -348,6 +350,7 @@ async def platform(
     )
     marketing = Marketing(pool, config.customer_schema, settings, "https://pipridge.test")
     reviews = ReviewRequests(pool, config.customer_schema, settings)
+    unpaid = UnpaidReminders(pool, config.customer_schema, store, settings)
     claims = Claims(pool, config.customer_schema)
     support = Support(pool, config.customer_schema, settings, live)
     statements = Statements(pool, config.customer_schema, live, settings)
@@ -420,6 +423,7 @@ async def platform(
         newsletter=newsletter,
         marketing=marketing,
         reviews=reviews,
+        unpaid=unpaid,
         captcha=fake_captcha,
         erasures=erasures,
         claims=claims,
@@ -556,6 +560,7 @@ async def platform(
             newsletter=newsletter,
             marketing=marketing,
             reviews=reviews,
+            unpaid=unpaid,
             push=deps.push,
             push_sender=push_sender,
             staff_push=deps.staff_push,
@@ -745,7 +750,7 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == list(range(1, 52))
+            assert await migrate(conn, schema) == list(range(1, 53))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
