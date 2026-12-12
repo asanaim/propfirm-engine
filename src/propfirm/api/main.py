@@ -78,6 +78,7 @@ from propfirm.customers.notifications import (
     SmtpMailer,
 )
 from propfirm.customers.onboarding_store import OnboardingStore
+from propfirm.customers.partners import Partners
 from propfirm.customers.payout_service import Payouts
 from propfirm.customers.payout_store import PayoutStore
 from propfirm.customers.proof import Proof
@@ -581,6 +582,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         marketing = Marketing(pool, config.customer_schema, settings, config.public_url)
         reviews = ReviewRequests(pool, config.customer_schema, settings)
         unpaid = UnpaidReminders(pool, config.customer_schema, customers, settings)
+        partners = Partners(pool, config.customer_schema)
         claims = Claims(pool, config.customer_schema)
         support = Support(pool, config.customer_schema, settings, live)
         statements = Statements(pool, config.customer_schema, live, settings)
@@ -757,6 +759,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             marketing=marketing,
             reviews=reviews,
             unpaid=unpaid,
+            partners=partners,
             erasures=erasures,
             claims=claims,
             proof=Proof(pool, config.customer_schema),

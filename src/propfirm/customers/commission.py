@@ -35,6 +35,11 @@ payout provider is set up), from request to money sent:
    the CCO id) while cash out is on; its confirmation marks it paid.
 
 Every step is an append-only event; the status is read from the events.
+
+While a partner's commission is stopped (D-15.62, `customers.partners`)
+nothing is spent or cashed out: a spend and a cash out request are refused,
+a cash out is not approved (it may still be denied or cancelled) and an
+approved one is not sent until the commission is resumed.
 """
 
 import json
@@ -48,6 +53,7 @@ import asyncpg
 from propfirm.customers import four_eyes
 from propfirm.customers.four_eyes import Proposal, SameProposer, open_proposal
 from propfirm.customers.notifications import usd
+from propfirm.customers.partners import is_stopped
 from propfirm.customers.providers import PayoutOrder, PayoutProvider, Screener
 from propfirm.customers.referrals import statement_of
 from propfirm.pgschema import Conn
@@ -133,6 +139,7 @@ class Usable:
     spent_cents: int  # paid for challenges, less refunds returned as commission
     cashed_cents: int  # cash outs not denied or cancelled
     usable_cents: int
+    stopped: bool = False  # the partner's commission is stopped (D-15.62)
 
 
 class Identity(Protocol):
@@ -212,7 +219,14 @@ class Commission:
                 list(ENDED),
             )
         )
-        return Usable(available, spent, cashed, usable_of(available, spent, cashed))
+        stopped = await is_stopped(conn, s, cif)
+        return Usable(available, spent, cashed, usable_of(available, spent, cashed), stopped)
+
+    async def _not_stopped(
+        self, conn: Conn, cif: str, message: str = "your commission is stopped; contact support"
+    ) -> None:
+        if await is_stopped(conn, self._s, cif):
+            raise CommissionRefused("stopped", message)
 
     async def usable(self, cif: str, now: int) -> Usable:
         async with self._pool.acquire() as conn:
@@ -232,6 +246,7 @@ class Commission:
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
             await self._lock(conn, cif)
+            await self._not_stopped(conn, cif)
             got = await self._usable(conn, cif, now)
             if got.usable_cents < amount_cents:
                 raise CommissionRefused(
@@ -319,6 +334,7 @@ class Commission:
                 cif,
             ):
                 raise CommissionRefused("pending", "a cash out is already in progress")
+            await self._not_stopped(conn, cif)
             got = await self._usable(conn, cif, now)
             if amount_cents > got.usable_cents:
                 raise CommissionRefused(
@@ -362,6 +378,8 @@ class Commission:
             events = await self._events(conn, cco)
             if cashout_status(e.kind for e in events) != "requested":
                 raise CommissionRefused("not_allowed", f"{cco} is decided already")
+            if approve:
+                await self._not_stopped(conn, row["cif"], "this partner's commission is stopped")
             try:
                 kind, detail = four_eyes.next_event(
                     open_proposal(events), approve, staff, email, reason
@@ -382,6 +400,8 @@ class Commission:
         for found in await self.cashouts(statuses=("approved", "sent")):
             try:
                 if found["status"] == "approved":
+                    if await is_stopped(self._pool, self._s, found["cif"]):
+                        continue  # sent once the commission is resumed (D-15.62)
                     await self._send(found, now)
                 else:
                     await self._confirm(found, now)

@@ -262,3 +262,68 @@ def test_a_partner_cashes_out_commission_after_two_members_of_staff(
             assert (mine["cashed_cents"], mine["usable_cents"]) == (6_000, 5_000)
 
     asyncio.run(with_cashout())
+
+
+def test_a_stopped_partner_cannot_cash_out(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """D-15.62: while a partner's commission is stopped, no cash out is
+    requested, approved or sent; resuming takes two people."""
+
+    async def scenario() -> None:
+        async with platform(
+            database_url,
+            valkey_url,
+            pg_schema,
+            quick(cashout=True),
+            commission_identity=Verified(),
+        ) as p:
+            assert p.commission is not None
+            await p.call("POST", "/me", "ref", ADULT)
+            await earn(p, database_url, "ref", "new", 10_450)
+            await p.call("POST", "/me/wallet", "ref", {"address": USDT})
+            partner = await p.store.cif_by_subject("ref")
+            assert partner is not None
+            why = {"reason": "under review"}
+
+            async def stop() -> None:
+                url = f"/staff/partners/{partner.cif}/stop"
+                done = await p.call("POST", url, "admin-1", why, ADMIN)
+                assert done.json()["stopped"] is True, done.text
+
+            async def resume() -> None:
+                url = f"/staff/partners/{partner.cif}/resume"
+                await p.call("POST", url, "admin-2", why, ADMIN)
+                done = await p.call("POST", url, "admin-3", why, ADMIN)
+                assert done.json()["stopped"] is False, done.text
+
+            ask = "/me/commission/cashouts"
+            await stop()
+            refused = await p.call("POST", ask, "ref", {"amount_cents": 6_000})
+            assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "stopped")
+            await resume()
+            made = await p.call("POST", ask, "ref", {"amount_cents": 6_000})
+            assert made.status_code == 201, made.text
+            cco = made.json()["cco"]
+
+            decide = f"/staff/commission/cashouts/{cco}/decision"
+            yes = {"approve": True, "reason": "checked"}
+            await stop()
+            held = await p.call("POST", decide, "admin-4", yes, ADMIN)
+            assert (held.status_code, held.json()["detail"]["code"]) == (409, "stopped")
+            await resume()
+            await p.call("POST", decide, "admin-4", yes, ADMIN)
+            done = await p.call("POST", decide, "admin-5", yes, ADMIN)
+            assert done.json()["status"] == "approved", done.text
+
+            # approved before the stop: not sent until it is resumed
+            await stop()
+            await p.commission.advance(p.clock())
+            (view,) = (await p.call("GET", "/me/referrals", "ref")).json()["cashouts"]
+            assert view["status"] == "approved"
+            await resume()
+            await p.commission.advance(p.clock())
+            (view,) = (await p.call("GET", "/me/referrals", "ref")).json()["cashouts"]
+            assert view["status"] == "sent"
+
+    asyncio.run(scenario())

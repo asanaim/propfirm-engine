@@ -1740,6 +1740,26 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        53,
+        """
+        -- plan section 11, line 6, D-15.62: a partner's commission stopped by
+        -- one member of staff, resumed by two (one asks, another confirms);
+        -- the state is read from the events in order
+        CREATE TABLE {s}.partner_commission_events (
+            id bigserial PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            kind text NOT NULL CHECK (kind IN ('stopped', 'resume_asked', 'resumed')),
+            by_login text NOT NULL,
+            reason text NOT NULL CHECK (reason <> ''),
+            ts bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.partner_commission_events (cif);
+        CREATE TRIGGER partner_commission_events_append_only BEFORE UPDATE OR DELETE
+            ON {s}.partner_commission_events FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

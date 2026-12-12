@@ -2878,3 +2878,38 @@ who started paying back to it is the cheapest way to recover the sale; a
 portal notice needs no email provider, no consent record and reaches only
 traders who sign in again. A week is a default kept in the policy, and
 "Not now" stops the notice for that order.
+
+D-15.62, partner quality report and commission stop switch (12 Dec 2026;
+build plan section 11, "Partner quality report in the back office:
+refunds, chargebacks, detector hits and payout ratio per partner; a switch
+to stop a partner's commission"). The owner asked for the next open plan
+item, choosing where nothing is decided by profit, cost, sustainability
+and consistency with FTMO.
+- The report (`GET /staff/partners/quality`, read rights) has one line per
+  partner who referred anyone, all time: traders referred and who bought,
+  paid orders and sales (free trials and orders paid with commission left
+  out), refunds approved, chargebacks opened and lost, detector alerts on
+  referred traders, paid payouts to referred traders, commission earned
+  and taken back, an open cohort alarm (D-14.33) and the switch's state.
+- Payout ratio = paid payouts / net sales, where net sales = sales less
+  approved refunds less lost chargebacks; in basis points, rounded down;
+  no ratio when net sales are zero or less. Lines are sorted costliest
+  first (highest ratio), then by sales.
+- The switch (`POST /staff/partners/{cif}/stop` and `/resume`, case rights,
+  a reason each time, never on one's own CIF): one person stops a
+  partner's commission, as the cohort alarm protects at once; resuming
+  takes two people, one asks and a different one confirms, as for clearing
+  a cohort alarm. Each step is one append-only record
+  (`partner_commission_events`, migration 53).
+- While stopped: no commission is earned on a referred trader's first paid
+  order paid in that time, ever (it is not earned later on resume);
+  commission cannot be spent on a challenge or cashed out, a cash out
+  waiting for approval cannot be approved (it can still be denied), and an
+  approved one is not sent until the commission is resumed. Commission
+  already earned is kept; taking it back stays the per-order clawback with
+  two people (D-14.15). The partner sees a notice in the partner area.
+Why: the report reads records that already exist and the switch adds one
+small table, so it costs nothing to run; showing the payout ratio per
+partner finds the partners whose traders cost more than they pay, and a
+stop that one person can apply at once limits the loss, while two people
+to resume keeps one person from restarting commission alone.

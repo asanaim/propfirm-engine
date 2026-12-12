@@ -16,6 +16,9 @@
   no commission for anyone.
 - The partner area (D-15.53) reads `statement_of`: each entry with its
   state, and the totals the trader is shown.
+- A partner whose commission is stopped (D-15.62, `customers.partners`)
+  accrues nothing; a referred customer whose first paid order was paid
+  while the partner was stopped never earns.
 """
 
 import secrets
@@ -25,6 +28,7 @@ from typing import Any
 
 import asyncpg
 
+from propfirm.customers.partners import events_by_partner, stop_state, stopped_at
 from propfirm.pgschema import Conn
 from propfirm.policy import PolicySource
 
@@ -221,6 +225,9 @@ class Referrals:
         )
         made = 0
         share = policy.commission
+        # a partner whose commission is stopped accrues nothing; an order paid
+        # while they were stopped never earns (D-15.62)
+        switches = await events_by_partner(self._pool, s, [r["referrer_cif"] for r in rows])
         for row in rows:
             if row["disputed"]:
                 continue  # refunded or charged back before it accrued (D-14.22)
@@ -228,6 +235,9 @@ class Referrals:
             if amount <= 0:
                 continue  # nothing paid: no commission
             paid_at = row["paid_at"] if row["paid_at"] is not None else now
+            switch = switches.get(row["referrer_cif"], [])
+            if stop_state(switch).stopped or stopped_at(switch, paid_at):
+                continue
             done = await self._pool.fetchval(
                 f"INSERT INTO {s}.referral_entries (referrer_cif, referred_cif, ord, kind, "
                 f"amount_cents, available_at, ts) VALUES ($1, $2, $3, 'accrued', $4, $5, $6) "

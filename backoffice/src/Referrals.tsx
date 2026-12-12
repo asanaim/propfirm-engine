@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Title } from "react-admin";
 import { ApiError } from "./api";
 import { useBackOffice } from "./context";
+import { PartnerQuality } from "./PartnerQuality";
 import { usd } from "./Scaling";
 import { useGet } from "./useGet";
 
@@ -86,6 +87,7 @@ export function ReferralsPage() {
   return (
     <Stack spacing={2.5} sx={{ mt: 2, mb: 4 }}>
       <Title title="Referrals" />
+      <PartnerQuality />
       {message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
       {waiting.length > 0 ? (
         <Card>
