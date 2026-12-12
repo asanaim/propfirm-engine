@@ -16,14 +16,14 @@ const OLD: ApiToken = {
   last_used_day: null,
   state: "active",
 };
-const SECRET = "pip_" + "Z".repeat(43);
+const MADE_TOKEN = "pip_" + "Z".repeat(43);
 
 describe("API tokens on the profile page (D-15.65)", () => {
   it("makes a token, shows it once, and revokes one", async () => {
-    const made: ApiToken = { ...OLD, tok: "TOK00000002", name: "new bot", hint: SECRET.slice(0, 8) };
+    const made: ApiToken = { ...OLD, tok: "TOK00000002", name: "new bot", hint: MADE_TOKEN.slice(0, 8) };
     const fetcher = fakeFetch([
       ["GET", "/me/api-tokens", 200, { ...LIMITS, tokens: [OLD] }],
-      ["POST", "/me/api-tokens", 201, { ...made, token: SECRET }],
+      ["POST", "/me/api-tokens", 201, { ...made, token: MADE_TOKEN }],
       ["POST", "/me/api-tokens/TOK00000001/revoke", 200, { ...OLD, state: "revoked", revoked_at: 1, revoked: true }],
     ]);
     renderWith(<ApiTokensCard />, fakeAuth(), fetcher);
@@ -33,13 +33,13 @@ describe("API tokens on the profile page (D-15.65)", () => {
 
     await userEvent.type(screen.getByLabelText("Token name"), "new bot");
     await userEvent.click(screen.getByRole("button", { name: "Make a token" }));
-    expect(await screen.findByText(SECRET)).toBeInTheDocument();
+    expect(await screen.findByText(MADE_TOKEN)).toBeInTheDocument();
     expect(screen.getByText("Copy your token now. It is not shown again.")).toBeInTheDocument();
     const post = fetcher.mock.calls.find(([url, init]) => init?.method === "POST" && url === "/api/me/api-tokens");
     expect(JSON.parse(post?.[1]?.body as string)).toEqual({ name: "new bot" });
     expect(screen.getByRole("button", { name: "Copy token" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(screen.queryByText(SECRET)).not.toBeInTheDocument(); // gone for good
+    expect(screen.queryByText(MADE_TOKEN)).not.toBeInTheDocument(); // gone for good
 
     expect(screen.getAllByRole("button", { name: "Revoke" })).toHaveLength(2);
     const old = screen.getByText("old bot").closest("li");
