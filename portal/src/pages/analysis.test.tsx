@@ -41,7 +41,7 @@ it("draws each month's figure the trader picks, and each symbol's share of trade
   expect(shown("trades")).toEqual(["3", "1"]);
   expect(shown("win")).toEqual(["66.67 %", "0.00 %"]);
   expect(shown("rr")).toEqual(["1.50", "None"]); // no win in November: no ratio, as the tile
-  expect(rows()[1].querySelector(".an-bar")).toBeNull();
+  expect(rows().at(1)?.querySelector(".an-bar")).toBeNull();
   expect(shown("expectancy")).toEqual(["$13,333.33", "-$10,000.00"]);
   expect(shown("hold")).toEqual(["24.3 h", "45 min"]);
   expect(screen.getByRole("list", { name: "Average holding time by month" })).toBeInTheDocument();
