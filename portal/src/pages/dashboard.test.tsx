@@ -182,7 +182,7 @@ it("shows the account's numbers from the live stream", async () => {
   const prices = within(quotes)
     .getByRole("rowheader", { name: "EUR/USD" })
     .closest("tr");
-  expect(prices).toHaveTextContent("1.096551.09665Open");
+  expect(prices).toHaveTextContent("1.096551.0966510Open"); // bid, ask, spread in points, state
 });
 
 it("warns before the reset when equity is at or below the next floor", () => {

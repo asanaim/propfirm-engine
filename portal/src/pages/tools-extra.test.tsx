@@ -1,8 +1,8 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
-import { ResetPage, SimulatorPage, SymbolsPage } from "./ToolsExtra";
+import { ResetPage, SimulatorPage, SymbolsPage, TICKER_MS } from "./ToolsExtra";
 
 const LIST = [
   { symbol: "EUR/USD", asset_class: "forex", digits: 5, contract_size: 100_000, leverage: "100/1", quote_currency: "USD", pip: "0.0001", pip_name: "pip", commission_percent: "0" },
@@ -16,6 +16,80 @@ it("lists the symbols by class, and finds one by search", async () => {
   expect(screen.queryByRole("rowheader", { name: "BTC/USD" })).toBeNull();
   await userEvent.type(screen.getByLabelText("Search a symbol"), "btc");
   expect(screen.getByRole("rowheader", { name: "BTC/USD" }).closest("tr")).toHaveTextContent("1:3.330.0525 % of the trade");
+});
+
+const MARKET = {
+  source: "twelve_data",
+  attribution: { text: "Data provided by Twelve Data", link: "Twelve Data", url: "https://twelvedata.com/" },
+  symbols: [{ symbol: "EUR/USD", digits: 5 }, { symbol: "BTC/USD", digits: 2 }],
+  intervals: ["1m"],
+};
+const QUOTES = {
+  "EUR/USD": { symbol: "EUR/USD", bid: 109_655, ask: 109_667, mid: 109_661, source_ts: 1, digits: 5, frozen: false, open: true, blocked: false },
+  "BTC/USD": { symbol: "BTC/USD", bid: 8_090_500, ask: 8_090_600, mid: 8_090_550, source_ts: 1, digits: 2, frozen: false, open: true, blocked: true },
+};
+const asked = (fetcher: ReturnType<typeof fakeFetch>, path: string) =>
+  fetcher.mock.calls.filter(([input]) => (input as string).endsWith(path)).length;
+
+it("asks a visitor to sign in for live prices, and fetches none", async () => {
+  const fetcher = fakeFetch([["GET", "/tools/instruments", 200, LIST]]);
+  renderWith(<SymbolsPage />, anon(), fetcher);
+  expect(await screen.findByRole("button", { name: "Sign in to see live prices" })).toBeInTheDocument();
+  expect(screen.queryByRole("table", { name: "Live prices" })).toBeNull();
+  expect(asked(fetcher, "/quotes")).toBe(0);
+  expect(asked(fetcher, "/market")).toBe(0);
+});
+
+it("shows bid, ask and spread of the symbols in view to a signed-in trader", async () => {
+  const fetcher = fakeFetch([
+    ["GET", "/tools/instruments", 200, LIST],
+    ["GET", "/market", 200, MARKET],
+    ["GET", "/quotes", 200, QUOTES],
+  ]);
+  renderWith(<SymbolsPage />, fakeAuth(), fetcher);
+  const ticker = await screen.findByRole("table", { name: "Live prices" });
+  expect(within(ticker).getByRole("rowheader", { name: "EUR/USD" }).closest("tr")).toHaveTextContent("1.096551.096671.2 pipsOpen");
+  expect(within(ticker).queryByRole("rowheader", { name: "BTC/USD" })).toBeNull(); // the forex tab
+  expect(await screen.findByRole("link", { name: "Twelve Data" })).toHaveAttribute("href", "https://twelvedata.com/");
+  await userEvent.type(screen.getByLabelText("Search a symbol"), "btc");
+  expect(within(ticker).getByRole("rowheader", { name: "BTC/USD" }).closest("tr")).toHaveTextContent("80905.0080906.00100 pointsNews window");
+});
+
+it("asks again for the latest prices on its interval, and stops when the page goes", async () => {
+  const every = vi.spyOn(window, "setInterval");
+  const stop = vi.spyOn(window, "clearInterval");
+  try {
+    const fetcher = fakeFetch([
+      ["GET", "/tools/instruments", 200, LIST],
+      ["GET", "/market", 200, MARKET],
+      ["GET", "/quotes", 200, QUOTES],
+    ]);
+    const { unmount } = renderWith(<SymbolsPage />, fakeAuth(), fetcher);
+    await screen.findByRole("table", { name: "Live prices" });
+    const at = every.mock.calls.findIndex(([, ms]) => ms === TICKER_MS);
+    expect(at).toBeGreaterThanOrEqual(0);
+    const first = asked(fetcher, "/quotes");
+    (every.mock.calls[at]?.[0] as () => void)();
+    await waitFor(() => {
+      expect(asked(fetcher, "/quotes")).toBe(first + 1);
+    });
+    expect(asked(fetcher, "/market")).toBe(1); // the source line is read once
+    const id: unknown = every.mock.results[at]?.value;
+    unmount();
+    expect(stop).toHaveBeenCalledWith(id);
+  } finally {
+    every.mockRestore();
+    stop.mockRestore();
+  }
+});
+
+it("says when the live prices could not load", async () => {
+  renderWith(
+    <SymbolsPage />,
+    fakeAuth(),
+    fakeFetch([["GET", "/tools/instruments", 200, LIST], ["GET", "/market", 200, MARKET], ["GET", "/quotes", 503, {}]]),
+  );
+  expect(await screen.findByText("Live prices could not load. Trying again.")).toBeInTheDocument();
 });
 
 it("shows the next reset and the time left", () => {

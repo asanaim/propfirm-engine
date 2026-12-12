@@ -14,6 +14,7 @@ import { PriceChart } from "../components/PriceChart";
 import { Problem } from "../components/Problem";
 import { Button, Card, Loading, Notice, ScrollRegion } from "../components/ui";
 import { formatCents, formatDuration, formatPrice } from "../lib/money";
+import { quoteState, spreadPoints } from "../lib/price";
 import { Link } from "../router";
 import { loadHistory } from "./HistoryPage";
 import { useT } from "../components/Language";
@@ -250,6 +251,7 @@ function Quotes({ quotes, attribution }: { quotes: Record<string, Quote>; attrib
               <th scope="col">{t("Symbol")}</th>
               <th scope="col">{t("Bid")}</th>
               <th scope="col">{t("Ask")}</th>
+              <th scope="col">{t("Spread (points)")}</th>
               <th scope="col">{t("State")}</th>
             </tr>
           </thead>
@@ -259,7 +261,8 @@ function Quotes({ quotes, attribution }: { quotes: Record<string, Quote>; attrib
                 <th scope="row">{q.symbol}</th>
                 <td>{q.bid === null ? "—" : formatPrice(q.bid, q.digits)}</td>
                 <td>{q.ask === null ? "—" : formatPrice(q.ask, q.digits)}</td>
-                <td>{q.open === false ? t("Market closed") : q.frozen ? t("No price") : q.blocked ? t("News window") : t("Open")}</td>
+                <td>{spreadPoints(q) ?? "—"}</td>
+                <td>{t(quoteState(q))}</td>
               </tr>
             ))}
           </tbody>

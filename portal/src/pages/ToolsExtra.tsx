@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApi } from "../api/ApiProvider";
-import { Loading, Notice } from "../components/ui";
+import type { Market, Quote } from "../api/types";
+import { useAuth } from "../auth/AuthProvider";
+import { Attribution } from "../components/Attribution";
+import { Button, Loading, Notice } from "../components/ui";
 import { parse, type ToolInstrument, usd } from "../lib/calculators";
+import { formatPrice } from "../lib/money";
+import { quoteState, spreadInPips, spreadPoints } from "../lib/price";
 import { countdown, nextReset, SIM_LIMITS, simulate } from "../lib/simulator";
 import { Link, usePath } from "../router";
 import { useT } from "../components/Language";
@@ -31,9 +36,116 @@ export function ToolsNav() {
 
 const CLASSES: Record<string, string> = { forex: tk("Forex"), metal: tk("Metals"), oil: tk("Energy"), crypto: tk("Crypto") };
 
+/** How often the live ticker asks for the latest prices (D-15.72). */
+export const TICKER_MS = 2_000;
+
+const UNITS: Record<string, string> = { pip: tk("pips"), point: tk("points") };
+
+/** The spread in the symbol's own unit (pips for forex), or points. */
+function SpreadCell({ quote, spec }: { quote: Quote | undefined; spec: ToolInstrument }) {
+  const t = useT();
+  const points = quote === undefined ? null : spreadPoints(quote);
+  if (points === null) return <td>—</td>;
+  const pips = spreadInPips(points, spec.pip, spec.digits);
+  return <td>{pips === null ? `${String(points)} ${t("points")}` : `${pips} ${t(UNITS[spec.pip_name] ?? "points")}`}</td>;
+}
+
+/** The live ticker (build plan section 9, part A, line 6; D-15.72): bid,
+ask and spread of each symbol shown, as the engine quotes them, asked for
+every TICKER_MS while the page is in view. Signed-in users only: the price
+licence covers display to signed-in users, so a visitor is asked to sign
+in and no price is fetched. */
+export function LiveTicker({ shown }: { shown: ToolInstrument[] }) {
+  const t = useT();
+  const api = useApi();
+  const auth = useAuth();
+  const signedIn = auth.status === "signed_in";
+  const [quotes, setQuotes] = useState<Record<string, Quote> | null>(null);
+  const [market, setMarket] = useState<Market | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!signedIn) return;
+    let alive = true;
+    api.get<Market>("/market").then(
+      (m) => {
+        if (alive) setMarket(m);
+      },
+      () => undefined, // the prices still show; only the source line is missing
+    );
+    const ask = () => {
+      if (document.visibilityState === "hidden") return;
+      api.get<Record<string, Quote>>("/quotes").then(
+        (q) => {
+          if (!alive) return;
+          setQuotes(q);
+          setFailed(false);
+        },
+        () => {
+          if (alive) setFailed(true);
+        },
+      );
+    };
+    ask();
+    const id = window.setInterval(ask, TICKER_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, [api, signedIn]);
+  if (auth.status === "loading") return null;
+  if (!signedIn) {
+    return (
+      <div className="live-ticker">
+        <h2>{t("Live prices")}</h2>
+        <p className="muted">{t("Bid, ask and spread of every symbol show here once you sign in.")}</p>
+        <Button onClick={() => void auth.signIn("/tools/symbols")}>{t("Sign in to see live prices")}</Button>
+      </div>
+    );
+  }
+  return (
+    <div className="live-ticker">
+      <h2>{t("Live prices")}</h2>
+      {failed ? <Notice tone="error">{t("Live prices could not load. Trying again.")}</Notice> : null}
+      {quotes === null && !failed ? <Loading /> : null}
+      {quotes !== null ? (
+        <div className="table-wrap">
+          <table>
+            <caption className="visually-hidden">{t("Live prices")}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("Symbol")}</th>
+                <th scope="col">{t("Bid")}</th>
+                <th scope="col">{t("Ask")}</th>
+                <th scope="col">{t("Spread")}</th>
+                <th scope="col">{t("State")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((i) => {
+                const q = quotes[i.symbol];
+                return (
+                  <tr key={i.symbol}>
+                    <th scope="row">{i.symbol}</th>
+                    <td>{q === undefined || q.bid === null ? "—" : formatPrice(q.bid, q.digits)}</td>
+                    <td>{q === undefined || q.ask === null ? "—" : formatPrice(q.ask, q.digits)}</td>
+                    <SpreadCell quote={q} spec={i} />
+                    <td>{q === undefined ? t("No price") : t(quoteState(q))}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <p className="muted">{t("The prices you trade at, bid and ask as the platform quotes them, updated every 2 seconds.")}</p>
+          <Attribution source={market?.attribution ?? null} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Symbol specifications (public, as FTMO and FundedNext show): what one
-lot is, the pip, leverage and commission. Live prices are on each account
-page once signed in (the price licence is for signed-in users). */
+lot is, the pip, leverage and commission; with the live ticker above them
+for signed-in users (the price licence is for signed-in users). */
 export function SymbolsPage() {
   const t = useT();
   const api = useApi();
@@ -52,7 +164,7 @@ export function SymbolsPage() {
   return (
     <div className="page tools">
       <h1>{t("Symbols")}</h1>
-      <p className="lead">{t("Every symbol you can trade, with what one lot is, the size of a pip and the leverage. Live prices and spreads show on your account page once you sign in.")}</p>
+      <p className="lead">{t("Every symbol you can trade, with what one lot is, the size of a pip and the leverage. Live prices and spreads show here once you sign in.")}</p>
       <ToolsNav />
       {failed ? <Notice tone="error">{t("The symbols could not load. Try again later.")}</Notice> : null}
       {list === null && !failed ? <Loading /> : null}
@@ -68,6 +180,7 @@ export function SymbolsPage() {
             </div>
             <input className="symbol-search" type="search" placeholder={t("Search a symbol (EUR/USD)")} aria-label={t("Search a symbol")} value={query} onChange={(e) => { setQuery(e.target.value); }} />
           </div>
+          <LiveTicker shown={shown} />
           <div className="table-wrap">
             <table>
               <caption className="visually-hidden">{t("Symbol specifications")}</caption>
