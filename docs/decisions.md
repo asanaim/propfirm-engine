@@ -3110,3 +3110,39 @@ FTMO's current page was not checked again here. The figures already exist
 account's journal per balance change and nothing to run. Not built here:
 the other lines of part A (more analysis filters, reports by weekday and
 hour, and the rest).
+
+D-15.68, filters on the trader's analysis (12 Dec 2026; build plan section
+9, part A, line 2, "Analysis filters: date range, product, result, accounts
+left out", step 6). The owner asked for the next open plan item, choosing
+where nothing is decided by profit, cost, sustainability and consistency
+with FTMO.
+- FTMO's own description of its Trader's Analysis (its blog, read 12 Dec
+  2026) names the filters: a date range, the account type, the account
+  status ("successful, unsuccessful, or just the ones you are still
+  trading on") and excluded accounts, combined, all accounts by default.
+  The portal's analysis had the date range and one account; this adds the
+  rest.
+- `GET /me/analysis` takes `product` (a product id), `stage` (s1, s2 or
+  funded: FTMO's account type is its phase, so both are offered), `result`
+  (ongoing, passed or failed) and `exclude` (account numbers, repeated).
+  Filters combine; an account number the trader does not own, named or
+  left out, is refused as unknown. The answer keeps `accounts` (the ones
+  counted) and adds `choices`: every account the trader owns with its
+  product, stage and outcome, so the filters list what there is to pick
+  and do not shrink as they narrow.
+- An account's outcome is read from its own journal: the last of a stage
+  passed (passed), a breach, a void or an expiry (failed), or a
+  reinstatement after a bad price (ongoing again, D-14.4) decides; none of
+  these is ongoing. A funded account trading is ongoing. Nothing is stored.
+- Every account's journal is read once per request, as "all accounts"
+  already did; a single account chosen now reads them all too, to give
+  each its outcome.
+- The portal's analysis page shows product, stage and result selectors
+  beside the dates and a "Leave accounts out" list with each account's
+  product, stage and outcome. New texts are language keys.
+- A portal view only: no rule reads it, no setting, no migration, no price
+  in the answer.
+Why: FTMO offers these filters and a trader compares the accounts they
+passed with the ones they lost; the figures exist, so it costs reads only
+and nothing to run. Not built here: the other lines of part A (monthly
+charts of every figure, reports by weekday and hour, and the rest).

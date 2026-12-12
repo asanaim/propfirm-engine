@@ -2725,6 +2725,22 @@ table.calendar td {
   color: var(--danger);
 }
 
+.an-leave-out {
+  margin-top: var(--space-3);
+}
+
+.an-leave-out summary {
+  cursor: pointer;
+}
+
+.an-leave-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
 .an-chart {
   width: 100%;
   height: 240px;

@@ -6,10 +6,19 @@ import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatCents } from "../lib/money";
 import { useT } from "../components/Language";
 import { Tile } from "../components/StatTile";
+import { productName } from "./TraderPages";
+import { tk } from "../lib/i18n";
+
+type Result = "ongoing" | "passed" | "failed";
+const STAGES: Record<string, string> = { s1: tk("Stage 1"), s2: tk("Stage 2"), funded: tk("Funded") };
+const RESULTS: Record<Result, string> = { ongoing: tk("Still trading"), passed: tk("Passed"), failed: tk("Failed") };
 
 /** GET /me/analysis: figures from the trader's own closed trades. */
 export interface Analysis {
+  /** The accounts counted. */
   accounts: string[];
+  /** Every account the trader owns, for the filters (D-15.68). */
+  choices: { acc: string; product_id: string; stage: string; result: Result }[];
   summary: {
     trades: number;
     wins: number;
@@ -83,6 +92,10 @@ export function AnalysisPage() {
   const [account, setAccount] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [product, setProduct] = useState("");
+  const [stage, setStage] = useState("");
+  const [result, setResult] = useState("");
+  const [left, setLeft] = useState<string[]>([]);
   const [data, setData] = useState<Analysis | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
   const ready = me.status === "ready";
@@ -94,6 +107,10 @@ export function AnalysisPage() {
     const until = day(to);
     if (since !== null) q.set("since", since.toString());
     if (until !== null) q.set("until", (until + 86_400_000).toString()); // the whole last day
+    if (product !== "") q.set("product", product);
+    if (stage !== "") q.set("stage", stage);
+    if (result !== "") q.set("result", result);
+    for (const acc of left) q.append("exclude", acc);
     let live = true;
     api.get<Analysis>(`/me/analysis?${q.toString()}`).then(
       (a) => {
@@ -108,7 +125,7 @@ export function AnalysisPage() {
     return () => {
       live = false;
     };
-  }, [api, ready, account, from, to]);
+  }, [api, ready, account, from, to, product, stage, result, left]);
   if (me.status === "loading") return <Loading />;
   if (me.status === "anonymous") {
     return (
@@ -121,6 +138,8 @@ export function AnalysisPage() {
   if (me.status === "unregistered") return <Notice tone="info">{t("Create your trader profile first.")}</Notice>;
   if (me.status === "error") return <Notice tone="error">{me.error}</Notice>;
   const s = data?.summary;
+  const choices = data?.choices ?? [];
+  const products = [...new Set(choices.map((c) => c.product_id))].sort();
   return (
     <div className="page analysis">
       <h1>Trader&apos;s analysis</h1>
@@ -131,8 +150,8 @@ export function AnalysisPage() {
             <span>{t("Account")}</span>
             <select value={account} onChange={(e) => { setAccount(e.target.value); }}>
               <option value="">{t("All accounts")}</option>
-              {(data?.accounts ?? []).map((a) => (
-                <option key={a}>{a}</option>
+              {choices.map((c) => (
+                <option key={c.acc}>{c.acc}</option>
               ))}
             </select>
           </label>
@@ -144,7 +163,56 @@ export function AnalysisPage() {
             <span>{t("To")}</span>
             <input type="date" value={to} onChange={(e) => { setTo(e.target.value); }} />
           </label>
+          <label className="field">
+            <span>{t("Product")}</span>
+            <select value={product} onChange={(e) => { setProduct(e.target.value); }}>
+              <option value="">{t("All products")}</option>
+              {products.map((p) => (
+                <option key={p} value={p}>{t(productName(p))}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>{t("Stage")}</span>
+            <select value={stage} onChange={(e) => { setStage(e.target.value); }}>
+              <option value="">{t("All stages")}</option>
+              {Object.entries(STAGES).map(([k, v]) => (
+                <option key={k} value={k}>{t(v)}</option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            <span>{t("Result")}</span>
+            <select value={result} onChange={(e) => { setResult(e.target.value); }}>
+              <option value="">{t("All results")}</option>
+              {Object.entries(RESULTS).map(([k, v]) => (
+                <option key={k} value={k}>{t(v)}</option>
+              ))}
+            </select>
+          </label>
         </div>
+        {choices.length > 1 ? (
+          <details className="an-leave-out">
+            <summary>{left.length === 0 ? t("Leave accounts out") : t("Accounts left out: {count}", { count: left.length.toString() })}</summary>
+            <ul className="an-leave-list">
+              {choices.map((c) => (
+                <li key={c.acc}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={left.includes(c.acc)}
+                      onChange={(e) => {
+                        const on = e.target.checked;
+                        setLeft((was) => (on ? [...was, c.acc].sort() : was.filter((x) => x !== c.acc)));
+                      }}
+                    />{" "}
+                    {c.acc} <span className="muted small">{t(productName(c.product_id))}, {t(STAGES[c.stage] ?? c.stage)}, {t(RESULTS[c.result])}</span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
       </Card>
       {failed !== null ? <Problem error={failed} /> : null}
       {data === null && failed === null ? <Loading /> : null}
