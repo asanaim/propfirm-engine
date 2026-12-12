@@ -24,7 +24,7 @@ from propfirm.market.guards import GuardConfig
 from propfirm.market.spread import NewsWindow
 from propfirm.rules.products import RuleSet
 from propfirm.rules.supervisor import RuleSupervisor
-from propfirm.trading.engine import TradingEngine
+from propfirm.trading.engine import OwnVenue
 from propfirm.trading.instruments import InstrumentSpec
 
 
@@ -69,7 +69,7 @@ def build(setup: EngineSetup) -> tuple[RuleSupervisor, Ledger]:
     if setup.tzdata_version != installed:
         raise SetupError(f"setup needs tzdata {setup.tzdata_version}, installed {installed}")
     ledger = Ledger()
-    engine = TradingEngine(
+    engine = OwnVenue(
         {i.name: i for i in setup.instruments},
         ledger,
         config_version=setup.config_version,

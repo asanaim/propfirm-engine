@@ -630,6 +630,19 @@ snapshots together.
 
 See `src/propfirm/journal/`.
 
+## Trading venue
+
+The rules supervisor, the journal and the services reach the place where
+trades execute through one interface, `Venue` in
+`src/propfirm/trading/venue.py` (build plan step 9, D-15.66). The only
+venue is `OwnVenue`, the simulated order engine (`venue_kind` "own"),
+and every journal replays on it unchanged. A buyer who executes on a real
+market or a platform adds an adapter that keeps the interface and its
+contract (inputs carry their own time, money moves through the ledger,
+external fills are journaled as inputs); none is built until a buyer
+commits (D-13.11, D-13.12). `tests/test_venue.py` checks that the
+supervisor needs nothing beyond the interface.
+
 ## Customer and order records
 
 Every step of an order is an event in `order_events`, oldest first:

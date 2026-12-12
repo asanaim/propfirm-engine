@@ -3036,3 +3036,39 @@ per token, lets traders build their own journals and dashboards on their
 own figures, and keeps price data and every write out of reach. Whether
 FTMO offers traders such an API was not checked; reading only, the API
 gives nothing the client area does not already show.
+
+D-15.66, the venue interface (12 Dec 2026; build plan step 9, line 1,
+"Venue interface: today's engine becomes `OwnVenue`; every replay test
+passes unchanged"; D-13.11 and D-13.12 said a venue interface is built in
+step 9 and no adapter until a buyer commits). The owner asked for the next
+open plan item, choosing where nothing is decided by profit, cost,
+sustainability and consistency with FTMO.
+- `Venue` (`propfirm.trading.venue`) lists everything the rules
+  supervisor, the journal and the services use from the place where trades
+  execute: accounts and their rule-set switches, prices and time, orders
+  and positions, the rules hooks (`close_all`, `lock_account`), money
+  outside trading (payouts, corrections, allocations), queries and the
+  snapshot. The supervisor takes a `Venue`, not the engine class.
+- The order engine is renamed `OwnVenue` (`venue_kind` "own").
+  `TradingEngine` stays as an alias, so no test and no journal changes:
+  the journal setup, its fingerprint and every recorded event are as
+  before. No migration, no setting, no API change.
+- The type checker proves `OwnVenue` keeps the interface. A test runs
+  seeded rule sessions (breaches, the news block, a voided account) through
+  a wrapper that offers only the interface's members and gets the same
+  events and ledger as the engine itself; another test fails when the
+  engine gains a public member that is not in the interface, so the
+  boundary is decided each time.
+- The contract an adapter keeps is written in the module: inputs carry
+  their own time, refusals are events, money moves through the ledger in
+  cents, the rules hooks act through freezes and blocks, and fills that
+  come from outside are recorded as journal inputs so a replay reads them
+  instead of asking the market again.
+- Not built: any adapter, the broker feed connector (line 2), a platform
+  adapter (line 3), mirroring hooks for class A traders (line 4). The
+  snapshot is still `EngineState`; an adapter whose state differs changes
+  that signature and the journal's snapshot together.
+Why: a buyer who wants live execution or a platform (Q1: the platform is
+sold or licensed) needs a seam to plug into, and drawing it now adds no running cost and
+changes no behaviour. Which platforms FTMO offers today was not checked;
+the interface keeps every platform option of D-13.12 open.

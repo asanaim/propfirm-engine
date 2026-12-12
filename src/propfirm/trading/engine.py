@@ -1,5 +1,10 @@
 """The order engine: prices, orders, positions, fills, margin and P&L.
 
+The engine is the platform's own venue (`OwnVenue`, kind `own`): it keeps
+the interface in `propfirm.trading.venue`, which the rules supervisor and
+the journal use, so a buyer can add a venue that executes elsewhere.
+`TradingEngine` is its earlier name, kept as an alias.
+
 Every input carries its own time; the engine never reads a clock, so the same
 inputs always give the same events and ledger (deterministic replay). Engine
 time is the latest input time seen.
@@ -148,6 +153,7 @@ from propfirm.trading.orders import (
 )
 from propfirm.trading.risk import NO_LIMITS, RiskLimits, limited_cap
 from propfirm.trading.swaps import YEAR_DAYS
+from propfirm.trading.venue import OWN
 
 FIRM_CAPITAL = "firm:capital"
 FIRM_TRADING_PNL = "firm:trading_pnl"
@@ -220,7 +226,10 @@ class _NoRate(Exception):
     """A conversion rate symbol has no applied price yet."""
 
 
-class TradingEngine:
+class OwnVenue:
+    """The simulated venue: orders fill against the feed prices by the rules
+    above. It keeps the `propfirm.trading.venue.Venue` interface."""
+
     def __init__(
         self,
         instruments: Mapping[str, InstrumentSpec],
@@ -876,6 +885,10 @@ class TradingEngine:
         return events
 
     # --- queries ------------------------------------------------------------
+
+    @property
+    def venue_kind(self) -> str:
+        return OWN
 
     @property
     def now(self) -> int:
@@ -1692,6 +1705,11 @@ class TradingEngine:
             raise _NoRate(symbol)
         rate = Fraction(quote.mid, 10 ** self._instruments[symbol].digits)
         return amount * rate if multiply else amount / rate
+
+
+# The engine's name before the venue interface (build plan step 9): kept so
+# code and tests written against it run unchanged.
+TradingEngine = OwnVenue
 
 
 def _guard_event(change: GuardChange) -> SymbolFrozen | SymbolResumed:
