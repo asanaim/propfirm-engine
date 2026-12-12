@@ -1,6 +1,7 @@
 """A signed in trader's own settings, statements, analysis and messages."""
 
 from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import FastAPI, HTTPException, Query
 
@@ -28,6 +29,9 @@ from propfirm.customers import webpush
 from propfirm.customers.pricing import price
 from propfirm.customers.push import PushRefused
 from propfirm.policy import percent_text
+
+# An IANA time zone name as a browser gives it: no dots, so never a path.
+ZONE_NAME = r"^[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)*$"
 
 
 def register(app: FastAPI) -> None:
@@ -124,13 +128,21 @@ def register(app: FastAPI) -> None:
         stage: Literal["s1", "s2", "funded"] | None = None,
         result: Literal["ongoing", "passed", "failed"] | None = None,
         exclude: Annotated[list[str] | None, Query()] = None,
+        tz: Annotated[str, Query(pattern=ZONE_NAME, max_length=64)] = "UTC",
     ) -> dict[str, Any]:
         """Trader's analysis: figures from the trader's own closed trades in
         [since, until) (ms UTC), over all their accounts or one, narrowed by
         product, stage and outcome (ongoing, passed, failed), less the
         accounts in `exclude` (D-15.68). `choices` lists every account the
         trader owns with its product, stage and outcome; `accounts` the ones
-        counted."""
+        counted. `reports` groups the trades by the weekday and hour of their
+        open in `tz` (an IANA time zone, UTC by default), by side, holding
+        time and lot size (D-15.70); a well formed zone this server does not
+        know is read as UTC, and `reports.zone` names the zone used."""
+        try:
+            ZoneInfo(tz)
+        except ValueError, ZoneInfoNotFoundError:
+            tz = "UTC"  # a browser's zone newer than our tzdata: say so, not fail
         cif = await _cif(deps, me)
         records = await deps.customers.accounts_for(cif.cif) if deps.customers else []
         owned = {a.acc for a in records}
@@ -165,7 +177,7 @@ def register(app: FastAPI) -> None:
         return {
             "accounts": counted,
             "choices": choices,
-            **analyse(trades_from(events), since, until),
+            **analyse(trades_from(events), since, until, tz),
         }
 
     @app.get("/me/retakes")

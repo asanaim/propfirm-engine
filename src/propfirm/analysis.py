@@ -9,7 +9,9 @@ its net result exactly; the last close takes any remainder of the split).
 
 Money stays in integer cents. Ratios (win rate, reward to risk, profit
 factor, Sharpe) are Decimals rounded half-even to two places, returned as
-strings. Months are UTC calendar months. Same events in, same figures out.
+strings. Months are UTC calendar months. The weekday and hour reports read
+a trade's open in the time zone asked for (the trader's own, sent by the
+portal; UTC by default). Same events and zone in, same figures out.
 """
 
 import statistics
@@ -19,6 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any
+from zoneinfo import ZoneInfo
 
 TWO = Decimal("0.01")
 
@@ -33,6 +36,7 @@ class Trade:
     volume: int
     result_cents: int  # realized profit less its share of the commission
     reason: str = "client"  # why it closed (CloseReason value)
+    side: str = ""  # buy or sell, from the close; "" where an event lacks it
 
 
 def _ratio(num: int, den: int) -> str | None:
@@ -87,6 +91,7 @@ def trades_from(events: Iterable[Mapping[str, Any]]) -> list[Trade]:
                 volume=int(e["volume"]),
                 result_cents=int(e["pnl_cents"]) - share,
                 reason=str(e.get("reason", "client")),
+                side=str(e.get("side", "")),
             )
         )
     return out
@@ -147,8 +152,97 @@ def summary(trades: list[Trade]) -> dict[str, Any]:
     }
 
 
-def analyse(trades: Iterable[Trade], since: int = 0, until: int | None = None) -> dict[str, Any]:
-    """The figures for the trades closed in [since, until)."""
+# The bands of the holding time report, in seconds from the open of a
+# position to the close of each part: [from, to), the last open-ended. The
+# first is under one minute, the short-hold measure's default (D-13.8).
+HOLD_BANDS: tuple[tuple[int, int | None], ...] = (
+    (0, 60),
+    (60, 900),
+    (900, 3_600),
+    (3_600, 14_400),
+    (14_400, 86_400),
+    (86_400, 604_800),
+    (604_800, None),
+)
+# The bands of the lot size report, in hundredths of a lot of the part
+# closed: [from, to), the last open-ended.
+LOT_BANDS: tuple[tuple[int, int | None], ...] = (
+    (1, 10),
+    (10, 50),
+    (50, 100),
+    (100, 500),
+    (500, 1_000),
+    (1_000, None),
+)
+SIDES = ("buy", "sell")
+
+
+def _band(value: int, bands: tuple[tuple[int, int | None], ...]) -> int | None:
+    """The index of the band [from, to) that holds `value`; None below the first."""
+    for i, (lo, hi) in enumerate(bands):
+        if value >= lo and (hi is None or value < hi):
+            return i
+    return None
+
+
+def _figures(ts: list[Trade]) -> dict[str, Any]:
+    """One report row's figures: trades, wins, win rate, result, expectancy."""
+    s = summary(ts)
+    return {
+        "trades": s["trades"],
+        "wins": s["wins"],
+        "win_rate_percent": s["win_rate_percent"],
+        "net_cents": s["net_cents"],
+        "expectancy_cents": s["expectancy_cents"],
+    }
+
+
+def reports(trades: list[Trade], zone: str = "UTC") -> dict[str, Any]:
+    """The trades grouped by the weekday and hour of their open (in `zone`,
+    an IANA name), by side, by holding time and by lot size (plan 9 A line 4,
+    D-15.70). Each list holds its groups with trades only, in their own
+    order: weekdays Monday (1) to Sunday (7), hours 0 to 23, buy then sell,
+    the bands from the shortest and smallest. A trade whose event names no
+    side is left out of the side report only."""
+    tz = ZoneInfo(zone)
+    weekday: dict[int, list[Trade]] = defaultdict(list)
+    hour: dict[int, list[Trade]] = defaultdict(list)
+    side: dict[str, list[Trade]] = defaultdict(list)
+    held: dict[int, list[Trade]] = defaultdict(list)
+    lots: dict[int, list[Trade]] = defaultdict(list)
+    for t in trades:
+        local = datetime.fromtimestamp(t.opened / 1000, tz)
+        weekday[local.isoweekday()].append(t)
+        hour[local.hour].append(t)
+        if t.side in SIDES:
+            side[t.side].append(t)
+        h = _band((t.closed - t.opened) // 1000, HOLD_BANDS)
+        if h is not None:
+            held[h].append(t)
+        v = _band(t.volume, LOT_BANDS)
+        if v is not None:
+            lots[v].append(t)
+    return {
+        "zone": zone,
+        "weekday": [{"weekday": d, **_figures(weekday[d])} for d in sorted(weekday)],
+        "hour": [{"hour": h, **_figures(hour[h])} for h in sorted(hour)],
+        "side": [{"side": s, **_figures(side[s])} for s in SIDES if s in side],
+        "hold": [
+            {"from_seconds": HOLD_BANDS[i][0], "to_seconds": HOLD_BANDS[i][1], **_figures(held[i])}
+            for i in sorted(held)
+        ],
+        "lots": [
+            {"from_lots": LOT_BANDS[i][0], "to_lots": LOT_BANDS[i][1], **_figures(lots[i])}
+            for i in sorted(lots)
+        ],
+    }
+
+
+def analyse(
+    trades: Iterable[Trade], since: int = 0, until: int | None = None, zone: str = "UTC"
+) -> dict[str, Any]:
+    """The figures for the trades closed in [since, until); the weekday and
+    hour reports in `zone`."""
     chosen = sorted(
         (t for t in trades if t.closed >= since and (until is None or t.closed < until)),
         key=lambda t: (t.closed, t.position_id),
@@ -198,6 +292,7 @@ def analyse(trades: Iterable[Trade], since: int = 0, until: int | None = None) -
         "cumulative": cumulative,
         "symbols": symbols,
         "months": months,
+        "reports": reports(chosen, zone),
     }
 
 

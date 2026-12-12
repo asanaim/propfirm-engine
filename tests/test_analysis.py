@@ -21,10 +21,11 @@ def opened(pid: str, ts: int, volume: int = 100, acc: str = "ACC00000001") -> di
 
 
 def closed(pid: str, ts: int, pnl: int, *, volume: int = 100, remaining: int = 0,
-           symbol: str = "EUR/USD", acc: str = "ACC00000001") -> dict[str, Any]:  # fmt: skip
+           symbol: str = "EUR/USD", acc: str = "ACC00000001",
+           side: str = "buy") -> dict[str, Any]:  # fmt: skip
     return {"type": "PositionClosed", "position_id": pid, "close_id": f"{pid}-{ts}", "ts": ts,
             "pnl_cents": pnl, "volume": volume, "remaining_volume": remaining,
-            "symbol": symbol, "account_id": acc}  # fmt: skip
+            "symbol": symbol, "account_id": acc, "side": side}  # fmt: skip
 
 
 def fee(pid: str, cents: int) -> dict[str, Any]:
@@ -118,6 +119,86 @@ def test_no_trades_and_a_date_range() -> None:
     trades = [Trade("A", str(i), "EUR/USD", T0, T0 + i * DAY, 1, 100) for i in range(5)]
     assert analyse(trades, since=T0 + DAY, until=T0 + 3 * DAY)["summary"]["trades"] == 2
     assert analyse(trades, since=T0)["summary"]["profit_factor"] is None  # no losses
+
+
+MIN = 60_000
+HOUR = 3_600_000
+# T0 is Saturday 3 Oct 2026, 04:00 UTC.
+
+
+def test_the_reports_group_the_trades_by_open_side_hold_and_lots() -> None:
+    # Plan 9 A line 4 (D-15.70): weekday and hour of the open, side, holding
+    # time and lot size; only groups with trades, in their own order.
+    mon = T0 + 2 * DAY
+    trades = [
+        Trade("A", "1", "EUR/USD", T0, T0 + 30_000, 5, 1_000, side="buy"),  # Sat 04h, 30 s
+        Trade("A", "2", "EUR/USD", T0, T0 + 59_999, 10, -400, side="sell"),  # 59.999 s
+        Trade("A", "3", "EUR/USD", mon, mon + MIN, 100, 600, side="buy"),  # Mon 04h, 1 min
+        Trade(
+            "A",
+            "4",
+            "EUR/USD",
+            mon + 13 * HOUR,
+            mon + 13 * HOUR + 7 * DAY,
+            1_000,
+            -200,
+            side="sell",
+        ),  # Mon 17h, exactly 7 days
+    ]
+    r = analyse(trades)["reports"]
+    assert r["zone"] == "UTC"
+    assert r["weekday"] == [
+        {"weekday": 1, "trades": 2, "wins": 1, "win_rate_percent": "50.00", "net_cents": 400,
+         "expectancy_cents": 200},
+        {"weekday": 6, "trades": 2, "wins": 1, "win_rate_percent": "50.00", "net_cents": 600,
+         "expectancy_cents": 300},
+    ]  # fmt: skip
+    assert [(h["hour"], h["trades"], h["net_cents"]) for h in r["hour"]] == [
+        (4, 3, 1_200),
+        (17, 1, -200),
+    ]
+    assert [(s["side"], s["trades"], s["net_cents"]) for s in r["side"]] == [
+        ("buy", 2, 1_600),
+        ("sell", 2, -600),
+    ]
+    assert [(h["from_seconds"], h["to_seconds"], h["trades"]) for h in r["hold"]] == [
+        (0, 60, 2),
+        (60, 900, 1),
+        (604_800, None, 1),
+    ]
+    assert [(v["from_lots"], v["to_lots"], v["trades"]) for v in r["lots"]] == [
+        (1, 10, 1),
+        (10, 50, 1),
+        (100, 500, 1),
+        (1_000, None, 1),
+    ]
+
+
+def test_the_weekday_and_hour_follow_the_time_zone_asked() -> None:
+    # Saturday 01:00 UTC is Friday 21:00 in New York (EDT) and Saturday 07:00
+    # in Dhaka; the bands and sides do not move.
+    at = T0 - 3 * HOUR
+    t = [Trade("A", "1", "EUR/USD", at, at + HOUR, 100, 500, side="buy")]
+    utc, ny = analyse(t)["reports"], analyse(t, zone="America/New_York")["reports"]
+    dhaka = analyse(t, zone="Asia/Dhaka")["reports"]
+    assert (utc["weekday"][0]["weekday"], utc["hour"][0]["hour"]) == (6, 1)
+    assert (ny["weekday"][0]["weekday"], ny["hour"][0]["hour"]) == (5, 21)
+    assert (dhaka["weekday"][0]["weekday"], dhaka["hour"][0]["hour"]) == (6, 7)
+    assert ny["zone"] == "America/New_York"
+    assert (ny["side"], ny["hold"], ny["lots"]) == (utc["side"], utc["hold"], utc["lots"])
+
+
+def test_a_trade_with_no_side_is_left_out_of_the_side_report_only() -> None:
+    t = [Trade("A", "1", "EUR/USD", T0, T0 + HOUR, 100, 500)]
+    r = analyse(t)["reports"]
+    assert r["side"] == [] and r["weekday"][0]["trades"] == 1 and r["hold"][0]["trades"] == 1
+    empty = analyse([])["reports"]
+    assert [empty[k] for k in ("weekday", "hour", "side", "hold", "lots")] == [[]] * 5
+
+
+def test_the_side_comes_from_the_close() -> None:
+    events = [opened("P1", T0), closed("P1", T0 + MIN, 100, side="sell")]
+    assert [t.side for t in trades_from(events)] == ["sell"]
 
 
 class History:
@@ -270,3 +351,13 @@ def test_another_traders_account_cannot_be_named_or_left_out() -> None:
     assert ask("/me/analysis?result=won").status_code == 422
     assert ask("/me/analysis?stage=s3").status_code == 422
     assert ask("/me/analysis?product=Lite%20X").status_code == 422
+
+
+def test_the_time_zone_is_checked_and_used() -> None:
+    body = ask("/me/analysis?tz=America/New_York").json()
+    assert body["reports"]["zone"] == "America/New_York"
+    assert ask("/me/analysis").json()["reports"]["zone"] == "UTC"
+    # well formed but unknown here: read as UTC, and the answer says so
+    assert ask("/me/analysis?tz=Mars/Olympus").json()["reports"]["zone"] == "UTC"
+    for bad in ("../etc/passwd", "Europe/..", "/etc", "x" * 65, ""):
+        assert ask(f"/me/analysis?tz={bad}").status_code == 422, bad

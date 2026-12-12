@@ -7514,7 +7514,7 @@
   },
   "/me/analysis": {
    "get": {
-    "description": "Trader's analysis: figures from the trader's own closed trades in\n[since, until) (ms UTC), over all their accounts or one, narrowed by\nproduct, stage and outcome (ongoing, passed, failed), less the\naccounts in `exclude` (D-15.68). `choices` lists every account the\ntrader owns with its product, stage and outcome; `accounts` the ones\ncounted.",
+    "description": "Trader's analysis: figures from the trader's own closed trades in\n[since, until) (ms UTC), over all their accounts or one, narrowed by\nproduct, stage and outcome (ongoing, passed, failed), less the\naccounts in `exclude` (D-15.68). `choices` lists every account the\ntrader owns with its product, stage and outcome; `accounts` the ones\ncounted. `reports` groups the trades by the weekday and hour of their\nopen in `tz` (an IANA time zone, UTC by default), by side, holding\ntime and lot size (D-15.70); a well formed zone this server does not\nknow is read as UTC, and `reports.zone` names the zone used.",
     "operationId": "my_analysis_me_analysis_get",
     "parameters": [
      {
@@ -7638,6 +7638,18 @@
         }
        ],
        "title": "Exclude"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tz",
+      "required": false,
+      "schema": {
+       "default": "UTC",
+       "maxLength": 64,
+       "pattern": "^[A-Za-z0-9_+\\-]+(/[A-Za-z0-9_+\\-]+)*$",
+       "title": "Tz",
+       "type": "string"
       }
      },
      {
