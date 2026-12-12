@@ -11,7 +11,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | --- | --- | --- |
 | `engine` | 7 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
-| `customers` | 84 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
+| `customers` | 87 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
@@ -575,6 +575,73 @@ Constraints:
 - check: `CHECK ((reason <> ''::text))`
 
 Triggers: `cohort_clears_append_only`, `cohort_clears_no_truncate`.
+
+### `customers.commission_cashout_events`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `cco` | text | no |  |
+| `kind` | text | no |  |
+| `ts` | bigint | no |  |
+| `detail` | jsonb | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- foreign key: `FOREIGN KEY (cco) REFERENCES customers.commission_cashouts(cco)`
+- check: `CHECK ((kind = ANY (ARRAY['requested'::text, 'proposed'::text, 'proposal_rejected'::text, 'approved'::text, 'denied'::text, 'cancelled'::text, 'sent'::text, 'send_failed'::text, 'paid'::text])))`
+
+Indexes:
+
+- `INDEX ON customers.commission_cashout_events USING btree (cco, id)`
+
+Triggers: `commission_cashout_events_append_only`, `commission_cashout_events_no_truncate`.
+
+### `customers.commission_cashouts`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `cco` | text | no |  |
+| `cif` | text | no |  |
+| `wal` | text | no |  |
+| `amount_cents` | bigint | no |  |
+| `requested_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (cco)`
+- foreign key: `FOREIGN KEY (cif) REFERENCES customers.cif(cif)`
+- foreign key: `FOREIGN KEY (wal) REFERENCES customers.wallets(wal)`
+- check: `CHECK ((amount_cents > 0))`
+
+Indexes:
+
+- `INDEX ON customers.commission_cashouts USING btree (cif)`
+
+Triggers: `commission_cashouts_append_only`, `commission_cashouts_no_truncate`.
+
+### `customers.commission_spends`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `ord` | text | no |  |
+| `cif` | text | no |  |
+| `amount_cents` | bigint | no |  |
+| `ts` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (ord)`
+- foreign key: `FOREIGN KEY (cif) REFERENCES customers.cif(cif)`
+- foreign key: `FOREIGN KEY (ord) REFERENCES customers.orders(ord)`
+- check: `CHECK ((amount_cents > 0))`
+
+Indexes:
+
+- `INDEX ON customers.commission_spends USING btree (cif)`
+
+Triggers: `commission_spends_append_only`, `commission_spends_no_truncate`.
 
 ### `customers.contracts`
 

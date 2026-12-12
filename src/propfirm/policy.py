@@ -238,12 +238,21 @@ class ReferralsPolicy:
     registration, earns `commission` of what that customer pays for their
     first paid account, available after `holdback_days`. Nobody resident
     in `refused_countries` refers or is referred (C8). Off when the policy
-    file has no [referrals]."""
+    file has no [referrals].
+
+    Using what is available (D-15.59), kept in dollars with no expiry:
+    `spend` lets the partner pay the whole price of a challenge with it;
+    `cashout` lets them ask for it in USDT from `cashout_min_cents`, after
+    an identity and sanctions check, sent once two members of staff agree.
+    Cash out stays off until the USDT payout provider is set up."""
 
     on: bool = False
     commission: Fraction = Fraction(1, 10)
     holdback_days: int = 30
     refused_countries: frozenset[str] = frozenset({"BD", "IN"})
+    spend: bool = False
+    cashout: bool = False
+    cashout_min_cents: int = 5_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -1202,6 +1211,11 @@ def _referrals(t: _Table) -> ReferralsPolicy:
         refused_countries=parse_countries(
             t.texts("refused_countries"), t.name("refused_countries")
         ),
+        spend=t.optional_boolean("spend", False),
+        cashout=t.optional_boolean("cashout", False),
+        cashout_min_cents=t.integer("cashout_min_cents", 100)
+        if t.has("cashout_min_cents")
+        else 5_000,
     )
     t.done()
     if not 0 < policy.commission <= COMMISSION_CEILING:

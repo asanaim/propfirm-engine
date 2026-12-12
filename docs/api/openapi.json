@@ -304,6 +304,21 @@
     "title": "CaseDecisionBody",
     "type": "object"
    },
+   "CashoutBody": {
+    "additionalProperties": false,
+    "description": "A partner's commission cash out in USDT (D-15.59), in cents.",
+    "properties": {
+     "amount_cents": {
+      "title": "Amount Cents",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "amount_cents"
+    ],
+    "title": "CashoutBody",
+    "type": "object"
+   },
    "ChargebackBody": {
     "additionalProperties": false,
     "description": "A chargeback the processor reported (D-14.22).",
@@ -1858,6 +1873,11 @@
        }
       ],
       "title": "Code"
+     },
+     "commission": {
+      "default": false,
+      "title": "Commission",
+      "type": "boolean"
      },
      "landing": {
       "anyOf": [
@@ -7434,6 +7454,123 @@
     "summary": "My Analysis"
    }
   },
+  "/me/commission/cashouts": {
+   "post": {
+    "description": "Cash out usable commission in USDT to the payout wallet (D-15.59):\nMFA as for payouts; identity and sanctions checks first; two members\nof staff decide.",
+    "operationId": "request_cashout_me_commission_cashouts_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CashoutBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Request Cashout Me Commission Cashouts Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Request Cashout"
+   }
+  },
+  "/me/commission/cashouts/{cco}/cancel": {
+   "post": {
+    "operationId": "cancel_cashout_me_commission_cashouts__cco__cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cco",
+      "required": true,
+      "schema": {
+       "pattern": "^CCO[0-9]{8}$",
+       "title": "Cco",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Cancel Cashout Me Commission Cashouts  Cco  Cancel Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel Cashout"
+   }
+  },
   "/me/documents": {
    "get": {
     "description": "The trader's documents (D-15.26): certificates of each stage\npassed, each funded account opened and each payout paid, with the\ncode anyone can check them by; signed agreements; invoices.",
@@ -12955,6 +13092,144 @@
      }
     },
     "summary": "Cohort Clear"
+   }
+  },
+  "/staff/commission/cashouts": {
+   "get": {
+    "description": "Partners' commission cash outs, newest first (D-15.59).",
+    "operationId": "staff_cashouts_staff_commission_cashouts_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "status",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^(requested|approved|denied|cancelled|sent|paid)$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response Staff Cashouts Staff Commission Cashouts Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Staff Cashouts"
+   }
+  },
+  "/staff/commission/cashouts/{cco}/decision": {
+   "post": {
+    "description": "Approve or deny a cash out: one member of staff proposes, a second\nwho agrees carries it out (rule AC00); never one's own.",
+    "operationId": "decide_cashout_staff_commission_cashouts__cco__decision_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "cco",
+      "required": true,
+      "schema": {
+       "pattern": "^CCO[0-9]{8}$",
+       "title": "Cco",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ClawbackDecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Decide Cashout Staff Commission Cashouts  Cco  Decision Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Decide Cashout"
    }
   },
   "/staff/corrections": {

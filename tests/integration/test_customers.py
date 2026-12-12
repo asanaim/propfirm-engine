@@ -27,6 +27,8 @@ from propfirm.customers.claims import Claims
 from propfirm.customers.classes import Classes
 from propfirm.customers.clusters import Clusters
 from propfirm.customers.cohorts import Cohorts
+from propfirm.customers.commission import Commission
+from propfirm.customers.commission import Identity as CommissionIdentity
 from propfirm.customers.corrections import Corrections
 from propfirm.customers.detectors import Detectors
 from propfirm.customers.directory import Reports, TraderDirectory
@@ -145,6 +147,7 @@ class Platform:
     audit: AuditStore | None = None
     scaling: Scaling | None = None  # scaling steps (D-14.8)
     referrals: Referrals | None = None  # the referral ledger (D-14.15)
+    commission: Commission | None = None  # partner commission spend and cash out (D-15.59)
     books: Books | None = None  # the operator ledger (D-14.16)
     reserve: Reserve | None = None  # coverage states and moves (D-14.23)
     clusters: Clusters | None = None  # identity clusters (D-14.27)
@@ -206,6 +209,7 @@ async def platform(
     audit: bool = False,
     trading_hours: bool = False,
     short_holds: bool = False,
+    commission_identity: CommissionIdentity | None = None,
 ) -> AsyncIterator[Platform]:
     """`funded`: funded orders wait for funded onboarding (sandbox identity
     check), as the API process runs it; otherwise they open at payment.
@@ -215,7 +219,9 @@ async def platform(
     about them, because these tests run on the real clock and a weekend
     run would find forex closed.
     `short_holds`: the shipped short-hold review of payouts (step 1, line 8);
-    off here unless a test is about it."""
+    off here unless a test is about it.
+    `commission_identity`: the identity checks commission cash out reads
+    (D-15.59); the onboarding record unless a test stands one in."""
     policy = policy or load_policy()
     policy = replace(policy, staff=replace(policy.staff, screening_required=screening))
     if not short_holds:  # these tests' trades close within seconds; off unless tested
@@ -310,6 +316,16 @@ async def platform(
         withdrawals=WithdrawalRails(settings, pool, config.customer_schema, sandbox=sandbox),
         wait_s=wait_s,
     )
+    commission = Commission(
+        pool,
+        config.customer_schema,
+        settings,
+        store,
+        payout_store,
+        payout_provider or SandboxPayouts(),
+        SandboxScreener(),
+        identity=onboardings if commission_identity is None else commission_identity,
+    )
     staff = Directory(
         await StaffStore.open(pool, config.staff_schema),
         settings,
@@ -387,6 +403,7 @@ async def platform(
         leaderboard=store,
         codes=store,
         referrals=referrals,
+        commission=commission,
         books=books,
         liabilities=liabilities,
         evaluations=evaluations,
@@ -525,6 +542,7 @@ async def platform(
             scaling=scaling,
             statements=statements,
             referrals=referrals,
+            commission=commission,
             reserve=reserve,
             clusters=clusters,
             books=books,

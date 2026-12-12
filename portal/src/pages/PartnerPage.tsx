@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { type SyntheticEvent, useCallback, useEffect, useState } from "react";
 import { useApi, useMe } from "../api/ApiProvider";
-import type { ReferralLine, Referrals } from "../api/types";
+import type { CommissionCashout, ReferralLine, Referrals } from "../api/types";
+import { Problem } from "../components/Problem";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { useT } from "../components/Language";
 import { tk } from "../lib/i18n";
@@ -12,6 +13,25 @@ const STATUS: Record<ReferralLine["status"], string> = {
   available: tk("Available"),
   taken_back: tk("Taken back"),
 };
+
+const CASHOUT_STATUS: Record<CommissionCashout["status"], string> = {
+  requested: tk("Waiting for review"),
+  approved: tk("Approved, sending"),
+  denied: tk("Declined"),
+  cancelled: tk("Cancelled"),
+  sent: tk("Sent"),
+  paid: tk("Paid"),
+};
+
+/** Whole dollars and cents typed by the partner, in cents; null when the
+text is not an amount (no rounding: at most two decimals). */
+export function dollarsToCents(text: string): number | null {
+  const found = /^\$?\s*(\d{1,9})(?:\.(\d{1,2}))?$/.exec(text.trim().replace(/,/g, ""));
+  if (found === null) return null;
+  const whole = Number(found[1]);
+  const part = found[2] === undefined ? 0 : Number(found[2].padEnd(2, "0"));
+  return whole * 100 + part;
+}
 
 /** A text with a button that copies it. */
 function CopyField({ label, value }: { label: string; value: string }) {
@@ -44,12 +64,17 @@ function CopyField({ label, value }: { label: string; value: string }) {
 link (its code is part of it), the traders they brought, and the commission statement read
 from the referral ledger. Commission is paid on a referred trader's first
 paid account only, held for the holdback, and taken back on a full refund
-or a chargeback (D-14.15, D-14.22). Paying it out is not open yet. */
+or a chargeback (D-14.15, D-14.22). Available commission can pay for a
+challenge in the shop, or be cashed out in USDT once that is open (D-15.59). */
 export function PartnerPage() {
   const t = useT();
   const me = useMe();
   const api = useApi();
   const [r, setR] = useState<Referrals | null | "error">(null);
+  const [round, setRound] = useState(0);
+  const reload = useCallback(() => {
+    setRound((n) => n + 1);
+  }, []);
   useEffect(() => {
     let live = true;
     api.get<Referrals>("/me/referrals").then(
@@ -63,20 +88,20 @@ export function PartnerPage() {
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, round]);
   return (
     <Gate title={t("Partner area")} back="/partner" me={me}>
       {() => (
         <div className="page">
           <h1>{t("Partner area")}</h1>
-          {r === null ? <Loading /> : r === "error" ? <Notice tone="error">{t("The partner area cannot be read just now. Try again later.")}</Notice> : <Partner r={r} />}
+          {r === null ? <Loading /> : r === "error" ? <Notice tone="error">{t("The partner area cannot be read just now. Try again later.")}</Notice> : <Partner r={r} onChange={reload} />}
         </div>
       )}
     </Gate>
   );
 }
 
-function Partner({ r }: { r: Referrals }) {
+function Partner({ r, onChange }: { r: Referrals; onChange: () => void }) {
   const t = useT();
   if (!r.on || r.code === null) {
     return <Notice>{t("The partner program is not open to your account.")}</Notice>;
@@ -103,9 +128,17 @@ function Partner({ r }: { r: Referrals }) {
           <dd>{formatCents(r.held_cents)}</dd>
           <dt>{t("Available")}</dt>
           <dd>{formatCents(r.available_cents)}</dd>
+          <dt>{t("Spent on challenges")}</dt>
+          <dd>{formatCents(r.spent_cents)}</dd>
+          <dt>{t("Cashed out")}</dt>
+          <dd>{formatCents(r.cashed_cents)}</dd>
+          <dt>{t("Usable now")}</dt>
+          <dd>{formatCents(Math.max(r.usable_cents, 0))}</dd>
         </dl>
-        <p className="muted">{t("Commission cannot be withdrawn yet. Available commission stays on this statement until partner payouts open.")}</p>
+        <p className="muted">{t("Commission is kept in US dollars and does not expire.")}{" "}
+          {r.spend ? t("You can pay for a whole challenge with it in the shop.") : null}</p>
       </Card>
+      <CashOut r={r} onChange={onChange} />
       <Card title={t("Commission statement")}>
         {r.entries.length === 0 ? (
           <p>{t("No commission yet. It appears here when a trader you referred pays for their first account.")}</p>
@@ -137,6 +170,134 @@ function Partner({ r }: { r: Referrals }) {
           </div>
         )}
       </Card>
+      {r.spends.length > 0 ? (
+        <Card title={t("Challenges paid with commission")}>
+          <div className="table-wrap">
+            <table>
+              <caption className="visually-hidden">{t("Challenges paid with commission")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{t("Date")}</th>
+                  <th scope="col">{t("Order")}</th>
+                  <th scope="col">{t("Amount")}</th>
+                  <th scope="col">{t("Refunded as commission")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.spends.map((p) => (
+                  <tr key={p.ord}>
+                    <td>{formatDate(p.ts)}</td>
+                    <td className="mono">{p.ord}</td>
+                    <td>{formatCents(p.amount_cents)}</td>
+                    <td>{p.returned_cents > 0 ? formatCents(p.returned_cents) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : null}
     </>
+  );
+}
+
+/** Cash out in USDT to the payout wallet (D-15.59): off until it opens; at
+least the minimum; an identity check and two members of staff first. */
+function CashOut({ r, onChange }: { r: Referrals; onChange: () => void }) {
+  const t = useT();
+  const api = useApi();
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const cents = dollarsToCents(amount);
+  const open = r.cashouts.find((c) => c.status === "requested" || c.status === "approved" || c.status === "sent");
+  const submit = async (event: SyntheticEvent) => {
+    event.preventDefault();
+    if (cents === null) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post("/me/commission/cashouts", { amount_cents: cents });
+      setAmount("");
+      onChange();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const cancel = async (cco: string) => {
+    setError(null);
+    try {
+      await api.post(`/me/commission/cashouts/${cco}/cancel`);
+      onChange();
+    } catch (e) {
+      setError(e);
+    }
+  };
+  return (
+    <Card title={t("Cash out")}>
+      {!r.cashout ? (
+        <Notice>{t("Cash out in USDT is not open yet. Your commission stays here until then.")}</Notice>
+      ) : open !== undefined ? (
+        <p>{t("Your cash out of {amount} is in progress.", { amount: formatCents(open.amount_cents) })}</p>
+      ) : (
+        <form className="form" onSubmit={(e) => void submit(e)}>
+          <label className="field">
+            <span>{t("Amount in US dollars")}</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={amount}
+              autoComplete="off"
+              onChange={(e) => {
+                setAmount(e.target.value);
+              }}
+              aria-invalid={amount.trim() !== "" && cents === null}
+            />
+          </label>
+          <p className="muted">{t("At least {min}, at most what is usable now. Sent in USDT to your payout wallet after a one-time identity check and a review by two members of staff. It needs your authenticator code.", { min: formatCents(r.cashout_min_cents) })}</p>
+          <Button type="submit" busy={busy} disabled={cents === null || cents < r.cashout_min_cents || cents > r.usable_cents}>
+            {t("Cash out")}
+          </Button>
+        </form>
+      )}
+      {error !== null && <Problem error={error} />}
+      {r.cashouts.length > 0 ? (
+        <div className="table-wrap">
+          <table>
+            <caption className="visually-hidden">{t("Your cash outs")}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("Date")}</th>
+                <th scope="col">{t("Cash out")}</th>
+                <th scope="col">{t("Amount")}</th>
+                <th scope="col">{t("Status")}</th>
+                <th scope="col">
+                  <span className="visually-hidden">{t("Actions")}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {r.cashouts.map((c) => (
+                <tr key={c.cco}>
+                  <td>{formatDate(c.requested_at)}</td>
+                  <td className="mono">{c.cco}</td>
+                  <td>{formatCents(c.amount_cents)}</td>
+                  <td>{t(CASHOUT_STATUS[c.status])}</td>
+                  <td>
+                    {c.status === "requested" ? (
+                      <Button variant="quiet" onClick={() => void cancel(c.cco)}>
+                        {t("Cancel")}
+                      </Button>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </Card>
   );
 }
