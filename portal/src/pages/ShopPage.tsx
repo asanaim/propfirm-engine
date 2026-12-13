@@ -642,7 +642,7 @@ export function ShopPage() {
             ) : (
               <Button
                 onClick={() => {
-                  navigate(`/accounts/${trialAcc}`);
+                  navigate(`/accounts/${trialAcc}/access`);
                 }}
               >
                 {t("Open your trial")}

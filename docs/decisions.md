@@ -3439,3 +3439,22 @@ all these").
   then one choice per product; with one product it is not shown. The three
   products stay side by side by default (owner, 28 Nov), and a trader can
   narrow to one, as tabs would. Free trials keep no consent: nothing is paid.
+
+D-15.81, the free trial on the overview and an access page per account (14
+Dec 2026; build plan section 9, part A, line 14, and part C, "Overview for a
+trader with no account: two cards, free trial and challenge").
+- Overview with no account: the free trial card (only while the trial is
+  on; it starts at once and opens the trial's access page) beside the
+  challenge card (lowest price in the catalogue, to the challenges page).
+- "Credentials page": other firms send a platform login and password.
+  Pipridge has none by design (outline: traders trade in the portal under
+  their Keycloak sign in), so there is nothing secret to show or to leak.
+  Each account gets an Access tab beside Dashboard, History and Rules:
+  account number, account, starting balance, platform (the portal's web
+  terminal), sign in (the trader's own, no separate password), status, and
+  how a program reads the account (personal token, read only, D-15.65).
+- A free trial adds when it opened and when it ends: opened plus the
+  trial's days in force, as the hourly expiry check counts it, so the page
+  says it closes within the hour after, open positions at the prices then.
+- Portal only; no new API. The shop's "Open your trial" now opens the
+  access page.

@@ -175,12 +175,13 @@ export function BestDay({ acc, account }: { acc: string; account: LiveAccount })
   );
 }
 
-export function AccountTabs({ acc, current }: { acc: string; current: "dashboard" | "history" | "rules" }) {
+export function AccountTabs({ acc, current }: { acc: string; current: "dashboard" | "history" | "rules" | "access" }) {
   const t = useT();
   const tabs = [
     { key: "dashboard", href: `/accounts/${acc}`, label: tk("Dashboard") },
     { key: "history", href: `/accounts/${acc}/history`, label: tk("History") },
     { key: "rules", href: `/accounts/${acc}/rules`, label: tk("Rules") },
+    { key: "access", href: `/accounts/${acc}/access`, label: tk("Access") },
   ];
   return (
     <nav className="tabs" aria-label={t("Account")}>
