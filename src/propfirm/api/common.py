@@ -763,7 +763,7 @@ async def _coverage(deps: Deps, desk: Desk) -> tuple[Coverage, ReservePolicy] | 
 async def _documents_of(deps: Deps, cif: CifRecord) -> list[dict[str, Any]]:
     """Every document of a customer, newest first: certificates (with
     their verification code when a documents key is set), signed
-    agreements and invoices."""
+    agreements (with the template version signed, D-15.74) and invoices."""
     seal = deps.seal
     code = (lambda ref: seal.code(ref)) if seal is not None else (lambda ref: None)
     docs: list[dict[str, Any]] = []
@@ -774,7 +774,7 @@ async def _documents_of(deps: Deps, cif: CifRecord) -> list[dict[str, Any]]:
             docs.append({"kind": "pass", "ref": p.prg, "acc": p.from_acc, "at": p.passed_at,
                          "product_id": p.product_id, "size_cents": p.size_cents,
                          "stage": p.from_stage, "amount_cents": None,
-                         "code": code(p.prg)})  # fmt: skip
+                         "code": code(p.prg), "version": None})  # fmt: skip
     if deps.onboarding is not None:
         store = deps.onboarding.store
         for o in await store.onboardings_for(cif.cif):
@@ -782,16 +782,18 @@ async def _documents_of(deps: Deps, cif: CifRecord) -> list[dict[str, Any]]:
                 continue
             events = {e.kind: e.ts for e in await store.history(o.onb)}
             if o.contract is not None and "signed" in events:
+                signed = await store.contract(o.contract)
                 docs.append({"kind": "agreement", "ref": o.onb, "acc": o.acc,
                              "at": events["signed"], "product_id": o.product_id,
                              "size_cents": o.size_cents, "stage": "funded",
-                             "amount_cents": None, "code": None})  # fmt: skip
+                             "amount_cents": None, "code": None,
+                             "version": None if signed is None else signed.template})  # fmt: skip
             if o.status == "provisioned" and o.acc is not None:
                 docs.append({"kind": "funded", "ref": o.onb, "acc": o.acc,
                              "at": events.get("provisioned", o.created_at),
                              "product_id": o.product_id, "size_cents": o.size_cents,
                              "stage": "funded", "amount_cents": None,
-                             "code": code(o.onb)})  # fmt: skip
+                             "code": code(o.onb), "version": None})  # fmt: skip
     if deps.payouts is not None:
         funded = [a.acc for a in await deps.customers.accounts_for(cif.cif)
                   if a.stage == "funded"]  # fmt: skip
@@ -802,13 +804,14 @@ async def _documents_of(deps: Deps, cif: CifRecord) -> list[dict[str, Any]]:
                 docs.append({"kind": "payout", "ref": po.po, "acc": po.acc,
                              "at": po.paid_at, "product_id": None, "size_cents": None,
                              "stage": "funded", "amount_cents": po.trader_amount_cents,
-                             "code": code(po.po)})  # fmt: skip
+                             "code": code(po.po), "version": None})  # fmt: skip
     for order in await deps.customers.orders_for(cif.cif):
         if order.paid_at is not None:
             docs.append({"kind": "invoice", "ref": order.ord, "acc": order.acc,
                          "at": order.paid_at, "product_id": order.product_id,
                          "size_cents": order.size_cents, "stage": None,
-                         "amount_cents": order.price_cents, "code": None})  # fmt: skip
+                         "amount_cents": order.price_cents, "code": None,
+                         "version": None})  # fmt: skip
     docs.sort(key=lambda d: (-int(d["at"]), str(d["kind"]), str(d["ref"])))
     return docs
 

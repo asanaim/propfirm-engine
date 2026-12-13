@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import type { Me } from "../api/types";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
-import { AgreementPage, DocumentPage, documentHref, type Documents, DocumentsPage, VerifyPage, verifyUrl } from "./DocumentsPage";
+import { AgreementPage, agreementFile, DocumentPage, documentHref, versionLabel, type Documents, DocumentsPage, VerifyPage, verifyUrl } from "./DocumentsPage";
 
 const ME = { cif: "CIF00000001", email: "ada@example.com", full_name: "Ada Trader", date_of_birth: "1990-05-17", residence_country: "DE", status: "active", created_at: 0, accounts: [], orders: [], progressions: [], onboardings: [] } as unknown as Me;
 
@@ -11,7 +11,7 @@ const DOCS: Documents = {
   documents: [
     { kind: "payout", ref: "PO00000001", acc: "ACC00000002", at: Date.UTC(2026, 10, 1), product_id: null, size_cents: null, stage: "funded", amount_cents: 120_000, code: "PO00000001-ABCDEFGHIJKL" },
     { kind: "funded", ref: "ONB00000001", acc: "ACC00000002", at: Date.UTC(2026, 9, 20), product_id: "lite", size_cents: 10_000_000, stage: "funded", amount_cents: null, code: "ONB00000001-MNOPQRSTUVWX" },
-    { kind: "agreement", ref: "ONB00000001", acc: "ACC00000002", at: Date.UTC(2026, 9, 19), product_id: "lite", size_cents: 10_000_000, stage: "funded", amount_cents: null, code: null },
+    { kind: "agreement", ref: "ONB00000001", acc: "ACC00000002", at: Date.UTC(2026, 9, 19), product_id: "lite", size_cents: 10_000_000, stage: "funded", amount_cents: null, code: null, version: "funded-agreement-v4" },
     { kind: "pass", ref: "PRG00000001", acc: "ACC00000001", at: Date.UTC(2026, 9, 10), product_id: "lite", size_cents: 10_000_000, stage: "s1", amount_cents: null, code: "PRG00000001-YZ234567ABCD" },
     { kind: "invoice", ref: "ORD00000001", acc: "ACC00000001", at: Date.UTC(2026, 9, 2), product_id: "lite", size_cents: 10_000_000, stage: null, amount_cents: 35_010, code: null },
   ],
@@ -33,7 +33,9 @@ describe("documents (D-15.26)", () => {
     expect(within(certificates).getAllByRole("link")).toHaveLength(3);
     expect(certificates).toHaveTextContent("Payout certificate$1,200.00 · ACC00000002");
     expect(certificates).toHaveTextContent("Stage 1 passed · Lite $100K");
-    expect(within(screen.getByRole("region", { name: "Agreements" })).getByRole("link")).toHaveAttribute("href", "/documents/agreement/ONB00000001");
+    const agreements = screen.getByRole("region", { name: "Agreements" });
+    expect(within(agreements).getByRole("link")).toHaveAttribute("href", "/documents/agreement/ONB00000001");
+    expect(agreements).toHaveTextContent("ACC00000002 · version v4"); // D-15.74
     expect(within(screen.getByRole("region", { name: "Invoices" })).getByRole("link")).toHaveAttribute("href", "/billing/ORD00000001");
   });
 
@@ -53,11 +55,22 @@ describe("documents (D-15.26)", () => {
   });
 
   it("shows the signed agreement as signed, with its fingerprint", async () => {
-    const contract = { contract: "CTR00000001", sha256: "ab".repeat(32), draft: false, body: "1. The trader trades a simulated account.", created_at: 0 };
+    const contract = { contract: "CTR00000001", template: "funded-agreement-v4", sha256: "ab".repeat(32), draft: false, body: "1. The trader trades a simulated account.", created_at: 0 };
     renderWith(<AgreementPage onb="ONB00000001" />, fakeAuth(), routes([["GET", "/me/onboardings/ONB00000001/contract", 200, contract]]));
     expect(await screen.findByText("1. The trader trades a simulated account.")).toBeInTheDocument();
     expect(screen.getByText(/Signed by Ada Trader on .* Agreement CTR00000001, onboarding ONB00000001\./)).toBeInTheDocument();
     expect(screen.getByText(new RegExp(`SHA-256\\): ${"ab".repeat(32)}`))).toBeInTheDocument();
+    expect(screen.getByText(/Template funded-agreement-v4\./)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download the text" })).toBeInTheDocument();
+  });
+
+  it("makes the download from the text exactly as signed (D-15.74)", () => {
+    const file = agreementFile({ contract: "CTR00000001", template: "funded-agreement-v4", sha256: "ab".repeat(32), body: "1. Terms.\n" }, "Ada Trader", "ONB00000001", "19 Oct 2026");
+    expect(file.name).toBe("ONB00000001-funded-agreement-v4.txt");
+    expect(file.text.startsWith("Funded agreement CTR00000001 (funded-agreement-v4)\nSigned by Ada Trader on 19 Oct 2026, onboarding ONB00000001.\n")).toBe(true);
+    expect(file.text.endsWith(`${"-".repeat(72)}\n1. Terms.\n`)).toBe(true);
+    expect(agreementFile({ contract: "CTR00000002", sha256: "x", body: "b" }, "A", "ONB00000002", "d").name).toBe("ONB00000002-CTR00000002.txt");
+    expect([versionLabel("funded-agreement-v12"), versionLabel("custom")]).toEqual(["v12", "custom"]);
   });
 
   it("checks a certificate publicly, and says when a code is not genuine", async () => {

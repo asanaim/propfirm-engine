@@ -27,6 +27,15 @@ export interface TraderDocument {
   stage: string | null;
   amount_cents: number | null;
   code: string | null;
+  /** The template version signed, for an agreement (D-15.74). */
+  version?: string | null;
+}
+
+/** "Version 4" from a template name such as funded-agreement-v4; the name
+itself when it has no number. */
+export function versionLabel(template: string): string {
+  const m = /-v(\d+)$/.exec(template);
+  return m === null ? template : `v${m[1]}`;
 }
 
 export interface Documents {
@@ -105,6 +114,7 @@ function Summary({ d }: { d: TraderDocument }) {
   if (d.product_id !== null && d.size_cents !== null) parts.push(`${t(productName(d.product_id))} ${formatSize(d.size_cents)}`);
   if (d.amount_cents !== null) parts.push(formatCents(d.amount_cents));
   if (d.acc !== null) parts.push(d.acc);
+  if (d.kind === "agreement" && d.version) parts.push(t("version {v}", { v: versionLabel(d.version) }));
   return <span>{parts.join(" · ")}</span>;
 }
 
@@ -240,10 +250,25 @@ export function DocumentPage({ refId }: { refId: string }) {
 
 interface Contract {
   contract: string;
+  template?: string;
   sha256: string;
   draft: boolean;
   body: string;
   created_at: number;
+}
+
+/** The signed agreement as a text file to keep (D-15.74): a short header,
+then the text exactly as signed; the fingerprint is of that text alone. */
+export function agreementFile(c: { contract: string; template?: string; sha256: string; body: string }, holder: string, onb: string, signedAt: string): { name: string; text: string } {
+  const header = [
+    `Funded agreement ${c.contract}${c.template ? ` (${c.template})` : ""}`,
+    `Signed by ${holder} on ${signedAt}, onboarding ${onb}.`,
+    `SHA-256 of the signed text below: ${c.sha256}`,
+    "",
+    "-".repeat(72),
+    "",
+  ].join("\n");
+  return { name: `${onb}-${c.template ?? c.contract}.txt`, text: header + c.body };
 }
 
 function AgreementView({ docs, onb }: { docs: Documents; onb: string }) {
@@ -277,11 +302,25 @@ function AgreementView({ docs, onb }: { docs: Documents; onb: string }) {
         <Button variant="secondary" onClick={() => { window.print(); }}>
           {t("Print or save as PDF")}
         </Button>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            const file = agreementFile(contract, docs.holder, onb, formatDate(d.at));
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(new Blob([file.text], { type: "text/plain;charset=utf-8" }));
+            link.download = file.name;
+            link.click();
+            URL.revokeObjectURL(link.href);
+          }}
+        >
+          {t("Download the text")}
+        </Button>
       </div>
       <article className="agreement" aria-labelledby="agreement-title">
         <h1 id="agreement-title">{t("Funded agreement")}</h1>
         <p className="muted">
           {t("Signed by {holder} on {date}. Agreement {contract}, onboarding {onb}.", { holder: docs.holder, date: formatDate(d.at), contract: contract.contract, onb })}
+          {contract.template ? ` ${t("Template {template}.", { template: contract.template })}` : ""}
         </p>
         {/* the text as signed: shown as written, never translated */}
         <pre className="agreement-body">{contract.body}</pre>

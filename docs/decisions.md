@@ -3312,3 +3312,19 @@ asked for the next open plan item.
   side preference would need a migration and a store for a view choice.
   Another browser shows every account.
 Not built here: the other open lines of part A and part B.
+
+D-15.74, the agreements list gives each signed agreement's version and a
+download (13 Dec 2026; build plan section 9, part A, line 8, "Agreements
+page: every signed contract with date, version and download"). The
+Documents page already listed each signed funded agreement with its date
+and showed the signed text with its SHA-256 (D-15.26); what was missing:
+- Version: `/me/documents` gives an agreement the template signed
+  (`version`, for example `funded-agreement-v4`; null for other kinds); the
+  list shows it ("version v4"), the agreement page names the template.
+- Download: "Download the text" saves `ONB…-funded-agreement-vN.txt`: a
+  header (agreement, template, signer, date, onboarding, the fingerprint)
+  and then the text exactly as signed, so its SHA-256 still matches the one
+  recorded. "Print or save as PDF" stays for a PDF.
+Signed contracts here means the funded agreements, the only contracts a
+trader signs. Policy pages accepted at sign in (AC10) are versioned
+acceptances, not signatures; they are not listed.

@@ -425,6 +425,11 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             assert ("payout", po) in kinds and kinds[0] == ("payout", po)  # newest first
             assert [k for k, _ in kinds if k == "funded"] == ["funded"]
             assert [k for k, _ in kinds if k == "invoice"] == ["invoice"]
+            # the signed agreement names the template version signed (D-15.74)
+            signed = [d for d in docs["documents"] if d["kind"] == "agreement"]
+            assert len(signed) == 1
+            assert signed[0]["version"].startswith("funded-agreement-v")
+            assert {d["version"] for d in docs["documents"] if d["kind"] != "agreement"} == {None}
             paid_doc = next(d for d in docs["documents"] if d["kind"] == "payout")
             assert paid_doc["amount_cents"] == done.trader_amount_cents
             code = paid_doc["code"]
