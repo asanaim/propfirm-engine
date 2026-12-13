@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useApi } from "../api/ApiProvider";
 import type { LivePendingOrder, LivePosition, LiveTrailingOrder } from "../api/types";
-import { formatCents, formatLots, formatPrice } from "../lib/money";
+import { formatCents, formatLots, formatPrice, formatTime } from "../lib/money";
 import { parsePoints, parsePrice } from "../lib/price";
 import { describeOutcome, type Outcome } from "./OrderTicket";
 import { useT } from "./Language";
@@ -230,7 +230,7 @@ export function TrailingRow({ acc, order: o, digits, canTrade }: { acc: string; 
       ? `${t(TRAILING_KIND[o.side])} ${formatLots(o.volume ?? 0)} ${o.symbol}`
       : t("trailing stop of {side} {symbol} position {position}", { side: t(o.side === "buy" ? "buy" : "sell"), symbol: o.symbol, position: o.position_id ?? "" });
   const moved = o.moved_at === o.placed_at ? t("set when placed") : t("last moved");
-  const asOf = new Date(o.moved_at).toLocaleTimeString(undefined, { timeStyle: "medium" });
+  const asOf = formatTime(o.moved_at);
   return (
     <tr>
       <th scope="row">{o.symbol}</th>

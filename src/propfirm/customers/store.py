@@ -1798,6 +1798,35 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        55,
+        """
+        -- plan section 9, part A, line 9, D-15.75: a trader's time zone and
+        -- which notices reach them by email and by push; the latest row
+        -- stands, a notice obeys the choice in force when it was written
+        CREATE TABLE {s}.time_zone_choices (
+            id bigserial PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            zone text NOT NULL CHECK (length(zone) <= 64),
+            at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.time_zone_choices (cif, id);
+        CREATE TRIGGER time_zone_choices_append_only BEFORE UPDATE OR DELETE
+            ON {s}.time_zone_choices FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TABLE {s}.notice_choices (
+            id bigserial PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            kind text NOT NULL,
+            channel text NOT NULL CHECK (channel IN ('email', 'push')),
+            wanted boolean NOT NULL,
+            at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.notice_choices (cif, kind, channel, id);
+        CREATE TRIGGER notice_choices_append_only BEFORE UPDATE OR DELETE
+            ON {s}.notice_choices FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

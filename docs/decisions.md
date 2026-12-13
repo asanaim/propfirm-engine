@@ -3328,3 +3328,28 @@ and showed the signed text with its SHA-256 (D-15.26); what was missing:
 Signed contracts here means the funded agreements, the only contracts a
 trader signs. Policy pages accepted at sign in (AC10) are versioned
 acceptances, not signatures; they are not listed.
+
+D-15.75, profile preferences: time zone, language and notice choices per
+event and channel (13 Dec 2026; build plan section 9, part A, line 9).
+- Time zone: the profile lists every IANA zone, default the browser's own.
+  Stored per trader (`time_zone_choices`, append-only, latest stands) and
+  kept in the browser too, so the first paint after a reload uses it. The
+  portal's dates and times (lists, history, positions, news, analysis,
+  sign in time) follow it; the trading day still resets at 17:00 New York,
+  and emails keep UTC.
+- Language: the existing picker (AC18, D-15.23) also shown in the profile;
+  the choice stays in the browser as before.
+- Notices: per kind and channel (email, browser push), stored per trader
+  (`notice_choices`, append-only). A notice obeys the choice in force when
+  it was written, so turning a channel back on never sends old notices.
+  Always emailed, not switchable: payout wallet changed, purchase paid,
+  account breached or voided, profile blocked, refund, chargeback, payout
+  stages (security and money; the firm's "emails only for serious matters"
+  rule, and FTMO and FundedNext do not let these be switched off). Their
+  browser copy may be switched off, except a wallet change and a block
+  (security alerts). Stage passed and ticket answered may be switched off
+  on both; the loss warning is pushed only. The weekly statement and
+  marketing keep their own switches (D-15.10, D-15.54).
+- `GET /me/preferences`, `PUT /me/preferences/time-zone`,
+  `PUT /me/preferences/notices` (409 for an always sent channel, 422 for an
+  unknown kind or zone). Customer migration 55.

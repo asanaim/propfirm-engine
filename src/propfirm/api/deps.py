@@ -36,6 +36,7 @@ from propfirm.customers.marketing import Marketing
 from propfirm.customers.newsletter import Newsletter
 from propfirm.customers.partners import Partners
 from propfirm.customers.payout_service import Payouts
+from propfirm.customers.preferences import Preferences
 from propfirm.customers.proof import PaidPayouts
 from propfirm.customers.push import Pushes
 from propfirm.customers.rails import Rails
@@ -315,6 +316,7 @@ class Deps:
     images: SiteImages | None = None  # images uploaded for the website (AC17, D-15.41)
     support: Support | None = None  # tickets, disputes and appeals (AC21, D-15.7)
     statements: Statements | None = None  # the weekly account statement (D-15.10)
+    preferences: Preferences | None = None  # time zone and notice choices (D-15.75)
     push: Pushes | None = None  # browser notifications (AC12, D-15.42)
     staff_push: StaffPushes | None = None  # the same for staff (AC12, D-15.43)
     accounts: AccountList | None = None  # the trading accounts list

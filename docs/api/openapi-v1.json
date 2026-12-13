@@ -195,6 +195,35 @@
     "title": "MarketingChoiceBody",
     "type": "object"
    },
+   "NoticeChoiceBody": {
+    "additionalProperties": false,
+    "properties": {
+     "channel": {
+      "enum": [
+       "email",
+       "push"
+      ],
+      "title": "Channel",
+      "type": "string"
+     },
+     "kind": {
+      "pattern": "^[a-z_]{1,40}$",
+      "title": "Kind",
+      "type": "string"
+     },
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kind",
+     "channel",
+     "on"
+    ],
+    "title": "NoticeChoiceBody",
+    "type": "object"
+   },
    "OrderBody": {
     "additionalProperties": false,
     "properties": {
@@ -737,6 +766,30 @@
      "body"
     ],
     "title": "TicketReplyBody",
+    "type": "object"
+   },
+   "TimeZoneBody": {
+    "additionalProperties": false,
+    "description": "An IANA time zone, or null for the browser's own (D-15.75).",
+    "properties": {
+     "zone": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Zone"
+     }
+    },
+    "required": [
+     "zone"
+    ],
+    "title": "TimeZoneBody",
     "type": "object"
    },
    "TokenBody": {
@@ -3586,6 +3639,172 @@
      }
     },
     "summary": "Accept Policy"
+   }
+  },
+  "/me/preferences": {
+   "get": {
+    "description": "My time zone (null: the browser's own) and, for each notice kind\nand channel, whether it reaches me and whether I may switch it off\n(D-15.75). Security and money notices are always emailed.",
+    "operationId": "my_preferences_me_preferences_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Preferences Me Preferences Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Preferences"
+   }
+  },
+  "/me/preferences/notices": {
+   "put": {
+    "description": "Switch one notice kind on or off for one channel; refused for a\nnotice that always reaches the trader.",
+    "operationId": "set_my_notice_me_preferences_notices_put",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NoticeChoiceBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set My Notice Me Preferences Notices Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set My Notice"
+   }
+  },
+  "/me/preferences/time-zone": {
+   "put": {
+    "operationId": "set_my_time_zone_me_preferences_time_zone_put",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/TimeZoneBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set My Time Zone Me Preferences Time Zone Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set My Time Zone"
    }
   },
   "/me/push": {

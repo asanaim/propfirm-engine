@@ -1,3 +1,4 @@
+import { chosenZone, setDisplayZone } from "./lib/zone";
 import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import { useAuth } from "./auth/AuthProvider";
 import { linkToken, SubscriptionLinkPage } from "./components/Newsletter";
@@ -187,6 +188,23 @@ export function App() {
     // live chat and analytics, when switched on (rule AC22)
     void extensions(api).then(install);
   }, [api]);
+  // the time zone chosen in the profile (D-15.75): shown at once from this
+  // browser's copy, then the server's copy replaces it
+  const [, setZone] = useState(chosenZone());
+  const signedIn = auth.status === "signed_in";
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    api.get<{ time_zone: string | null }>("/me/preferences").then(
+      (p) => {
+        if (live && p.time_zone !== chosenZone() && setDisplayZone(p.time_zone)) setZone(p.time_zone);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, signedIn]);
   const Page = PAGES[path];
   const found = ACCOUNT.exec(path);
   const account = found?.[1];

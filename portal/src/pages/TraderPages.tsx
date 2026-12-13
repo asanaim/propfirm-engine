@@ -9,6 +9,7 @@ import { Link } from "../router";
 import { useT } from "../components/Language";
 import { tk } from "../lib/i18n";
 import { browserPush, PushDenied, type PushBrowser } from "../lib/push";
+import { PreferencesCard } from "./Preferences";
 
 /** Pages a trader keeps, as FTMO's client area: profile, billing with
 printable invoices, certificates for each stage passed and each payout,
@@ -744,6 +745,7 @@ export function ProfilePage() {
               {t("Security")}
             </Link>
           </Card>
+          <PreferencesCard />
           <LeaderboardSwitch />
           {m.accounts.length > 0 ? <StatementSwitch /> : null}
           <PushSwitch />

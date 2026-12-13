@@ -7,9 +7,11 @@ from fastapi import FastAPI, HTTPException, Query
 
 from propfirm.analysis import account_result, analyse, trades_from
 from propfirm.api.bodies import (
+    NoticeChoiceBody,
     PushOffBody,
     PushOnBody,
     StatementChoiceBody,
+    TimeZoneBody,
 )
 from propfirm.api.common import (
     D,
@@ -26,12 +28,20 @@ from propfirm.api.views import (
     progression_view,
 )
 from propfirm.customers import webpush
+from propfirm.customers.preferences import PreferenceError, Preferences, preferences_view
 from propfirm.customers.pricing import price
 from propfirm.customers.push import PushRefused
 from propfirm.policy import percent_text
 
 # An IANA time zone name as a browser gives it: no dots, so never a path.
 ZONE_NAME = r"^[A-Za-z0-9_+\-]+(/[A-Za-z0-9_+\-]+)*$"
+
+
+def _preferences(deps: Any) -> Preferences:
+    if deps.preferences is None:
+        raise HTTPException(status_code=503, detail="preferences are not configured")
+    found: Preferences = deps.preferences
+    return found
 
 
 def register(app: FastAPI) -> None:
@@ -86,6 +96,37 @@ def register(app: FastAPI) -> None:
             raise HTTPException(status_code=503, detail="statements are not configured")
         await deps.statements.choose(cif.cif, body.wanted, deps.clock())
         return {"wanted": body.wanted}
+
+    @app.get("/me/preferences")
+    async def my_preferences(deps: D, me: Trader) -> dict[str, Any]:
+        """My time zone (null: the browser's own) and, for each notice kind
+        and channel, whether it reaches me and whether I may switch it off
+        (D-15.75). Security and money notices are always emailed."""
+        cif = await _cif(deps, me)
+        prefs = _preferences(deps)
+        return preferences_view(await prefs.time_zone(cif.cif), await prefs.notices(cif.cif))
+
+    @app.put("/me/preferences/time-zone")
+    async def set_my_time_zone(deps: D, me: Trader, body: TimeZoneBody) -> dict[str, Any]:
+        cif = await _cif(deps, me)
+        try:
+            await _preferences(deps).choose_time_zone(cif.cif, body.zone, deps.clock())
+        except PreferenceError as exc:
+            raise HTTPException(422, {"code": exc.code, "message": str(exc)}) from exc
+        return {"time_zone": body.zone}
+
+    @app.put("/me/preferences/notices")
+    async def set_my_notice(deps: D, me: Trader, body: NoticeChoiceBody) -> dict[str, Any]:
+        """Switch one notice kind on or off for one channel; refused for a
+        notice that always reaches the trader."""
+        cif = await _cif(deps, me)
+        prefs = _preferences(deps)
+        try:
+            await prefs.choose_notice(cif.cif, body.kind, body.channel, body.on, deps.clock())
+        except PreferenceError as exc:
+            code = 409 if exc.code == "fixed" else 422
+            raise HTTPException(code, {"code": exc.code, "message": str(exc)}) from exc
+        return preferences_view(await prefs.time_zone(cif.cif), await prefs.notices(cif.cif))
 
     @app.get("/me/push")
     async def my_push(deps: D, me: Trader) -> dict[str, Any]:

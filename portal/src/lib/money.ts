@@ -1,3 +1,5 @@
+import { displayZone } from "./zone";
+
 /** Money is integer cents (CLAUDE.md); shown in US dollars without floats. */
 export function formatCents(cents: number): string {
   if (!Number.isSafeInteger(cents)) {
@@ -28,9 +30,20 @@ export function formatPercent(text: string | null): string {
   return text === null ? "none" : `${text} %`;
 }
 
-/** UTC milliseconds as a date in the viewer's locale (display only). */
+/** UTC milliseconds as a date in the viewer's locale and chosen time zone
+(display only; D-15.75). */
 export function formatDate(ms: number): string {
-  return new Date(ms).toLocaleDateString(undefined, { dateStyle: "medium" });
+  return new Date(ms).toLocaleDateString(undefined, { dateStyle: "medium", timeZone: displayZone() });
+}
+
+/** UTC milliseconds as a date and time in the chosen time zone. */
+export function formatDateTime(ms: number): string {
+  return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium", timeZone: displayZone() });
+}
+
+/** UTC milliseconds as a time of day in the chosen time zone. */
+export function formatTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString(undefined, { timeStyle: "medium", timeZone: displayZone() });
 }
 
 /** A price in integer points shown with the symbol's digits (no floats). */

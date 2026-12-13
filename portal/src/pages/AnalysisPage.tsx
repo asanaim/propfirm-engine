@@ -1,3 +1,4 @@
+import { displayZone } from "../lib/zone";
 import { useEffect, useState } from "react";
 import { useApi, useMe } from "../api/ApiProvider";
 import { useAuth } from "../auth/AuthProvider";
@@ -61,7 +62,7 @@ export interface ReportRow {
 /** The browser's time zone, sent so weekdays and hours are the trader's own;
 UTC when the browser names none the server would take. */
 export function browserZone(): string {
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = displayZone();
   return zone.length <= 64 && /^[A-Za-z0-9_+-]+(\/[A-Za-z0-9_+-]+)*$/.test(zone) ? zone : "UTC";
 }
 

@@ -82,6 +82,7 @@ from propfirm.customers.onboarding_store import OnboardingStore
 from propfirm.customers.partners import Partners
 from propfirm.customers.payout_service import Payouts
 from propfirm.customers.payout_store import PayoutStore
+from propfirm.customers.preferences import Preferences
 from propfirm.customers.proof import Proof
 from propfirm.customers.providers import (
     SandboxPayments,
@@ -768,6 +769,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             transparency=Transparency(pool, config.customer_schema),
             support=support,
             statements=statements,
+            preferences=Preferences(pool, config.customer_schema),
             push=pushes,
             staff_push=staff_pushes,
             accounts=customers,

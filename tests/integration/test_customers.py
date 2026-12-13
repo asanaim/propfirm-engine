@@ -49,6 +49,7 @@ from propfirm.customers.onboarding_store import OnboardingStore
 from propfirm.customers.partners import Partners
 from propfirm.customers.payout_service import Payouts
 from propfirm.customers.payout_store import PayoutStore
+from propfirm.customers.preferences import Preferences
 from propfirm.customers.proof import Proof
 from propfirm.customers.providers import (
     PayoutProvider,
@@ -439,6 +440,7 @@ async def platform(
         transparency=Transparency(pool, config.customer_schema),
         support=support,
         statements=statements,
+        preferences=Preferences(pool, config.customer_schema),
         push=Pushes(
             PushStore(pool, config.customer_schema),
             SettingsKeys(settings, vault),
@@ -772,7 +774,7 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == list(range(1, 55))
+            assert await migrate(conn, schema) == list(range(1, 56))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
