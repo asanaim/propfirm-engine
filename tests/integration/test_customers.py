@@ -667,8 +667,11 @@ def test_register_buy_pay_and_trade(database_url: str, valkey_url: str, pg_schem
             second = (await p.call("POST", "/orders", body=LITE_10K)).json()  # nothing paid yet
             # K4 (12 Nov 2026): no repeat discount, the list price
             assert second["discount_kind"] == "none" and second["price_cents"] == 5_500
-            coded = await p.call("POST", "/orders", body={**lite_25k, "code": "WELCOME10"})
-            assert coded.status_code == 422  # codes are for first accounts only
+            reused = await p.call("POST", "/orders", body={**lite_25k, "code": "WELCOME10"})
+            assert reused.status_code == 409  # D-15.78: a code once per trader
+            await p.store.add_code("SPRING10", Fraction(1, 10), now_ms())
+            coded = await p.call("POST", "/orders", body={**lite_25k, "code": "SPRING10"})
+            assert coded.status_code == 422  # a fresh code: codes are for first accounts only
 
     asyncio.run(scenario())
 
