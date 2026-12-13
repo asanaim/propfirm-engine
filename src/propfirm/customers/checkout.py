@@ -43,6 +43,7 @@ their usable commission (`customers.commission`). The order's provider is
 spend and the payment is finished by `reconcile`.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
 from fractions import Fraction
@@ -53,7 +54,7 @@ from propfirm.customers.casework import Casework
 from propfirm.customers.commission import PROVIDER as COMMISSION
 from propfirm.customers.commission import CommissionRefused
 from propfirm.customers.notifications import usd
-from propfirm.customers.pricing import DiscountKind, PricingError, price
+from propfirm.customers.pricing import DiscountKind, PriceQuote, PricingError, price
 from propfirm.customers.providers import PaymentProvider, Screener
 from propfirm.customers.sources import Landing, OrderSource, classify
 from propfirm.customers.store import (
@@ -235,24 +236,8 @@ class Checkout:
                     detail = {"at": "first_purchase", "provider": screening.provider}
                     await self._cases.alert(cif.cif, None, "screening", "aml", "high", detail, ts)
                 raise CheckoutError("screening", "this customer cannot buy")
-        code_share: Fraction | None = None
-        if code is not None:
-            code_share = await self._store.code_discount(code, ts)
-            if code_share is None:
-                raise CheckoutError("unknown_code", "this code is not valid")
-        prior = await self._store.prior_accounts(cif.cif, product.id)
+        quote, basis = await self._priced(cif, product, size_cents, code, offers, ts)
         hold_since = ts - policy.catalogue.unpaid_hold_hours * 3_600_000
-        basis = None
-        if code_share is None:
-            basis = await self.retake_basis(cif.cif, product, size_cents, ts)
-        try:
-            quote = price(
-                product, size_cents, prior, code_share, retake=basis is not None, addons=offers
-            )
-        except PricingError as exc:
-            raise CheckoutError("pricing", str(exc)) from exc
-        if quote.discount_kind is not DiscountKind.RETAKE:
-            basis = None
         if commission is not None:
             await self._commission_covers(policy, commission, cif.cif, quote.price_cents, ts)
         first_stage = product.rule_sets[0]
@@ -294,6 +279,58 @@ class Checkout:
             order.ord, invoice.provider_ref, ts, invoice.pay_url
         )
         return stored, invoice.pay_url
+
+    async def _priced(
+        self,
+        cif: CifRecord,
+        product: ProductPolicy,
+        size_cents: int,
+        code: str | None,
+        offers: Sequence[AddonOffer],
+        ts: int,
+    ) -> tuple[PriceQuote, str | None]:
+        """The price this customer pays now, and the breach a retake price
+        uses (None unless the quote is a retake)."""
+        code_share: Fraction | None = None
+        if code is not None:
+            code_share = await self._store.code_discount(code, ts)
+            if code_share is None:
+                raise CheckoutError("unknown_code", "this code is not valid")
+        prior = await self._store.prior_accounts(cif.cif, product.id)
+        basis = None
+        if code_share is None:
+            basis = await self.retake_basis(cif.cif, product, size_cents, ts)
+        try:
+            quote = price(
+                product, size_cents, prior, code_share, retake=basis is not None, addons=offers
+            )
+        except PricingError as exc:
+            raise CheckoutError("pricing", str(exc)) from exc
+        return quote, basis if quote.discount_kind is DiscountKind.RETAKE else None
+
+    async def quote(
+        self,
+        cif: CifRecord,
+        product_id: str,
+        size_cents: int,
+        code: str | None,
+        ts: int,
+        addons: tuple[str, ...] = (),
+    ) -> PriceQuote:
+        """What `place_order` would charge now, without placing it (D-15.77):
+        the same offer, add-on and code checks and the same price. A code's
+        last use can still be taken by another order before this one."""
+        if cif.status != "registered":
+            raise CheckoutError("blocked", "this customer cannot buy")
+        policy = await self._policy.current()
+        try:
+            product = policy.product(product_id)
+        except KeyError:
+            raise CheckoutError("unknown_product", f"no product {product_id!r}") from None
+        await self._check_offer(policy, cif.cif, product_id, size_cents, ts)
+        offers = self._addon_offers(policy, product, addons)
+        quote, _ = await self._priced(cif, product, size_cents, code, offers, ts)
+        return quote
 
     @staticmethod
     async def _commission_covers(

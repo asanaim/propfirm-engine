@@ -38,6 +38,7 @@ export const NAV: NavEntry[] = [
       { href: "/accounts", label: tk("Accounts") },
       { href: "/funded", label: tk("Funded") },
       { href: "/shop", label: tk("Challenges") },
+      { href: "/offers", label: tk("My offers") },
       { href: "/documents", label: tk("Documents") },
     ],
   },
