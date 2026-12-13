@@ -667,8 +667,11 @@ def test_register_buy_pay_and_trade(database_url: str, valkey_url: str, pg_schem
             second = (await p.call("POST", "/orders", body=LITE_10K)).json()  # nothing paid yet
             # K4 (12 Nov 2026): no repeat discount, the list price
             assert second["discount_kind"] == "none" and second["price_cents"] == 5_500
-            coded = await p.call("POST", "/orders", body={**lite_25k, "code": "WELCOME10"})
-            assert coded.status_code == 422  # codes are for first accounts only
+            reused = await p.call("POST", "/orders", body={**lite_25k, "code": "WELCOME10"})
+            assert reused.status_code == 409  # D-15.78: a code once per trader
+            await p.store.add_code("SPRING10", Fraction(1, 10), now_ms())
+            coded = await p.call("POST", "/orders", body={**lite_25k, "code": "SPRING10"})
+            assert coded.status_code == 422  # a fresh code: codes are for first accounts only
 
     asyncio.run(scenario())
 
@@ -848,5 +851,18 @@ def test_a_quote_prices_like_checkout_and_places_nothing(
             assert capped.status_code == 422  # D-13.17: no codes on Lite 10K
             assert (await p.call("GET", "/me")).json()["orders"] == []  # nothing placed
             assert (await p.call("POST", "/me/quote", "u2", body=lite_25k)).status_code == 404
+
+            # a code once per trader (D-15.78), on any product, while the
+            # order with it has not failed
+            placed = await p.call("POST", "/orders", body={**lite_25k, "code": "WELCOME10"})
+            assert placed.status_code == 201, placed.text
+            for body in ({**lite_25k, "code": "WELCOME10"}, {**LITE_10K, "code": "WELCOME10"}):
+                again = await p.call("POST", "/me/quote", body=body)
+                assert (again.status_code, again.json()["detail"]["code"]) == (409, "code_used")
+            refused = await p.call("POST", "/orders", body={**lite_25k, "code": "WELCOME10"})
+            assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "code_used")
+            await p.call("POST", "/me", "u2", body=ADULT)
+            other = await p.call("POST", "/me/quote", "u2", body={**lite_25k, "code": "WELCOME10"})
+            assert other.status_code == 200  # another trader may still use it
 
     asyncio.run(scenario())

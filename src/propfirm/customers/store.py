@@ -2121,6 +2121,18 @@ class CustomerStore:
         )
         return None if text is None else _share(text)
 
+    async def code_used_by(self, cif: str, code: str) -> bool:
+        """Whether the customer already has an order with `code` that has not
+        failed (D-15.78: a code once per trader; an unpaid order holds it
+        until it fails, as a use of a code's limit does)."""
+        found = await self._pool.fetchval(
+            f"SELECT 1 FROM {self._s}.orders WHERE cif = $1 AND discount_code = $2 "
+            f"AND status <> 'failed' LIMIT 1",
+            cif,
+            code,
+        )
+        return found is not None
+
     async def create_code(
         self,
         code: str,

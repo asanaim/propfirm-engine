@@ -126,7 +126,8 @@ function ProductCard({ product, onBuy, busy, code }: { product: Product; onBuy: 
       },
       (e: unknown) => {
         if (!live) return;
-        const text = e instanceof ApiError && e.code === "unknown_code" ? t("This code is not valid.") : t("This code does not apply to this account.");
+        const reason = e instanceof ApiError ? e.code : null;
+        const text = reason === "unknown_code" ? t("This code is not valid.") : reason === "code_used" ? t("You have used this code already.") : t("This code does not apply to this account.");
         setQuoted({ key, quote: null, refused: text });
       },
     );

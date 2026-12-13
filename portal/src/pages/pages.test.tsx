@@ -364,6 +364,20 @@ describe("accounts list tabs (D-15.73)", () => {
 });
 
 describe("discount code at checkout (D-15.77)", () => {
+  it("says when the trader has used the code already (D-15.78)", async () => {
+    const base = fakeFetch([
+      ["GET", "/catalogue", 200, [LITE]],
+      ["GET", "/me", 200, ME],
+      ["GET", "/me/retakes", 200, []],
+      ["POST", "/me/quote", 409, { detail: { code: "code_used", message: "you have used this code already" } }],
+    ]);
+    renderWith(<ShopPage />, fakeAuth(), base);
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole("textbox", { name: "Discount code" }), "WELCOME10");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("You have used this code already.")).toBeInTheDocument();
+  });
+
   it("cleans what is typed", () => {
     expect(cleanCode(" welcome-10 ! ")).toBe("WELCOME-10");
   });
