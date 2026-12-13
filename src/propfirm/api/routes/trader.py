@@ -57,6 +57,21 @@ def register(app: FastAPI) -> None:
             "onboardings": [onboarding_view(o) for o in onboardings],
         }
 
+    @app.get("/me/accounts/states")
+    async def my_account_states(deps: D, me: Trader) -> list[dict[str, Any]]:
+        """Each of my accounts' live state in one call, for the accounts
+        list's tabs (D-15.73): status, balance, equity and starting balance,
+        or null figures while the engine holds no state for it yet."""
+        cif = await _cif(deps, me)
+        out: list[dict[str, Any]] = []
+        for record in await deps.customers.accounts_for(cif.cif):
+            live = await deps.live.account(record.acc)
+            keys = ("status", "balance_cents", "equity_cents", "initial_balance_cents")
+            out.append(
+                {"acc": record.acc, **{k: None if live is None else live.get(k) for k in keys}}
+            )
+        return out
+
     @app.get("/me/statements")
     async def my_statements(deps: D, me: Trader) -> dict[str, Any]:
         """Whether the weekly account statement is emailed (D-15.10)."""

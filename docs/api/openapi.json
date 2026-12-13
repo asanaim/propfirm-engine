@@ -7512,6 +7512,58 @@
     "summary": "Register"
    }
   },
+  "/me/accounts/states": {
+   "get": {
+    "description": "Each of my accounts' live state in one call, for the accounts\nlist's tabs (D-15.73): status, balance, equity and starting balance,\nor null figures while the engine holds no state for it yet.",
+    "operationId": "my_account_states_me_accounts_states_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response My Account States Me Accounts States Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Account States"
+   }
+  },
   "/me/analysis": {
    "get": {
     "description": "Trader's analysis: figures from the trader's own closed trades in\n[since, until) (ms UTC), over all their accounts or one, narrowed by\nproduct, stage and outcome (ongoing, passed, failed), less the\naccounts in `exclude` (D-15.68). `choices` lists every account the\ntrader owns with its product, stage and outcome; `accounts` the ones\ncounted. `reports` groups the trades by the weekday and hour of their\nopen in `tz` (an IANA time zone, UTC by default), by side, holding\ntime and lot size (D-15.70); a well formed zone this server does not\nknow is read as UTC, and `reports.zone` names the zone used.",
