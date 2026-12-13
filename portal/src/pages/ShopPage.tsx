@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useApi, useMe } from "../api/ApiProvider";
 import type { PlacedOrder, Product, Referrals, RetakeOffer, Stage, TrialOffer } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
+import { ApiError } from "../api/client";
 import { Problem } from "../components/Problem";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { HelpMeChoose } from "./HelpMeChoose";
@@ -90,14 +91,53 @@ export function percentOf(cents: number, percent: string): number {
   return Math.floor((cents * Number(whole + part)) / (100 * scale));
 }
 
-function ProductCard({ product, onBuy, busy }: { product: Product; onBuy: (size: number, addons: string[]) => void; busy: boolean }) {
+/** The server's price for an order before it is placed (`POST /me/quote`, D-15.77). */
+export interface Quote {
+  list_price_cents: number;
+  discount_kind: string;
+  discount_percent: string | null;
+  discount_cents: number;
+  addon_cents: number;
+  price_cents: number;
+}
+
+/** A discount code as typed: capitals, digits and hyphens only. */
+export function cleanCode(text: string): string {
+  return text.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 32);
+}
+
+function ProductCard({ product, onBuy, busy, code }: { product: Product; onBuy: (size: number, addons: string[], code: string | null) => void; busy: boolean; code: string | null }) {
   const t = useT();
+  const api = useApi();
   const first = product.sizes[0]?.size_cents ?? 0;
   const [size, setSize] = useState(first);
   const [chosen, setChosen] = useState<string[]>([]);
+  // the code's effect on this card: the server's quote, or why it does not apply
+  const [quoted, setQuoted] = useState<{ key: string; quote: Quote | null; refused: string | null } | null>(null);
   const list = product.sizes.find((s) => s.size_cents === size)?.price_cents;
   const offered = product.addons ?? [];
-  const price = list === undefined ? undefined : list + offered.filter((a) => chosen.includes(a.id)).reduce((sum, a) => sum + percentOf(list, a.price_percent), 0);
+  const key = `${code ?? ""}|${String(size)}|${chosen.join(",")}`;
+  useEffect(() => {
+    if (code === null) return;
+    let live = true;
+    api.post<Quote>("/me/quote", { product_id: product.id, size_cents: size, code, ...(chosen.length > 0 ? { addons: chosen } : {}) }).then(
+      (quote) => {
+        if (live) setQuoted({ key, quote, refused: null });
+      },
+      (e: unknown) => {
+        if (!live) return;
+        const text = e instanceof ApiError && e.code === "unknown_code" ? t("This code is not valid.") : t("This code does not apply to this account.");
+        setQuoted({ key, quote: null, refused: text });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, code, key, product.id, size, chosen, t]);
+  const own = code !== null && quoted?.key === key ? quoted : null;
+  const computed = list === undefined ? undefined : list + offered.filter((a) => chosen.includes(a.id)).reduce((sum, a) => sum + percentOf(list, a.price_percent), 0);
+  const price = own?.quote?.price_cents ?? computed;
+  const applies = own?.quote !== null && own?.quote !== undefined && own.quote.discount_kind === "code";
   const id = `size-${product.id}`;
   return (
     <Card
@@ -106,11 +146,16 @@ function ProductCard({ product, onBuy, busy }: { product: Product; onBuy: (size:
         <Button
           busy={busy}
           onClick={() => {
-            onBuy(size, chosen);
+            onBuy(size, chosen, applies ? code : null);
           }}
         >{t("Buy {size} for {price}", { size: formatSize(size), price: price === undefined ? "—" : formatCents(price) })}</Button>
       }
     >
+      {own === null ? null : applies && own.quote !== null ? (
+        <p className="code-applied">{t("Code {code}: {percent} % off, {amount} saved.", { code: code ?? "", percent: own.quote.discount_percent ?? "0", amount: formatCents(own.quote.discount_cents) })}</p>
+      ) : (
+        <p className="muted">{own.refused ?? t("This code does not apply to this account.")}</p>
+      )}
       <div className="product-choose">
         <p className="split">{t("{profit_split_percent} % profit split", { profit_split_percent: product.profit_split_percent })}</p>
         {ladderText(product) === null ? null : <p className="split-ladder muted">{ladderText(product)}</p>}
@@ -198,6 +243,11 @@ export function ShopPage() {
   const [usable, setUsable] = useState(0);
   const [withCommission, setWithCommission] = useState(false);
   const ready = me.status === "ready";
+  // a discount code (D-15.77): typed, or from a link's ?code=; applied when
+  // the trader presses Apply, each card then asks the server for its price
+  const [codeText, setCodeText] = useState(() => cleanCode(new URLSearchParams(window.location.search).get("code") ?? ""));
+  const [entered, setEntered] = useState<string | null>(() => (codeText.length >= 3 ? codeText : null));
+  const applied = ready ? entered : null;
 
   useEffect(() => {
     api.get<Product[]>("/catalogue").then(setProducts, setError);
@@ -231,7 +281,7 @@ export function ShopPage() {
   }, [api, ready, order]);
   const commission = withCommission && usable > 0;
 
-  const buy = async (product: Product, size: number, addons: string[] = []) => {
+  const buy = async (product: Product, size: number, addons: string[] = [], code: string | null = null) => {
     if (auth.status !== "signed_in") {
       await auth.signIn("/shop");
       return;
@@ -245,7 +295,7 @@ export function ShopPage() {
     setPaid(false);
     try {
       const landing = storedLanding(); // where the visit came from (D-15.52)
-      const body = { product_id: product.id, size_cents: size, ...(addons.length > 0 ? { addons } : {}), ...(commission ? { commission: true } : method === null ? {} : { method }), ...(landing === null ? {} : { landing }) };
+      const body = { product_id: product.id, size_cents: size, ...(addons.length > 0 ? { addons } : {}), ...(code === null ? {} : { code }), ...(commission ? { commission: true } : method === null ? {} : { method }), ...(landing === null ? {} : { landing }) };
       setOrder(await api.post<PlacedOrder>("/orders", body));
     } catch (reason) {
       setError(reason);
@@ -368,12 +418,49 @@ export function ShopPage() {
           onBuy={(product, size) => void buy(product, size)}
         />
       ) : null}
+      {ready ? (
+        <form
+          className="code-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setEntered(codeText.length >= 3 ? codeText : null);
+          }}
+        >
+          <label className="field">
+            <span>{t("Discount code")}</span>
+            <input
+              type="text"
+              value={codeText}
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={32}
+              onChange={(e) => {
+                setCodeText(cleanCode(e.target.value));
+              }}
+            />
+          </label>
+          <Button type="submit" variant="secondary" disabled={codeText.length > 0 && codeText.length < 3}>
+            {t("Apply")}
+          </Button>
+          {entered !== null && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setEntered(null);
+                setCodeText("");
+              }}
+            >
+              {t("Remove code")}
+            </Button>
+          )}
+        </form>
+      ) : null}
       {products === null && error === null ? (
         <Loading />
       ) : (
         <div className="grid products">
           {(products ?? []).map((p) => (
-            <ProductCard key={p.id} product={p} busy={busy === p.id} onBuy={(size, addons) => void buy(p, size, addons)} />
+            <ProductCard key={p.id} product={p} busy={busy === p.id} code={applied} onBuy={(size, addons, code) => void buy(p, size, addons, code)} />
           ))}
         </div>
       )}

@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Path, Request
 
 from propfirm.api.bodies import (
     PurchaseBody,
+    QuoteBody,
     RegisterBody,
     TrialBody,
     _landing,
@@ -45,6 +46,7 @@ from propfirm.customers.store import AlreadyRegisteredError
 from propfirm.customers.unpaid import UnpaidRefused
 from propfirm.policy import (
     instant_funding,
+    percent_text,
     rule_set_view,
 )
 from propfirm.settings.methods import method_json
@@ -187,6 +189,27 @@ def register(app: FastAPI) -> None:
             except ReferralRefused as exc:
                 view["referral"] = {"accepted": False, "code": exc.code}
         return view
+
+    @app.post("/me/quote")
+    async def quote(deps: D, me: Trader, body: QuoteBody) -> dict[str, Any]:
+        """What an order of this product, size, code and add-ons would cost
+        me now, without placing it (D-15.77): a code that is not valid, or
+        not allowed on this product or account, is refused as at checkout."""
+        cif = await _cif(deps, me)
+        try:
+            q = await _checkout(deps).quote(
+                cif, body.product_id, body.size_cents, body.code, deps.clock(), tuple(body.addons)
+            )
+        except CheckoutError as exc:
+            raise _refused(exc) from exc
+        return {
+            "list_price_cents": q.list_price_cents,
+            "discount_kind": q.discount_kind.value,
+            "discount_percent": percent_text(q.discount),
+            "discount_cents": q.discount_cents,
+            "addon_cents": q.addon_cents,
+            "price_cents": q.price_cents,
+        }
 
     @app.post("/orders", status_code=201)
     async def purchase(deps: D, me: Trader, body: PurchaseBody) -> dict[str, Any]:

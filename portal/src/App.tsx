@@ -116,12 +116,14 @@ const VerifyPage = later<typeof import("./pages/DocumentsPage"), { code: string 
 const LeaderboardPage = later(() => import("./pages/TraderPages"), "LeaderboardPage");
 const PartnerPage = later(() => import("./pages/PartnerPage"), "PartnerPage");
 const SupportPage = later(() => import("./pages/SupportPage"), "SupportPage");
+const OffersPage = later(() => import("./pages/OffersPage"), "OffersPage");
 const TicketPage = later<typeof import("./pages/SupportPage"), { tkt: string }>(() => import("./pages/SupportPage"), "TicketPage");
 
 const PAGES: Record<string, ComponentType> = {
   "/": OverviewPage,
   "/accounts": AccountsPage,
   "/shop": ShopPage,
+  "/offers": OffersPage,
   "/funded": FundedPage,
   "/payouts": PayoutsPage,
   "/security": SecurityPage,

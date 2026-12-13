@@ -7,7 +7,7 @@ import { captureLanding, clearLanding } from "../lib/landing";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { AccountsPage, isClosed, readHidden, tabOf } from "./AccountsPage";
 import { OverviewPage } from "./OverviewPage";
-import { percentOf, ShopPage } from "./ShopPage";
+import { cleanCode, percentOf, ShopPage } from "./ShopPage";
 
 const LITE: Product = {
   id: "lite",
@@ -360,5 +360,43 @@ describe("accounts list tabs (D-15.73)", () => {
     expect(readHidden()).toEqual(new Set());
     localStorage.setItem("pipridge.accounts.hidden", JSON.stringify(["ACC00000001", 7]));
     expect(readHidden()).toEqual(new Set(["ACC00000001"]));
+  });
+});
+
+describe("discount code at checkout (D-15.77)", () => {
+  it("cleans what is typed", () => {
+    expect(cleanCode(" welcome-10 ! ")).toBe("WELCOME-10");
+  });
+
+  it("asks the server for each card's price, and orders with the code only where it applies", async () => {
+    const base = fakeFetch([
+      ["GET", "/catalogue", 200, [LITE]],
+      ["GET", "/me", 200, ME],
+      ["GET", "/me/retakes", 200, []],
+      ["POST", "/orders", 201, { ord: "ORD00000007", product_id: "lite", size_cents: 500_000, list_price_cents: 2_400, discount_kind: "code", discount_percent: "10", discount_code: "WELCOME10", price_cents: 2_160, rsv_id: "lite-s1-v2", status: "pending", acc: null, failure: null, created_at: 0, paid_at: null, pay_url: "/dev/payments/ORD00000007/complete" }],
+    ]);
+    const fetcher = vi.fn<typeof fetch>((input, init) => {
+      if (input === "/api/me/quote") {
+        const asked = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { size_cents: number };
+        return Promise.resolve(
+          asked.size_cents === 500_000
+            ? new Response(JSON.stringify({ list_price_cents: 2_400, discount_kind: "code", discount_percent: "10", discount_cents: 240, addon_cents: 0, price_cents: 2_160 }), { status: 200 })
+            : new Response(JSON.stringify({ detail: { code: "pricing", message: "no codes on this size" } }), { status: 422 }),
+        );
+      }
+      return base(input, init);
+    });
+    renderWith(<ShopPage />, fakeAuth(), fetcher);
+    const user = userEvent.setup();
+    await user.type(await screen.findByRole("textbox", { name: "Discount code" }), "welcome10");
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("Code WELCOME10: 10 % off, $2.40 saved.")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "$10K" }));
+    expect(await screen.findByText("This code does not apply to this account.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Buy $10K for $44.00" })).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "$5K" }));
+    await user.click(await screen.findByRole("button", { name: "Buy $5K for $21.60" }));
+    const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
+    expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, code: "WELCOME10" });
   });
 });

@@ -3299,3 +3299,21 @@ a soft fade and a slight scale, on the system's spring-like curve */
 .choice-list p {
   margin: var(--space-1) 0;
 }
+
+/* the discount code above the products (D-15.77) */
+.code-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin-block: var(--space-3);
+}
+
+.code-form .field {
+  min-width: 14rem;
+}
+
+.code-applied {
+  color: var(--ok);
+  font-weight: 600;
+}

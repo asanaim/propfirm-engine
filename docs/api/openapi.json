@@ -2027,6 +2027,49 @@
     "title": "PushOnBody",
     "type": "object"
    },
+   "QuoteBody": {
+    "additionalProperties": false,
+    "description": "What an order would cost (D-15.77): the product, size, code and add-ons.",
+    "properties": {
+     "addons": {
+      "default": [],
+      "items": {
+       "pattern": "^[a-z0-9]{1,16}$",
+       "type": "string"
+      },
+      "maxItems": 3,
+      "title": "Addons",
+      "type": "array"
+     },
+     "code": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Z0-9-]{3,32}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Code"
+     },
+     "product_id": {
+      "pattern": "^[a-z][a-z0-9-]{0,30}$",
+      "title": "Product Id",
+      "type": "string"
+     },
+     "size_cents": {
+      "title": "Size Cents",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "product_id",
+     "size_cents"
+    ],
+    "title": "QuoteBody",
+    "type": "object"
+   },
    "ReceiptBody": {
     "additionalProperties": false,
     "description": "Money seen for an order paid by hand (D-14.24).",
@@ -9147,6 +9190,65 @@
      }
     },
     "summary": "Push Off"
+   }
+  },
+  "/me/quote": {
+   "post": {
+    "description": "What an order of this product, size, code and add-ons would cost\nme now, without placing it (D-15.77): a code that is not valid, or\nnot allowed on this product or account, is refused as at checkout.",
+    "operationId": "quote_me_quote_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/QuoteBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Quote Me Quote Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Quote"
    }
   },
   "/me/referrals": {

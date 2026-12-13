@@ -3373,3 +3373,23 @@ needs the second factor and a waiting time before first use").
 - One wallet, not several: payouts go to the wallet in use, and only one
   network (TRC20) is open. A list of saved destinations would add choices
   with nothing to choose between; revisit when a second payout rail opens.
+
+D-15.77, a discount code field at checkout and a My offers page (13 Dec
+2026; build plan section 9, part A, line 12, "My offers page and a code
+field at checkout (step 2, with the coupon screen)"). Line 11, the trader
+side of support tickets, was already built (AC21, D-15.7).
+- `POST /me/quote`: what an order would cost now, with the checkout's own
+  offer, add-on, code and retake checks and the same price function, and
+  nothing placed. The checkout and the quote share one pricing step, so
+  they cannot disagree. A code's last use can still go to another order
+  first (as D-14.14 accepts).
+- Challenges page: a "Discount code" field (signed-in, registered
+  traders), filled from a link's `?code=`. Apply asks the server for each
+  card's price; a card shows the saving, or that the code does not apply
+  to that product or size (Lite 10K, Instant, a repeat account). An order
+  carries the code only where the quote accepted it, so a refused code
+  never blocks a purchase.
+- My offers (`/offers`, Trading menu): the retakes open to the trader with
+  their price, the free trial while unused, commission that pays a whole
+  challenge, and where to enter a code. Each opens the challenges page,
+  where it is bought. Codes are not personal (D-14.14), so none is listed.

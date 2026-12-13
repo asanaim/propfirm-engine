@@ -820,3 +820,33 @@ def test_an_order_keeps_its_terms(database_url: str, pg_schema: str) -> None:
             await pool.close()
 
     asyncio.run(go())
+
+
+def test_a_quote_prices_like_checkout_and_places_nothing(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """`POST /me/quote` (D-15.77): the checkout's own price, code and offer
+    checks, with no order placed."""
+
+    async def scenario() -> None:
+        async with platform(database_url, valkey_url, pg_schema, start_engine=False) as p:
+            await p.call("POST", "/me", body=ADULT)
+            await p.store.add_code("WELCOME10", Fraction(1, 10), now_ms())
+            lite_25k = {**LITE_10K, "size_cents": 2_500_000}
+            plain = (await p.call("POST", "/me/quote", body=lite_25k)).json()
+            assert (plain["list_price_cents"], plain["price_cents"]) == (10_900, 10_900)
+            assert plain["discount_kind"] == "none"
+            coded = await p.call("POST", "/me/quote", body={**lite_25k, "code": "WELCOME10"})
+            assert coded.status_code == 200, coded.text
+            q = coded.json()
+            assert (q["price_cents"], q["discount_cents"]) == (9_810, 1_090)
+            assert (q["discount_kind"], q["discount_percent"]) == ("code", "10")
+            unknown = await p.call("POST", "/me/quote", body={**lite_25k, "code": "NOPE1"})
+            assert unknown.status_code == 422
+            assert unknown.json()["detail"]["code"] == "unknown_code"
+            capped = await p.call("POST", "/me/quote", body={**LITE_10K, "code": "WELCOME10"})
+            assert capped.status_code == 422  # D-13.17: no codes on Lite 10K
+            assert (await p.call("GET", "/me")).json()["orders"] == []  # nothing placed
+            assert (await p.call("POST", "/me/quote", "u2", body=lite_25k)).status_code == 404
+
+    asyncio.run(scenario())

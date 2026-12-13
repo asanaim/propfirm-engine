@@ -427,6 +427,18 @@ class TrialBody(_Body):
     landing: LandingBody | None = None
 
 
+class QuoteBody(_Body):
+    """What an order would cost (D-15.77): the product, size, code and add-ons."""
+
+    product_id: Annotated[str, StringConstraints(pattern=PRODUCT_PATTERN)]
+    size_cents: StrictInt
+    code: Annotated[str, StringConstraints(pattern=r"^[A-Z0-9-]{3,32}$")] | None = None
+    addons: Annotated[
+        list[Annotated[str, StringConstraints(pattern=r"^[a-z0-9]{1,16}$")]],
+        Field(max_length=3),
+    ] = []
+
+
 class PurchaseBody(_Body):
     product_id: Annotated[str, StringConstraints(pattern=PRODUCT_PATTERN)]
     size_cents: StrictInt
