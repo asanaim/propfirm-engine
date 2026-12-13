@@ -296,6 +296,8 @@ class Checkout:
             code_share = await self._store.code_discount(code, ts)
             if code_share is None:
                 raise CheckoutError("unknown_code", "this code is not valid")
+            if await self._store.code_used_by(cif.cif, code):
+                raise CheckoutError("code_used", "you have used this code already")
         prior = await self._store.prior_accounts(cif.cif, product.id)
         basis = None
         if code_share is None:

@@ -849,4 +849,17 @@ def test_a_quote_prices_like_checkout_and_places_nothing(
             assert (await p.call("GET", "/me")).json()["orders"] == []  # nothing placed
             assert (await p.call("POST", "/me/quote", "u2", body=lite_25k)).status_code == 404
 
+            # a code once per trader (D-15.78), on any product, while the
+            # order with it has not failed
+            placed = await p.call("POST", "/orders", body={**lite_25k, "code": "WELCOME10"})
+            assert placed.status_code == 201, placed.text
+            for body in ({**lite_25k, "code": "WELCOME10"}, {**LITE_10K, "code": "WELCOME10"}):
+                again = await p.call("POST", "/me/quote", body=body)
+                assert (again.status_code, again.json()["detail"]["code"]) == (409, "code_used")
+            refused = await p.call("POST", "/orders", body={**lite_25k, "code": "WELCOME10"})
+            assert (refused.status_code, refused.json()["detail"]["code"]) == (409, "code_used")
+            await p.call("POST", "/me", "u2", body=ADULT)
+            other = await p.call("POST", "/me/quote", "u2", body={**lite_25k, "code": "WELCOME10"})
+            assert other.status_code == 200  # another trader may still use it
+
     asyncio.run(scenario())

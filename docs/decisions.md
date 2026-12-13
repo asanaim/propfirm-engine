@@ -3393,3 +3393,11 @@ side of support tickets, was already built (AC21, D-15.7).
   their price, the free trial while unused, commission that pays a whole
   challenge, and where to enter a code. Each opens the challenges page,
   where it is bought. Codes are not personal (D-14.14), so none is listed.
+
+D-15.78, a discount code once per trader (owner, 13 Dec 2026: "one code
+used only once"). A trader may use a given code on one order only, on any
+product: a second order or quote with it is refused (409 `code_used`;
+"You have used this code already."). An unpaid order holds the use until
+it fails, as a use of a code's limit does (D-14.14); another trader may
+still use the code within its use limit. A code usable by one trader in
+all is still made with a use limit of 1 on the Coupons screen.
