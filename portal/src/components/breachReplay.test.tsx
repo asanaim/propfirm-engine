@@ -99,10 +99,14 @@ it("shows the limits, the chart and every fill, with no download", async () => {
   expect(within(card).getByRole("figure")).toHaveAccessibleName(
     "EUR/USD one minute candles from 2026-12-11 13:05 UTC to 2026-12-11 14:15 UTC, with your fills and the breach marked",
   );
-  expect(chart.setData).toHaveBeenCalledWith([
-    { time: (T - M) / 1000, open: 1.095, high: 1.096, low: 1.094, close: 1.0945 },
-    { time: T / 1000, open: 1.0945, high: 1.0945, low: 1.09, close: 1.09 },
-  ]);
+  // The chart is drawn in a passive effect, which can run after the DOM is
+  // already visible on a slow runner: wait for it rather than assume it.
+  await waitFor(() => {
+    expect(chart.setData).toHaveBeenCalledWith([
+      { time: (T - M) / 1000, open: 1.095, high: 1.096, low: 1.094, close: 1.0945 },
+      { time: T / 1000, open: 1.0945, high: 1.0945, low: 1.09, close: 1.09 },
+    ]);
+  });
   expect(chart.markers).toHaveBeenCalledTimes(1);
   expect(card).toHaveTextContent("Data provided by Twelve Data");
   const rows = within(within(card).getByRole("table", { name: "Fills around the breach" })).getAllByRole("row");
