@@ -5,7 +5,7 @@ import type { Product } from "../api/types";
 import { Problem } from "../components/Problem";
 import { captureLanding, clearLanding } from "../lib/landing";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
-import { AccountsPage } from "./AccountsPage";
+import { AccountsPage, isClosed, readHidden, tabOf } from "./AccountsPage";
 import { OverviewPage } from "./OverviewPage";
 import { percentOf, ShopPage } from "./ShopPage";
 
@@ -285,4 +285,80 @@ it("lets a trader choose how to pay when the firm has attached methods (rule AC1
   });
   const post = fetcher.mock.calls.find(([, init]) => init?.method === "POST");
   expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({ method: "usdt" });
+});
+
+describe("accounts list tabs (D-15.73)", () => {
+  const record = (acc: string, stage: string, rsv: string, at: number) => ({
+    acc,
+    ord: `ORD${acc.slice(3)}`,
+    product_id: "lite",
+    rsv_id: rsv,
+    size_cents: 1_000_000,
+    stage,
+    progression: null,
+    onboarding: null,
+    created_at: at,
+  });
+  const state = (acc: string, status: string | null) => ({
+    acc,
+    status,
+    balance_cents: status === null ? null : 1_020_000,
+    equity_cents: status === null ? null : 1_020_000,
+    initial_balance_cents: status === null ? null : 1_000_000,
+  });
+  const me = {
+    ...ME,
+    accounts: [
+      record("ACC00000001", "s1", "lite-s1-v3", 1),
+      record("ACC00000002", "s1", "lite-s1-v3", 2),
+      record("ACC00000003", "funded", "lite-funded-v3", 3),
+      record("ACC00000004", "s1", "lite-trial", 4),
+      record("ACC00000005", "s2", "lite-s2-v3", 5),
+    ],
+  };
+  const states = [
+    state("ACC00000001", "breached"),
+    state("ACC00000002", "passed"),
+    state("ACC00000003", "active"),
+    state("ACC00000004", "expired"),
+    state("ACC00000005", null),
+  ];
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it("sorts each account into one tab and counts them", () => {
+    expect(me.accounts.map((a, i) => tabOf(a, states[i]?.status))).toEqual(["breached", "passed", "funded", "trial", "active"]);
+    expect([null, "active", "passed", "breached", "voided", "expired"].map(isClosed)).toEqual([false, false, true, true, true, true]);
+  });
+
+  it("shows the tabs, and hides and shows a closed account", async () => {
+    const user = userEvent.setup();
+    renderWith(<AccountsPage />, fakeAuth(), fakeFetch([["GET", "/me", 200, me], ["GET", "/me/accounts/states", 200, states]]));
+    expect(await screen.findByRole("tab", { name: "Active (1)" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("rowheader", { name: "ACC00000005" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /ACC00000005/ })).toHaveTextContent("Opening");
+    expect(screen.queryByRole("button", { name: "Hide ACC00000005" })).not.toBeInTheDocument();
+    for (const name of ["Passed (1)", "Funded (1)", "Breached (1)", "Trial (1)"]) {
+      expect(screen.getByRole("tab", { name })).toBeInTheDocument();
+    }
+    await user.click(screen.getByRole("tab", { name: "Breached (1)" }));
+    const row = screen.getByRole("row", { name: /ACC00000001/ });
+    expect(row).toHaveTextContent("Breached");
+    expect(row).toHaveTextContent("$10,200.00");
+    await user.click(screen.getByRole("button", { name: "Hide ACC00000001" }));
+    expect(screen.queryByRole("rowheader", { name: "ACC00000001" })).not.toBeInTheDocument();
+    expect(readHidden()).toEqual(new Set(["ACC00000001"]));
+    await user.click(screen.getByRole("checkbox", { name: "Show hidden accounts (1)" }));
+    await user.click(screen.getByRole("button", { name: "Show ACC00000001" }));
+    expect(readHidden()).toEqual(new Set());
+  });
+
+  it("reads a damaged hidden list as empty", () => {
+    localStorage.setItem("pipridge.accounts.hidden", "{not json");
+    expect(readHidden()).toEqual(new Set());
+    localStorage.setItem("pipridge.accounts.hidden", JSON.stringify(["ACC00000001", 7]));
+    expect(readHidden()).toEqual(new Set(["ACC00000001"]));
+  });
 });

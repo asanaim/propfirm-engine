@@ -3289,3 +3289,26 @@ already holds, so it costs one small read per signed-in viewer every 2
 seconds and no new provider or key. Not built here: swap columns on the
 symbols page (part B, line 2) and the other lines of part A (accounts list
 tabs and the rest).
+
+D-15.73, tabs and a hide switch on the accounts list (13 Dec 2026; build
+plan section 9, part A, line 7, "Accounts list: tabs for active, passed,
+funded, breached and trial; a hide switch per closed account"). The owner
+asked for the next open plan item.
+- Tabs Active, Passed, Funded, Breached and Trial, each with its count;
+  every account sits in exactly one: a free trial (rule set `*-trial`)
+  under Trial; breached, voided or expired under Breached; a passed stage
+  under Passed; a live funded account under Funded; the rest, an account
+  the engine has not taken up yet included ("Opening"), under Active. The
+  list opens on the first tab that holds an account. Columns add the live
+  status and balance. FTMO's accounts page has the same tabs less Trial
+  (Active, Upgraded, Funded, Breached; screenshot of 14 Nov).
+- `GET /me/accounts/states`: every account of the signed-in trader with its
+  status, balance, equity and starting balance (null while the engine holds
+  no state), in one call, so the list costs one request, not one per
+  account.
+- Hide: a closed account (passed, breached, voided, expired) can be hidden
+  and shown again; "Show hidden accounts" lists them. The choice is kept in
+  the browser only: it changes no record, nothing reads it, and a server
+  side preference would need a migration and a store for a view choice.
+  Another browser shows every account.
+Not built here: the other open lines of part A and part B.

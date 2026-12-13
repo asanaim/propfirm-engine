@@ -645,6 +645,18 @@ def test_register_buy_pay_and_trade(database_url: str, valkey_url: str, pg_schem
             t = now_ms()
             await p.writer.publish(PriceUpdate("EUR/USD", 1, t, t, 110_000))
             await eventually(lambda: p.live.account(acc))
+            # the accounts list's tabs read every account's state at once (D-15.73)
+            states = (await p.call("GET", "/me/accounts/states")).json()
+            assert states == [
+                {
+                    "acc": acc,
+                    "status": "active",
+                    "balance_cents": 2_500_000,
+                    "equity_cents": 2_500_000,
+                    "initial_balance_cents": 2_500_000,
+                }
+            ]
+            assert (await p.call("GET", "/me/accounts/states", "u2")).status_code == 404
             trade = {"symbol": "EUR/USD", "side": "buy", "type": "market", "volume": 10}
             placed = await p.call("POST", f"/accounts/{acc}/orders", body=trade)
             assert placed.json()["status"] == "done", placed.text
