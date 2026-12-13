@@ -9,7 +9,7 @@ import { HelpMeChoose } from "./HelpMeChoose";
 import { storedLanding } from "../lib/landing";
 import { lossKindLabel } from "../lib/lossLimit";
 import { formatCents, formatPercent, formatSize } from "../lib/money";
-import { navigate } from "../router";
+import { Link, navigate } from "../router";
 import { useT } from "../components/Language";
 import { tk } from "../lib/i18n";
 import { outsideLink, SANDBOX_PAYMENT } from "../lib/links";
@@ -106,7 +106,7 @@ export function cleanCode(text: string): string {
   return text.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 32);
 }
 
-function ProductCard({ product, onBuy, busy, code }: { product: Product; onBuy: (size: number, addons: string[], code: string | null) => void; busy: boolean; code: string | null }) {
+function ProductCard({ product, onBuy, busy, code }: { product: Product; onBuy: (size: number, addons: string[], code: string | null, price: number | undefined) => void; busy: boolean; code: string | null }) {
   const t = useT();
   const api = useApi();
   const first = product.sizes[0]?.size_cents ?? 0;
@@ -147,7 +147,7 @@ function ProductCard({ product, onBuy, busy, code }: { product: Product; onBuy: 
         <Button
           busy={busy}
           onClick={() => {
-            onBuy(size, chosen, applies ? code : null);
+            onBuy(size, chosen, applies ? code : null, price);
           }}
         >{t("Buy {size} for {price}", { size: formatSize(size), price: price === undefined ? "—" : formatCents(price) })}</Button>
       }
@@ -211,6 +211,115 @@ function ProductCard({ product, onBuy, busy, code }: { product: Product; onBuy: 
         ) : null}
       </div>
     </Card>
+  );
+}
+
+/** A purchase chosen and not yet confirmed (D-15.79). */
+export interface Choice {
+  product: Product;
+  size: number;
+  addons: string[];
+  code: string | null;
+  /** the price the card showed (the server's quote with a code); the order says the final one */
+  price: number | undefined;
+}
+
+/** The summary before an order (build plan section 9, part A, line 13;
+D-15.79): what is bought, for how much, and two boxes the trader ticks
+before paying. */
+export function CheckoutSummary({ choice, busy, onConfirm, onCancel }: { choice: Choice; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const t = useT();
+  const [policies, setPolicies] = useState(false);
+  const [simulated, setSimulated] = useState(false);
+  const { product } = choice;
+  return (
+    <section className="card checkout-summary" aria-label={t("Order summary")}>
+      <h2>{t("Order summary")}</h2>
+      <dl className="facts">
+        <dt>{t("Challenge")}</dt>
+        <dd>
+          {formatSize(choice.size)} {product.name}
+        </dd>
+        {choice.addons.length > 0 ? (
+          <>
+            <dt>{t("Add-ons")}</dt>
+            <dd>{choice.addons.map((a) => ADDON_TEXT[a] ?? a).join("; ")}</dd>
+          </>
+        ) : null}
+        {choice.code !== null ? (
+          <>
+            <dt>{t("Discount code")}</dt>
+            <dd>{choice.code}</dd>
+          </>
+        ) : null}
+        <dt>{t("Price")}</dt>
+        <dd>{choice.price === undefined ? "—" : formatCents(choice.price)}</dd>
+        <dt>{t("Profit split")}</dt>
+        <dd>{t("{profit_split_percent} %", { profit_split_percent: product.profit_split_percent })}</dd>
+      </dl>
+      <label className="field check">
+        <input
+          type="checkbox"
+          checked={policies}
+          onChange={(e) => {
+            setPolicies(e.target.checked);
+          }}
+        />
+        <span>
+          {t("I have read and agree to the {policies}, including how refunds are given.", { policies: <PolicyNames /> })}
+        </span>
+      </label>
+      <label className="field check">
+        <input
+          type="checkbox"
+          checked={simulated}
+          onChange={(e) => {
+            setSimulated(e.target.checked);
+          }}
+        />
+        <span>{t("I understand that challenge and funded accounts trade simulated money, and that the fee pays for an evaluation: it is not a deposit or an investment.")}</span>
+      </label>
+      <div className="actions">
+        <Button busy={busy} disabled={!policies || !simulated} onClick={onConfirm}>
+          {t("Confirm and pay {price}", { price: choice.price === undefined ? "" : formatCents(choice.price) })}
+        </Button>
+        <Button variant="secondary" onClick={onCancel}>
+          {t("Change")}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/** The policies in force, as links, for the first box. */
+function PolicyNames() {
+  const t = useT();
+  const api = useApi();
+  const [pages, setPages] = useState<{ slug: string; title: string }[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    api.get<{ slug: string; title: string }[]>("/policies").then(
+      (found) => {
+        if (live) setPages(found);
+      },
+      () => {
+        if (live) setPages([]);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  if (pages === null || pages.length === 0) return <>{t("firm's terms and policies")}</>;
+  return (
+    <>
+      {pages.map((p, i) => (
+        <span key={p.slug}>
+          {i > 0 ? ", " : ""}
+          <Link href={`/legal/${p.slug}`}>{t(p.title)}</Link>
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -282,6 +391,29 @@ export function ShopPage() {
   }, [api, ready, order]);
   const commission = withCommission && usable > 0;
 
+  // the purchase chosen, shown in the summary until confirmed (D-15.79)
+  const [choice, setChoice] = useState<Choice | null>(null);
+  const choose = async (next: Choice) => {
+    if (auth.status !== "signed_in") {
+      await auth.signIn("/shop");
+      return;
+    }
+    if (me.status === "unregistered") {
+      navigate("/");
+      return;
+    }
+    setOrder(null);
+    setChoice(next);
+    window.requestAnimationFrame(() => {
+      try {
+        document.querySelector(".checkout-summary")?.scrollIntoView({ block: "center" });
+      } catch {
+        // a page without scrolling (tests): nothing to do
+      }
+    });
+  };
+  const listPrice = (product: Product, size: number) => product.sizes.find((s) => s.size_cents === size)?.price_cents;
+
   const buy = async (product: Product, size: number, addons: string[] = [], code: string | null = null) => {
     if (auth.status !== "signed_in") {
       await auth.signIn("/shop");
@@ -298,6 +430,7 @@ export function ShopPage() {
       const landing = storedLanding(); // where the visit came from (D-15.52)
       const body = { product_id: product.id, size_cents: size, ...(addons.length > 0 ? { addons } : {}), ...(code === null ? {} : { code }), ...(commission ? { commission: true } : method === null ? {} : { method }), ...(landing === null ? {} : { landing }) };
       setOrder(await api.post<PlacedOrder>("/orders", body));
+      setChoice(null);
     } catch (reason) {
       setError(reason);
     } finally {
@@ -374,6 +507,17 @@ export function ShopPage() {
           {t("Pay with my commission ({usable} usable)", { usable: formatCents(usable) })}
         </label>
       )}
+      {choice !== null && (
+        <CheckoutSummary
+          key={`${choice.product.id}-${String(choice.size)}-${choice.addons.join(",")}-${choice.code ?? ""}`}
+          choice={choice}
+          busy={busy === choice.product.id}
+          onConfirm={() => void buy(choice.product, choice.size, choice.addons, choice.code)}
+          onCancel={() => {
+            setChoice(null);
+          }}
+        />
+      )}
       {order !== null && (
         <Card title={`Order ${order.ord}`}>
           <p>
@@ -404,7 +548,7 @@ export function ShopPage() {
             key={r.of_ord}
             title={`Retake ${formatSize(r.size_cents)} ${product.name}`}
             actions={
-              <Button busy={busy === product.id} onClick={() => void buy(product, r.size_cents)}>{t("Retake for {price}", { price: formatCents(r.price_cents) })}</Button>
+              <Button busy={busy === product.id} onClick={() => void choose({ product, size: r.size_cents, addons: [], code: null, price: r.price_cents })}>{t("Retake for {price}", { price: formatCents(r.price_cents) })}</Button>
             }
           >
             <p>{t("{s} {discount_percent} % off after your breach.", { s: <s className="muted">{formatCents(r.list_price_cents)}</s>, discount_percent: r.discount_percent })}</p>
@@ -416,7 +560,7 @@ export function ShopPage() {
         <HelpMeChoose
           products={products}
           busy={busy !== null}
-          onBuy={(product, size) => void buy(product, size)}
+          onBuy={(product, size) => void choose({ product, size, addons: [], code: null, price: listPrice(product, size) })}
         />
       ) : null}
       {ready ? (
@@ -461,7 +605,7 @@ export function ShopPage() {
       ) : (
         <div className="grid products">
           {(products ?? []).map((p) => (
-            <ProductCard key={p.id} product={p} busy={busy === p.id} code={applied} onBuy={(size, addons, code) => void buy(p, size, addons, code)} />
+            <ProductCard key={p.id} product={p} busy={busy === p.id} code={applied} onBuy={(size, addons, code, price) => void choose({ product: p, size, addons, code, price })} />
           ))}
         </div>
       )}

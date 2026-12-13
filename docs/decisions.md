@@ -3401,3 +3401,24 @@ product: a second order or quote with it is refused (409 `code_used`;
 it fails, as a use of a code's limit does (D-14.14); another trader may
 still use the code within its use limit. A code usable by one trader in
 all is still made with a use limit of 1 on the Coupons screen.
+
+D-15.79, an order summary with two consent boxes before paying (13 Dec
+2026; build plan section 9, part A, line 13, "Checkout configurator:
+product tabs, size tiles, the objectives beside the choice, add on
+switches, a summary with the two consent boxes").
+- Already on the challenges page: size tiles, each stage's objectives on
+  the card, add-on switches with their price, and (D-15.77) the code's
+  effect per card.
+- Added: Buy (and Retake, and the "Help me choose" pick) opens an order
+  summary: challenge and size, add-ons, code, price, profit split. Two
+  boxes must be ticked before "Confirm and pay": the policies in force
+  (each linked, refunds included), and that the accounts trade simulated
+  money and the fee pays for an evaluation, not a deposit or an
+  investment. "Change" closes it with nothing ordered.
+- Product tabs not built: the owner chose the three products side by side
+  on 28 Nov ("display the products in column"); tabs would hide two of
+  them. That later instruction stands over the plan line.
+- The boxes are a gate in the portal, not a record: what the trader
+  accepted is already recorded per policy version at sign in (AC10), and
+  the second box restates the risk text the policies hold. A buyer who
+  needs a per-order record adds a field to the order.

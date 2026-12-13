@@ -88,6 +88,10 @@ it("leads three answers to one product and size and buys it", async () => {
   const [buy] = screen.getAllByRole("button", { name: "Buy $10K for $55.00" });
   expect(buy).toBeDefined();
   if (buy !== undefined) await user.click(buy);
+  // the order summary's two boxes, then confirm (D-15.79)
+  await user.click(await screen.findByRole("checkbox", { name: /I have read and agree/ }));
+  await user.click(screen.getByRole("checkbox", { name: /I understand that challenge and funded accounts/ }));
+  await user.click(screen.getByRole("button", { name: /^Confirm and pay/ }));
   await waitFor(() => {
     expect(fetcher.mock.calls.some(([url]) => url === "/api/orders")).toBe(true);
   });
