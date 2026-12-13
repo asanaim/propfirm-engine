@@ -1942,6 +1942,11 @@
       "title": "Commission",
       "type": "boolean"
      },
+     "consent": {
+      "default": false,
+      "title": "Consent",
+      "type": "boolean"
+     },
      "landing": {
       "anyOf": [
        {

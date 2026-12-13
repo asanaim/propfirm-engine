@@ -56,7 +56,7 @@ from propfirm.customers.commission import CommissionRefused
 from propfirm.customers.notifications import usd
 from propfirm.customers.pricing import DiscountKind, PriceQuote, PricingError, price
 from propfirm.customers.providers import PaymentProvider, Screener
-from propfirm.customers.sources import Landing, OrderSource, classify
+from propfirm.customers.sources import Landing, OrderConsent, OrderSource, classify
 from propfirm.customers.store import (
     CifRecord,
     CustomerStore,
@@ -205,6 +205,7 @@ class Checkout:
         rail: PaymentProvider | None = None,
         landing: Landing | None = None,
         commission: CommissionPay | None = None,
+        consent: OrderConsent | None = None,
     ) -> tuple[OrderRecord, str]:
         """Create an order and its invoice; return (order, payment URL).
         `addons`: add-on ids (D-13.18); the account opens on its stage's
@@ -212,7 +213,8 @@ class Checkout:
         None: this checkout's own provider. `landing`: the visit that led
         to the order, kept with it as its source (D-15.52). `commission`:
         pay the whole price with the customer's usable commission (D-15.59):
-        no invoice, paid at once, and the payment URL is empty."""
+        no invoice, paid at once, and the payment URL is empty. `consent`:
+        what the buyer agreed to, kept with the order (D-15.80)."""
         payments = rail if rail is not None else self._payments
         if cif.status != "registered":
             raise CheckoutError("blocked", "this customer cannot buy")
@@ -259,6 +261,7 @@ class Checkout:
                 addon_cents=quote.addon_cents,
                 terms=terms_of(policy, product),
                 source=await self._source(policy, cif.cif, landing),
+                consent=consent,
             )
         except RetakeTakenError:
             raise CheckoutError("retake_taken", "this breach's retake is already in use") from None

@@ -51,7 +51,7 @@ from propfirm.customers.reserve import (
 from propfirm.customers.reviews import ReviewRequests
 from propfirm.customers.scaling import Scaling
 from propfirm.customers.sign_ins import SignIns
-from propfirm.customers.sources import SourceLine
+from propfirm.customers.sources import OrderConsent, SourceLine
 from propfirm.customers.stale_price import StalePrice
 from propfirm.customers.statements import Statements
 from propfirm.customers.store import (
@@ -232,6 +232,7 @@ class Customers(Protocol):
     async def orders_for(self, cif: str) -> list[OrderRecord]: ...
 
     async def order(self, ord_id: str) -> OrderRecord | None: ...
+    async def consent_of(self, ord_id: str) -> OrderConsent | None: ...
 
     async def account(self, acc: str) -> AccountRecord | None: ...
 
