@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import type { Contract, Eligibility, Onboarding, Payout } from "../api/types";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { FundedPage, OnboardingPage, sha256Hex } from "./FundedPage";
-import { PayoutsPage, looksLikeTron } from "./PayoutsPage";
+import { PayoutsPage, WalletCard, looksLikeTron } from "./PayoutsPage";
 
 const ONB: Onboarding = {
   onb: "ONB00000001",
@@ -294,4 +294,28 @@ it("shows the approved identity-check words (rule AC15), keeping the attempts co
   expect(await screen.findByRole("heading", { name: "Prove it is you" })).toBeInTheDocument();
   expect(screen.getByText("Declined: use an ID in your own name.")).toBeInTheDocument();
   expect(screen.getByText(/A photo ID and a selfie, checked by our provider\.\s+Attempts used: 1 of 3\./)).toBeInTheDocument();
+});
+
+it("says when payouts may first go to a new wallet, and nothing once the wait is over (D-15.76)", async () => {
+  const later = Date.now() + 86_400_000;
+  const { unmount } = renderWith(
+    <WalletCard />,
+    fakeAuth(),
+    fakeFetch([
+      ["GET", "/payout-networks", 200, []],
+      ["GET", "/me/wallet", 200, { wal: "WAL00000001", network: "TRC20", address: ADDRESS, added_at: 0, usable_at: later }],
+    ]),
+  );
+  expect(await screen.findByText("Payouts to it from")).toBeInTheDocument();
+  unmount();
+  renderWith(
+    <WalletCard />,
+    fakeAuth(),
+    fakeFetch([
+      ["GET", "/payout-networks", 200, []],
+      ["GET", "/me/wallet", 200, { wal: "WAL00000001", network: "TRC20", address: ADDRESS, added_at: 0, usable_at: 0 }],
+    ]),
+  );
+  expect(await screen.findByText(ADDRESS)).toBeInTheDocument();
+  expect(screen.queryByText("Payouts to it from")).not.toBeInTheDocument();
 });
