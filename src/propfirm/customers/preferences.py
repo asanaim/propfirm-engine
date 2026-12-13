@@ -44,6 +44,7 @@ SENT_ON: dict[str, frozenset[str]] = {
     "loss_warning": frozenset({"push"}),
 }
 ZONES = frozenset(available_timezones())
+_QUOTED = {"email": "'email'", "push": "'push'"}  # each channel as a SQL literal
 
 
 class PreferenceError(Exception):
@@ -56,11 +57,12 @@ def wanted_sql(schema: str, channel: str) -> str:
     """A SQL condition on notice row `n`: true unless its trader had
     switched `channel` off for its kind when it was written."""
     s = check_schema(schema)
-    if channel not in CHANNELS:
+    quoted = _QUOTED.get(channel)
+    if quoted is None:
         raise ValueError(f"unknown channel {channel!r}")
     return (
         f"coalesce((SELECT c.wanted FROM {s}.notice_choices c WHERE c.cif = n.cif "
-        f"AND c.kind = n.kind AND c.channel = '{channel}' AND c.at <= n.created_at "
+        f"AND c.kind = n.kind AND c.channel = {quoted} AND c.at <= n.created_at "
         f"ORDER BY c.id DESC LIMIT 1), true)"
     )
 

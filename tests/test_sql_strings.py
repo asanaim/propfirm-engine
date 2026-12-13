@@ -36,6 +36,8 @@ ALLOWED = {
     "_SETTLED": "a constant condition: which transactions count as settled",
     "_TOTALS": "a constant select list of the transaction totals",
     "biggest": "max() over timestamp columns from the constant erasure.DATED",
+    "wanted": "the notice choice condition of preferences.wanted_sql (checked schema, literal)",
+    "quoted": "a channel literal from the constant preferences._QUOTED",
 }
 
 
