@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StepUpRequired } from "../api/client";
 import type { Product } from "../api/types";
@@ -8,6 +8,13 @@ import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { AccountsPage, isClosed, readHidden, tabOf } from "./AccountsPage";
 import { OverviewPage } from "./OverviewPage";
 import { cleanCode, percentOf, ShopPage } from "./ShopPage";
+
+/** Tick both boxes in the order summary and confirm (D-15.79). */
+async function confirmOrder(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("checkbox", { name: /I have read and agree/ }));
+  await user.click(screen.getByRole("checkbox", { name: /I understand that challenge and funded accounts/ }));
+  await user.click(screen.getByRole("button", { name: /^Confirm and pay/ }));
+}
 
 const LITE: Product = {
   id: "lite",
@@ -117,6 +124,7 @@ it("prices add-ons on the list price and sends them with the order", async () =>
   await user.click(await screen.findByRole("checkbox", { name: /Swing: hold over news and weekends/ }));
   // $24 + 15 %
   await user.click(await screen.findByRole("button", { name: "Buy $5K for $27.60" }));
+  await confirmOrder(user);
   const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
   expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, addons: ["swing"] });
   expect(percentOf(5_500, "12.5")).toBe(687);
@@ -141,6 +149,7 @@ it("sends where the visit came from with the order and the trial (D-15.52)", asy
   const trial = fetcher.mock.calls.find(([url]) => url === "/api/me/trial");
   expect(JSON.parse(trial?.[1]?.body as string)).toEqual({ landing });
   await user.click(await screen.findByRole("button", { name: "Buy $5K for $24.00" }));
+  await confirmOrder(user);
   const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
   expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, landing });
   clearLanding();
@@ -179,6 +188,7 @@ it("offers the retake price after a breach", async () => {
   expect(await screen.findByText(/one retake of the same size at 10 % off/)).toBeInTheDocument();
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Retake for $39.60" }));
+  await confirmOrder(user);
   const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
   expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 1_000_000 });
   expect(await screen.findByText("Order ORD00000002")).toBeInTheDocument();
@@ -211,6 +221,7 @@ it("places an order and completes a sandbox payment", async () => {
   renderWith(<ShopPage />, fakeAuth(), fetcher);
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "Buy $5K for $24.00" }));
+  await confirmOrder(user);
   const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
   expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000 });
   await user.click(await screen.findByRole("button", { name: "Complete payment (sandbox)" }));
@@ -280,6 +291,7 @@ it("lets a trader choose how to pay when the firm has attached methods (rule AC1
   const user = userEvent.setup();
   await user.click(await screen.findByRole("radio", { name: "USDT (TRC-20)" }));
   await user.click((await screen.findAllByRole("button", { name: /buy/i }))[0] as HTMLElement);
+  await confirmOrder(user);
   await waitFor(() => {
     expect(fetcher.mock.calls.some(([, init]) => init?.method === "POST")).toBe(true);
   });
@@ -410,7 +422,34 @@ describe("discount code at checkout (D-15.77)", () => {
     expect(screen.getByRole("button", { name: "Buy $10K for $44.00" })).toBeInTheDocument();
     await user.click(screen.getByRole("radio", { name: "$5K" }));
     await user.click(await screen.findByRole("button", { name: "Buy $5K for $21.60" }));
+    await confirmOrder(user);
     const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
     expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, code: "WELCOME10" });
+  });
+});
+
+describe("order summary (D-15.79)", () => {
+  it("asks for both boxes before paying, links the policies, and can go back", async () => {
+    const fetcher = fakeFetch([
+      ["GET", "/catalogue", 200, [LITE]],
+      ["GET", "/me", 200, ME],
+      ["GET", "/me/retakes", 200, []],
+      ["GET", "/policies", 200, [{ slug: "terms", title: "Terms and conditions" }, { slug: "refunds", title: "Refund policy" }]],
+    ]);
+    renderWith(<ShopPage />, fakeAuth(), fetcher);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Buy $5K for $24.00" }));
+    const summary = await screen.findByRole("region", { name: "Order summary" });
+    expect(summary).toHaveTextContent("$5K Lite");
+    expect(await within(summary).findByRole("link", { name: "Refund policy" })).toHaveAttribute("href", "/legal/refunds");
+    const pay = within(summary).getByRole("button", { name: "Confirm and pay $24.00" });
+    expect(pay).toBeDisabled();
+    await user.click(within(summary).getByRole("checkbox", { name: /I have read and agree/ }));
+    expect(pay).toBeDisabled(); // one box is not enough
+    await user.click(within(summary).getByRole("checkbox", { name: /simulated money/ }));
+    expect(pay).toBeEnabled();
+    await user.click(within(summary).getByRole("button", { name: "Change" }));
+    expect(screen.queryByRole("region", { name: "Order summary" })).not.toBeInTheDocument();
+    expect(fetcher.mock.calls.some(([url]) => url === "/api/orders")).toBe(false);
   });
 });

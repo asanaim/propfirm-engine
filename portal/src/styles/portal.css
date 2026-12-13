@@ -3317,3 +3317,16 @@ a soft fade and a slight scale, on the system's spring-like curve */
   color: var(--ok);
   font-weight: 600;
 }
+
+/* the order summary before paying (D-15.79) */
+.checkout-summary {
+  display: grid;
+  gap: var(--space-3);
+  border: 2px solid var(--accent);
+}
+
+.checkout-summary .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

@@ -135,6 +135,9 @@ it("pays a challenge with commission in the shop", async () => {
   const choice = await screen.findByRole("checkbox", { name: "Pay with my commission ($65.00 usable)" });
   await user.click(choice);
   await user.click(screen.getByRole("button", { name: "Buy $10K for $55.00" }));
+  await user.click(await screen.findByRole("checkbox", { name: /I have read and agree/ }));
+  await user.click(screen.getByRole("checkbox", { name: /I understand that challenge and funded accounts/ }));
+  await user.click(screen.getByRole("button", { name: /^Confirm and pay/ }));
   expect(await screen.findByText(/Paid with your commission/)).toBeInTheDocument();
   const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
   expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 1_000_000, commission: true });
