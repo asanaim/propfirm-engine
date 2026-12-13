@@ -1,3 +1,4 @@
+import { displayZone } from "../lib/zone";
 import { Clock, ExternalLink } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useApi } from "../api/ApiProvider";
@@ -38,7 +39,7 @@ const UTC = "UTC";
 /** The viewer's own time zone, or UTC where the browser does not say. */
 export function localZone(): string {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || UTC;
+    return displayZone() || UTC;
   } catch {
     return UTC;
   }

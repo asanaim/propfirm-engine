@@ -1,3 +1,4 @@
+import { displayZone } from "../lib/zone";
 import { useEffect, useMemo, useState } from "react";
 import { useApi } from "../api/ApiProvider";
 import type { Market, Quote } from "../api/types";
@@ -215,7 +216,7 @@ export function SymbolsPage() {
 
 function zoneName(): string {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return displayZone();
   } catch {
     return "your time zone";
   }

@@ -210,6 +210,18 @@ class StatementChoiceBody(_Body):
     wanted: StrictBool
 
 
+class TimeZoneBody(_Body):
+    """An IANA time zone, or null for the browser's own (D-15.75)."""
+
+    zone: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None
+
+
+class NoticeChoiceBody(_Body):
+    kind: Annotated[str, StringConstraints(pattern=r"^[a-z_]{1,40}$")]
+    channel: Literal["email", "push"]
+    on: StrictBool
+
+
 class ApiTokenBody(_Body):
     """A new personal token for the trader API (D-15.65): its name."""
 

@@ -1,3 +1,4 @@
+import { formatDateTime } from "../lib/money";
 import { useAuth } from "../auth/AuthProvider";
 import { Button, Card, Notice } from "../components/ui";
 import { useT } from "../components/Language";
@@ -14,7 +15,7 @@ export function SecurityPage() {
       </div>
     );
   }
-  const when = session.authTime === null ? null : new Date(session.authTime).toLocaleString();
+  const when = session.authTime === null ? null : formatDateTime(session.authTime);
   return (
     <div className="page narrow">
       <h1>{t("Security")}</h1>

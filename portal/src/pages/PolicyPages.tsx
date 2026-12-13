@@ -1,3 +1,4 @@
+import { displayZone } from "../lib/zone";
 import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../api/ApiProvider";
 import { useAuth } from "../auth/AuthProvider";
@@ -19,7 +20,7 @@ export interface PolicyText extends PolicySummary {
 }
 
 function dated(ms: number): string {
-  return new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+  return new Date(ms).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric", timeZone: displayZone() });
 }
 
 /** One policy page, in force: plain text, shown as written. */

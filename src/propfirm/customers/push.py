@@ -35,6 +35,7 @@ import httpx
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from propfirm.customers.notifications import NOTICE_KINDS
+from propfirm.customers.preferences import wanted_sql
 from propfirm.customers.webpush import (
     PushError,
     PushSender,
@@ -191,8 +192,9 @@ class PushStore:
 
     async def due(self, now: int, limit: int = 100) -> list[Due]:
         """Notices to push now, oldest first: written while the browser was
-        on, at most `FRESH_MS` old, not yet sent nor refused for good, and
-        past the wait after a failure."""
+        on, at most `FRESH_MS` old, not yet sent nor refused for good, past
+        the wait after a failure, and of a kind its trader had not switched
+        off for push when it was written (D-15.75)."""
         s = self._s
         rows = await self._pool.fetch(
             f"SELECT n.ntf, p.psb, n.kind, n.subject, p.endpoint, p.p256dh, p.auth, "
@@ -202,6 +204,7 @@ class PushStore:
             f"LEFT JOIN {s}.push_events f ON f.ntf = n.ntf AND f.psb = p.psb "
             f"AND f.kind = 'failed' "
             f"WHERE n.kind = ANY($1::text[]) AND n.created_at >= $2 "
+            f"AND {wanted_sql(s, 'push')} "
             f"AND p.endpoint <> 'erased' "
             f"AND NOT EXISTS (SELECT 1 FROM {s}.push_subscription_ends e WHERE e.psb = p.psb) "
             f"AND NOT EXISTS (SELECT 1 FROM {s}.push_events d WHERE d.ntf = n.ntf "

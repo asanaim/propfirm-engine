@@ -28,6 +28,7 @@ from typing import Any, Protocol
 
 import asyncpg
 
+from propfirm.customers.preferences import wanted_sql
 from propfirm.pgschema import Conn, check_schema
 from propfirm.settings.notices import Notices, utc_text
 
@@ -344,13 +345,15 @@ class NotificationStore:
         self._s = check_schema(schema)
 
     async def pending(self, limit: int = 100) -> list[Pending]:
-        """Notices not emailed yet, oldest first; push-only kinds never are."""
+        """Notices not emailed yet, oldest first; push-only kinds never are,
+        nor a kind its trader had switched off for email (D-15.75)."""
         s = self._s
         rows = await self._pool.fetch(
             f"SELECT n.ntf, n.cif, n.kind, n.recipient, n.subject, n.body, n.created_at, "
             f"(SELECT max(e.ts) FROM {s}.notification_events e "
             f" WHERE e.ntf = n.ntf AND e.kind = 'failed') AS last_failed_at "
-            f"FROM {s}.notifications n WHERE n.kind <> ALL($2::text[]) AND NOT EXISTS "
+            f"FROM {s}.notifications n WHERE n.kind <> ALL($2::text[]) "
+            f"AND {wanted_sql(s, 'email')} AND NOT EXISTS "
             f"(SELECT 1 FROM {s}.notification_events e WHERE e.ntf = n.ntf "
             f"AND e.kind = 'sent') ORDER BY n.ntf LIMIT $1",
             limit,

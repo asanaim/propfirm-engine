@@ -4,7 +4,7 @@ import { useApi } from "../api/ApiProvider";
 import type { Market } from "../api/types";
 import { Problem } from "../components/Problem";
 import { Card, Loading, ScrollRegion } from "../components/ui";
-import { formatCents, formatLots, formatPrice } from "../lib/money";
+import { formatCents, formatDateTime, formatLots, formatPrice } from "../lib/money";
 import { Link } from "../router";
 import { AccountTabs } from "./AccountPage";
 import { useT } from "../components/Language";
@@ -160,7 +160,7 @@ export function HistoryPage({ acc }: { acc: string }) {
                 const digits = digitsOf(trade.symbol);
                 return (
                   <tr key={`${trade.position_id}-${trade.ts}`}>
-                    <td>{new Date(trade.ts).toLocaleString()}</td>
+                    <td>{formatDateTime(trade.ts)}</td>
                     <th scope="row">{trade.symbol}</th>
                     <td>{trade.side === "buy" ? t("Buy") : t("Sell")}</td>
                     <td>{formatLots(trade.volume)}</td>
@@ -190,7 +190,7 @@ export function HistoryPage({ acc }: { acc: string }) {
           <tbody>
             {[...events].reverse().map((e) => (
               <tr key={`${e.seq}-${e.idx}`}>
-                <td>{new Date(e.ts).toLocaleString()}</td>
+                <td>{formatDateTime(e.ts)}</td>
                 <th scope="row">{e.type}</th>
                 <td>{e.seq}</td>
               </tr>
