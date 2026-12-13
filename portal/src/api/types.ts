@@ -164,6 +164,8 @@ export interface Wallet {
   network: string;
   address: string;
   added_at: number;
+  /** When payouts may first go to it (the policy's cooling-off; D-15.76). */
+  usable_at?: number;
 }
 
 export interface EligibilityCheck {

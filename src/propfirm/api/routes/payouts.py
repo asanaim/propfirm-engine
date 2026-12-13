@@ -27,6 +27,7 @@ from propfirm.api.common import (
     _need,
     _owns,
     _payouts,
+    _policy,
 )
 from propfirm.api.deps import (
     Deps,
@@ -39,7 +40,7 @@ from propfirm.api.views import (
     wallet_view,
 )
 from propfirm.customers.networks import NETWORKS
-from propfirm.customers.payout_store import PayoutRecord, PayoutRefused
+from propfirm.customers.payout_store import PayoutRecord, PayoutRefused, Wallet
 from propfirm.customers.transfers import TransferRefused, Transfers
 
 
@@ -54,6 +55,13 @@ async def payout_step(step: Callable[[], Awaitable[PayoutRecord]]) -> dict[str, 
         return payout_view(await step())
     except PayoutRefused as exc:
         raise _payout_refused(exc) from exc
+
+
+async def _wallet_out(deps: Any, wallet: Wallet) -> dict[str, Any]:
+    """The wallet and when payouts may first go to it: after the policy's
+    cooling-off period, none by default (D-15.76)."""
+    hours = (await _policy(deps)).payouts.wallet_cooling_off_hours
+    return {**wallet_view(wallet), "usable_at": wallet.added_at + hours * 3_600_000}
 
 
 def register(app: FastAPI) -> None:
@@ -78,7 +86,7 @@ def register(app: FastAPI) -> None:
             )
         except PayoutRefused as exc:
             raise _payout_refused(exc) from exc
-        return wallet_view(wallet)
+        return await _wallet_out(deps, wallet)
 
     @app.get("/staff/transfers")
     async def transfers_waiting(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
@@ -136,7 +144,7 @@ def register(app: FastAPI) -> None:
         wallet = await _payouts(deps).store.wallet(cif.cif)
         if wallet is None:
             raise HTTPException(status_code=404, detail="no payout wallet")
-        return wallet_view(wallet)
+        return await _wallet_out(deps, wallet)
 
     @app.post("/me/payouts/{po}/cancel")
     async def cancel_payout(deps: D, me: Trader, po: PoId) -> dict[str, Any]:

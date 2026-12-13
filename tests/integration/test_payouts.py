@@ -202,7 +202,10 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             added = await p.call("POST", "/me/wallet", body=body)
             assert added.status_code == 201, added.text
             assert added.json()["wal"] == "WAL00000001"
-            assert (await p.call("GET", "/me/wallet")).json()["address"] == USDT
+            shown = (await p.call("GET", "/me/wallet")).json()
+            assert shown["address"] == USDT
+            # no cooling-off in the shipped policy: usable at once (D-15.76)
+            assert shown["usable_at"] == shown["added_at"] == added.json()["usable_at"]
 
             # the security email: to the registered address, sent by the next round
             assert p.notifications is not None and p.mailer is not None
@@ -766,5 +769,24 @@ def test_an_engine_refusal_fails_the_payout_and_trading_may_continue(
             assert record.failure == "refused by the engine: account_not_active"
             live = await p.live.account(acc)
             assert live is not None and live["balance_cents"] > 500_000  # nothing taken
+
+    asyncio.run(scenario())
+
+
+def test_a_wallet_says_when_payouts_may_first_go_to_it(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """With a cooling-off period set, the wallet shows when it becomes
+    usable (D-15.76)."""
+    shipped = load_policy()
+    waits = replace(shipped, payouts=replace(shipped.payouts, wallet_cooling_off_hours=24))
+
+    async def scenario() -> None:
+        async with platform(database_url, valkey_url, pg_schema, waits, start_engine=False) as p:
+            await p.call("POST", "/me", body=ADULT)
+            added = (await p.call("POST", "/me/wallet", body={"address": USDT})).json()
+            assert added["usable_at"] == added["added_at"] + 24 * 3_600_000
+            shown = (await p.call("GET", "/me/wallet")).json()
+            assert shown["usable_at"] == added["usable_at"]
 
     asyncio.run(scenario())

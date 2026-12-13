@@ -3353,3 +3353,23 @@ event and channel (13 Dec 2026; build plan section 9, part A, line 9).
 - `GET /me/preferences`, `PUT /me/preferences/time-zone`,
   `PUT /me/preferences/notices` (409 for an always sent channel, 422 for an
   unknown kind or zone). Customer migration 55.
+
+D-15.76, the payout wallet in the profile (13 Dec 2026; build plan section
+9, part A, line 10, "Saved payout destinations in the profile; a change
+needs the second factor and a waiting time before first use").
+- Already built (D-14.26, M04, M06): one payout wallet per trader (USDT on
+  the open networks), a change only from a login that used the second
+  factor within `step_up_minutes` (5), an email to the registered address
+  on every change, and a waiting time, `[payouts]
+  wallet_cooling_off_hours`.
+- Added: the wallet card is also on the Profile page; `/me/wallet` gives
+  `usable_at`, when payouts may first go to it, and the card shows it while
+  the wait runs.
+- The waiting time stays 0 in the shipped policy, as decided on 30 Oct with
+  FTMO, FundedNext and The5ers (none waits; the wallet is given with the
+  request, confirmed by the second factor). A buyer who wants Binance's
+  practice (24 hours after a new withdrawal address) sets the switch by a
+  settings proposal; the portal then shows the date.
+- One wallet, not several: payouts go to the wallet in use, and only one
+  network (TRC20) is open. A list of saved destinations would add choices
+  with nothing to choose between; revisit when a second payout rail opens.

@@ -7,7 +7,7 @@ import type { AccountRecord, Eligibility, Payout, PayoutStatus, Wallet } from ".
 import { useAuth } from "../auth/AuthProvider";
 import { Problem } from "../components/Problem";
 import { Button, Card, Loading, Notice } from "../components/ui";
-import { formatCents, formatDate, formatSize } from "../lib/money";
+import { formatCents, formatDate, formatDateTime, formatSize } from "../lib/money";
 import { Link } from "../router";
 import { useT } from "../components/Language";
 import { tk } from "../lib/i18n";
@@ -103,7 +103,9 @@ export function looksLike(network: string, address: string): boolean {
   return network === "TRC20" ? looksLikeTron(address) : /^0x[0-9a-fA-F]{40}$/.test(address);
 }
 
-function WalletCard({ onSaved }: { onSaved: () => void }) {
+/** The payout wallet: shown on the Payouts page and in the profile
+(plan section 9, part A, line 10; D-15.76). */
+export function WalletCard({ onSaved }: { onSaved?: () => void }) {
   const t = useT();
   const api = useApi();
   const [networks, setNetworks] = useState<PayoutNetwork[]>([]);
@@ -113,6 +115,7 @@ function WalletCard({ onSaved }: { onSaved: () => void }) {
   const [address, setAddress] = useState("");
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [opened] = useState(() => Date.now()); // to tell whether the wait is over
   useEffect(() => {
     let alive = true;
     api.get<PayoutNetwork[]>("/payout-networks").then(
@@ -144,7 +147,7 @@ function WalletCard({ onSaved }: { onSaved: () => void }) {
     setError(null);
     try {
       setWallet(await api.post<Wallet>("/me/wallet", { address: trimmed, network: network.code }));
-      onSaved(); // the payout checks include the wallet
+      onSaved?.(); // the payout checks include the wallet
       setEditing(false);
       setAddress("");
     } catch (e) {
@@ -218,6 +221,12 @@ function WalletCard({ onSaved }: { onSaved: () => void }) {
             <dd>{NETWORK_NAMES[wallet.network] ?? wallet.network}</dd>
             <dt>{t("Added")}</dt>
             <dd>{formatDate(wallet.added_at)}</dd>
+            {wallet.usable_at !== undefined && wallet.usable_at > opened && (
+              <>
+                <dt>{t("Payouts to it from")}</dt>
+                <dd>{formatDateTime(wallet.usable_at)}</dd>
+              </>
+            )}
           </dl>
           {editing ? (
             form
