@@ -39,6 +39,7 @@ const REFERRALS: Referrals = {
   accrued_cents: 11_000,
   available_cents: 11_000,
   entries: [],
+  traders: [],
   spend: true,
   cashout: true,
   cashout_min_cents: 5_000,

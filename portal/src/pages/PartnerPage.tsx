@@ -1,6 +1,6 @@
 import { type SyntheticEvent, useCallback, useEffect, useState } from "react";
 import { useApi, useMe } from "../api/ApiProvider";
-import type { CommissionCashout, ReferralLine, Referrals } from "../api/types";
+import type { CommissionCashout, ReferredTrader, ReferralLine, Referrals } from "../api/types";
 import { Problem } from "../components/Problem";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { useT } from "../components/Language";
@@ -31,6 +31,50 @@ export function dollarsToCents(text: string): number | null {
   const whole = Number(found[1]);
   const part = found[2] === undefined ? 0 : Number(found[2].padEnd(2, "0"));
   return whole * 100 + part;
+}
+
+/** Where a referred trader stands (D-15.82). */
+export function referredStatus(r: ReferredTrader): string {
+  if (r.taken_back_at !== null) return tk("Commission taken back");
+  if (r.earned_at !== null) return tk("Bought; commission earned");
+  return tk("Signed up; no paid account yet");
+}
+
+/** The traders the partner brought (D-15.82): numbered, never named, so a
+partner learns nothing about a person but whether the link worked. */
+function ReferredList({ traders }: { traders: ReferredTrader[] }) {
+  const t = useT();
+  return (
+    <Card title={t("Traders you referred")}>
+      {traders.length === 0 ? (
+        <p>{t("No one has signed up through your link yet.")}</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <caption className="visually-hidden">{t("Traders you referred")}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t("Trader")}</th>
+                <th scope="col">{t("Signed up")}</th>
+                <th scope="col">{t("Status")}</th>
+                <th scope="col">{t("Commission")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {traders.map((r) => (
+                <tr key={r.n}>
+                  <td>{t("Trader {n}", { n: r.n })}</td>
+                  <td>{formatDate(r.signed_up_at)}</td>
+                  <td>{t(referredStatus(r))}</td>
+                  <td>{r.commission_cents === null ? "—" : formatCents(r.commission_cents)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
 }
 
 /** A text with a button that copies it. */
@@ -117,6 +161,13 @@ function Partner({ r, onChange }: { r: Referrals; onChange: () => void }) {
         <p>{t("When a new trader signs up through your link, you earn {commission_percent} % of what they pay for their first paid account, once. Free trials and later accounts earn nothing. The link counts when they sign up in the same browser visit.", { commission_percent: r.commission_percent })}</p>
         <p className="muted">{t("Commission is held for {holdback_days} days after the trader pays, then it is available. If that order is refunded in full or charged back, the commission is taken back.", { holdback_days: r.holdback_days })}</p>
       </Card>
+      <Card title={t("How it works")}>
+        <ol>
+          <li>{t("Share your link with traders who are new to Pipridge.")}</li>
+          <li>{t("They sign up through it and pay for their first challenge.")}</li>
+          <li>{t("You earn {commission_percent} % of what they paid, available after {holdback_days} days, to pay for a challenge or cash out.", { commission_percent: r.commission_percent, holdback_days: r.holdback_days })}</li>
+        </ol>
+      </Card>
       <Card title={t("Your figures")}>
         <dl className="facts">
           <dt>{t("Traders signed up")}</dt>
@@ -142,6 +193,7 @@ function Partner({ r, onChange }: { r: Referrals; onChange: () => void }) {
           {r.spend && !r.stopped ? t("You can pay for a whole challenge with it in the shop.") : null}</p>
       </Card>
       <CashOut r={r} onChange={onChange} />
+      <ReferredList traders={r.traders} />
       <Card title={t("Commission statement")}>
         {r.entries.length === 0 ? (
           <p>{t("No commission yet. It appears here when a trader you referred pays for their first account.")}</p>

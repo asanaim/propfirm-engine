@@ -142,6 +142,14 @@ def code_view(row: dict[str, Any], now: int) -> dict[str, Any]:
 def register(app: FastAPI) -> None:
     """Add these routes to `app` (`propfirm.api.app.create_app`)."""
 
+    @app.get("/me/referrals/open")
+    async def referrals_open(deps: D, me: Trader) -> dict[str, bool]:
+        """Whether the partner program is open to this trader, for the menu
+        (D-15.82): no code is made here, unlike `GET /me/referrals`."""
+        cif = await _cif(deps, me)
+        policy = (await _policy(deps)).referrals
+        return {"on": policy.on and cif.residence_country not in policy.refused_countries}
+
     @app.get("/me/referrals")
     async def my_referrals(deps: D, me: Trader) -> dict[str, Any]:
         """The trader's referral code, what it has earned and the ledger
@@ -167,6 +175,7 @@ def register(app: FastAPI) -> None:
             "accrued_cents": got.net_cents,
             "available_cents": got.available_cents,
             "entries": list(got.lines[:REFERRAL_LINES]),
+            "traders": await referrals.referred_traders(cif.cif, REFERRAL_LINES),
             **(await _commission_use(deps, cif.cif, now)),
         }
 

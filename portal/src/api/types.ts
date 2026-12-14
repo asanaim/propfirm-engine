@@ -472,6 +472,8 @@ export interface Referrals {
   accrued_cents: number; // earned less taken back
   available_cents: number;
   entries: ReferralLine[];
+  /** the traders referred, newest first, numbered, no name (D-15.82) */
+  traders: ReferredTrader[];
   /** commission used (D-15.59): spent on challenges, cashed out in USDT */
   spend: boolean;
   cashout: boolean;
@@ -484,6 +486,16 @@ export interface Referrals {
   /** staff stopped this partner's commission (D-15.62): nothing new is
   earned, spent or cashed out until two of them resume it */
   stopped: boolean;
+}
+
+/** A trader the partner referred (D-15.82): numbered by sign-up order;
+commission on their first paid account, if earned, and if taken back. */
+export interface ReferredTrader {
+  n: number;
+  signed_up_at: number;
+  earned_at: number | null;
+  commission_cents: number | null;
+  taken_back_at: number | null;
 }
 
 /** A partner's USDT cash out of commission (D-15.59). */

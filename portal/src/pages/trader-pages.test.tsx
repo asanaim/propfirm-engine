@@ -1,4 +1,4 @@
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { Me } from "../api/types";
@@ -110,6 +110,7 @@ describe("referrals (D-14.15)", () => {
       ...UNUSED,
       usable_cents: 550,
       entries: [],
+      traders: [],
     };
     const fetcher = fakeFetch([
       ["GET", "/me", 200, ME],
@@ -123,7 +124,7 @@ describe("referrals (D-14.15)", () => {
   });
 
   it("links the profile card to the partner area", async () => {
-    const referrals = { on: true, code: "ABCD2345", commission_percent: "10", holdback_days: 30, referred: 0, bought: 0, earned_cents: 0, taken_back_cents: 0, held_cents: 0, accrued_cents: 0, available_cents: 0, entries: [], ...UNUSED };
+    const referrals = { on: true, code: "ABCD2345", commission_percent: "10", holdback_days: 30, referred: 0, bought: 0, earned_cents: 0, taken_back_cents: 0, held_cents: 0, accrued_cents: 0, available_cents: 0, entries: [], traders: [], ...UNUSED };
     renderWith(<ProfilePage />, fakeAuth(), fakeFetch([["GET", "/me", 200, ME], ["GET", "/me/referrals", 200, referrals]]));
     expect(await screen.findByRole("link", { name: "Open the partner area" })).toHaveAttribute("href", "/partner");
   });
@@ -150,6 +151,11 @@ describe("referrals (D-14.15)", () => {
         { ord: "ORD00000009", kind: "accrued", amount_cents: 550, available_at: paid + 30 * day, ts: paid, status: "taken_back" },
         { ord: "ORD00000008", kind: "accrued", amount_cents: 550, available_at: paid - 1 * day, ts: paid - 31 * day, status: "available" },
       ],
+      traders: [
+        { n: 3, signed_up_at: paid + day, earned_at: null, commission_cents: null, taken_back_at: null },
+        { n: 2, signed_up_at: paid - day, earned_at: paid, commission_cents: 550, taken_back_at: paid + 5 * day },
+        { n: 1, signed_up_at: paid - 32 * day, earned_at: paid - 31 * day, commission_cents: 550, taken_back_at: null },
+      ],
     };
     renderWith(<PartnerPage />, fakeAuth(), fakeFetch([["GET", "/me", 200, ME], ["GET", "/me/referrals", 200, referrals]]));
     expect(await screen.findByText(`${window.location.origin}/?ref=ABCD2345`)).toBeInTheDocument();
@@ -161,7 +167,16 @@ describe("referrals (D-14.15)", () => {
     expect(screen.getByText("Traders signed up").nextElementSibling).toHaveTextContent("3");
     expect(screen.getByText("Traders who bought").nextElementSibling).toHaveTextContent("2");
     expect(screen.getByText("Commission earned").nextElementSibling).toHaveTextContent("$11.00");
-    const rows = screen.getAllByRole("row").slice(1);
+    expect(screen.getByRole("heading", { name: "How it works" })).toBeInTheDocument();
+    // the traders referred: numbered, never named (D-15.82)
+    const people = within(screen.getByRole("table", { name: "Traders you referred" })).getAllByRole("row").slice(1);
+    expect(people.map((r) => r.textContent)).toEqual([
+      expect.stringMatching(/^Trader 3.*Signed up; no paid account yet—$/),
+      expect.stringMatching(/^Trader 2.*Commission taken back\$5\.50$/),
+      expect.stringMatching(/^Trader 1.*Bought; commission earned\$5\.50$/),
+    ]);
+    expect(screen.queryByText(/Ada|@/)).toBeNull();
+    const rows = within(screen.getByRole("table", { name: "Commission statement" })).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveTextContent(/Taken back: refund or chargeback.*-\$5\.50.*Taken back/);
     expect(rows[1]).toHaveTextContent(/Commission on a first account.*\$5\.50.*Taken back/);
@@ -169,12 +184,13 @@ describe("referrals (D-14.15)", () => {
   });
 
   it("says when the partner area is closed or empty", async () => {
-    const closed = { on: false, code: null, commission_percent: "10", holdback_days: 30, referred: 0, bought: 0, earned_cents: 0, taken_back_cents: 0, held_cents: 0, accrued_cents: 0, available_cents: 0, entries: [], ...UNUSED };
+    const closed = { on: false, code: null, commission_percent: "10", holdback_days: 30, referred: 0, bought: 0, earned_cents: 0, taken_back_cents: 0, held_cents: 0, accrued_cents: 0, available_cents: 0, entries: [], traders: [], ...UNUSED };
     renderWith(<PartnerPage />, fakeAuth(), fakeFetch([["GET", "/me", 200, ME], ["GET", "/me/referrals", 200, closed]]));
     expect(await screen.findByText("The partner program is not open to your account.")).toBeInTheDocument();
     cleanup();
     renderWith(<PartnerPage />, fakeAuth(), fakeFetch([["GET", "/me", 200, ME], ["GET", "/me/referrals", 200, { ...closed, on: true, code: "ABCD2345" }]]));
     expect(await screen.findByText(/No commission yet/)).toBeInTheDocument();
+    expect(screen.getByText("No one has signed up through your link yet.")).toBeInTheDocument();
   });
 
   it("keeps a code from a link and drops a malformed one", () => {

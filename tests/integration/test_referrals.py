@@ -43,6 +43,8 @@ def test_a_referral_earns_once_on_the_first_paid_account(
             )
             if india.status_code == 201:  # registration may be open to India by setting
                 assert india.json()["referral"]["code"] == "country"
+                # a refused country: no partner area in the menu (D-15.82)
+                assert (await p.call("GET", "/me/referrals/open", "u3")).json() == {"on": False}
 
             good = await p.call(
                 "POST", "/me", "new", {**ADULT, "full_name": "New Trader", "ref": code}
@@ -62,6 +64,22 @@ def test_a_referral_earns_once_on_the_first_paid_account(
 
             mine = (await p.call("GET", "/me/referrals", "ref")).json()
             assert (mine["referred"], mine["accrued_cents"], mine["available_cents"]) == (1, 550, 0)
+            # the traders referred, numbered, with no name or email (D-15.82)
+            (trader,) = mine["traders"]
+            assert set(trader) == {
+                "n",
+                "signed_up_at",
+                "earned_at",
+                "commission_cents",
+                "taken_back_at",
+            }
+            assert (trader["n"], trader["commission_cents"], trader["taken_back_at"]) == (
+                1,
+                550,
+                None,
+            )
+            assert trader["earned_at"] is not None and trader["signed_up_at"] <= trader["earned_at"]
+            assert (await p.call("GET", "/me/referrals/open", "ref")).json() == {"on": True}
             # the partner area's statement (D-15.53): held for the holdback
             assert (mine["bought"], mine["earned_cents"], mine["held_cents"]) == (1, 550, 550)
             assert mine["taken_back_cents"] == 0
@@ -112,6 +130,7 @@ def test_a_referral_earns_once_on_the_first_paid_account(
                 0,
                 0,
             )
+            assert after["traders"][0]["taken_back_at"] is not None
             assert [(e["kind"], e["status"]) for e in after["entries"]] == [
                 ("clawback", "taken_back"),
                 ("accrued", "taken_back"),

@@ -413,6 +413,40 @@ class Referrals:
             )
         )
 
+    async def referred_traders(self, cif: str, limit: int) -> list[dict[str, Any]]:
+        """The customers `cif` referred, newest first, for the partner area
+        (D-15.82). No name, email or country: each is numbered by sign-up
+        order. Per customer: when they signed up and, from the ledger (at
+        most one accrual and one clawback each), when commission was earned
+        on their first paid account, how much, and whether it was taken
+        back."""
+        s = self._s
+        rows = await self._pool.fetch(
+            f"SELECT * FROM ("
+            f"  SELECT row_number() OVER (ORDER BY r.created_at, r.cif) AS n,"
+            f"         r.created_at AS signed_up_at, a.ts AS earned_at,"
+            f"         a.amount_cents, c.ts AS taken_back_at"
+            f"  FROM {s}.referrals r"
+            f"  LEFT JOIN {s}.referral_entries a ON a.referred_cif = r.cif"
+            f"    AND a.referrer_cif = r.referrer_cif AND a.kind = 'accrued'"
+            f"  LEFT JOIN {s}.referral_entries c ON c.referred_cif = r.cif"
+            f"    AND c.referrer_cif = r.referrer_cif AND c.kind = 'clawback'"
+            f"  WHERE r.referrer_cif = $1"
+            f") t ORDER BY n DESC LIMIT $2",
+            cif,
+            limit,
+        )
+        return [
+            {
+                "n": int(row["n"]),
+                "signed_up_at": row["signed_up_at"],
+                "earned_at": row["earned_at"],
+                "commission_cents": row["amount_cents"],
+                "taken_back_at": row["taken_back_at"],
+            }
+            for row in rows
+        ]
+
     async def statement(self, cif: str, now: int) -> Statement:
         """The partner area's statement of `cif`'s ledger (D-15.53)."""
         return statement_of(await self._all_entries(cif), now)

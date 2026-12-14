@@ -174,3 +174,10 @@ export function MainNav({ entries }: { entries: NavEntry[] }) {
     </nav>
   );
 }
+
+/** The signed in menu without the partner area while the partner program is
+not open to the trader (off by default; D-15.82). */
+export function navFor(partner: boolean): NavEntry[] {
+  if (partner) return NAV;
+  return NAV.map((e) => (isGroup(e) ? { ...e, items: e.items.filter((i) => i.href !== "/partner") } : e));
+}
