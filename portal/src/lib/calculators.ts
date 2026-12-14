@@ -19,6 +19,41 @@ export interface ToolInstrument {
   commission_percent: string; // "0", or e.g. "0.0525"
   close_only?: boolean; // being removed (rule AC03)
   swap?: SwapTerms | null; // null: the symbol has no swap (D-15.71)
+  hours?: SymbolHours; // trading hours and state (D-15.84)
+}
+
+/** A symbol's trading hours (D-15.84): the weekly window in New York time,
+whether it was open when read, when that next changes (ms UTC; null: not in
+the next 16 days) and holiday closures ahead as [from, to) ms UTC. */
+export interface SymbolHours {
+  always: boolean;
+  open: string | null; // "Sun 17:00"
+  close: string | null; // "Fri 17:00"
+  break: string | null; // "17:00-18:00"
+  zone: string;
+  open_now: boolean;
+  next_change: number | null;
+  closures: [number, number][];
+}
+
+/** "3 h 12 min", "2 d 4 h", "12 min", "under 1 min": a time left, rounded down. */
+export function timeLeft(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "under 1 min";
+  const d = Math.floor(minutes / 1440);
+  const h = Math.floor((minutes % 1440) / 60);
+  const m = minutes % 60;
+  if (d > 0) return h > 0 ? `${String(d)} d ${String(h)} h` : `${String(d)} d`;
+  if (h > 0) return m > 0 ? `${String(h)} h ${String(m)} min` : `${String(h)} h`;
+  return `${String(m)} min`;
+}
+
+/** Open or closed at `now`, and the time to the next change (D-15.84);
+`stale` once `now` has passed the change the list was read with. */
+export function marketState(h: SymbolHours, now: number): { open: boolean; left: string | null; stale: boolean } {
+  if (h.next_change === null) return { open: h.open_now, left: null, stale: false };
+  if (now >= h.next_change) return { open: !h.open_now, left: null, stale: true };
+  return { open: h.open_now, left: timeLeft(h.next_change - now), stale: false };
 }
 
 /** A symbol's overnight swap as the engine charges it (D-13.19): annual

@@ -222,3 +222,23 @@ def test_the_feeder_sends_nothing_into_a_closed_market() -> None:
 def test_the_shipped_holidays(symbol: str, at: int, open_: bool) -> None:
     hours = {i.name: i.hours for i in load_policy().trading.instruments}[symbol]
     assert hours is not None and hours.is_open(at) is open_
+
+
+def test_the_next_change_and_the_schedule_text() -> None:
+    """D-15.84: when the market next opens or closes, for the symbols page."""
+    assert FOREX.next_change(FRIDAY) == ny(2026, 11, 20, 17, 0)  # Friday close
+    assert FOREX.next_change(CLOSED) == ny(2026, 11, 22, 17, 0)  # Sunday open
+    assert METAL.next_change(ny(2026, 11, 17, 16, 0)) == ny(2026, 11, 17, 17, 0)  # the break
+    assert METAL.next_change(ny(2026, 11, 17, 17, 30)) == ny(2026, 11, 17, 18, 0)
+    assert ALWAYS.next_change(CLOSED) is None
+    holiday = TradingHours(0, 1, always=True, closures=((CLOSED + 60_000, CLOSED + 120_000),))
+    assert holiday.next_change(CLOSED) == CLOSED + 60_000
+    assert holiday.next_change(CLOSED + 60_000) == CLOSED + 120_000
+    assert FOREX.view() == {
+        "always": False,
+        "open": "Sun 17:00",
+        "close": "Fri 17:00",
+        "break": None,
+    }
+    assert METAL.view()["break"] == "17:00-18:00"
+    assert ALWAYS.view() == {"always": True, "open": None, "close": None, "break": None}
