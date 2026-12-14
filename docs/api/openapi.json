@@ -336,6 +336,38 @@
     "title": "CashoutBody",
     "type": "object"
    },
+   "CertificateNameBody": {
+    "additionalProperties": false,
+    "description": "The name on my certificates (D-15.86).",
+    "properties": {
+     "nickname": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nickname"
+     },
+     "style": {
+      "enum": [
+       "full",
+       "short",
+       "nickname"
+      ],
+      "title": "Style",
+      "type": "string"
+     }
+    },
+    "required": [
+     "style"
+    ],
+    "title": "CertificateNameBody",
+    "type": "object"
+   },
    "ChargebackBody": {
     "additionalProperties": false,
     "description": "A chargeback the processor reported (D-14.22).",
@@ -8012,6 +8044,65 @@
      }
     },
     "summary": "Revoke Api Token"
+   }
+  },
+  "/me/certificate-name": {
+   "put": {
+    "description": "Choose the name on my certificates (D-15.86): my full name, my\nfirst name and initial, or a nickname. A public check shows the\nnickname, or else the first name and initial, never the full name.",
+    "operationId": "set_certificate_name_me_certificate_name_put",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CertificateNameBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set Certificate Name Me Certificate Name Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Set Certificate Name"
    }
   },
   "/me/commission/cashouts": {

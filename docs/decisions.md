@@ -3518,3 +3518,25 @@ profit columns").
 - The gain in basis points was computed through a float; it is now integer
   division toward zero (the repository's rule: no float), with the same
   results for every size in use.
+
+D-15.86, certificates (14 Dec 2026; build plan section 9, part B, line 4,
+"download as image, share link with a public check code, nickname choice,
+certificates not yet earned shown grey").
+- The public check code and its page existed (D-15.26).
+- Name on certificates: the trader's full name (default, as before), first
+  name and initial, or a nickname (2 to 24 letters, digits, spaces, dots,
+  dashes, apostrophes; starting with a letter or digit). Customer migration
+  57, `certificate_names`, append only, latest stands; `PUT
+  /me/certificate-name`. The public check shows the nickname, or else the
+  first name and initial, never the full name. Not moderated: a nickname
+  is checked for its characters only; staff have no screen to refuse one.
+- Download as image: the certificate is drawn as SVG from the page's own
+  words and the API's QR code, then saved as a PNG (1600 x 1130) in the
+  browser. No upload, no library. The image uses the device's sans-serif
+  font unless Inter is installed: an SVG drawn as an image cannot load the
+  page's web font.
+- Share: the system share sheet with the check link where the browser has
+  one, otherwise the check link is copied.
+- Certificates to earn: Stage 1 passed, Stage 2 passed, Funded trader and
+  First payout, earned ones in colour, the rest grey and dashed. A product
+  without a second stage (1 Step, Instant) still shows Stage 2 grey.

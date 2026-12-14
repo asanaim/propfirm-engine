@@ -3372,3 +3372,31 @@ tr.top-three th,
 tr.top-three td {
   font-weight: 600;
 }
+
+/* certificates to earn: earned in colour, the rest grey (D-15.86) */
+.milestones {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  padding: 0;
+  list-style: none;
+}
+
+.milestone {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: start;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+
+.milestone.earned svg {
+  color: var(--accent);
+}
+
+.milestone.locked {
+  opacity: 0.55;
+  filter: grayscale(1);
+  border-style: dashed;
+}

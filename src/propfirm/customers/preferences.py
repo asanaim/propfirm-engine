@@ -21,6 +21,7 @@ from zoneinfo import available_timezones
 
 import asyncpg
 
+from propfirm.customers.documents import NAME_STYLES, clean_nickname
 from propfirm.pgschema import check_schema
 
 CHANNELS = ("email", "push")
@@ -97,6 +98,41 @@ class Preferences:
             zone or "",
             now,
         )
+
+    async def certificate_name(self, cif: str) -> tuple[str, str | None]:
+        """(style, nickname) for the trader's certificates (D-15.86); the
+        latest choice stands; ("full", None) before any."""
+        row = await self._pool.fetchrow(
+            f"SELECT style, nickname FROM {self._s}.certificate_names "
+            f"WHERE cif = $1 ORDER BY id DESC LIMIT 1",
+            cif,
+        )
+        if row is None:
+            return "full", None
+        return str(row["style"]), row["nickname"]
+
+    async def choose_certificate_name(
+        self, cif: str, style: str, nickname: str | None, now: int
+    ) -> tuple[str, str | None]:
+        if style not in NAME_STYLES:
+            raise PreferenceError("unknown_style", f"{style!r} is not a name style")
+        nick = None
+        if style == "nickname":
+            nick = clean_nickname(nickname or "")
+            if nick is None:
+                raise PreferenceError(
+                    "bad_nickname",
+                    "a nickname is 2 to 24 letters, digits, spaces, dots, dashes or apostrophes",
+                )
+        await self._pool.execute(
+            f"INSERT INTO {self._s}.certificate_names (cif, style, nickname, at) "
+            f"VALUES ($1, $2, $3, $4)",
+            cif,
+            style,
+            nick,
+            now,
+        )
+        return style, nick
 
     async def notices(self, cif: str) -> list[NoticeChoice]:
         rows = await self._pool.fetch(

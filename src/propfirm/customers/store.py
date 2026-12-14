@@ -1844,6 +1844,25 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        57,
+        """
+        -- D-15.86: the name on a trader's certificates (full, first name and
+        -- initial, or a nickname); the latest row stands
+        CREATE TABLE {s}.certificate_names (
+            id bigserial PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            style text NOT NULL CHECK (style IN ('full', 'short', 'nickname')),
+            nickname text CHECK (length(nickname) BETWEEN 2 AND 24),
+            at bigint NOT NULL,
+            CHECK ((style = 'nickname') = (nickname IS NOT NULL))
+        );
+        CREATE INDEX ON {s}.certificate_names (cif, id);
+        CREATE TRIGGER certificate_names_append_only BEFORE UPDATE OR DELETE
+            ON {s}.certificate_names FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

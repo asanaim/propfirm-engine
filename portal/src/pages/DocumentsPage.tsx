@@ -9,6 +9,8 @@ import { tk } from "../lib/i18n";
 import { formatCents, formatDate, formatSize } from "../lib/money";
 import { Link } from "../router";
 import { Gate, productName } from "./TraderPages";
+import { useBrand } from "../components/Brand";
+import { certificateSvg, downloadPng } from "../lib/certificateImage";
 
 /** Documents (D-15.26), as FTMO and FundedNext keep them in the client
 area: a certificate for each stage passed, each funded account opened and
@@ -40,6 +42,8 @@ export function versionLabel(template: string): string {
 
 export interface Documents {
   holder: string;
+  /** the name chosen for certificates (D-15.86) */
+  name?: { style: NameStyle; nickname: string | null };
   sealed: boolean;
   documents: TraderDocument[];
 }
@@ -65,6 +69,22 @@ const KIND: Record<DocumentKind, string> = {
 const STAGE: Record<string, string> = { s1: tk("Stage 1"), s2: tk("Stage 2"), funded: tk("Funded") };
 const CERTIFICATES: DocumentKind[] = ["pass", "funded", "payout"];
 
+export type NameStyle = "full" | "short" | "nickname";
+
+/** The certificates a trader can earn, in order (D-15.86); those not yet
+earned are shown grey. */
+export const MILESTONES: { key: string; title: string; earned: (d: TraderDocument) => boolean }[] = [
+  { key: "s1", title: tk("Stage 1 passed"), earned: (d) => d.kind === "pass" && d.stage === "s1" },
+  { key: "s2", title: tk("Stage 2 passed"), earned: (d) => d.kind === "pass" && d.stage === "s2" },
+  { key: "funded", title: tk("Funded trader"), earned: (d) => d.kind === "funded" },
+  { key: "payout", title: tk("First payout"), earned: (d) => d.kind === "payout" },
+];
+
+/** Which milestones the documents show earned. */
+export function earnedMilestones(docs: TraderDocument[]): Set<string> {
+  return new Set(MILESTONES.filter((m) => docs.some(m.earned)).map((m) => m.key));
+}
+
 /** Where a document opens. */
 export function documentHref(d: Pick<TraderDocument, "kind" | "ref">): string {
   if (d.kind === "invoice") return `/billing/${d.ref}`;
@@ -77,7 +97,7 @@ export function verifyUrl(code: string, origin: string = window.location.origin)
   return `${origin}/verify/${code}`;
 }
 
-function useDocuments(enabled: boolean): { found: Documents | null; error: unknown } {
+function useDocuments(enabled: boolean): { found: Documents | null; error: unknown; set: (d: Documents) => void } {
   const api = useApi();
   const [found, setFound] = useState<Documents | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -96,7 +116,7 @@ function useDocuments(enabled: boolean): { found: Documents | null; error: unkno
       live = false;
     };
   }, [api, enabled]);
-  return { found, error };
+  return { found, error, set: setFound };
 }
 
 function Icon({ kind }: { kind: DocumentKind }) {
@@ -118,17 +138,84 @@ function Summary({ d }: { d: TraderDocument }) {
   return <span>{parts.join(" · ")}</span>;
 }
 
-function DocumentList({ docs }: { docs: Documents }) {
+/** The name on the trader's certificates (D-15.86). A public check shows
+the nickname, or else the first name and initial, never the full name. */
+function NameCard({ docs, onChange }: { docs: Documents; onChange: (next: Documents) => void }) {
+  const t = useT();
+  const api = useApi();
+  const [style, setStyle] = useState<NameStyle>(docs.name?.style ?? "full");
+  const [nickname, setNickname] = useState(docs.name?.nickname ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const got = await api.put<{ holder: string; name: { style: NameStyle; nickname: string | null } }>("/me/certificate-name", { style, nickname: style === "nickname" ? nickname : null });
+      onChange({ ...docs, holder: got.holder, name: got.name });
+    } catch (reason) {
+      setError(reason);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const options: [NameStyle, string][] = [
+    ["full", tk("My full name")],
+    ["short", tk("First name and initial")],
+    ["nickname", tk("A nickname")],
+  ];
+  return (
+    <Card title={t("Name on certificates")}>
+      <p>{t("Now printed: {name}. A public check shows a nickname, or else your first name and initial, never your full name.", { name: docs.holder })}</p>
+      <fieldset className="segmented">
+        <legend className="visually-hidden">{t("Name on certificates")}</legend>
+        {options.map(([value, label]) => (
+          <label key={value} className="segment">
+            <input type="radio" name="certificate-name" checked={style === value} onChange={() => { setStyle(value); }} />
+            <span>{t(label)}</span>
+          </label>
+        ))}
+      </fieldset>
+      {style === "nickname" ? (
+        <label className="field">
+          <span>{t("Nickname")}</span>
+          <input value={nickname} maxLength={24} onChange={(e) => { setNickname(e.target.value); }} />
+          <span className="muted">{t("2 to 24 letters, digits, spaces, dots, dashes or apostrophes.")}</span>
+        </label>
+      ) : null}
+      {error !== null ? <Problem error={error} /> : null}
+      <Button busy={busy} onClick={() => void save()}>
+        {t("Save")}
+      </Button>
+    </Card>
+  );
+}
+
+function DocumentList({ docs, onChange }: { docs: Documents; onChange: (next: Documents) => void }) {
   const t = useT();
   const groups: { title: string; kinds: DocumentKind[]; empty: string }[] = [
     { title: t("Certificates"), kinds: CERTIFICATES, empty: t("Pass a stage, open a funded account or receive a payout and its certificate appears here.") },
     { title: t("Agreements"), kinds: ["agreement"], empty: t("Your signed funded agreements appear here.") },
     { title: t("Invoices"), kinds: ["invoice"], empty: t("Each paid order's invoice appears here.") },
   ];
+  const earned = earnedMilestones(docs.documents);
   return (
     <div className="page">
       <h1>{t("Documents")}</h1>
       <p className="lead">{t("Your certificates, signed agreements and invoices. Open one to print it or save it as a PDF. Anyone can check a certificate by its code.")}</p>
+      <section className="doc-group" aria-label={t("Certificates to earn")}>
+        <h2>{t("Certificates to earn")}</h2>
+        <ul className="milestones">
+          {MILESTONES.map((m) => (
+            <li key={m.key} className={earned.has(m.key) ? "milestone earned" : "milestone locked"} aria-label={`${t(m.title)}: ${earned.has(m.key) ? t("earned") : t("not yet earned")}`}>
+              <Award aria-hidden="true" />
+              <span>{t(m.title)}</span>
+              <span className="muted">{earned.has(m.key) ? t("Earned") : t("Not yet earned")}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <NameCard docs={docs} onChange={onChange} />
       {groups.map((g) => {
         const shown = docs.documents.filter((d) => g.kinds.includes(d.kind));
         return (
@@ -161,10 +248,10 @@ function DocumentList({ docs }: { docs: Documents }) {
 export function DocumentsPage() {
   const t = useT();
   const me = useMe();
-  const { found, error } = useDocuments(me.status === "ready");
+  const { found, error, set } = useDocuments(me.status === "ready");
   return (
     <Gate title={t("Documents")} back="/documents" me={me}>
-      {() => (error !== null ? <Problem error={error} /> : found === null ? <Loading /> : <DocumentList docs={found} />)}
+      {() => (error !== null ? <Problem error={error} /> : found === null ? <Loading /> : <DocumentList docs={found} onChange={set} />)}
     </Gate>
   );
 }
@@ -180,9 +267,61 @@ function Statement({ kind, stage, product, size, amount }: { kind: "pass" | "fun
 
 function CertificateView({ docs, refId }: { docs: Documents; refId: string }) {
   const t = useT();
+  const brand = useBrand();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<unknown>(null);
+  const [shared, setShared] = useState(false);
   const d = docs.documents.find((x) => x.ref === refId && CERTIFICATES.includes(x.kind));
   if (d === undefined) return <Notice tone="error">{t("No such certificate.")}</Notice>;
   const kind = d.kind as "pass" | "funded" | "payout";
+  const code = d.code;
+  const what = d.product_id !== null && d.size_cents !== null ? `${t(productName(d.product_id))} ${formatSize(d.size_cents)}` : "";
+  const statement =
+    kind === "pass"
+      ? t("has passed {stage} of the {what} evaluation", { stage: t(STAGE[d.stage ?? ""] ?? d.stage ?? ""), what })
+      : kind === "funded"
+        ? t("trades a funded {what} account", { what })
+        : t("has received a payout of {amount}", { amount: formatCents(d.amount_cents ?? 0) });
+  const download = async () => {
+    setBusy(true);
+    setFailed(null);
+    try {
+      const qr = code === null ? null : await fetch(`/api/verify/${code}/qr.svg`).then((r) => (r.ok ? r.text() : null), () => null);
+      const facts: [string, string][] = [[t("Date"), formatDate(d.at)]];
+      if (d.acc !== null) facts.push([t("Account"), d.acc]);
+      facts.push([t("Reference"), d.ref]);
+      const svg = certificateSvg({
+        brand: brand.name,
+        kicker: t(KIND[kind]),
+        presented: t("This certifies that"),
+        holder: docs.holder,
+        statement,
+        facts,
+        check: code === null ? null : t("Check at {url} · Code {code}", { url: verifyUrl(code), code }),
+        note: t("Trading on this platform is simulated. Nothing here is investment advice."),
+        qrSvg: qr,
+      });
+      await downloadPng(svg, `${brand.name}-${d.ref}.png`);
+    } catch (reason) {
+      setFailed(reason);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const share = async () => {
+    if (code === null) return;
+    const url = verifyUrl(code);
+    try {
+      if (typeof navigator.share === "function") {
+        await navigator.share({ title: t(KIND[kind]), text: `${docs.holder} ${statement}`, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setShared(true);
+    } catch {
+      setShared(false); // the trader closed the share sheet, or copying was refused
+    }
+  };
   return (
     <div className="page printable">
       <div className="print-actions">
@@ -190,7 +329,16 @@ function CertificateView({ docs, refId }: { docs: Documents; refId: string }) {
         <Button variant="secondary" onClick={() => { window.print(); }}>
           {t("Print or save as PDF")}
         </Button>
+        <Button variant="secondary" busy={busy} onClick={() => void download()}>
+          {t("Download image")}
+        </Button>
+        {code !== null ? (
+          <Button variant="secondary" onClick={() => void share()}>
+            {shared ? t("Check link copied") : t("Share")}
+          </Button>
+        ) : null}
       </div>
+      {failed !== null ? <Problem error={failed} /> : null}
       <article className={`certificate certificate-${kind}`} aria-labelledby="cert-title">
         <div className="certificate-frame">
           <img src="/brand/logo.svg" alt="" className="certificate-logo" />

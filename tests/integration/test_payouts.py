@@ -458,6 +458,24 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             assert (opened["kind"], opened["stage"], opened["size_cents"]) == (
                 "funded", "funded", funded_doc["size_cents"])  # fmt: skip
 
+            # the name on certificates (D-15.86): full by default; the
+            # public check shows a nickname, else first name and initial
+            full = docs["holder"]
+            assert docs["name"] == {"style": "full", "nickname": None} and " " in full
+            short = checked.json()["holder"]
+            put = "/me/certificate-name"
+            got = await p.call("PUT", put, body={"style": "short"})
+            assert got.json() == {"holder": short, "name": {"style": "short", "nickname": None}}
+            assert (await p.call("GET", "/me/documents")).json()["holder"] == short
+            bad = await p.call("PUT", put, body={"style": "nickname", "nickname": "<b>x</b>"})
+            assert (bad.status_code, bad.json()["detail"]["code"]) == (422, "bad_nickname")
+            nick = await p.call("PUT", put, body={"style": "nickname", "nickname": " Gold  Rush "})
+            assert nick.json()["holder"] == "Gold Rush"
+            assert (await p.api.get(f"/verify/{code}")).json()["holder"] == "Gold Rush"
+            await p.call("PUT", put, body={"style": "full", "nickname": "ignored"})
+            assert (await p.call("GET", "/me/documents")).json()["holder"] == full
+            assert (await p.api.get(f"/verify/{code}")).json()["holder"] == short  # never full
+
     asyncio.run(scenario())
 
 
