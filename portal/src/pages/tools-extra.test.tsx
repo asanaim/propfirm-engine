@@ -103,3 +103,20 @@ it("simulates curves from the inputs", async () => {
   await userEvent.clear(screen.getByLabelText("Win rate (%)"));
   expect(screen.getByText("Fill in every field with a number.")).toBeInTheDocument();
 });
+
+it("shows each symbol's swap, hours in New York and whether its market is open (D-15.84)", async () => {
+  const now = Date.now();
+  const hours = { always: false, open: "Sun 18:00", close: "Fri 17:00", break: "17:00-18:00", zone: "America/New_York", open_now: true, next_change: now + (3 * 60 + 12) * 60_000 + 30_000, closures: [[now + 10 * 86_400_000, now + 11 * 86_400_000]] };
+  const gold = { symbol: "XAU/USD", asset_class: "forex", digits: 2, contract_size: 100, leverage: "30/1", quote_currency: "USD", pip: "0.01", pip_name: "point", commission_percent: "0", swap: { long_percent: "5", short_percent: "0", nights: [1, 1, 3, 1, 1, 0, 0] }, hours };
+  const closedFx = { ...LIST[0], swap: { long_percent: "2.5", short_percent: "0", nights: [1, 1, 3, 1, 1, 0, 0] }, hours: { ...hours, open: "Sun 17:00", break: null, open_now: false, next_change: now + 2 * 86_400_000 + 4 * 3_600_000 + 30_000, closures: [] } };
+  renderWith(<SymbolsPage />, anon(), fakeFetch([["GET", "/tools/instruments", 200, [closedFx, gold]]]));
+  const row = (await screen.findByRole("rowheader", { name: "XAU/USD" })).closest("tr") as HTMLElement;
+  expect(row).toHaveTextContent("5 %");
+  expect(row).toHaveTextContent("Sun 18:00 to Fri 17:00, daily break 17:00-18:00");
+  expect(row).toHaveTextContent("Open, closes in 3 h 12 min");
+  expect(row).toHaveTextContent("Holiday closure");
+  const fx = screen.getByRole("rowheader", { name: "EUR/USD" }).closest("tr") as HTMLElement;
+  expect(fx).toHaveTextContent("Closed, opens in 2 d 4 h");
+  expect(fx).toHaveTextContent("Sun 17:00 to Fri 17:00");
+  expect(screen.getByRole("columnheader", { name: "Hours, New York" })).toBeInTheDocument();
+});

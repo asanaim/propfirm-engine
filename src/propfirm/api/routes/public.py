@@ -61,6 +61,7 @@ from propfirm.settings.site import (
     rendered,
     with_built_in,
 )
+from propfirm.trading.hours import ALWAYS, TradingHours
 
 
 async def _public_site(deps: Deps, lang: str | None = None) -> dict[str, Any]:
@@ -112,6 +113,23 @@ async def _seo_inputs(deps: Deps) -> tuple[dict[str, Any], list[Any]]:
 SEO_PATH = Annotated[str, Query(max_length=2000)]  # any path: unknown ones are private
 
 
+CLOSURES_AHEAD_MS = 60 * 86_400_000  # holiday closures listed on the symbols page
+
+
+def _hours_view(hours: TradingHours, now: int) -> dict[str, Any]:
+    """A symbol's trading hours for the symbols page (D-15.84): the weekly
+    schedule in New York time, whether it is open now, when that next
+    changes (ms UTC; None: not in the next 16 days), and the holiday
+    closures that end within the next 60 days, as [from, to) ms UTC."""
+    return {
+        **hours.view(),
+        "zone": "America/New_York",
+        "open_now": hours.is_open(now),
+        "next_change": hours.next_change(now),
+        "closures": [[a, b] for a, b in hours.closures if b > now and a < now + CLOSURES_AHEAD_MS],
+    }
+
+
 def register(app: FastAPI) -> None:
     """Add these routes to `app` (`propfirm.api.app.create_app`)."""
     # --- public -----------------------------------------------------------------------
@@ -127,7 +145,8 @@ def register(app: FastAPI) -> None:
         leverage, quote currency, the size of one pip (forex: the fourth
         decimal, or the second for JPY pairs; others: one point) and the
         overnight swap. No prices: those are licensed to signed-in users
-        only.
+        only. `hours` (D-15.84): the trading hours, open now or not, and when
+        that changes.
 
         `swap` (D-15.71) is the swap in force, or None for a symbol with
         none: the annual charge rate per side as exact percent text, and the
@@ -135,6 +154,7 @@ def register(app: FastAPI) -> None:
         Monday first (`propfirm.trading.swaps`). Swap rates change at once
         (no notice), so the policy's own terms are shown."""
         out = []
+        now = deps.clock()
         held = (await common._engine_conditions(deps)).get("symbols", {})
         for i in (await _policy(deps)).trading.instruments:
             forex = i.symbol.asset_class == AssetClass.FOREX
@@ -166,6 +186,7 @@ def register(app: FastAPI) -> None:
                         "short_percent": percent_text(i.swap.short_rate),
                         "nights": list(i.swap.nights),
                     },
+                    "hours": _hours_view(i.hours or ALWAYS, now),
                 }
             )
         return out

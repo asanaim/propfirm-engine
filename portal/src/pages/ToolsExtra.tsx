@@ -1,12 +1,12 @@
 import { displayZone } from "../lib/zone";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../api/ApiProvider";
 import type { Market, Quote } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
 import { Attribution } from "../components/Attribution";
 import { Button, Loading, Notice } from "../components/ui";
-import { parse, type ToolInstrument, usd } from "../lib/calculators";
-import { formatPrice } from "../lib/money";
+import { marketState, parse, type SymbolHours, type ToolInstrument, usd } from "../lib/calculators";
+import { formatDateTime, formatPrice } from "../lib/money";
 import { quoteState, spreadInPips, spreadPoints } from "../lib/price";
 import { countdown, nextReset, SIM_LIMITS, simulate } from "../lib/simulator";
 import { Link, usePath } from "../router";
@@ -147,6 +147,44 @@ export function LiveTicker({ shown }: { shown: ToolInstrument[] }) {
 /** Symbol specifications (public, as FTMO and FundedNext show): what one
 lot is, the pip, leverage and commission; with the live ticker above them
 for signed-in users (the price licence is for signed-in users). */
+/** A swap rate: none when the symbol has none or the side pays nothing
+(swaps are charged on the costly side only, never credited; D-13.19). */
+function swapCell(percent: string | undefined): string {
+  return percent === undefined || percent === "0" ? "—" : `${percent} %`;
+}
+
+function MarketCell({ hours, now }: { hours: SymbolHours; now: number }) {
+  const t = useT();
+  const state = marketState(hours, now);
+  const next = hours.closures.find(([, end]) => end > now);
+  const text =
+    state.left === null
+      ? state.open
+        ? t("Open")
+        : t("Closed")
+      : state.open
+        ? t("Open, closes in {left}", { left: state.left })
+        : t("Closed, opens in {left}", { left: state.left });
+  return (
+    <>
+      <span className={state.open ? "badge badge-active" : "badge badge-breached"}>{text}</span>
+      {next === undefined ? null : (
+        <span className="muted">
+          {" "}
+          {t("Holiday closure {from} to {to}", { from: formatDateTime(next[0]), to: formatDateTime(next[1]) })}
+        </span>
+      )}
+    </>
+  );
+}
+
+function HoursCell({ hours }: { hours: SymbolHours }) {
+  const t = useT();
+  if (hours.always || hours.open === null || hours.close === null) return <>{t("Every day, at all hours")}</>;
+  if (hours.break === null) return <>{t("{open} to {close}", { open: hours.open, close: hours.close })}</>;
+  return <>{t("{open} to {close}, daily break {pause}", { open: hours.open, close: hours.close, pause: hours.break })}</>;
+}
+
 export function SymbolsPage() {
   const t = useT();
   const api = useApi();
@@ -154,10 +192,38 @@ export function SymbolsPage() {
   const [failed, setFailed] = useState(false);
   const [tab, setTab] = useState("forex");
   const [query, setQuery] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  const read = useRef<ToolInstrument[] | null>(null);
   useEffect(() => {
-    api.get<ToolInstrument[]>("/tools/instruments").then(setList, () => {
-      setFailed(true);
-    });
+    api.get<ToolInstrument[]>("/tools/instruments").then(
+      (got) => {
+        read.current = got;
+        setList(got);
+      },
+      () => {
+        setFailed(true);
+      },
+    );
+  }, [api]);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const at = Date.now();
+      setNow(at);
+      // a market opened or closed since the list was read: read it again (D-15.84)
+      if ((read.current ?? []).some((i) => i.hours !== undefined && marketState(i.hours, at).stale)) {
+        read.current = null;
+        api.get<ToolInstrument[]>("/tools/instruments").then(
+          (got) => {
+            read.current = got;
+            setList(got);
+          },
+          () => undefined,
+        );
+      }
+    }, 30_000);
+    return () => {
+      window.clearInterval(timer);
+    };
   }, [api]);
   const classes = useMemo(() => [...new Set((list ?? []).map((i) => i.asset_class))], [list]);
   const q = query.trim().toUpperCase().replace("/", "");
@@ -165,7 +231,7 @@ export function SymbolsPage() {
   return (
     <div className="page tools">
       <h1>{t("Symbols")}</h1>
-      <p className="lead">{t("Every symbol you can trade, with what one lot is, the size of a pip and the leverage. Live prices and spreads show here once you sign in.")}</p>
+      <p className="lead">{t("Every symbol you can trade, with what one lot is, the size of a pip, the leverage, the overnight swap and the trading hours. Live prices and spreads show here once you sign in.")}</p>
       <ToolsNav />
       {failed ? <Notice tone="error">{t("The symbols could not load. Try again later.")}</Notice> : null}
       {list === null && !failed ? <Loading /> : null}
@@ -192,6 +258,10 @@ export function SymbolsPage() {
                   <th scope="col">{t("Pip or point")}</th>
                   <th scope="col">{t("Leverage")}</th>
                   <th scope="col">{t("Commission")}</th>
+                  <th scope="col">{t("Swap long, a year")}</th>
+                  <th scope="col">{t("Swap short, a year")}</th>
+                  <th scope="col">{t("Hours, New York")}</th>
+                  <th scope="col">{t("Market")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -202,6 +272,10 @@ export function SymbolsPage() {
                     <td>{i.pip}</td>
                     <td>1:{(Number(i.leverage.split("/")[0]) / Number(i.leverage.split("/")[1] ?? 1)).toLocaleString("en-US", { maximumFractionDigits: 2 })}</td>
                     <td>{i.commission_percent === "0" ? t("None") : `${i.commission_percent} % of the trade`}</td>
+                    <td>{swapCell(i.swap?.long_percent)}</td>
+                    <td>{swapCell(i.swap?.short_percent)}</td>
+                    <td>{i.hours === undefined ? "—" : <HoursCell hours={i.hours} />}</td>
+                    <td>{i.hours === undefined ? "—" : <MarketCell hours={i.hours} now={now} />}</td>
                   </tr>
                 ))}
               </tbody>

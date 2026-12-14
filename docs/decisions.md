@@ -3486,3 +3486,21 @@ D-15.83, plan section 9, part B, lines 1 and 7 (14 Dec 2026).
   the name to `SIGN_IN_NAME` (default "pipridge"; a buyer sets the brand).
 - D-13.17 and D-13.19 now say entered by pull request 98 and built by pull
   request 95; the broker check of D-13.19 stays open for step 8.
+
+D-15.84, the symbols page (14 Dec 2026; build plan section 9, part B,
+line 2, "trading hours per symbol with open or closed state and time to the
+close, swap long and short, contract size").
+- Contract size, pip, leverage and commission were already on the page;
+  the swap was public since D-15.71 but not shown there.
+- `GET /tools/instruments` adds `hours` per symbol: the weekly window in
+  New York time (open, close, daily break, or every day), open now or not,
+  when that next changes (`next_change`, ms UTC; none within 16 days for
+  crypto), and the holiday closures ending within 60 days. Read from the
+  same schedule the engine trades by (D-13.21, D-13.22), so the page and
+  the engine agree. The route reads the clock; no rule reads the answer.
+- The table adds swap long and swap short (annual percent, "—" where the
+  side pays nothing: swaps are never credited), hours in New York time,
+  and the market: "Open, closes in 3 h 12 min" or "Closed, opens in 2 d
+  4 h", with the next holiday closure in the trader's time zone. The time
+  left counts down every 30 seconds; when it passes, the page reads the
+  list again.

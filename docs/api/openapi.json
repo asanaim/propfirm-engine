@@ -21540,7 +21540,7 @@
   },
   "/tools/instruments": {
    "get": {
-    "description": "What the public trading calculators need per symbol: contract size,\nleverage, quote currency, the size of one pip (forex: the fourth\ndecimal, or the second for JPY pairs; others: one point) and the\novernight swap. No prices: those are licensed to signed-in users\nonly.\n\n`swap` (D-15.71) is the swap in force, or None for a symbol with\nnone: the annual charge rate per side as exact percent text, and the\nnights each 17:00 New York close charges by its New York weekday,\nMonday first (`propfirm.trading.swaps`). Swap rates change at once\n(no notice), so the policy's own terms are shown.",
+    "description": "What the public trading calculators need per symbol: contract size,\nleverage, quote currency, the size of one pip (forex: the fourth\ndecimal, or the second for JPY pairs; others: one point) and the\novernight swap. No prices: those are licensed to signed-in users\nonly. `hours` (D-15.84): the trading hours, open now or not, and when\nthat changes.\n\n`swap` (D-15.71) is the swap in force, or None for a symbol with\nnone: the annual charge rate per side as exact percent text, and the\nnights each 17:00 New York close charges by its New York weekday,\nMonday first (`propfirm.trading.swaps`). Swap rates change at once\n(no notice), so the policy's own terms are shown.",
     "operationId": "tool_instruments_tools_instruments_get",
     "responses": {
      "200": {

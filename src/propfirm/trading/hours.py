@@ -118,6 +118,41 @@ class TradingHours:
                 close = None
         return None
 
+    def next_change(self, ts: int, days: int = 16) -> int | None:
+        """The first instant after `ts` (ms UTC) at which the market opens if
+        closed at `ts`, or closes if open; None when it does not change in
+        the next `days` days (crypto with no closure ahead). For the
+        symbols page (D-15.84); no rule reads it."""
+        if self.always and not any(end > ts for _, end in self.closures):
+            return None
+        state = self.is_open(ts)
+        for at in sorted(c for c in self._changes(ts, days) if c > ts):
+            if self.is_open(at) != state:
+                return at
+        return None
+
+    def view(self) -> dict[str, object]:
+        """The weekly schedule as New York text (D-15.84): `open` and `close`
+        like "Sun 17:00", `break` like "17:00-18:00" or None, `always`."""
+
+        def week(m: int) -> str:
+            return f"{_DAYS[m // DAY_MINUTES]} {day(m % DAY_MINUTES)}"
+
+        def day(m: int) -> str:
+            return f"{m // 60:02d}:{m % 60:02d}"
+
+        pause = (
+            None
+            if self.break_start is None or self.break_end is None
+            else f"{day(self.break_start)}-{day(self.break_end)}"
+        )
+        return {
+            "always": self.always,
+            "open": None if self.always else week(self.open_minute),
+            "close": None if self.always else week(self.close_minute),
+            "break": pause,
+        }
+
     def _changes(self, ts: int, days: int) -> set[int]:
         """Every instant at which the schedule can change in the next
         `days` days: local midnights plus each daily minute the window or

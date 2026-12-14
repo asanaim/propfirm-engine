@@ -1125,7 +1125,7 @@ def test_the_calculators_get_each_symbols_specs_without_prices() -> None:
     got = api("GET", "/tools/instruments", signed_in=False)
     assert got.status_code == 200, got.text
     by = {i["symbol"]: i for i in got.json()}
-    assert by["EUR/USD"] | {} == {
+    assert {k: v for k, v in by["EUR/USD"].items() if k != "hours"} == {
         "symbol": "EUR/USD", "asset_class": "forex", "digits": 5, "contract_size": 100_000,
         "leverage": "100/1", "quote_currency": "USD", "pip": "0.0001", "pip_name": "pip",
         "commission_percent": "0", "close_only": False,
@@ -1152,6 +1152,29 @@ def test_the_swap_calculator_gets_the_swap_in_force_per_symbol() -> None:
     # USD 4 %, JPY 1.25 %: long receives nothing and pays nothing, short pays 3.75 %
     assert by["USD/JPY"]["swap"]["long_percent"] == "0"
     assert by["USD/JPY"]["swap"]["short_percent"] == "3.75"
+
+
+def test_the_symbols_page_gets_each_symbols_hours_and_state() -> None:
+    """D-15.84: the weekly schedule in New York time, open now or not, when
+    that changes, and holiday closures in the next 60 days."""
+    from propfirm.trading.hours import TradingHours, week_minute
+
+    by = {i["symbol"]: i for i in api("GET", "/tools/instruments", signed_in=False).json()}
+    fx = by["EUR/USD"]["hours"]
+    assert (fx["always"], fx["open"], fx["close"], fx["break"], fx["zone"]) == (
+        False, "Sun 17:00", "Fri 17:00", None, "America/New_York",
+    )  # fmt: skip
+    plain = TradingHours(week_minute("Sun 17:00"), week_minute("Fri 17:00"))
+    if not fx["closures"]:  # no holiday near T0: the plain weekly window decides
+        assert fx["open_now"] == plain.is_open(T0)
+    assert fx["next_change"] is None or fx["next_change"] > T0
+    assert by["XAU/USD"]["hours"]["break"] == "17:00-18:00"
+    for crypto in (i for i in by.values() if i["asset_class"] == "crypto"):
+        assert crypto["hours"]["always"] and crypto["hours"]["open"] is None
+        assert crypto["hours"]["open_now"] or crypto["hours"]["closures"]
+    for i in by.values():
+        for a, b in i["hours"]["closures"]:
+            assert a < b and b > T0
 
 
 # --- rule AC09: statistics only with evidence on file, never shown publicly ---------------
