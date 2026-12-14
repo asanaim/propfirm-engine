@@ -11,6 +11,7 @@ import { tk } from "../lib/i18n";
 import { browserPush, PushDenied, type PushBrowser } from "../lib/push";
 import { WalletCard } from "./PayoutsPage";
 import { PreferencesCard } from "./Preferences";
+import { PayOrder } from "./PayOrder";
 
 /** Pages a trader keeps, as FTMO's client area: profile, billing with
 printable invoices, certificates for each stage passed and each payout,
@@ -773,14 +774,26 @@ export function isInvoiced(o: Pick<Order, "paid_at">): boolean {
   return o.paid_at !== null;
 }
 
+const BILLING_FILTERS: [string, string, (o: Order) => boolean][] = [
+  ["all", tk("All"), () => true],
+  ["paid", tk("Paid"), (o) => o.status === "paid" || o.status === "provisioned"],
+  ["pending", tk("Awaiting payment"), (o) => o.status === "pending"],
+  ["failed", tk("Failed"), (o) => o.status === "failed"],
+];
+
+/** Billing (D-15.87): every order with a status filter, an invoice for each
+paid one, and a pay button on one awaiting payment. */
 export function BillingPage() {
   const t = useT();
   const me = useMe();
+  const [filter, setFilter] = useState("all");
   return (
     <Gate title={t("Billing")} back="/billing" me={me}>
       {(m) => {
         const paid = m.orders.filter(isInvoiced);
         const total = paid.reduce((sum, o) => sum + o.price_cents, 0);
+        const chosen = BILLING_FILTERS.find(([key]) => key === filter);
+        const shown = chosen === undefined ? m.orders : m.orders.filter(chosen[2]);
         return (
           <div className="page">
             <h1>{t("Billing")}</h1>
@@ -795,35 +808,52 @@ export function BillingPage() {
                 </Link>
               </Card>
             ) : (
-              <div className="table-wrap">
-                <table>
-                  <caption className="visually-hidden">{t("Your orders")}</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">{t("Order")}</th>
-                      <th scope="col">{t("Date")}</th>
-                      <th scope="col">{t("Item")}</th>
-                      <th scope="col">{t("Price")}</th>
-                      <th scope="col">{t("Status")}</th>
-                      <th scope="col">{t("Invoice")}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {m.orders.map((o) => (
-                      <tr key={o.ord}>
-                        <th scope="row">{o.ord}</th>
-                        <td>{formatDate(o.created_at)}</td>
-                        <td>
-                          {productName(o.product_id)} {formatSize(o.size_cents)}
-                        </td>
-                        <td>{formatCents(o.price_cents)}</td>
-                        <td>{ORDER_STATUS[o.status] ?? o.status}</td>
-                        <td>{isInvoiced(o) ? <Link href={`/billing/${o.ord}`}>{t("Invoice")}</Link> : "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <fieldset className="segmented">
+                  <legend className="visually-hidden">{t("Show orders")}</legend>
+                  {BILLING_FILTERS.map(([key, label, keep]) => (
+                    <label key={key} className="segment">
+                      <input type="radio" name="billing-filter" checked={filter === key} onChange={() => { setFilter(key); }} />
+                      <span>
+                        {t(label)} ({m.orders.filter(keep).length})
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+                {shown.length === 0 ? (
+                  <p className="muted">{t("No order with this status.")}</p>
+                ) : (
+                  <div className="table-wrap">
+                    <table>
+                      <caption className="visually-hidden">{t("Your orders")}</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">{t("Order")}</th>
+                          <th scope="col">{t("Date")}</th>
+                          <th scope="col">{t("Item")}</th>
+                          <th scope="col">{t("Price")}</th>
+                          <th scope="col">{t("Status")}</th>
+                          <th scope="col">{t("Invoice or payment")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {shown.map((o) => (
+                          <tr key={o.ord}>
+                            <th scope="row">{o.ord}</th>
+                            <td>{formatDate(o.created_at)}</td>
+                            <td>
+                              {productName(o.product_id)} {formatSize(o.size_cents)}
+                            </td>
+                            <td>{formatCents(o.price_cents)}</td>
+                            <td>{t(ORDER_STATUS[o.status] ?? o.status)}</td>
+                            <td>{isInvoiced(o) ? <Link href={`/billing/${o.ord}`}>{t("Invoice")}</Link> : o.status === "pending" ? <PayOrder ord={o.ord} onPaid={me.reload} /> : "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
             )}
           </div>
         );

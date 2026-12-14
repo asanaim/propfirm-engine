@@ -59,6 +59,37 @@ describe("the client area pages", () => {
     expect(screen.getByText(/1 paid order, \$350.10 in all/)).toBeInTheDocument();
   });
 
+  it("filters orders by status and pays an unpaid one (D-15.87)", async () => {
+    const pending = { ord: "ORD00000002", product_id: "lite", size_cents: 1_000_000, price_cents: 5_500, created_at: 0, provider: "sandbox", pay_url: "/dev/payments/PAY1/complete" };
+    const paidMe = { ...ME, orders: ME.orders.map((o) => (o.ord === "ORD00000002" ? { ...o, status: "provisioned", paid_at: 1 } : o)) };
+    let mine: Me = ME;
+    const fetcher = vi.fn<typeof fetch>((input, init) => {
+      const path = (input as string).replace(/^\/api/, "");
+      const method = init?.method ?? "GET";
+      const reply = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+      if (method === "GET" && path === "/me") return reply(mine);
+      if (method === "GET" && path === "/me/orders/ORD00000002/payment") return reply(pending);
+      if (method === "POST" && path === "/dev/payments/PAY1/complete") {
+        mine = paidMe;
+        return reply({ ok: true });
+      }
+      return Promise.reject(new Error(`no route ${method} ${path}`));
+    });
+    renderWith(<BillingPage />, fakeAuth(), fetcher);
+    const user = userEvent.setup();
+    expect(await screen.findByRole("radio", { name: "All (2)" })).toBeChecked();
+    await user.click(screen.getByRole("radio", { name: "Paid (1)" }));
+    expect(screen.queryByRole("rowheader", { name: "ORD00000002" })).toBeNull();
+    await user.click(screen.getByRole("radio", { name: "Awaiting payment (1)" }));
+    expect(screen.queryByRole("rowheader", { name: "ORD00000001" })).toBeNull();
+    await user.click(screen.getByRole("radio", { name: "Failed (0)" }));
+    expect(screen.getByText("No order with this status.")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "All (2)" }));
+    await user.click(screen.getByRole("button", { name: "Pay" }));
+    expect(await screen.findByRole("radio", { name: "Paid (2)" })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Invoice" })).toHaveLength(2);
+  });
+
   it("prints an invoice with the seller's details and the discount", async () => {
     const fetcher = fakeFetch([
       ["GET", "/me", 200, ME],

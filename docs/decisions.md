@@ -3540,3 +3540,18 @@ certificates not yet earned shown grey").
 - Certificates to earn: Stage 1 passed, Stage 2 passed, Funded trader and
   First payout, earned ones in colour, the rest grey and dashed. A product
   without a second stage (1 Step, Instant) still shows Stage 2 grey.
+
+D-15.87, billing (14 Dec 2026; build plan section 9, part B, line 5,
+"status filter and a pay button on an unpaid order").
+- Filter: All, Paid, Awaiting payment, Failed, each with its count.
+- Pay: on an order awaiting payment, `GET /me/orders/{ord}/payment` gives
+  where to pay it now (the provider's page, or a method paid by hand with
+  its instructions and reference), as the unpaid reminder does (D-15.61)
+  but for any of the trader's pending orders, whatever its age, whether its
+  reminder was set aside, and whether reminders are on. Refused while
+  challenges are not on sale or the trader's purchases are held, for an
+  order not theirs (404), not pending or paid with commission, with no way
+  to pay kept, or that could not be placed today (over a limit or off
+  sale; 409). The order and its price are unchanged.
+- A provider's hosted page may have expired for an old order; the trader
+  then sees the provider's own message. A new order is then the way.

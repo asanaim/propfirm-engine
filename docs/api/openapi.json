@@ -8779,6 +8779,65 @@
     "summary": "Start Verification"
    }
   },
+  "/me/orders/{ord_id}/payment": {
+   "get": {
+    "description": "Where to pay one of my unpaid orders (D-15.87), for the billing\npage's pay button: the provider's page, or a method paid by hand\nwith its instructions and the reference to quote. Refused while\nchallenges are not on sale or my purchases are held (409), for an\norder not mine (404), not waiting for payment (409), with no way to\npay kept (409) or that could not be placed today (409).",
+    "operationId": "my_order_payment_me_orders__ord_id__payment_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "ord_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Ord Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Order Payment Me Orders  Ord Id  Payment Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Order Payment"
+   }
+  },
   "/me/payouts/{po}/cancel": {
    "post": {
     "operationId": "cancel_payout_me_payouts__po__cancel_post",

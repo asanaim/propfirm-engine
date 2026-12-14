@@ -158,6 +158,23 @@ async def check_method(deps: Deps, body: PurchaseBody) -> None:
         )
 
 
+async def _with_instructions(deps: Deps, order: dict[str, Any]) -> dict[str, Any] | None:
+    """An unpaid order with how to pay it: unchanged with a provider's page;
+    for a method paid by hand (no link), its instructions and the reference
+    to quote (D-14.24); None when no way to pay it is known."""
+    if order["pay_url"] != "":
+        return order
+    instructions = None
+    if deps.rails is not None:
+        try:
+            instructions = (await deps.rails.method(order["provider"])).instructions
+        except RailUnavailable:
+            instructions = None
+    if instructions is None:
+        return None
+    return {**order, "pay_instructions": instructions, "pay_reference": order["ord"]}
+
+
 def register(app: FastAPI) -> None:
     """Add these routes to `app` (`propfirm.api.app.create_app`)."""
 
@@ -459,17 +476,40 @@ def register(app: FastAPI) -> None:
         if deps.disputes is not None and await deps.disputes.blocks_purchase(cif.cif):
             return {"order": None}
         shown = await deps.unpaid.shown(cif.cif, deps.clock(), deps.checkout.placeable)
-        if shown is not None and shown["pay_url"] == "":
-            instructions = None
-            if deps.rails is not None:
-                try:  # a manual method: pay by hand, quoting the order (D-14.24)
-                    instructions = (await deps.rails.method(shown["provider"])).instructions
-                except RailUnavailable:
-                    instructions = None
-            if instructions is None:
-                return {"order": None}  # no way to pay is known
-            shown = {**shown, "pay_instructions": instructions, "pay_reference": shown["ord"]}
+        if shown is not None:
+            shown = await _with_instructions(deps, shown)
         return {"order": shown}
+
+    @app.get("/me/orders/{ord_id}/payment")
+    async def my_order_payment(deps: D, me: Trader, ord_id: Ident) -> dict[str, Any]:
+        """Where to pay one of my unpaid orders (D-15.87), for the billing
+        page's pay button: the provider's page, or a method paid by hand
+        with its instructions and the reference to quote. Refused while
+        challenges are not on sale or my purchases are held (409), for an
+        order not mine (404), not waiting for payment (409), with no way to
+        pay kept (409) or that could not be placed today (409)."""
+        cif = await _cif(deps, me)
+        if deps.unpaid is None or deps.checkout is None:
+            raise HTTPException(status_code=503, detail="checkout is not configured")
+        closed = {"code": "not_selling", "message": "challenges are not on sale now"}
+        if not (await _mode(deps)).selling:
+            raise HTTPException(status_code=409, detail=closed)
+        if deps.disputes is not None and await deps.disputes.blocks_purchase(cif.cif):
+            held = {"code": "held", "message": "your purchases are held"}
+            raise HTTPException(status_code=409, detail=held)
+        try:
+            found = await deps.unpaid.payment(
+                cif.cif, ord_id, deps.clock(), deps.checkout.placeable
+            )
+        except UnpaidRefused as exc:
+            status = 404 if exc.code == "unknown" else 409
+            detail = {"code": exc.code, "message": str(exc)}
+            raise HTTPException(status_code=status, detail=detail) from exc
+        payable = await _with_instructions(deps, found)
+        if payable is None:
+            gone = {"code": "no_link", "message": "no way to pay this order is known"}
+            raise HTTPException(status_code=409, detail=gone)
+        return payable
 
     @app.post("/me/unpaid-order/{ord_id}/not-now")
     async def set_unpaid_order_aside(deps: D, me: Trader, ord_id: Ident) -> dict[str, Any]:
