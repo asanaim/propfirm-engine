@@ -96,6 +96,6 @@ def test_production_names_the_sign_in_pages_without_development() -> None:
     assert "development" in realm["displayName"]
     setup = (ROOT / "config/keycloak/setup.sh").read_text()
     production = setup[setup.index('if [[ "${PIPRIDGE_PRODUCTION:-0}" == "1" ]]') :]
-    assert 'displayName=${SIGN_IN_NAME:-pipridge}' in production
-    assert 'displayNameHtml=${SIGN_IN_NAME:-pipridge}' in production
+    assert "displayName=${SIGN_IN_NAME:-pipridge}" in production
+    assert "displayNameHtml=${SIGN_IN_NAME:-pipridge}" in production
     assert "SIGN_IN_NAME: ${SIGN_IN_NAME:-pipridge}" in (ROOT / "compose.prod.yaml").read_text()
