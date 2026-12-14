@@ -159,13 +159,52 @@ def hours_view(machine: Machine) -> str:
     return CODEC.encode({n: i.hours for n, i in instruments.items() if i.hours is not None})
 
 
+# the sweep: every account is written at least once every this many
+# publishes (with publish_ms 250: every 5 s), so a view that changes with the
+# clock alone is never older than that (D-15.95)
+SWEEP_TICKS = 20
+# account views written per publish at most (D-15.95): bounds how long one
+# publish holds the engine; the rest wait in order for the next publishes
+MAX_ACCOUNTS = 400
+
+
 class LivePublisher:
     def __init__(self, client: avalkey.Valkey, prefix: str) -> None:
         self._client = client
         self._prefix = prefix
+        self._swept = False  # the first publishes write every account
+        self._cursor = 0
+        self._pending: dict[str, None] = {}  # account ids waiting, oldest first
 
-    async def publish(self, machine: Machine) -> None:
+    async def publish(self, machine: Machine, *, full: bool = False) -> None:
+        """Publish the head, the quotes, the hours and the news, and at most
+        `MAX_ACCOUNTS` account views: first those that may have changed since
+        they were last written (oldest first), then the next slice of the
+        sweep, so every account is refreshed at least every `SWEEP_TICKS`
+        publishes when the queue is empty (D-15.95). `full`: every account.
+        Before D-15.95 every account was written on each publish, which held
+        the engine for some 700 ms at 5,000 accounts (acceptance test 6)."""
         p = self._prefix
+        touched, every = machine.take_touched()
+        accounts = machine.supervisor.accounts()
+        if every or not self._swept:
+            self._pending.update(dict.fromkeys(accounts))
+            self._swept = True
+        self._pending.update(dict.fromkeys(sorted(touched)))
+        if accounts and len(self._pending) < MAX_ACCOUNTS:
+            step = -(-len(accounts) // SWEEP_TICKS)
+            start = self._cursor % len(accounts)
+            self._pending.update(dict.fromkeys(accounts[start : start + step]))
+            self._cursor = start + step
+        if full:
+            chosen: list[str] = list(accounts)
+            self._pending.clear()
+        else:
+            chosen = list(self._pending)[:MAX_ACCOUNTS]
+            for account_id in chosen:
+                del self._pending[account_id]
+        known = set(accounts)
+        chosen = [a for a in chosen if a in known]
         pipe = self._client.pipeline(transaction=True)
         head = {
             "seq": machine.seq,
@@ -175,7 +214,7 @@ class LivePublisher:
         }
         pipe.set(f"{p}:head", _dumps(head))
         pipe.set(f"{p}:hours", hours_view(machine))
-        for account_id in machine.supervisor.accounts():
+        for account_id in chosen:
             pipe.set(f"{p}:account:{account_id}", _dumps(account_view(machine, account_id)))
         quotes = {symbol: _dumps(q) for symbol, q in quote_views(machine).items()}
         pipe.hset(f"{p}:quotes", mapping=quotes)

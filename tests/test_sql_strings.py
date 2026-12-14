@@ -17,6 +17,7 @@ SQL = re.compile(r"\b(SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|FROM|WHERE|T
 
 # reviewed: what each name holds, and where it is checked
 ALLOWED = {
+    "test_schema": "loadtest_<digits>, made by the load test from the clock (D-15.95)",
     "self._s": "a schema name, checked when the store is built",
     "self._c": "the customer schema (oversight), checked by check_schema",
     "self._r": "the read schema, checked by projector._check",

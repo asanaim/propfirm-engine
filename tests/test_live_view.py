@@ -98,3 +98,83 @@ def test_the_account_view_lists_trailing_orders_with_their_last_move() -> None:
         bid - 300,
     )
     assert (entry["distance"], entry["step"], entry["moved_at"]) == (300, 1, T0 + 4)
+
+
+# --- D-15.95: only what changed is published, at most MAX_ACCOUNTS a time ----
+
+
+class FakePipe:
+    def __init__(self, store: dict[str, object]) -> None:
+        self.store = store
+
+    def set(self, key: str, value: object) -> None:
+        self.store[key] = value
+
+    def hset(self, key: str, mapping: dict[str, str]) -> None:
+        self.store[key] = mapping
+
+    async def execute(self) -> None:
+        return None
+
+
+class FakeValkey:
+    def __init__(self) -> None:
+        self.writes: list[dict[str, object]] = []
+
+    def pipeline(self, transaction: bool = True) -> FakePipe:
+        self.writes.append({})
+        return FakePipe(self.writes[-1])
+
+
+def written(client: FakeValkey) -> set[str]:
+    return {k.rsplit(":", 1)[1] for k in client.writes[-1] if ":account:" in k}
+
+
+def test_the_machine_marks_the_accounts_an_input_or_a_price_touched() -> None:
+    m = machine()
+    start: list[Input] = [
+        OpenAccount("A", "lite-s1-v3", 1_000_000, T0),
+        OpenAccount("B", "lite-s1-v3", 1_000_000, T0),
+        PriceUpdate("EUR/USD", 1, T0, T0, 110_000),
+        PriceUpdate("GBP/USD", 1, T0, T0, 130_000),
+    ]
+    for n, item in enumerate(start, start=1):
+        m.apply(f"{n}-0", item)
+    assert m.take_touched() == (frozenset({"A", "B"}), True)  # the start: every account
+    assert m.take_touched() == (frozenset(), False)
+    order = OrderRequest("o1", "A", "EUR/USD", Side.BUY, OrderType.MARKET, 100)
+    m.apply("5-0", PlaceOrder(order, T0 + 1))
+    assert m.take_touched() == (frozenset({"A"}), False)
+    m.apply("6-0", PriceUpdate("EUR/USD", 2, T0 + 2, T0 + 2, 110_010))  # A holds it
+    m.apply("7-0", PriceUpdate("GBP/USD", 2, T0 + 2, T0 + 2, 130_010))  # nobody does
+    assert m.take_touched() == (frozenset({"A"}), False)
+
+
+def test_the_publisher_writes_what_changed_capped_and_sweeps_the_rest() -> None:
+    import asyncio
+
+    from propfirm.service import live
+
+    m = machine()
+    names = [f"A{i:03d}" for i in range(10)]
+    for n, acc in enumerate(names, start=1):
+        m.apply(f"{n}-0", OpenAccount(acc, "lite-s1-v3", 1_000_000, T0))
+    client = FakeValkey()
+    publisher = live.LivePublisher(client, "live:t")  # type: ignore[arg-type]
+    cap, ticks = live.MAX_ACCOUNTS, live.SWEEP_TICKS
+    live.MAX_ACCOUNTS, live.SWEEP_TICKS = 4, 5
+    try:
+        asyncio.run(publisher.publish(m))
+        assert written(client) == set(names[:4])  # every account due, four at a time
+        asyncio.run(publisher.publish(m))
+        assert written(client) == set(names[4:8])
+        asyncio.run(publisher.publish(m))
+        assert set(names[8:]) <= written(client)  # the queue empties, then the sweep
+        m.apply("11-0", OpenAccount("NEW", "lite-s1-v3", 1_000_000, T0))
+        asyncio.run(publisher.publish(m))
+        assert "NEW" in written(client) and len(written(client)) <= 4
+        asyncio.run(publisher.publish(m, full=True))
+        assert written(client) == {*names, "NEW"}
+        assert {"live:t:head", "live:t:quotes"} <= set(client.writes[-1])
+    finally:
+        live.MAX_ACCOUNTS, live.SWEEP_TICKS = cap, ticks
