@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useApi, useMe } from "../api/ApiProvider";
-import type { AccountRecord, LiveAccount, Me, Product } from "../api/types";
+import type { AccountRecord, LiveAccount, Me, PlacedOrder, Product, TrialOffer } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { Ridge } from "../components/Ridge";
@@ -9,7 +9,9 @@ import { formatCents, formatPercent, formatSize } from "../lib/money";
 import { Ring } from "../components/Gauges";
 import { countdown, ImpactMark, type NewsEvent } from "./NewsPage";
 import { useReveal, useTilt } from "../lib/motion";
-import { Link } from "../router";
+import { Link, navigate } from "../router";
+import { Problem } from "../components/Problem";
+import { storedLanding } from "../lib/landing";
 import { RegisterForm } from "./RegisterForm";
 import { ClosedPage, useSiteStatus } from "../components/SiteStatus";
 import { useSitePath, useT } from "../components/Language";
@@ -480,9 +482,7 @@ function Home({ me, mfa }: { me: Me; mfa: boolean }) {
             <Link href="/accounts">{t("All accounts")}</Link>
           </div>
           {accounts.length === 0 ? (
-            <Card>
-              <p>{t("No accounts yet.")}</p>
-            </Card>
+            <FirstAccount />
           ) : (
             <ul className="acct-list">
               {accounts.map((a) => (
@@ -493,6 +493,77 @@ function Home({ me, mfa }: { me: Me; mfa: boolean }) {
         </section>
         <UpcomingNews />
       </div>
+    </div>
+  );
+}
+
+/** A trader with no account yet (plan section 9, part A, line 14 and part
+C; D-15.81): two ways in, side by side. The free trial (when on) opens at
+once and leads to its access page; the challenge leads to the shop. */
+export function FirstAccount() {
+  const t = useT();
+  const api = useApi();
+  const [trial, setTrial] = useState<TrialOffer | null>(null);
+  const [from, setFrom] = useState<number | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => {
+    let on = true;
+    api.get<TrialOffer>("/trial").then(
+      (offer) => {
+        if (on) setTrial(offer);
+      },
+      () => undefined,
+    );
+    api.get<Product[]>("/catalogue").then(
+      (products) => {
+        const prices = products.map(cheapest).filter((p): p is number => p !== undefined);
+        if (on && prices.length > 0) setFrom(Math.min(...prices));
+      },
+      () => undefined,
+    );
+    return () => {
+      on = false;
+    };
+  }, [api]);
+  const start = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const landing = storedLanding(); // where the visit came from (D-15.52)
+      const opened = await api.post<PlacedOrder>("/me/trial", landing === null ? undefined : { landing });
+      navigate(opened.acc === null ? "/accounts" : `/accounts/${opened.acc}/access`);
+    } catch (reason) {
+      setError(reason);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="first-account">
+      {error !== null && <Problem error={error} />}
+      {trial?.on === true && (
+        <Card
+          title={t("Free trial")}
+          actions={
+            <Button busy={busy} variant="secondary" onClick={() => void start()}>
+              {t("Start free trial")}
+            </Button>
+          }
+        >
+          <p>{t("{size}, stage 1 rules, {days} days. Free, one per trader. Practice only: no payout and no next stage.", { size: formatSize(trial.size_cents), days: trial.days })}</p>
+        </Card>
+      )}
+      <Card
+        title={t("Challenge")}
+        actions={
+          <Link className="button button-primary" href="/shop">
+            {t("Choose a challenge")}
+          </Link>
+        }
+      >
+        <p>{from === undefined ? t("Pass the evaluation, then trade a funded account and request payouts of your share.") : t("From {price}. Pass the evaluation, then trade a funded account and request payouts of your share.", { price: formatCents(from) })}</p>
+      </Card>
     </div>
   );
 }

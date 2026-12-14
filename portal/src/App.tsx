@@ -97,6 +97,7 @@ const FundedPage = later(() => import("./pages/FundedPage"), "FundedPage");
 const OnboardingPage = later<typeof import("./pages/FundedPage"), { onb: string }>(() => import("./pages/FundedPage"), "OnboardingPage");
 const HistoryPage = later<typeof import("./pages/HistoryPage"), { acc: string }>(() => import("./pages/HistoryPage"), "HistoryPage");
 const RulesPage = later<typeof import("./pages/RulesPage"), { acc: string }>(() => import("./pages/RulesPage"), "RulesPage");
+const AccessPage = later<typeof import("./pages/AccessPage"), { acc: string }>(() => import("./pages/AccessPage"), "AccessPage");
 const NewsPage = later(() => import("./pages/NewsPage"), "NewsPage");
 const NoticesPage = later(() => import("./pages/NoticesPage"), "NoticesPage");
 const PayoutsPage = later(() => import("./pages/PayoutsPage"), "PayoutsPage");
@@ -143,7 +144,7 @@ const PAGES: Record<string, ComponentType> = {
   "/support": SupportPage,
 };
 
-const ACCOUNT = /^\/accounts\/(ACC[0-9]{8})(\/history|\/rules)?$/;
+const ACCOUNT = /^\/accounts\/(ACC[0-9]{8})(\/history|\/rules|\/access)?$/;
 const ONBOARDING = /^\/funded\/(ONB[0-9]{8})$/;
 const LEGAL = /^\/legal\/([a-z0-9][a-z0-9-]{0,39})$/;
 const INVOICE = /^\/billing\/(ORD[0-9]{8})$/;
@@ -276,6 +277,7 @@ export function App() {
   else if (path === "/callback" || auth.status === "loading") content = <Loading label={t("Signing in")} />;
   else if (account !== undefined && view === "/history") content = <HistoryPage key={account} acc={account} />;
   else if (account !== undefined && view === "/rules") content = <RulesPage key={account} acc={account} />;
+  else if (account !== undefined && view === "/access") content = <AccessPage key={account} acc={account} />;
   else if (account !== undefined) content = <AccountPage key={account} acc={account} />;
   else if (onb !== undefined) content = <OnboardingPage key={onb} onb={onb} />;
   else if (invoice !== undefined) content = <InvoicePage key={invoice} ord={invoice} />;
