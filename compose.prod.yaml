@@ -59,6 +59,8 @@ services:
       SITE_URL: https://${SITE_DOMAIN:?set SITE_DOMAIN}
       OFFICE_URL: https://${OFFICE_DOMAIN:?set OFFICE_DOMAIN}
       STAFF_IDP_CLIENT_SECRET: ${STAFF_IDP_CLIENT_SECRET:?set STAFF_IDP_CLIENT_SECRET}
+      # the name on the sign-in pages (D-15.83)
+      SIGN_IN_NAME: ${SIGN_IN_NAME:-pipridge}
       # Keycloak's own email (sign-up verification; audit pass 4, D04)
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
