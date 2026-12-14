@@ -4,6 +4,8 @@ import type { Contract, Eligibility, Onboarding, Payout } from "../api/types";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { FundedPage, OnboardingPage, sha256Hex } from "./FundedPage";
 import { PayoutsPage, WalletCard, looksLikeTron } from "./PayoutsPage";
+import { PayoutStatementPage } from "./TraderPages";
+import { formatCents } from "../lib/money";
 
 const ONB: Onboarding = {
   onb: "ONB00000001",
@@ -238,6 +240,7 @@ it("lets the trader cancel a payout still being approved", async () => {
     ["GET", "/me/wallet", 200, { wal: "WAL00000001", network: "TRC20", address: ADDRESS, added_at: 0 }],
     ["GET", "/accounts/ACC00000003/payout", 200, { ...ELIGIBLE, eligible: false }],
     ["GET", "/accounts/ACC00000003/payouts", 200, [PAYOUT]],
+    ["GET", "/me/payouts", 200, { payouts: [PAYOUT], totals: { paid_cents: 0, paid_count: 0, in_progress_cents: PAYOUT.trader_amount_cents, first_paid_at: null, last_paid_at: null } }],
     ["POST", "/me/payouts/PO00000001/cancel", 200, { ...PAYOUT, status: "cancelled" }],
   ]);
   renderWith(<PayoutsPage />, fakeAuth(), fetcher);
@@ -318,4 +321,45 @@ it("says when payouts may first go to a new wallet, and nothing once the wait is
   );
   expect(await screen.findByText(ADDRESS)).toBeInTheDocument();
   expect(screen.queryByText("Payouts to it from")).not.toBeInTheDocument();
+});
+
+const PAID = { ...PAYOUT, po: "PO00000002", status: "paid" as const, paid_at: Date.UTC(2026, 10, 20), charge_cents: 100, net_cents: PAYOUT.trader_amount_cents - 100, provider_ref: "tx-abc" };
+const DENIED = { ...PAYOUT, po: "PO00000003", status: "denied" as const };
+const MINE = { payouts: [DENIED, PAID], totals: { paid_cents: PAID.net_cents, paid_count: 1, in_progress_cents: 0, first_paid_at: PAID.paid_at, last_paid_at: PAID.paid_at } };
+
+it("shows payout history by state with lifetime totals and a statement link (D-15.88)", async () => {
+  const fetcher = fakeFetch([
+    ["GET", "/me", 200, ME],
+    ["GET", "/me/wallet", 200, { wal: "WAL00000001", network: "TRC20", address: ADDRESS, added_at: 0 }],
+    ["GET", "/accounts/ACC00000003/payout", 200, { ...ELIGIBLE, eligible: false }],
+    ["GET", "/accounts/ACC00000003/payouts", 200, [DENIED, PAID]],
+    ["GET", "/me/payouts", 200, MINE],
+  ]);
+  renderWith(<PayoutsPage />, fakeAuth(), fetcher);
+  const user = userEvent.setup();
+  expect(await screen.findByRole("radio", { name: "Paid (1)" })).toBeChecked(); // nothing in progress: paid first
+  expect(screen.getByText("Paid to you, in all").nextElementSibling).toHaveTextContent(formatCents(PAID.net_cents));
+  expect(screen.getByRole("link", { name: "Statement" })).toHaveAttribute("href", "/payouts/PO00000002");
+  await user.click(screen.getByRole("radio", { name: "Not paid (1)" }));
+  expect(screen.getByRole("rowheader", { name: "PO00000003" })).toBeInTheDocument();
+  expect(screen.queryByRole("rowheader", { name: "PO00000002" })).toBeNull();
+});
+
+it("prints a paid payout's statement", async () => {
+  const fetcher = fakeFetch([
+    ["GET", "/me", 200, ME],
+    ["GET", "/me/payouts", 200, MINE],
+    ["GET", "/site", 200, { contact: { fields: { company_name: "Pipridge Ltd" } } }],
+  ]);
+  renderWith(<PayoutStatementPage po="PO00000002" />, fakeAuth(), fetcher);
+  expect(await screen.findByRole("heading", { name: "Payout statement PO00000002" })).toBeInTheDocument();
+  expect(screen.getByText("Withdrawal method charge").nextElementSibling).toHaveTextContent("-$1.00");
+  expect(screen.getByText("Sent to you (USD)").nextElementSibling).toHaveTextContent(formatCents(PAID.net_cents));
+  expect(screen.getByText("tx-abc")).toBeInTheDocument();
+  expect(await screen.findByText("Pipridge Ltd")).toBeInTheDocument();
+});
+
+it("has no statement for a payout not paid", async () => {
+  renderWith(<PayoutStatementPage po="PO00000003" />, fakeAuth(), fakeFetch([["GET", "/me", 200, ME], ["GET", "/me/payouts", 200, MINE], ["GET", "/site", 200, {}]]));
+  expect(await screen.findByText("No statement for this payout.")).toBeInTheDocument();
 });

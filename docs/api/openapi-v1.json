@@ -3661,6 +3661,55 @@
     "summary": "My Order Payment"
    }
   },
+  "/me/payouts": {
+   "get": {
+    "description": "All my payouts, every account, newest first (D-15.88), with the\nlifetime totals: what reached me (the net of paid payouts), how many,\nwhat is still in progress, and the first and last paid dates.",
+    "operationId": "my_payouts_me_payouts_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Payouts Me Payouts Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Payouts"
+   }
+  },
   "/me/payouts/{po}/cancel": {
    "post": {
     "operationId": "cancel_payout_me_payouts__po__cancel_post",

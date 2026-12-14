@@ -75,8 +75,9 @@ export function PayoutsPage() {
           <p>{t("Payouts are made from funded accounts. See {link} for your onboarding.", { link: <Link href="/funded">{t("Funded")}</Link> })}</p>
         </Card>
       ) : (
-        funded.map((a) => <AccountPayouts key={`${a.acc}-${String(round)}`} account={a} />)
+        funded.map((a) => <AccountPayouts key={`${a.acc}-${String(round)}`} account={a} onChange={walletSaved} />)
       )}
+      <PayoutHistory key={round} onChange={walletSaved} />
     </div>
   );
 }
@@ -264,7 +265,7 @@ export function methodAllows(m: PayMethod, amountCents: number): boolean {
   return amountCents >= m.min_cents && (m.max_cents === 0 || amountCents <= m.max_cents);
 }
 
-function AccountPayouts({ account }: { account: AccountRecord }) {
+function AccountPayouts({ account, onChange }: { account: AccountRecord; onChange: () => void }) {
   const t = useT();
   const api = useApi();
   const [methods, setMethods] = useState<PayMethod[]>([]);
@@ -302,6 +303,7 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
     try {
       await call();
       setRound((r) => r + 1);
+      onChange();
     } catch (e) {
       setActionError(e);
     } finally {
@@ -394,13 +396,104 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
         >{t("Request payout of {amount}", { amount: formatCents(amount - charge) })}</Button>
       )}
       {pending && <Notice>{t("A payout of this account is in progress. New orders wait until it is taken out.")}</Notice>}
-      {payouts.length > 0 && (
+    </Card>
+  );
+}
+
+/** All the trader's payouts and their lifetime totals (D-15.88). */
+export interface MyPayouts {
+  payouts: Payout[];
+  totals: { paid_cents: number; paid_count: number; in_progress_cents: number; first_paid_at: number | null; last_paid_at: number | null };
+}
+
+const GOING: [string, string, PayoutStatus[]] = ["going", tk("In progress"), ["requested", "approved", "debited", "sent"]];
+const PAYOUT_TABS: [string, string, PayoutStatus[]][] = [
+  GOING,
+  ["paid", tk("Paid"), ["paid"]],
+  ["ended", tk("Not paid"), ["denied", "cancelled", "failed"]],
+];
+
+/** Payout history (D-15.88, as the references' payout tabs): lifetime
+totals, then the trader's payouts of every account by state: in progress,
+paid (each with its statement) and not paid (denied, cancelled, failed). */
+function PayoutHistory({ onChange }: { onChange: () => void }) {
+  const t = useT();
+  const api = useApi();
+  const [mine, setMine] = useState<MyPayouts | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const [tab, setTab] = useState("going");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    api.get<MyPayouts>("/me/payouts").then(
+      (got) => {
+        if (!alive) return;
+        setMine(got);
+        if (!got.payouts.some((p) => GOING[2].includes(p.status)) && got.payouts.some((p) => p.status === "paid")) setTab("paid");
+      },
+      (e: unknown) => {
+        if (alive) setError(e);
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [api]);
+  if (mine === null) return <Card title={t("Payout history")}>{error !== null ? <Problem error={error} /> : <Loading />}</Card>;
+  const chosen = PAYOUT_TABS.find(([key]) => key === tab) ?? GOING;
+  const shown = mine.payouts.filter((p) => chosen[2].includes(p.status));
+  const cancel = async (po: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post<Payout>(`/me/payouts/${po}/cancel`);
+      onChange();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card title={t("Payout history")}>
+      <dl className="facts">
+        <dt>{t("Paid to you, in all")}</dt>
+        <dd>
+          <strong>{formatCents(mine.totals.paid_cents)}</strong>
+        </dd>
+        <dt>{t("Payouts paid")}</dt>
+        <dd>{mine.totals.paid_count}</dd>
+        <dt>{t("In progress")}</dt>
+        <dd>{formatCents(mine.totals.in_progress_cents)}</dd>
+        {mine.totals.last_paid_at !== null && (
+          <>
+            <dt>{t("Last paid")}</dt>
+            <dd>{formatDate(mine.totals.last_paid_at)}</dd>
+          </>
+        )}
+      </dl>
+      <fieldset className="segmented">
+        <legend className="visually-hidden">{t("Show payouts")}</legend>
+        {PAYOUT_TABS.map(([key, label, states]) => (
+          <label key={key} className="segment">
+            <input type="radio" name="payout-tab" checked={chosen[0] === key} onChange={() => { setTab(key); }} />
+            <span>
+              {t(label)} ({mine.payouts.filter((p) => states.includes(p.status)).length})
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      {error !== null && <Problem error={error} />}
+      {shown.length === 0 ? (
+        <p className="muted">{t("None.")}</p>
+      ) : (
         <div className="table-wrap">
           <table>
-            <caption>{t("Payouts of {acc}", { acc: account.acc })}</caption>
+            <caption className="visually-hidden">{t("Payout history")}</caption>
             <thead>
               <tr>
                 <th scope="col">{t("Payout")}</th>
+                <th scope="col">{t("Account")}</th>
                 <th scope="col">{t("Amount")}</th>
                 <th scope="col">{t("Status")}</th>
                 <th scope="col">{t("Requested")}</th>
@@ -410,9 +503,12 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
               </tr>
             </thead>
             <tbody>
-              {payouts.map((p) => (
+              {shown.map((p) => (
                 <tr key={p.po}>
                   <th scope="row">{p.po}</th>
+                  <td>
+                    <Link href={`/accounts/${p.acc}`}>{p.acc}</Link>
+                  </td>
                   <td>{formatCents(p.net_cents ?? p.trader_amount_cents)}</td>
                   <td>
                     {t(PAYOUT_TEXT[p.status])}
@@ -420,12 +516,9 @@ function AccountPayouts({ account }: { account: AccountRecord }) {
                   </td>
                   <td>{formatDate(p.requested_at)}</td>
                   <td>
+                    {p.status === "paid" && <Link href={`/payouts/${p.po}`}>{t("Statement")}</Link>}
                     {p.status === "requested" && (
-                      <Button
-                        variant="quiet"
-                        busy={busy}
-                        onClick={() => void act(() => api.post<Payout>(`/me/payouts/${p.po}/cancel`))}
-                      >
+                      <Button variant="quiet" busy={busy} onClick={() => void cancel(p.po)}>
                         {t("Cancel")}
                       </Button>
                     )}

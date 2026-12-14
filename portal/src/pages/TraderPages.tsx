@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApi, useMe } from "../api/ApiProvider";
 import { ApiError } from "../api/client";
-import type { LeaderboardRow, LeaderboardSize, Me, Order, Referrals } from "../api/types";
+import type { LeaderboardRow, LeaderboardSize, Me, Order, Payout, Referrals } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatCents, formatDate, formatSize } from "../lib/money";
@@ -946,6 +946,101 @@ export function InvoicePage({ ord }: { ord: string }) {
                 </tfoot>
               </table>
               <p className="muted">{t("A fee for a trading evaluation on simulated accounts. Not a deposit; no investment.")}</p>
+            </article>
+          </div>
+        );
+      }}
+    </Gate>
+  );
+}
+
+/** A paid payout's statement (D-15.88), printable like an invoice: who
+paid whom, the account, the trader's share, the method's charge, what was
+sent and the transfer's reference. */
+export function PayoutStatementPage({ po }: { po: string }) {
+  const t = useT();
+  const me = useMe();
+  const api = useApi();
+  const contact = useContact();
+  const [found, setFound] = useState<Payout | null | undefined>(undefined);
+  useEffect(() => {
+    if (me.status !== "ready") return;
+    let live = true;
+    api.get<{ payouts: Payout[] }>("/me/payouts").then(
+      (got) => {
+        if (live) setFound(got.payouts.find((p) => p.po === po && p.status === "paid") ?? null);
+      },
+      () => {
+        if (live) setFound(null);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, po, me.status]);
+  return (
+    <Gate title={t("Payout statement")} back={`/payouts/${po}`} me={me}>
+      {(m) => {
+        if (found === undefined) return <Loading />;
+        if (found === null) return <Notice tone="error">{t("No statement for this payout.")}</Notice>;
+        const p = found;
+        const charge = p.charge_cents ?? 0;
+        return (
+          <div className="page narrow printable">
+            <div className="print-actions">
+              <Link href="/payouts">{t("Back to payouts")}</Link>
+              <Button variant="secondary" onClick={() => { window.print(); }}>
+                {t("Print or save as PDF")}
+              </Button>
+            </div>
+            <article className="invoice" aria-labelledby="statement-title">
+              <header>
+                <h1 id="statement-title">{t("Payout statement {po}", { po: p.po })}</h1>
+                <p>{t("Paid {date}", { date: formatDate(p.paid_at ?? p.requested_at) })}</p>
+              </header>
+              <div className="invoice-parties">
+                <div>
+                  <h2>{t("From")}</h2>
+                  <p>{contact.company_name ?? "pipridge"}</p>
+                  {contact.address ? <p>{contact.address}</p> : null}
+                  {contact.support_email ? <p>{contact.support_email}</p> : null}
+                </div>
+                <div>
+                  <h2>{t("To")}</h2>
+                  <p>{m.full_name}</p>
+                  <p>{m.email}</p>
+                  <p>{countryName(m.residence_country)}</p>
+                  <p>{t("Client {cif}", { cif: m.cif })}</p>
+                </div>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{t("Item")}</th>
+                    <th scope="col">{t("Amount")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>{t("Your share of the profit on account {acc}, requested {date}", { acc: p.acc, date: formatDate(p.requested_at) })}</td>
+                    <td>{formatCents(p.trader_amount_cents)}</td>
+                  </tr>
+                  {charge > 0 ? (
+                    <tr>
+                      <td>{t("Withdrawal method charge")}</td>
+                      <td>-{formatCents(charge)}</td>
+                    </tr>
+                  ) : null}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row">{t("Sent to you (USD)")}</th>
+                    <td>{formatCents(p.net_cents ?? p.trader_amount_cents - charge)}</td>
+                  </tr>
+                </tfoot>
+              </table>
+              {p.provider_ref !== null ? <p>{t("Transfer reference: {ref}", { ref: <span className="mono">{p.provider_ref}</span> })}</p> : null}
+              <p className="muted">{t("A reward under the trader agreement for results on a simulated account. Not a return on any deposit or investment.")}</p>
             </article>
           </div>
         );

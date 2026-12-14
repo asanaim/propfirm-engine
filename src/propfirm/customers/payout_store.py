@@ -192,14 +192,20 @@ class PayoutStore:
         return None if row is None else _record(row)
 
     async def payouts(
-        self, status: str | None = None, acc: str | None = None, limit: int = 200
+        self,
+        status: str | None = None,
+        acc: str | None = None,
+        limit: int = 200,
+        cif: str | None = None,
     ) -> list[PayoutRecord]:
         rows = await self._pool.fetch(
             f"SELECT * FROM {self._s}.payouts WHERE ($1::text IS NULL OR status = $1) "
-            f"AND ($2::text IS NULL OR acc = $2) ORDER BY po LIMIT $3",
+            f"AND ($2::text IS NULL OR acc = $2) AND ($4::text IS NULL OR cif = $4) "
+            f"ORDER BY po LIMIT $3",
             status,
             acc,
             limit,
+            cif,
         )
         return [_record(r) for r in rows]
 

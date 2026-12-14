@@ -64,6 +64,10 @@ async def _wallet_out(deps: Any, wallet: Wallet) -> dict[str, Any]:
     return {**wallet_view(wallet), "usable_at": wallet.added_at + hours * 3_600_000}
 
 
+MY_PAYOUTS = 1000  # a trader's payouts listed at once (D-15.88)
+STILL_GOING = ("requested", "approved", "debited", "sent")  # not paid, not ended
+
+
 def register(app: FastAPI) -> None:
     """Add these routes to `app` (`propfirm.api.app.create_app`)."""
     # --- payout wallet and payouts ------------------------------------------------
@@ -187,6 +191,28 @@ def register(app: FastAPI) -> None:
         except PayoutRefused as exc:
             raise _payout_refused(exc) from exc
         return payout_view(record)
+
+    @app.get("/me/payouts")
+    async def my_payouts(deps: D, me: Trader) -> dict[str, Any]:
+        """All my payouts, every account, newest first (D-15.88), with the
+        lifetime totals: what reached me (the net of paid payouts), how many,
+        what is still in progress, and the first and last paid dates."""
+        cif = await _cif(deps, me)
+        found = await _payouts(deps).store.payouts(cif=cif.cif, limit=MY_PAYOUTS)
+        mine = sorted(found, key=lambda p: p.po, reverse=True)
+        paid = [p for p in mine if p.status == "paid"]
+        going = [p for p in mine if p.status in STILL_GOING]
+        paid_at = [p.paid_at for p in paid if p.paid_at is not None]
+        return {
+            "payouts": [payout_view(p) for p in mine],
+            "totals": {
+                "paid_cents": sum(p.net_cents for p in paid),
+                "paid_count": len(paid),
+                "in_progress_cents": sum(p.net_cents for p in going),
+                "first_paid_at": min(paid_at, default=None),
+                "last_paid_at": max(paid_at, default=None),
+            },
+        }
 
     @app.get("/accounts/{account_id}/payouts")
     async def account_payouts(deps: D, me: Me, account_id: Ident) -> list[dict[str, Any]]:
