@@ -3702,3 +3702,36 @@ strategic review v3, H1).
   `image-licences`. Syft is pinned by tag, not by digest (its digest was
   not known when written); pin it at the first run.
 - The data room index moves item 3 to done: 13 done, 4 partial, 9 open.
+
+D-15.95, acceptance test 6's tool, and the live publishing it found slow
+(14 Dec 2026; data room item 10; functional outline: "the 99th-percentile
+time from price update to breach decision on the production server").
+- `python -m propfirm.service.loadtest`: on the host under test, a second
+  engine process on its own schema and stream (`loadtest_<n>`), the policy
+  in force, N accounts with two positions each on the markets open now,
+  then price updates one at a time, each timed from its write to the input
+  stream to its journal row being readable (polled every 0.5 ms: errs
+  high). Prints median, 95th and 99th percentile and the slowest; exits 1
+  above `--bound-ms`, 2 when the run cannot be made. It then stops that
+  engine and drops its schema, stream and live keys. The platform's data,
+  engine and anchors are untouched. How to run: `deploy/README.md`,
+  section 11.
+- Found on its first run (5,000 accounts, 30 symbols, sandbox): p99 645
+  ms, slowest 893 ms, against 25 ms with live publishing switched off. The
+  engine wrote every account's live view on each publish (every 250 ms),
+  holding the decision loop for some 700 ms at 5,000 accounts.
+- Fixed: the machine notes which accounts each input or price touched (an
+  account named by the input or its events; for a price, the accounts it
+  revalues; every account after a change of trading settings, rule sets,
+  news or an outage); never journaled, so replay is unchanged. The
+  publisher writes at most 400 account views per publish, those touched
+  first, oldest first, then a sweep slice so every account is refreshed at
+  least every 20 publishes when the queue is empty; the first publish at
+  start and the last at stop write every account. Result: p99 65.6 ms,
+  slowest 117.8 ms (median 8.0 ms).
+- Cost: under continuous prices on every symbol, an account's live view
+  can be up to about 3 s old at 5,000 accounts (5,000 / 400 publishes of
+  250 ms); at 1,000 accounts or fewer, as before. Breach decisions are not
+  affected: they are made in the engine, not from the live view. The cap
+  is `MAX_ACCOUNTS` in `propfirm/service/live.py`.
+- Still open: the bound (owner) and the run on the production server.

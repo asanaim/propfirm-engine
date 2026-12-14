@@ -143,6 +143,9 @@ from propfirm.trading.orders import (
 from propfirm.trading.risk import RiskCut, RiskLimits
 from propfirm.trading.swaps import SwapTerms
 
+# inputs after which any account's live view may differ (D-15.95)
+EVERY_ACCOUNT = (UpdateTrading, AddRuleSet, ScheduleNews, CancelNews, Outage)
+
 CHAIN_VERSION = "propfirm-journal-v2"  # v2: keyed price digests, checkpoints
 PRICE_KEY_BYTES = 32
 _HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -452,6 +455,10 @@ class Machine:
         self._keys: dict[int, bytes] = {}
         self._key_id: int | None = None
         self._snapshot: Snapshot | None = None
+        # accounts whose live view may have changed since `take_touched`
+        # (D-15.95): for the live publisher only, never journaled
+        self._touched: set[str] = set()
+        self._touch_all = True
         for key_id, secret in (price_keys or {}).items():
             self.add_price_key(key_id, secret)
 
@@ -574,6 +581,8 @@ class Machine:
                 raise RuntimeError("no price key in use")
             stored_input = price_ref(price, self._key_id, self._keys[self._key_id])
         before = len(self._ledger)
+        if price is not None:
+            self._touched |= self._supervisor.engine.accounts_priced_by(price.symbol)
         snapshot_text: str | None = None
         if isinstance(item, Checkpoint):
             snapshot_text = CODEC.encode(self.state())
@@ -595,9 +604,32 @@ class Machine:
         )
         sealed = replace(record, hash=record_hash(record))
         self._seq, self._head, self._source_id = sealed.seq, sealed.hash, source_id
+        self._note_touched(item, price, events)
         if snapshot_text is not None:
             self._snapshot = Snapshot(sealed.seq, snapshot_text)
         return StoredRecord(sealed, price)
+
+    def _note_touched(
+        self, item: Input, price: PriceUpdate | None, events: Sequence[object]
+    ) -> None:
+        if price is not None:
+            self._touched |= self._supervisor.engine.accounts_priced_by(price.symbol)
+        elif isinstance(item, EVERY_ACCOUNT):
+            self._touch_all = True
+        for thing in (item, getattr(item, "request", None), *events):
+            account = getattr(thing, "account_id", None)
+            if isinstance(account, str):
+                self._touched.add(account)
+
+    def take_touched(self) -> tuple[frozenset[str], bool]:
+        """The accounts whose live view may have changed since the last call,
+        and whether every account may have (a change of trading settings,
+        rule sets or news; the start); then forget both (D-15.95). A clock
+        tick alone marks no account: the publisher's sweep refreshes every
+        account within a few seconds."""
+        found, every = frozenset(self._touched), self._touch_all
+        self._touched, self._touch_all = set(), False
+        return found, every
 
     def replay(self, stored: StoredRecord) -> None:
         """Verify one stored record against the chain and re-apply its input;

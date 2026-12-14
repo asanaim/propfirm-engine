@@ -194,3 +194,29 @@ Found and fixed in the rehearsal:
 - `.env.prod` was not ignored by git; it is now, with `backups/`;
 - the Office lost the reason a sign in was refused when it signed out
   through Keycloak (a page reload); the reason is now kept for the tab.
+
+## 11. Load test (acceptance test 6)
+
+Run on the production server before launch, during the forex week (the
+test uses only markets open at the time), at a quiet hour. It starts a
+second engine on its own schema and stream, opens test accounts there
+with two positions each, sends price updates one at a time and times each
+from the stream to its decision committed in the journal; then it stops
+that engine and removes everything it made. The platform's own data, its
+engine and its anchors are not touched; the two engines share the CPU
+while it runs.
+
+    dc run --rm --no-deps engine /opt/venv/bin/python -m propfirm.service.loadtest \
+        --accounts 5000 --symbols 30 --updates 600 --bound-ms 50
+
+It prints the median, 95th and 99th percentile and the slowest update,
+and how many of its inputs the engine refused (0 expected). With
+`--bound-ms` it exits 1 when the 99th percentile is above the bound. Set
+the bound, record the result in `docs/data-room.md` (item 10), and keep
+the printed line. The figure errs high by up to about a millisecond (the
+journal is polled every 0.5 ms).
+
+Development sandbox, 14 Dec 2026 (2 vCPU Xeon 2.1 GHz, PostgreSQL and
+Valkey on the same host): 5,000 accounts, 30 symbols, 600 updates:
+median 8.0 ms, 95th percentile 28.1 ms, 99th percentile 65.6 ms, slowest
+117.8 ms (D-15.95).

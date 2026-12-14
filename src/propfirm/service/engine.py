@@ -73,7 +73,7 @@ async def run(
                 )
         checked = time.monotonic()
         publisher = LivePublisher(client, config.live_prefix)
-        await publisher.publish(runner.machine)
+        await publisher.publish(runner.machine, full=True)
         published = time.monotonic()
         dirty = False
         while not stop.is_set():
@@ -94,7 +94,7 @@ async def run(
                 await publisher.publish(runner.machine)
                 published, dirty = time.monotonic(), False
         if dirty:
-            await publisher.publish(runner.machine)
+            await publisher.publish(runner.machine, full=True)
         return runner
     finally:
         await store.close()
