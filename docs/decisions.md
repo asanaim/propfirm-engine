@@ -142,7 +142,9 @@ refunded with the third payout; Instant 5K, 10K and 25K at 109, 199 and
 479 dollars, 5% trailing loss locked at the starting balance, no restart,
 80% split, one active per trader. 5K evaluations removed. Discount codes
 at most 10%, none on Lite 10K. Every value is an owner setting and a
-change applies to new purchases only. Status: not entered (step 2).
+change applies to new purchases only. Status: entered by pull request 98
+(13 Nov 2026; see the status update under D-13.22); the free trial and
+coupons followed in D-14.13 and D-14.14.
 
 D-13.18, add-ons. Each a switch with a price in percent of the fee and a
 rule change: 90% split from the first payout (Lite, 1 Step; 20%); Swing,
@@ -156,7 +158,8 @@ difference minus 1.0%, floored at zero; gold and silver long: USD rate
 plus 1.0%, short zero; oil 4.0% long, zero short; triple on Wednesday;
 crypto 15% both sides every night. Eight central bank rates are owner
 settings. Markup, oil and crypto rates to be checked against one broker's
-published table (step 8). Status: not built (step 1).
+published table (step 8). Status: built by pull request 95 (step 1); the
+check against a broker's published table stays open for step 8.
 
 D-13.20, 1 Step loss floor. FTMO's version: the 10% end-of-day trailing
 floor keeps rising with the highest end-of-day balance and is not capped at
@@ -3473,3 +3476,13 @@ line 15, "Referral page (step 2, with the ledger; off by default)").
   is open to the trader (switched on and the country not refused), read
   from a new `GET /me/referrals/open`, which makes no code. Before, the
   entry showed to everyone and led to "not open to your account".
+
+D-15.83, plan section 9, part B, lines 1 and 7 (14 Dec 2026).
+- Sign-in pages: the pipridge theme (terrain, glass card, brand favicon)
+  and the Google and Apple buttons, each switched on in the Office once its
+  keys exist (AC26, D-15.44), were already built. What remained: the realm
+  file's name "pipridge (development)" was never replaced in production, so
+  the live pages and tab would have said it. The production setup now sets
+  the name to `SIGN_IN_NAME` (default "pipridge"; a buyer sets the brand).
+- D-13.17 and D-13.19 now say entered by pull request 98 and built by pull
+  request 95; the broker check of D-13.19 stays open for step 8.

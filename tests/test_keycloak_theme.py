@@ -87,3 +87,15 @@ def test_google_sign_in_is_off_without_keys_and_always_asks_for_the_code() -> No
     assert "GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}" in compose
     staff = (THEMES / "pipridge-staff/login/resources/css/staff.css").read_text()
     assert "#kc-social-providers" in staff  # staff never sign in with Google
+
+
+def test_production_names_the_sign_in_pages_without_development() -> None:
+    """The realm file's "pipridge (development)" stays for development; the
+    production setup replaces it with the brand (D-15.83)."""
+    realm = json.loads(REALM.read_text())
+    assert "development" in realm["displayName"]
+    setup = (ROOT / "config/keycloak/setup.sh").read_text()
+    production = setup[setup.index('if [[ "${PIPRIDGE_PRODUCTION:-0}" == "1" ]]') :]
+    assert "displayName=${SIGN_IN_NAME:-pipridge}" in production
+    assert "displayNameHtml=${SIGN_IN_NAME:-pipridge}" in production
+    assert "SIGN_IN_NAME: ${SIGN_IN_NAME:-pipridge}" in (ROOT / "compose.prod.yaml").read_text()

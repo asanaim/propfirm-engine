@@ -71,6 +71,8 @@ if [[ ! -f .env.prod ]]; then
     echo "PROPFIRM_SECRETS_KEY=$(secret)"
     echo "TWELVE_DATA_API_KEY=$key"
     echo "PIPRIDGE_REVISION=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
+    echo "# the name on the sign-in pages (a new brand sets it here)"
+    echo "SIGN_IN_NAME=pipridge"
     echo "# Email (SMTP) and the identity check (Didit): needed to sell, to"
     echo "# verify traders and to pay out. Fill in, then run deploy/install.sh again."
     echo "# SMTP_HOST="

@@ -70,6 +70,10 @@ if [[ "${PIPRIDGE_PRODUCTION:-0}" == "1" ]]; then
   done
   cut=$($k get clients "${c[@]}" -r $R -q clientId=staff-cutoff --fields id --format csv --noquotes)
   $k update "clients/$cut" "${c[@]}" -r $R -s "secret=$STAFF_IDP_CLIENT_SECRET"
+  # the name on the sign-in pages and tab (plan section 9, part B, line 1;
+  # D-15.83): the realm file says "pipridge (development)"; production shows
+  # the brand alone, set by the buyer when the brand changes
+  $k update "realms/$R" "${c[@]}" -s "displayName=${SIGN_IN_NAME:-pipridge}" -s "displayNameHtml=${SIGN_IN_NAME:-pipridge}"
   echo "production: addresses set, development client and demo logins removed"
   # sign-up only with a verified email (audit pass 4, D04): else anyone can
   # take a victim's address first and share the account once its owner
