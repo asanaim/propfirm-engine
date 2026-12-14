@@ -11,7 +11,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | --- | --- | --- |
 | `engine` | 7 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
-| `customers` | 96 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
+| `customers` | 97 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
@@ -1090,6 +1090,25 @@ Indexes:
 
 Triggers: `notice_choices_append_only`, `notice_choices_no_truncate`.
 
+### `customers.notice_reads`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no | `nextval('customers.notice_reads_id_seq'::regclass)` |
+| `cif` | text | no |  |
+| `at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- foreign key: `FOREIGN KEY (cif) REFERENCES customers.cif(cif)`
+
+Indexes:
+
+- `INDEX ON customers.notice_reads USING btree (cif, id)`
+
+Triggers: `notice_reads_append_only`, `notice_reads_no_truncate`.
+
 ### `customers.notification_events`
 
 | Column | Type | Null | Default |
@@ -1133,6 +1152,7 @@ Constraints:
 
 Indexes:
 
+- `INDEX ON customers.notifications USING btree (cif, created_at)`
 - `INDEX ON customers.notifications USING btree (cif)`
 
 Triggers: `notifications_no_delete`, `notifications_no_truncate`.

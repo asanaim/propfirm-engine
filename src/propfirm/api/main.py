@@ -64,6 +64,7 @@ from propfirm.customers.documents import Seal
 from propfirm.customers.erasure import Erasures
 from propfirm.customers.exposure import Exposure
 from propfirm.customers.funding import Onboarding
+from propfirm.customers.inbox import Inbox
 from propfirm.customers.kyc import DiditKyc, KycProvider, SandboxKyc, WorkflowScreening
 from propfirm.customers.liability import Liabilities
 from propfirm.customers.lifecycle import Lifecycle
@@ -770,6 +771,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             support=support,
             statements=statements,
             preferences=Preferences(pool, config.customer_schema),
+            inbox=Inbox(pool, config.customer_schema),
             push=pushes,
             staff_push=staff_pushes,
             accounts=customers,

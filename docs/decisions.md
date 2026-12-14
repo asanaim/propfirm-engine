@@ -3573,3 +3573,25 @@ payout").
   and to, the account, the trader's share, the method's charge, what was
   sent and the transfer reference, saying it is a reward on a simulated
   account, not a return on a deposit or an investment.
+
+D-15.89, part C: the menu and the header (14 Dec 2026; build plan section
+9, part C).
+- Left menu: not built. The owner chose, on 5 Dec (D-15.25), the menu as
+  five places in the top bar, grouped as the back office's; that later
+  decision stands over the plan's left menu. Its groups already hold the
+  plan's places (Trading, Payments, Insights, Support; Profile and Security
+  in the account menu), and Tools is one place in Insights, its own tool
+  list on the Tools page.
+- Phone: below 720 px the menu is a drawer behind a menu button
+  (`aria-expanded`), the groups opening in place, closed on moving to
+  another page.
+- Header, beside the theme switch and the account menu that existed: an
+  account switcher (the latest eight accounts, newest first, to each
+  dashboard, the one shown marked, then all accounts) and a notification
+  bell. The bell lists the latest 30 notices written for the trader (the
+  same rows that are emailed or pushed; a marketing message's email copy
+  left out), counts those written since the trader last opened it, and
+  marks them seen when opened (customer migration 58, `notice_reads`,
+  append only). `GET /me/notices`, `POST /me/notices/seen`. Read every
+  minute. The subjects are English, as the emails are (D-15.25).
+- Overview with no account, two cards: done in D-15.81.

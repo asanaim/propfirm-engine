@@ -97,6 +97,26 @@ def register(app: FastAPI) -> None:
         await deps.statements.choose(cif.cif, body.wanted, deps.clock())
         return {"wanted": body.wanted}
 
+    @app.get("/me/notices")
+    async def my_notices(deps: D, me: Trader) -> dict[str, Any]:
+        """The notification bell (D-15.89): the latest notices written for
+        me (a stage passed, a payout's progress, a ticket answered, ...),
+        newest first, each marked new if written after I last opened the
+        bell, and how many are new."""
+        cif = await _cif(deps, me)
+        if deps.inbox is None:
+            return {"notices": [], "unread": 0, "seen_at": 0}
+        found: dict[str, Any] = await deps.inbox.notices(cif.cif, deps.clock())
+        return found
+
+    @app.post("/me/notices/seen")
+    async def my_notices_seen(deps: D, me: Trader) -> dict[str, int]:
+        """I opened the bell: what was new is no longer counted."""
+        cif = await _cif(deps, me)
+        if deps.inbox is None:
+            raise HTTPException(status_code=503, detail="the bell is not configured")
+        return {"seen_at": await deps.inbox.mark_seen(cif.cif, deps.clock())}
+
     @app.get("/me/preferences")
     async def my_preferences(deps: D, me: Trader) -> dict[str, Any]:
         """My time zone (null: the browser's own) and, for each notice kind

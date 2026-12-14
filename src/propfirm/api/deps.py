@@ -30,6 +30,7 @@ from propfirm.customers.documents import Seal
 from propfirm.customers.erasure import Erasures
 from propfirm.customers.exposure import Exposure
 from propfirm.customers.funding import Onboarding
+from propfirm.customers.inbox import Inbox
 from propfirm.customers.liability import Liabilities
 from propfirm.customers.lifecycle import Lifecycle
 from propfirm.customers.marketing import Marketing
@@ -319,6 +320,7 @@ class Deps:
     statements: Statements | None = None  # the weekly account statement (D-15.10)
     preferences: Preferences | None = None  # time zone and notice choices (D-15.75)
     push: Pushes | None = None  # browser notifications (AC12, D-15.42)
+    inbox: Inbox | None = None  # the portal's notification bell (D-15.89)
     staff_push: StaffPushes | None = None  # the same for staff (AC12, D-15.43)
     accounts: AccountList | None = None  # the trading accounts list
     vault: Vault = field(default_factory=Vault.from_env)  # method secrets (AC14)

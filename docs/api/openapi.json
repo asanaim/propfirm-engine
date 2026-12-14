@@ -8534,6 +8534,106 @@
     "summary": "My Messages"
    }
   },
+  "/me/notices": {
+   "get": {
+    "description": "The notification bell (D-15.89): the latest notices written for\nme (a stage passed, a payout's progress, a ticket answered, ...),\nnewest first, each marked new if written after I last opened the\nbell, and how many are new.",
+    "operationId": "my_notices_me_notices_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Notices Me Notices Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Notices"
+   }
+  },
+  "/me/notices/seen": {
+   "post": {
+    "description": "I opened the bell: what was new is no longer counted.",
+    "operationId": "my_notices_seen_me_notices_seen_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "integer"
+         },
+         "title": "Response My Notices Seen Me Notices Seen Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Notices Seen"
+   }
+  },
   "/me/onboardings/{onb}": {
    "get": {
     "operationId": "my_onboarding_me_onboardings__onb__get",

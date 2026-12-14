@@ -1,4 +1,4 @@
-import { LogIn, LogOut, Moon, Sun, UserPlus, UserRound } from "lucide-react";
+import { LogIn, LogOut, Menu, Moon, Sun, UserPlus, UserRound, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { PolicyGate, PolicyLinks } from "../pages/PolicyPages";
@@ -10,6 +10,7 @@ import { useBrand } from "./Brand";
 import { LanguagePicker, useT } from "./Language";
 import { ACCOUNT_NAV, Dropdown, isCurrent, MainNav, navFor, PUBLIC_NAV, stagger } from "./NavMenu";
 import { useApi } from "../api/ApiProvider";
+import { AccountSwitcher, NoticeBell } from "./HeaderTools";
 import { FooterContact, MaintenanceBanner, TradingNoticeBanner, useSiteStatus } from "./SiteStatus";
 
 type Theme = "light" | "dark";
@@ -71,6 +72,14 @@ export function Layout({ children }: { children: ReactNode }) {
   const site = useSiteStatus();
   const brand = useBrand();
   const t = useT();
+  // on a phone the menu is a drawer behind a button (D-15.89), closed on
+  // moving to another page
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPath, setMenuPath] = useState(path);
+  if (menuPath !== path) {
+    setMenuPath(path);
+    setMenuOpen(false);
+  }
   return (
     <>
       <a className="skip" href="#main">
@@ -81,8 +90,28 @@ export function Layout({ children }: { children: ReactNode }) {
           <img className="logo-on-light" src={brand.logo} alt="" width="108" height="26" />
           <img className="logo-on-dark" src={brand.logo_on_dark} alt="" width="108" height="26" />
         </Link>
-        <MainNav entries={auth.status === "signed_in" ? navFor(partner) : PUBLIC_NAV} />
+        <button
+          type="button"
+          className="icon-button menu-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="main-menu"
+          onClick={() => {
+            setMenuOpen(!menuOpen);
+          }}
+        >
+          {menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
+          <span className="visually-hidden">{t("Menu")}</span>
+        </button>
+        <div id="main-menu" className={menuOpen ? "main-menu open" : "main-menu"}>
+          <MainNav entries={auth.status === "signed_in" ? navFor(partner) : PUBLIC_NAV} />
+        </div>
         <div className="topbar-actions">
+          {auth.status === "signed_in" ? (
+            <>
+              <AccountSwitcher />
+              <NoticeBell />
+            </>
+          ) : null}
           <LanguagePicker />
           <button
             type="button"
