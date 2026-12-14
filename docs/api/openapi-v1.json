@@ -4128,6 +4128,57 @@
     "summary": "My Referrals"
    }
   },
+  "/me/referrals/open": {
+   "get": {
+    "description": "Whether the partner program is open to this trader, for the menu\n(D-15.82): no code is made here, unlike `GET /me/referrals`.",
+    "operationId": "referrals_open_me_referrals_open_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "boolean"
+         },
+         "title": "Response Referrals Open Me Referrals Open Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Referrals Open"
+   }
+  },
   "/me/retakes": {
    "get": {
     "description": "Breached accounts the trader may retake at the retake price (D-13.6).",

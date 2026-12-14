@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fireEvent, screen, within } from "@testing-library/react";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
-import { isCurrent, isGroup, NAV } from "./NavMenu";
+import { isCurrent, isGroup, NAV, navFor } from "./NavMenu";
 
 const OPEN = { maintenance: false, registration_open: true, registering: true, selling: true, payouts_delayed: false, payouts_delayed_since: null, trading_notices: [] };
 
@@ -45,6 +45,24 @@ describe("the grouped menu", () => {
     fireEvent.mouseDown(document.body);
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
     window.history.pushState({}, "", "/");
+  });
+
+  it("shows the partner area only while the program is open to the trader (D-15.82)", async () => {
+    const hrefs = (entries: typeof NAV) => entries.flatMap((e) => (isGroup(e) ? e.items.map((i) => i.href) : [e.href]));
+    expect(hrefs(navFor(true))).toContain("/partner");
+    expect(hrefs(navFor(false))).not.toContain("/partner");
+    expect(hrefs(navFor(false))).toContain("/billing");
+    window.matchMedia = vi.fn(() => ({ matches: false }) as MediaQueryList);
+    const { Layout } = await import("./Layout");
+    const site: [string, string, number, unknown][] = [["GET", "/site/status", 200, OPEN], ["GET", "/site", 200, {}]];
+    const open = renderWith(<Layout>x</Layout>, fakeAuth(), fakeFetch([...site, ["GET", "/me/referrals/open", 200, { on: true }]]));
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name: "Payments" }));
+    expect(await screen.findByRole("link", { name: "Partner area" })).toHaveAttribute("href", "/partner");
+    open.unmount();
+    renderWith(<Layout>x</Layout>, fakeAuth(), fakeFetch([...site, ["GET", "/me/referrals/open", 200, { on: false }]]));
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("button", { name: "Payments" }));
+    expect(await screen.findByRole("link", { name: "Billing" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Partner area" })).toBeNull();
   });
 
   it("numbers the menu and an opened list for the staggered entrance", async () => {

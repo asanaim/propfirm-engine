@@ -8,7 +8,8 @@ import { PushInvite } from "./PushInvite";
 import { TrackingConsent } from "./TrackingConsent";
 import { useBrand } from "./Brand";
 import { LanguagePicker, useT } from "./Language";
-import { ACCOUNT_NAV, Dropdown, isCurrent, MainNav, NAV, PUBLIC_NAV, stagger } from "./NavMenu";
+import { ACCOUNT_NAV, Dropdown, isCurrent, MainNav, navFor, PUBLIC_NAV, stagger } from "./NavMenu";
+import { useApi } from "../api/ApiProvider";
 import { FooterContact, MaintenanceBanner, TradingNoticeBanner, useSiteStatus } from "./SiteStatus";
 
 type Theme = "light" | "dark";
@@ -41,8 +42,30 @@ function useTheme(): [Theme, () => void] {
   return [theme, toggle];
 }
 
+/** Whether the partner program is open to the signed in trader (D-15.82);
+false until known, and when it cannot be read. */
+function usePartnerOpen(signedIn: boolean): boolean {
+  const api = useApi();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!signedIn) return;
+    let on = true;
+    api.get<{ on: boolean }>("/me/referrals/open").then(
+      (got) => {
+        if (on) setOpen(got.on);
+      },
+      () => undefined,
+    );
+    return () => {
+      on = false;
+    };
+  }, [api, signedIn]);
+  return signedIn && open;
+}
+
 export function Layout({ children }: { children: ReactNode }) {
   const auth = useAuth();
+  const partner = usePartnerOpen(auth.status === "signed_in");
   const path = usePath();
   const [theme, toggle] = useTheme();
   const site = useSiteStatus();
@@ -58,7 +81,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <img className="logo-on-light" src={brand.logo} alt="" width="108" height="26" />
           <img className="logo-on-dark" src={brand.logo_on_dark} alt="" width="108" height="26" />
         </Link>
-        <MainNav entries={auth.status === "signed_in" ? NAV : PUBLIC_NAV} />
+        <MainNav entries={auth.status === "signed_in" ? navFor(partner) : PUBLIC_NAV} />
         <div className="topbar-actions">
           <LanguagePicker />
           <button

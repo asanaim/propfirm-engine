@@ -3458,3 +3458,18 @@ trader with no account: two cards, free trial and challenge").
   says it closes within the hour after, open positions at the prices then.
 - Portal only; no new API. The shop's "Open your trial" now opens the
   access page.
+
+D-15.82, the referral page (14 Dec 2026; build plan section 9, part A,
+line 15, "Referral page (step 2, with the ledger; off by default)").
+- Already built as the partner area (D-15.53, D-15.59, D-15.62): link with
+  copy, figures, commission statement, spending and cashing out.
+- Added, as in the references' "refer and earn" pages: a "How it works"
+  card in three steps, and "Traders you referred": each referred trader
+  numbered by sign up order (Trader 1, 2, ...), when they signed up,
+  whether they bought, the commission, and whether it was taken back. No
+  name, email or country: a partner learns only whether the link worked.
+  At most 200, newest first.
+- Off by default: the menu now shows "Partner area" only while the program
+  is open to the trader (switched on and the country not refused), read
+  from a new `GET /me/referrals/open`, which makes no code. Before, the
+  entry showed to everyone and led to "not open to your account".
