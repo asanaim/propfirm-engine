@@ -1748,7 +1748,7 @@
   },
   "/accounts/{account_id}/positions/{position_id}/stops": {
    "put": {
-    "description": "Set or clear a position's stop loss and take profit; answered with the engine's outcome.",
+    "description": "Set or clear a position's stop loss and take profit; answered with the engine's\noutcome.",
     "operationId": "stops_accounts__account_id__positions__position_id__stops_put",
     "parameters": [
      {

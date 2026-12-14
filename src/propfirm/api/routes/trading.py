@@ -420,7 +420,9 @@ def register(app: FastAPI) -> None:
     async def stops(
         deps: D, me: Trader, account_id: Ident, position_id: Ident, body: StopsBody
     ) -> JSONResponse:
-        """Set or clear a position's stop loss and take profit; answered with the engine's outcome."""
+        """Set or clear a position's stop loss and take profit; answered with the engine's
+        outcome.
+        """
         await _owns(deps, me, account_id)
         await throttle(deps, account_id)
         return await submit(
