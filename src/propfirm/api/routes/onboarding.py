@@ -10,6 +10,7 @@ from fastapi.responses import Response
 
 from propfirm.api.auth import Principal
 from propfirm.api.bodies import (
+    CertificateNameBody,
     DecisionBody,
     SandboxKycBody,
     SignBody,
@@ -39,12 +40,13 @@ from propfirm.api.views import (
     progression_view,
 )
 from propfirm.customers.countries import alpha2
-from propfirm.customers.documents import holder_name, kind_of
+from propfirm.customers.documents import kind_of, printed_name, public_name
 from propfirm.customers.four_eyes import open_proposal, proposal_json
 from propfirm.customers.funding import Signature
 from propfirm.customers.kyc import KycDecision, KycError, SandboxKyc, didit_webhook_valid
 from propfirm.customers.lifecycle_store import DecisionError
 from propfirm.customers.onboarding_store import OnboardingRecord, OnboardingStateError
+from propfirm.customers.preferences import PreferenceError
 
 # --- funded onboarding --------------------------------------------------------
 
@@ -102,6 +104,15 @@ async def decide_onboarding(
     return {**onboarding_view(record), "proposal": proposal_json(waiting)}
 
 
+async def _certificate_name(deps: Deps, cif: str) -> tuple[str, str | None]:
+    """The trader's choice of name for certificates (D-15.86); the full name
+    where preferences are not configured."""
+    if deps.preferences is None:
+        return "full", None
+    found: tuple[str, str | None] = await deps.preferences.certificate_name(cif)
+    return found
+
+
 def register(app: FastAPI) -> None:
     """Add these routes to `app` (`propfirm.api.app.create_app`)."""
 
@@ -123,10 +134,34 @@ def register(app: FastAPI) -> None:
         passed, each funded account opened and each payout paid, with the
         code anyone can check them by; signed agreements; invoices."""
         cif = await _cif(deps, me)
+        style, nickname = await _certificate_name(deps, cif.cif)
         return {
-            "holder": cif.full_name,
+            # the name printed on the trader's certificates (D-15.86)
+            "holder": printed_name(cif.full_name, style, nickname),
+            "name": {"style": style, "nickname": nickname},
             "sealed": deps.seal is not None,
             "documents": await _documents_of(deps, cif),
+        }
+
+    @app.put("/me/certificate-name")
+    async def set_certificate_name(
+        deps: D, me: Trader, body: CertificateNameBody
+    ) -> dict[str, Any]:
+        """Choose the name on my certificates (D-15.86): my full name, my
+        first name and initial, or a nickname. A public check shows the
+        nickname, or else the first name and initial, never the full name."""
+        cif = await _cif(deps, me)
+        if deps.preferences is None:
+            raise HTTPException(status_code=503, detail="preferences are not configured")
+        try:
+            style, nickname = await deps.preferences.choose_certificate_name(
+                cif.cif, body.style, body.nickname, deps.clock()
+            )
+        except PreferenceError as exc:
+            raise HTTPException(422, {"code": exc.code, "message": str(exc)}) from exc
+        return {
+            "holder": printed_name(cif.full_name, style, nickname),
+            "name": {"style": style, "nickname": nickname},
         }
 
     @app.get("/verify/{code}/qr.svg")
@@ -188,8 +223,9 @@ def register(app: FastAPI) -> None:
         holder = None if owner is None else await deps.customers.cif(owner)
         if holder is None:
             raise missing
+        style, nickname = await _certificate_name(deps, holder.cif)
         return {"code": f"{ref}-{code.strip().upper().split('-')[-1]}", "kind": kind,
-                "holder": holder_name(holder.full_name), "product_id": None,
+                "holder": public_name(holder.full_name, style, nickname), "product_id": None,
                 "size_cents": None, "stage": None, "amount_cents": None} | found  # fmt: skip
 
     @app.get("/me/onboardings/{onb}")

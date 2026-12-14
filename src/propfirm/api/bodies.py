@@ -216,6 +216,13 @@ class TimeZoneBody(_Body):
     zone: Annotated[str, StringConstraints(min_length=1, max_length=64)] | None
 
 
+class CertificateNameBody(_Body):
+    """The name on my certificates (D-15.86)."""
+
+    style: Literal["full", "short", "nickname"]
+    nickname: Annotated[str, StringConstraints(max_length=64)] | None = None
+
+
 class NoticeChoiceBody(_Body):
     kind: Annotated[str, StringConstraints(pattern=r"^[a-z_]{1,40}$")]
     channel: Literal["email", "push"]

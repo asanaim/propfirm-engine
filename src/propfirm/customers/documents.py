@@ -94,6 +94,38 @@ def kind_of(ref: str) -> str:
     return next(kind for prefix, kind in KIND_OF.items() if ref.startswith(prefix))
 
 
+NAME_STYLES = ("full", "short", "nickname")
+_NICKNAME = re.compile(r"[^\W_](?:[\w .'-]*(?:[^\W_]|\.))?")
+
+
+def clean_nickname(text: str) -> str | None:
+    """A nickname for certificates (D-15.86): 2 to 24 characters of letters,
+    digits, spaces and . ' - _, starting with a letter or digit and ending with one or a dot,
+    single spaces; None when it is not one."""
+    nick = " ".join(text.split())
+    if not 2 <= len(nick) <= 24 or _NICKNAME.fullmatch(nick) is None:
+        return None
+    return nick
+
+
+def printed_name(full_name: str, style: str, nickname: str | None) -> str:
+    """The name on the trader's own certificates (D-15.86): the full name
+    (the default), the first name and initial, or the nickname chosen."""
+    if style == "nickname" and nickname:
+        return nickname
+    if style == "short":
+        return holder_name(full_name)
+    return full_name
+
+
+def public_name(full_name: str, style: str, nickname: str | None) -> str:
+    """The name a public check shows (D-15.86): the nickname when chosen,
+    otherwise the first name and initial; never the full name."""
+    if style == "nickname" and nickname:
+        return nickname
+    return holder_name(full_name)
+
+
 def holder_name(full_name: str) -> str:
     """The name a public check shows: the first name and the last name's
     initial ("Ada Lovelace" -> "Ada L.")."""

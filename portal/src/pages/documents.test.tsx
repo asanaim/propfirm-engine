@@ -1,4 +1,6 @@
 import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { certificateSvg } from "../lib/certificateImage";
 import type { Me } from "../api/types";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { AgreementPage, agreementFile, DocumentPage, documentHref, versionLabel, type Documents, DocumentsPage, VerifyPage, verifyUrl } from "./DocumentsPage";
@@ -82,5 +84,49 @@ describe("documents (D-15.26)", () => {
     unmount();
     renderWith(<VerifyPage code="PO00000001-AAAAAAAAAAAA" />, anon, fakeFetch([["GET", "/verify/PO00000001-AAAAAAAAAAAA", 404, { detail: { code: "not_found" } }]]));
     expect(await screen.findByText(/No valid certificate has this code/)).toBeInTheDocument();
+  });
+});
+
+describe("certificates (D-15.86)", () => {
+  it("shows the certificates to earn, the ones not earned grey", async () => {
+    renderWith(<DocumentsPage />, fakeAuth(), routes());
+    const earn = await screen.findByRole("region", { name: "Certificates to earn" });
+    const items = within(earn).getAllByRole("listitem");
+    expect(items.map((li) => li.getAttribute("aria-label"))).toEqual(["Stage 1 passed: earned", "Stage 2 passed: not yet earned", "Funded trader: earned", "First payout: earned"]);
+    expect(items[1]).toHaveClass("locked");
+    expect(items[0]).toHaveClass("earned");
+  });
+
+  it("chooses the name printed on certificates", async () => {
+    const fetcher = routes([["PUT", "/me/certificate-name", 200, { holder: "Gold Rush", name: { style: "nickname", nickname: "Gold Rush" } }]]);
+    renderWith(<DocumentsPage />, fakeAuth(), fetcher);
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("radio", { name: "A nickname" }));
+    await user.type(screen.getByRole("textbox", { name: /Nickname/ }), "Gold Rush");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Now printed: Gold Rush\./)).toBeInTheDocument();
+    const put = fetcher.mock.calls.find(([, init]) => init?.method === "PUT");
+    expect(JSON.parse(put?.[1]?.body as string)).toEqual({ style: "nickname", nickname: "Gold Rush" });
+  });
+
+  it("offers the image and the share link on a certificate", async () => {
+    renderWith(<DocumentPage refId="ONB00000001" />, fakeAuth(), routes());
+    expect(await screen.findByRole("button", { name: "Download image" })).toBeInTheDocument();
+    const user = userEvent.setup(); // installs its own clipboard: replace it after
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
+    await user.click(screen.getByRole("button", { name: "Share" }));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/verify/ONB00000001-MNOPQRSTUVWX`);
+    expect(await screen.findByRole("button", { name: "Check link copied" })).toBeInTheDocument();
+  });
+
+  it("draws the certificate as SVG with the words escaped", () => {
+    const svg = certificateSvg({ brand: "pipridge", kicker: "Funded trader certificate", presented: "This certifies that", holder: "A <b>&", statement: "trades a funded Lite $100K account", facts: [["Date", "1 Nov 2026"]], check: "Check at x · Code y", note: "Simulated.", qrSvg: "<svg/>" });
+    expect(svg.startsWith("<svg")).toBe(true);
+    expect(svg).toContain("A &lt;b&gt;&amp;");
+    expect(svg).toContain("FUNDED TRADER CERTIFICATE");
+    expect(svg).toContain('href="data:image/svg+xml;base64,');
+    expect(svg).not.toContain("<b>");
   });
 });

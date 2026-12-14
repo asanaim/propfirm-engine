@@ -40,3 +40,20 @@ def test_kinds_and_the_name_a_public_check_shows() -> None:
     assert holder_name("Ada Byron King lovelace") == "Ada L."
     assert holder_name("Plato") == "Plato"
     assert holder_name(" ") == ""
+
+
+def test_certificate_names_and_nicknames() -> None:
+    """D-15.86: the trader's certificates print the name chosen; a public
+    check shows a nickname or the first name and initial, never the full."""
+    from propfirm.customers.documents import clean_nickname, printed_name, public_name
+
+    assert printed_name("Ada Lovelace", "full", None) == "Ada Lovelace"
+    assert printed_name("Ada Lovelace", "short", None) == "Ada L."
+    assert printed_name("Ada Lovelace", "nickname", "PipHunter") == "PipHunter"
+    assert public_name("Ada Lovelace", "full", None) == "Ada L."
+    assert public_name("Ada Lovelace", "nickname", "PipHunter") == "PipHunter"
+    assert clean_nickname("  Gold   Rush ") == "Gold Rush"
+    assert clean_nickname("Ünal Ö.") == "Ünal Ö."
+    assert clean_nickname("O'Neil-7") == "O'Neil-7"
+    for bad in ("A", "-ab", "ab<", "x" * 25, "<b>x</b>", "a​b", "a__"):
+        assert clean_nickname(bad) is None, bad

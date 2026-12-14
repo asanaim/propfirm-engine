@@ -11,7 +11,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | --- | --- | --- |
 | `engine` | 7 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
-| `customers` | 95 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
+| `customers` | 96 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
@@ -465,6 +465,30 @@ Indexes:
 - `UNIQUE INDEX ON customers.cases USING btree (cif) WHERE (status <> 'closed'::text)`
 
 Triggers: `cases_facts_fixed`, `cases_no_truncate`.
+
+### `customers.certificate_names`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no | `nextval('customers.certificate_names_id_seq'::regclass)` |
+| `cif` | text | no |  |
+| `style` | text | no |  |
+| `nickname` | text | yes |  |
+| `at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- foreign key: `FOREIGN KEY (cif) REFERENCES customers.cif(cif)`
+- check: `CHECK (((length(nickname) >= 2) AND (length(nickname) <= 24)))`
+- check: `CHECK (((style = 'nickname'::text) = (nickname IS NOT NULL)))`
+- check: `CHECK ((style = ANY (ARRAY['full'::text, 'short'::text, 'nickname'::text])))`
+
+Indexes:
+
+- `INDEX ON customers.certificate_names USING btree (cif, id)`
+
+Triggers: `certificate_names_append_only`, `certificate_names_no_truncate`.
 
 ### `customers.chargebacks`
 
