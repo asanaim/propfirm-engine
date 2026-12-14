@@ -27,6 +27,10 @@ def test_a_funded_account_is_ranked_and_its_trader_can_opt_out(
                 "instant",
             )
             assert row["gain_cents"] > 0 and row["gain_basis_points"] > 0
+            # the same account on its size's board, with its equity (D-15.85)
+            (size,) = board["sizes"]
+            assert size["rows"] == [row] and size["size_cents"] > 0
+            assert row["equity_cents"] > 0
             assert (await p.call("GET", "/me/leaderboard")).json() == {"visible": True}
             hidden = await p.call("PUT", "/me/leaderboard", body={"visible": False})
             assert hidden.json() == {"visible": False}
