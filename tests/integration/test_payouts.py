@@ -347,6 +347,23 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             assert history["wallet"]["address"] == USDT
             assert history["history"][-1]["detail"] == {"tx": f"sandbox-tx-sandbox-{po}"}
 
+            # all my payouts with the lifetime totals (D-15.88)
+            mine = (await p.call("GET", "/me/payouts")).json()
+            listed = [x["po"] for x in mine["payouts"]]
+            assert listed[0] == po and listed == sorted(listed, reverse=True)  # newest first
+            assert all(x["status"] != "paid" for x in mine["payouts"][1:])  # earlier ones ended
+            paid_one = mine["payouts"][0]
+            assert paid_one["status"] == "paid" and paid_one["paid_at"] is not None
+            assert mine["totals"] == {
+                "paid_cents": paid_one["net_cents"],
+                "paid_count": 1,
+                "in_progress_cents": 0,
+                "first_paid_at": paid_one["paid_at"],
+                "last_paid_at": paid_one["paid_at"],
+            }
+            others = await p.call("GET", "/me/payouts", "u2")
+            assert po not in [x["po"] for x in others.json()["payouts"]]  # only one's own
+
             async def debited() -> Any:
                 live = await p.live.account(acc)
                 return live if live and live["balance_cents"] == 500_000 else None

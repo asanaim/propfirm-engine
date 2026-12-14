@@ -110,6 +110,7 @@ const SimulatorPage = later(() => import("./pages/ToolsExtra"), "SimulatorPage")
 const ProfilePage = later(() => import("./pages/TraderPages"), "ProfilePage");
 const BillingPage = later(() => import("./pages/TraderPages"), "BillingPage");
 const InvoicePage = later<typeof import("./pages/TraderPages"), { ord: string }>(() => import("./pages/TraderPages"), "InvoicePage");
+const PayoutStatementPage = later<typeof import("./pages/TraderPages"), { po: string }>(() => import("./pages/TraderPages"), "PayoutStatementPage");
 const DocumentsPage = later(() => import("./pages/DocumentsPage"), "DocumentsPage");
 const DocumentPage = later<typeof import("./pages/DocumentsPage"), { refId: string }>(() => import("./pages/DocumentsPage"), "DocumentPage");
 const AgreementPage = later<typeof import("./pages/DocumentsPage"), { onb: string }>(() => import("./pages/DocumentsPage"), "AgreementPage");
@@ -148,6 +149,7 @@ const ACCOUNT = /^\/accounts\/(ACC[0-9]{8})(\/history|\/rules|\/access)?$/;
 const ONBOARDING = /^\/funded\/(ONB[0-9]{8})$/;
 const LEGAL = /^\/legal\/([a-z0-9][a-z0-9-]{0,39})$/;
 const INVOICE = /^\/billing\/(ORD[0-9]{8})$/;
+const STATEMENT = /^\/payouts\/(PO[0-9]{8})$/;
 const CERTIFICATE = /^\/(?:documents|certificates)\/((?:PRG|ONB|PO)[0-9]{8})$/;
 const AGREEMENT = /^\/documents\/agreement\/(ONB[0-9]{8})$/;
 const VERIFY = /^\/verify\/([A-Za-z0-9-]{10,40})$/;
@@ -215,6 +217,7 @@ export function App() {
   const onb = ONBOARDING.exec(path)?.[1];
   const legal = LEGAL.exec(path)?.[1];
   const invoice = INVOICE.exec(path)?.[1];
+  const statement = STATEMENT.exec(path)?.[1];
   const certificate = CERTIFICATE.exec(path)?.[1];
   const ticket = TICKET.exec(path)?.[1];
   const agreement = AGREEMENT.exec(path)?.[1];
@@ -281,6 +284,7 @@ export function App() {
   else if (account !== undefined) content = <AccountPage key={account} acc={account} />;
   else if (onb !== undefined) content = <OnboardingPage key={onb} onb={onb} />;
   else if (invoice !== undefined) content = <InvoicePage key={invoice} ord={invoice} />;
+  else if (statement !== undefined) content = <PayoutStatementPage key={statement} po={statement} />;
   else if (certificate !== undefined) content = <DocumentPage key={certificate} refId={certificate} />;
   else if (agreement !== undefined) content = <AgreementPage key={agreement} onb={agreement} />;
   else if (ticket !== undefined) content = <TicketPage key={ticket} tkt={ticket} />;

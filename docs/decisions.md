@@ -3555,3 +3555,21 @@ D-15.87, billing (14 Dec 2026; build plan section 9, part B, line 5,
   sale; 409). The order and its price are unchanged.
 - A provider's hosted page may have expired for an old order; the trader
   then sees the provider's own message. A new order is then the way.
+
+D-15.88, payouts (14 Dec 2026; build plan section 9, part B, line 6,
+"tabs for requested, paid and rejected, lifetime totals, an invoice per
+payout").
+- `GET /me/payouts`: all the trader's payouts, every account, newest first
+  (at most 1000), with lifetime totals: what reached the trader (the net of
+  paid payouts, after the method's charge), how many, what is in progress
+  (requested, approved, taken from the account or sent), and the first and
+  last paid dates. Integer sums.
+- The page: the request card per funded account stays; the history moves
+  below into one "Payout history" card with the totals and three tabs:
+  In progress, Paid, Not paid (denied, cancelled, failed). It opens on Paid
+  when nothing is in progress. Cancel stays on a payout being approved.
+- "Invoice per payout": the firm does not invoice the trader for a payout,
+  so each paid payout has a printable statement (`/payouts/PO...`): from
+  and to, the account, the trader's share, the method's charge, what was
+  sent and the transfer reference, saying it is a reward on a simulated
+  account, not a return on a deposit or an investment.
