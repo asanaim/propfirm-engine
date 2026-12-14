@@ -9,6 +9,7 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from propfirm.api.auth import StaticKeys, TokenVerifier
+from propfirm.customers.sources import OrderConsent
 from propfirm.customers.store import AccountRecord, CifRecord, OrderRecord
 
 ISSUER = "http://localhost:8080/realms/propfirm"
@@ -112,6 +113,9 @@ class FakeCustomers:
         return []
 
     async def order(self, ord_id: str) -> OrderRecord | None:
+        return None
+
+    async def consent_of(self, ord_id: str) -> OrderConsent | None:
         return None
 
     async def account(self, acc: str) -> AccountRecord | None:

@@ -42,6 +42,7 @@ from propfirm.customers.reserve import (
     instant_cap,
     limits,
 )
+from propfirm.customers.sources import OrderConsent
 from propfirm.customers.store import AlreadyRegisteredError
 from propfirm.customers.unpaid import UnpaidRefused
 from propfirm.policy import (
@@ -265,6 +266,8 @@ def register(app: FastAPI) -> None:
                             "message": "payment is not available",
                         },
                     ) from exc
+            pages = [] if deps.settings is None else await deps.settings.latest_pages()
+            consent = OrderConsent(tuple((p.slug, p.version) for p in pages), body.consent)
             try:
                 order, pay_url = await _checkout(deps).place_order(
                     cif,
@@ -276,6 +279,7 @@ def register(app: FastAPI) -> None:
                     rail=rail,
                     landing=_landing(body.landing),
                     commission=deps.commission if body.commission else None,
+                    consent=consent,
                 )
             except CheckoutError as exc:
                 raise _refused(exc) from exc
@@ -401,7 +405,16 @@ def register(app: FastAPI) -> None:
         order = await deps.customers.order(ord_id)
         if order is None or order.cif != cif.cif:
             raise HTTPException(status_code=404, detail="unknown order")
-        return order_view(order)
+        agreed = await deps.customers.consent_of(ord_id)  # D-15.80
+        consent = (
+            None
+            if agreed is None
+            else {
+                "pages": [{"slug": slug, "version": version} for slug, version in agreed.pages],
+                "ticked": agreed.ticked,
+            }
+        )
+        return {**order_view(order), "consent": consent}
 
     @app.post("/dev/payments/{ord_id}/complete")
     async def sandbox_pay(deps: D, me: Trader, ord_id: Ident) -> dict[str, Any]:

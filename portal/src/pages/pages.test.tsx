@@ -126,7 +126,7 @@ it("prices add-ons on the list price and sends them with the order", async () =>
   await user.click(await screen.findByRole("button", { name: "Buy $5K for $27.60" }));
   await confirmOrder(user);
   const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
-  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, addons: ["swing"] });
+  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, addons: ["swing"], consent: true });
   expect(percentOf(5_500, "12.5")).toBe(687);
 });
 
@@ -151,7 +151,7 @@ it("sends where the visit came from with the order and the trial (D-15.52)", asy
   await user.click(await screen.findByRole("button", { name: "Buy $5K for $24.00" }));
   await confirmOrder(user);
   const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
-  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, landing });
+  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, landing, consent: true });
   clearLanding();
 });
 
@@ -190,7 +190,7 @@ it("offers the retake price after a breach", async () => {
   await user.click(await screen.findByRole("button", { name: "Retake for $39.60" }));
   await confirmOrder(user);
   const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
-  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 1_000_000 });
+  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 1_000_000, consent: true });
   expect(await screen.findByText("Order ORD00000002")).toBeInTheDocument();
 });
 
@@ -223,7 +223,7 @@ it("places an order and completes a sandbox payment", async () => {
   await user.click(await screen.findByRole("button", { name: "Buy $5K for $24.00" }));
   await confirmOrder(user);
   const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
-  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000 });
+  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, consent: true });
   await user.click(await screen.findByRole("button", { name: "Complete payment (sandbox)" }));
   expect(await screen.findByText(/Payment received/)).toBeInTheDocument();
 });
@@ -424,7 +424,7 @@ describe("discount code at checkout (D-15.77)", () => {
     await user.click(await screen.findByRole("button", { name: "Buy $5K for $21.60" }));
     await confirmOrder(user);
     const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
-    expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, code: "WELCOME10" });
+    expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 500_000, code: "WELCOME10", consent: true });
   });
 });
 
@@ -452,4 +452,24 @@ describe("order summary (D-15.79)", () => {
     expect(screen.queryByRole("region", { name: "Order summary" })).not.toBeInTheDocument();
     expect(fetcher.mock.calls.some(([url]) => url === "/api/orders")).toBe(false);
   });
+});
+
+it("shows every challenge side by side, and one when the trader picks it (D-15.80)", async () => {
+  const PRO: Product = { ...LITE, id: "pro", name: "Pro" };
+  renderWith(<ShopPage />, fakeAuth(), fakeFetch([["GET", "/catalogue", 200, [LITE, PRO]], ["GET", "/me", 200, ME], ["GET", "/me/retakes", 200, []]]));
+  const user = userEvent.setup();
+  expect(await screen.findByRole("radio", { name: "All challenges" })).toBeChecked();
+  expect(await screen.findByRole("heading", { name: "Lite" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Pro" })).toBeInTheDocument();
+  await user.click(screen.getByRole("radio", { name: "Pro" }));
+  expect(screen.queryByRole("heading", { name: "Lite" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Pro" })).toBeInTheDocument();
+  await user.click(screen.getByRole("radio", { name: "All challenges" }));
+  expect(screen.getByRole("heading", { name: "Lite" })).toBeInTheDocument();
+});
+
+it("shows no filter with a single challenge", async () => {
+  renderWith(<ShopPage />, fakeAuth(), fakeFetch([["GET", "/catalogue", 200, [LITE]], ["GET", "/me", 200, ME], ["GET", "/me/retakes", 200, []]]));
+  expect(await screen.findByRole("heading", { name: "Lite" })).toBeInTheDocument();
+  expect(screen.queryByRole("radio", { name: "All challenges" })).not.toBeInTheDocument();
 });

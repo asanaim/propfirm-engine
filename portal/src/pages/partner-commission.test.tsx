@@ -140,7 +140,7 @@ it("pays a challenge with commission in the shop", async () => {
   await user.click(screen.getByRole("button", { name: /^Confirm and pay/ }));
   expect(await screen.findByText(/Paid with your commission/)).toBeInTheDocument();
   const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
-  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 1_000_000, commission: true });
+  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 1_000_000, commission: true, consent: true });
 });
 
 it("offers no commission choice with nothing usable, spending off or commission stopped", async () => {

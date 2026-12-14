@@ -96,7 +96,7 @@ it("leads three answers to one product and size and buys it", async () => {
     expect(fetcher.mock.calls.some(([url]) => url === "/api/orders")).toBe(true);
   });
   const order = fetcher.mock.calls.find(([url]) => url === "/api/orders");
-  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 1_000_000 });
+  expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 1_000_000, consent: true });
 });
 
 it("changes the pick when an answer changes", async () => {

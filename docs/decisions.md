@@ -3422,3 +3422,20 @@ switches, a summary with the two consent boxes").
   accepted is already recorded per policy version at sign in (AC10), and
   the second box restates the risk text the policies hold. A buyer who
   needs a per-order record adds a field to the order.
+
+D-15.80, the two open points of D-15.79 closed (14 Dec 2026; owner: "resolve
+all these").
+- What the buyer agreed to is now kept with each order, in the order's own
+  transaction (customer migration 56, `order_consents`, append only): each
+  policy page in force as (slug, version), all accepted already (AC10), and
+  whether the two checkout boxes were ticked. The portal sends
+  `consent: true` only from the summary's confirm. `GET /orders/{ord}`
+  shows it; orders from before carry none.
+- An order without the boxes (an API client) is still accepted and kept as
+  not ticked, not refused: the policy pages are enforced already (AC10,
+  409 policies_pending), and refusing would change every existing client.
+  To refuse instead is one check in `POST /orders`.
+- Product tabs: a filter above the grid, "All challenges" first and chosen,
+  then one choice per product; with one product it is not shown. The three
+  products stay side by side by default (owner, 28 Nov), and a trader can
+  narrow to one, as tabs would. Free trials keep no consent: nothing is paid.

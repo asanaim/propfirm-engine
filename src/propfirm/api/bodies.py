@@ -453,6 +453,9 @@ class PurchaseBody(_Body):
     # D-15.59: pay the whole price with the partner's usable commission
     # (no method, no invoice)
     commission: StrictBool = False
+    # D-15.80: the two checkout boxes were ticked (the portal sends True; the
+    # order keeps it with the policy versions in force)
+    consent: StrictBool = False
 
 
 class CashoutBody(_Body):

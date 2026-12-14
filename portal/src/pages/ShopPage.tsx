@@ -393,6 +393,7 @@ export function ShopPage() {
 
   // the purchase chosen, shown in the summary until confirmed (D-15.79)
   const [choice, setChoice] = useState<Choice | null>(null);
+  const [only, setOnly] = useState<string | null>(null); // D-15.80: a product filter; null shows all side by side
   const choose = async (next: Choice) => {
     if (auth.status !== "signed_in") {
       await auth.signIn("/shop");
@@ -428,7 +429,7 @@ export function ShopPage() {
     setPaid(false);
     try {
       const landing = storedLanding(); // where the visit came from (D-15.52)
-      const body = { product_id: product.id, size_cents: size, ...(addons.length > 0 ? { addons } : {}), ...(code === null ? {} : { code }), ...(commission ? { commission: true } : method === null ? {} : { method }), ...(landing === null ? {} : { landing }) };
+      const body = { product_id: product.id, size_cents: size, ...(addons.length > 0 ? { addons } : {}), ...(code === null ? {} : { code }), ...(commission ? { commission: true } : method === null ? {} : { method }), ...(landing === null ? {} : { landing }), consent: true }; // D-15.80: only the summary's confirm, both boxes ticked, reaches here
       setOrder(await api.post<PlacedOrder>("/orders", body));
       setChoice(null);
     } catch (reason) {
@@ -603,11 +604,31 @@ export function ShopPage() {
       {products === null && error === null ? (
         <Loading />
       ) : (
+        <>
+          {(products ?? []).length > 1 && (
+            <fieldset className="segmented product-filter">
+              <legend className="visually-hidden">{t("Show")}</legend>
+              {[null, ...(products ?? []).map((p) => p.id)].map((id) => (
+                <label key={id ?? "all"} className="segment">
+                  <input
+                    type="radio"
+                    name="product-filter"
+                    checked={only === id}
+                    onChange={() => {
+                      setOnly(id);
+                    }}
+                  />
+                  <span>{id === null ? t("All challenges") : ((products ?? []).find((p) => p.id === id)?.name ?? id)}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
         <div className="grid products">
-          {(products ?? []).map((p) => (
+          {(products ?? []).filter((p) => only === null || p.id === only).map((p) => (
             <ProductCard key={p.id} product={p} busy={busy === p.id} code={applied} onBuy={(size, addons, code, price) => void choose({ product: p, size, addons, code, price })} />
           ))}
         </div>
+        </>
       )}
       {/* the free trial under the products (owner, 28 Nov) */}
       {trial?.on === true ? (

@@ -44,7 +44,7 @@ from propfirm.customers.notifications import (
     purchase_notice,
     wording,
 )
-from propfirm.customers.sources import OrderSource, SourceLine, sorted_lines
+from propfirm.customers.sources import OrderConsent, OrderSource, SourceLine, sorted_lines
 from propfirm.customers.terms import Terms, terms_from_json, terms_json, terms_of
 from propfirm.pgschema import GUARD_DELETES, Conn, check_schema
 from propfirm.pgschema import migrate as _migrate
@@ -1827,6 +1827,23 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        56,
+        """
+        -- D-15.80: what the buyer agreed to with each order, written in the
+        -- order's own transaction: the policy pages in force as
+        -- [[slug, version], ...] and whether the checkout boxes were ticked
+        CREATE TABLE {s}.order_consents (
+            ord text PRIMARY KEY REFERENCES {s}.orders (ord),
+            pages jsonb NOT NULL CHECK (jsonb_typeof(pages) = 'array'),
+            ticked boolean NOT NULL,
+            at bigint NOT NULL
+        );
+        CREATE TRIGGER order_consents_append_only BEFORE UPDATE OR DELETE
+            ON {s}.order_consents FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 
@@ -2121,6 +2138,17 @@ class CustomerStore:
         )
         return None if text is None else _share(text)
 
+    async def consent_of(self, ord_id: str) -> OrderConsent | None:
+        """What the buyer agreed to with this order (D-15.80); None for an
+        order placed before it was kept."""
+        row = await self._pool.fetchrow(
+            f"SELECT pages, ticked FROM {self._s}.order_consents WHERE ord = $1", ord_id
+        )
+        if row is None:
+            return None
+        pages = json.loads(row["pages"])
+        return OrderConsent(tuple((str(p[0]), int(p[1])) for p in pages), bool(row["ticked"]))
+
     async def code_used_by(self, cif: str, code: str) -> bool:
         """Whether the customer already has an order with `code` that has not
         failed (D-15.78: a code once per trader; an unpaid order holds it
@@ -2275,12 +2303,14 @@ class CustomerStore:
         addon_cents: int = 0,
         terms: Terms | None = None,
         source: OrderSource | None = None,
+        consent: OrderConsent | None = None,
     ) -> OrderRecord:
         """With `retake_of`, the order uses that breached order's retake;
         refused (RetakeTakenError) if another order placed since `hold_since`
         or paid already uses it. The breached order's row is locked, so two
         orders cannot take one retake. With `source`, where the order came
-        from is kept with it, in the same transaction (D-15.52)."""
+        from is kept with it, in the same transaction (D-15.52); so is
+        `consent`, what the buyer agreed to (D-15.80)."""
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
             if retake_of is not None:
@@ -2323,6 +2353,15 @@ class CustomerStore:
                 raise
             if terms is not None:
                 await self._keep_terms(conn, ord_id, terms, ts)
+            if consent is not None:
+                await conn.execute(
+                    f"INSERT INTO {s}.order_consents (ord, pages, ticked, at) "
+                    f"VALUES ($1, $2::jsonb, $3, $4)",
+                    ord_id,
+                    json.dumps([[slug, version] for slug, version in consent.pages]),
+                    consent.ticked,
+                    ts,
+                )
             if source is not None:
                 await conn.execute(
                     f"INSERT INTO {s}.order_sources (ord, channel, partner, source, medium, "

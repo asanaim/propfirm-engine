@@ -161,3 +161,14 @@ def month_span(first: str, last: str) -> tuple[int, int]:
         raise ValueError("to is before from")
     after = dt.datetime(end.year + end.month // 12, end.month % 12 + 1, 1, tzinfo=dt.UTC)
     return int(start.timestamp()) * 1000, int(after.timestamp()) * 1000
+
+
+@dataclass(frozen=True, slots=True)
+class OrderConsent:
+    """What the buyer agreed to when ordering (D-15.80): each policy page in
+    force as (slug, version), all accepted already (rule AC10), and whether
+    the two checkout boxes were ticked (True from the portal; False from a
+    client that does not send them)."""
+
+    pages: tuple[tuple[str, int], ...]
+    ticked: bool
