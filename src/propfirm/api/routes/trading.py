@@ -93,6 +93,9 @@ def register(app: FastAPI) -> None:
 
     @app.get("/quotes")
     async def quotes(deps: D, me: Me) -> dict[str, dict[str, Any]]:
+        """The latest bid and ask of every symbol, to a signed-in user (licensed prices are not
+        public).
+        """
         return await deps.live.quotes()
 
     @app.get("/news")
@@ -200,6 +203,9 @@ def register(app: FastAPI) -> None:
 
     @app.get("/accounts/{account_id}")
     async def account(deps: D, me: Me, account_id: Ident) -> dict[str, Any]:
+        """An account's live view (balance, equity, positions, orders, rules and objectives), with
+        the trading notices in force, to its owner or to staff who may view it.
+        """
         await _may_read(deps, me, account_id)
         found = await deps.live.account(account_id)
         if found is None:
@@ -299,6 +305,9 @@ def register(app: FastAPI) -> None:
         after: Annotated[int, Query(ge=0)] = 0,
         limit: Annotated[int, Query(ge=1, le=1_000)] = 200,
     ) -> list[dict[str, Any]]:
+        """An account's events after sequence `after`, oldest first, at most `limit`, to its owner
+        or to staff who may view it.
+        """
         await _may_read(deps, me, account_id)
         return await deps.history.account_events(account_id, after, limit)
 
@@ -306,6 +315,9 @@ def register(app: FastAPI) -> None:
     async def outcome(
         deps: D, me: Me, entry_id: Annotated[str, Path(pattern=r"^[0-9]+-[0-9]+$")]
     ) -> JSONResponse:
+        """The outcome of an input sent to the engine (an order placed, a position closed, ...), by
+        its journal entry, to the owner of the accounts it touched or to staff.
+        """
         result = await deps.gateway.outcome(entry_id, 0)
         accounts = {e.get("account_id") for e in result.events if isinstance(e, dict)}
         accounts.discard(None)
@@ -320,6 +332,10 @@ def register(app: FastAPI) -> None:
 
     @app.post("/accounts/{account_id}/orders")
     async def place(deps: D, me: Trader, account_id: Ident, body: OrderBody) -> JSONResponse:
+        """Place an order on my account: market or pending, with optional stop loss and take
+        profit. Throttled per account; refused while a payout of the account is in progress.
+        Answered with the engine's outcome.
+        """
         await _owns(deps, me, account_id)
         await throttle(deps, account_id)
         await no_payout_pending(deps, account_id)
@@ -382,6 +398,7 @@ def register(app: FastAPI) -> None:
 
     @app.delete("/accounts/{account_id}/orders/{order_id}")
     async def cancel(deps: D, me: Trader, account_id: Ident, order_id: Ident) -> JSONResponse:
+        """Cancel a pending order on my account; answered with the engine's outcome."""
         await _owns(deps, me, account_id)
         await throttle(deps, account_id)
         return await submit(deps, lambda ts: CancelOrder(account_id, order_id, ts))
@@ -390,6 +407,9 @@ def register(app: FastAPI) -> None:
     async def close(
         deps: D, me: Trader, account_id: Ident, position_id: Ident, body: CloseBody
     ) -> JSONResponse:
+        """Close a position on my account, whole or the volume given; answered with the engine's
+        outcome.
+        """
         await _owns(deps, me, account_id)
         await throttle(deps, account_id)
         return await submit(
@@ -400,6 +420,7 @@ def register(app: FastAPI) -> None:
     async def stops(
         deps: D, me: Trader, account_id: Ident, position_id: Ident, body: StopsBody
     ) -> JSONResponse:
+        """Set or clear a position's stop loss and take profit; answered with the engine's outcome."""
         await _owns(deps, me, account_id)
         await throttle(deps, account_id)
         return await submit(

@@ -573,6 +573,9 @@ def register(app: FastAPI) -> None:
         slug: Annotated[str, Path(pattern=PAGE_SLUG.pattern)],
         body: AcceptPolicyBody,
     ) -> dict[str, Any]:
+        """Accept a policy page's version in force (rule AC10); required before buying when a page
+        has changed.
+        """
         try:
             page = await _settings(deps).accept_page(me.subject, slug, body.version, deps.clock())
         except SettingsError as exc:

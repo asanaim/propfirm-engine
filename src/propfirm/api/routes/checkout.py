@@ -180,6 +180,10 @@ def register(app: FastAPI) -> None:
 
     @app.post("/me", status_code=201)
     async def register(deps: D, me: Trader, body: RegisterBody, request: Request) -> dict[str, Any]:
+        """Register as a trader: full name, date of birth and country of residence. Refused while
+        the site is in maintenance or registration is closed, for an age or country not
+        accepted, and (409) when already registered.
+        """
         try:
             dob = date.fromisoformat(body.date_of_birth)
         except ValueError as exc:
@@ -231,6 +235,11 @@ def register(app: FastAPI) -> None:
 
     @app.post("/orders", status_code=201)
     async def purchase(deps: D, me: Trader, body: PurchaseBody) -> dict[str, Any]:
+        """Buy a challenge: product, size, add-ons, an optional code and a payment method, or
+        commission (D-15.59). Refused off sale, until updated policies are accepted (AC10), over
+        a limit and for a code not valid; keeps what the buyer agreed to (D-15.80). Returns the
+        order and where to pay.
+        """
         cif = await _cif(deps, me)
         if not (await _mode(deps)).selling:  # rule AC17
             raise _closed("maintenance", "challenges are not on sale during maintenance")
@@ -418,6 +427,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/orders/{ord_id}")
     async def get_order(deps: D, me: Trader, ord_id: Ident) -> dict[str, Any]:
+        """One of my orders, with what I agreed to when buying (D-15.80). 404 when not mine."""
         cif = await _cif(deps, me)
         order = await deps.customers.order(ord_id)
         if order is None or order.cif != cif.cif:

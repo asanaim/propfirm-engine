@@ -200,6 +200,7 @@ def register(app: FastAPI) -> None:
 
     @app.post("/me/commission/cashouts/{cco}/cancel")
     async def cancel_cashout(deps: D, me: Trader, cco: CcoId) -> dict[str, Any]:
+        """Cancel one of my commission cash outs while it awaits approval (D-15.59)."""
         cif = await _cif(deps, me)
         try:
             found = await _commission(deps).cancel(cco, cif.cif, me.subject, deps.clock())
@@ -361,6 +362,9 @@ def register(app: FastAPI) -> None:
         code: Annotated[str, Path(pattern=r"^[A-Z0-9-]{3,32}$")],
         body: CodeSwitchBody,
     ) -> dict[str, Any]:
+        """Switch a discount code on or off, with a reason; returns the code with its history of
+        changes.
+        """
         now = deps.clock()
         if not await _codes(deps).switch_code(code, body.on, me.subject, body.reason, now):
             raise HTTPException(status_code=404, detail="unknown code")
@@ -371,6 +375,7 @@ def register(app: FastAPI) -> None:
     async def get_code(
         deps: D, me: SettingsReader, code: Annotated[str, Path(pattern=r"^[A-Z0-9-]{3,32}$")]
     ) -> dict[str, Any]:
+        """One discount code: its terms, use and history of changes. 404 for an unknown one."""
         row = next((r for r in await _codes(deps).codes() if r["code"] == code), None)
         if row is None:
             raise HTTPException(status_code=404, detail="unknown code")

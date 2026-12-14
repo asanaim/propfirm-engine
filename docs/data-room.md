@@ -3,8 +3,8 @@
 The 26 items a buyer's diligence asks for (strategic review v3, section
 H1), each with its state on 6 Dec 2026, where the evidence is, what is
 missing and who supplies it. The review counted 3 done, 7 partial and 16
-open on 12 Nov 2026; this index counts **10 done, 7 partial, 9 open**
-(D-15.31). Every path is in this repository unless marked otherwise.
+open on 12 Nov 2026; this index counts **11 done, 6 partial, 9 open**
+(D-15.31; item 11 done on 14 Dec 2026, D-15.91). Every path is in this repository unless marked otherwise.
 Review the index at each release and before any sale or licence, with
 `OWNERSHIP.md`.
 
@@ -36,7 +36,7 @@ Supplier: who must act next (owner, counsel, a third party, or the code).
 
 | # | Item | State | Evidence | Missing, and who |
 | --- | --- | --- | --- | --- |
-| 11 | Architecture document, data dictionary, API reference, decision records | Partial | Data dictionary: `docs/data-dictionary.md`, 118 tables, generated from the code and checked in CI. API reference: `docs/api-reference.md` and `docs/api/openapi.json`, 259 operations, generated and checked in CI. Decisions: `docs/decisions.md`. Design: `docs/functional-outline.md` (M01, module map) | An as built architecture document (services, data flow, trust boundaries). 74 API operations have no description of their own and show their handler's name (code) |
+| 11 | Architecture document, data dictionary, API reference, decision records | Done | Architecture as built: `docs/architecture.md` (processes, data flow, stores, trust boundaries; 14 Dec 2026, D-15.91). Data dictionary: `docs/data-dictionary.md`, 147 tables, generated from the code and checked in CI. API reference: `docs/api-reference.md` and `docs/api/openapi.json`, 318 operations, each with its own description, generated and checked in CI. Decisions: `docs/decisions.md`. Design: `docs/functional-outline.md` (M01, module map) | Keep `docs/architecture.md` in step with the Compose files at each release (code) |
 | 12 | Runbooks: deploy, backup and restore, incident, feed outage, purge, key rotation, leaver | Done | Deploy, update, backup, restore, rollback, first owners: `deploy/README.md`. `docs/runbooks.md` covers incident, price feed outage, keys and secrets. Purge of licensed prices: `README.md`, "Twelve Data". Leaver: `README.md`, "Staff directory" | The runbooks name what the platform lacks: monitoring, an incident record, automatic time extensions after an outage, a tool that re-encrypts stored secrets under a new key (code) |
 | 13 | Operator manual for the Office | Done | `docs/office-manual.md`: signing in, tiers, desks and every permission, each page and settings card with who sees it, daily work by desk. A test fails when a page, card or permission is added without it | Screenshots for the data room (owner) |
 | 14 | Trader terms, privacy and risk disclosure templates, marked as drafts | Partial | Funded trader agreement: `config/contracts/funded-agreement-v1.txt` to `v4.txt`, marked draft outside the sandbox. Policy pages (terms, privacy, any other) are published and versioned from the Office (rule AC10) | Draft texts for terms, privacy and risk disclosure, for the buyer's counsel (code drafts, counsel settles) |

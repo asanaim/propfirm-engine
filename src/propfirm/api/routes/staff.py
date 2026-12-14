@@ -214,6 +214,7 @@ def register(app: FastAPI) -> None:
         me: DirectoryReader,
         status: Literal["active", "left", "graduated"] | None = None,
     ) -> list[dict[str, Any]]:
+        """The staff directory: members, their team, lead and status (active, left or graduated)."""
         now = deps.clock()
         async with directory(deps).store.read() as ops:
             return [member_view(m, now) for m in await ops.members(status)]
@@ -266,6 +267,7 @@ def register(app: FastAPI) -> None:
 
     @app.post("/staff/members/{sid}/move")
     async def move_member(deps: D, me: Employee, sid: SidPath, body: MoveBody) -> dict[str, Any]:
+        """Move a staff member to another team or lead, with a reason."""
         now, staff = deps.clock(), directory(deps)
         member = await staff_step(
             lambda: staff.move(_actor(me), sid, body.team, body.lead, body.reason, now)
@@ -316,6 +318,7 @@ def register(app: FastAPI) -> None:
         status: Literal["requested", "approved", "denied", "cancelled", "revoked", "superseded"]
         | None = "requested",
     ) -> list[dict[str, Any]]:
+        """Access grants, requested ones by default, or of the status given."""
         now = deps.clock()
         async with directory(deps).store.read() as ops:
             return [grant_view(g, now) for g in await ops.grants(status)]
@@ -342,6 +345,7 @@ def register(app: FastAPI) -> None:
     async def approve_grant(
         deps: D, me: Employee, grt: GrtPath, body: DecisionBody
     ) -> dict[str, Any]:
+        """Approve an access grant, with a reason; needs a fresh second-factor sign-in."""
         await _step_up(deps, me)
         now, staff = deps.clock(), directory(deps)
         grant = await staff_step(lambda: staff.approve(_actor(me), grt, body.reason, now))
@@ -349,6 +353,7 @@ def register(app: FastAPI) -> None:
 
     @app.post("/staff/grants/{grt}/deny")
     async def deny_grant(deps: D, me: Employee, grt: GrtPath, body: DecisionBody) -> dict[str, Any]:
+        """Deny an access grant, with a reason."""
         now, staff = deps.clock(), directory(deps)
         grant = await staff_step(lambda: staff.deny(_actor(me), grt, body.reason, now))
         return grant_view(grant, now)
@@ -357,6 +362,7 @@ def register(app: FastAPI) -> None:
     async def cancel_grant(
         deps: D, me: Employee, grt: GrtPath, body: DecisionBody
     ) -> dict[str, Any]:
+        """Cancel an access grant one requested, with a reason."""
         now, staff = deps.clock(), directory(deps)
         grant = await staff_step(lambda: staff.cancel(_actor(me), grt, body.reason, now))
         return grant_view(grant, now)
@@ -365,12 +371,14 @@ def register(app: FastAPI) -> None:
     async def revoke_grant(
         deps: D, me: Employee, grt: GrtPath, body: DecisionBody
     ) -> dict[str, Any]:
+        """Revoke an approved access grant, with a reason."""
         now, staff = deps.clock(), directory(deps)
         grant = await staff_step(lambda: staff.revoke(_actor(me), grt, body.reason, now))
         return grant_view(grant, now)
 
     @app.get("/staff/me/todo")
     async def my_todo(deps: D, me: Employee) -> list[dict[str, Any]]:
+        """My work list: the queues I may work, with how many wait in each."""
         return await build_todo(deps, me, await _staff_access(deps, me))
 
     @app.post("/staff/me/duties/{sheet}/ack")
@@ -483,6 +491,7 @@ def register(app: FastAPI) -> None:
     async def acknowledge_notification(
         deps: D, me: Employee, notification: Annotated[int, Path(ge=1)]
     ) -> dict[str, Any]:
+        """Acknowledge one of my staff notifications."""
         access = await _staff_access(deps, me)
         try:
             await desk(deps).acknowledge_notification(access, notification, deps.clock())
@@ -497,6 +506,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/staff/threads/{ref}")
     async def thread(deps: D, me: Viewer, ref: RefPath) -> list[dict[str, Any]]:
+        """Staff messages about a record (an order, an account, a case, ...), oldest first."""
         return [message_view(m) for m in await desk(deps).thread(ref)]
 
     @app.post("/staff/threads/{ref}", status_code=201)
@@ -673,6 +683,7 @@ def register(app: FastAPI) -> None:
     async def reject_apprentice(
         deps: D, me: Me, pid: Annotated[int, Path(ge=1)], body: DecisionBody
     ) -> dict[str, Any]:
+        """As the apprentice's mentor, reject an apprentice's proposal, with a reason."""
         async with apprentices(deps).exclusive(pid):
             await mentor_of(deps, me, pid)
             try:

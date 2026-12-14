@@ -230,6 +230,9 @@ def register(app: FastAPI) -> None:
 
     @app.get("/me/onboardings/{onb}")
     async def my_onboarding(deps: D, me: Trader, onb: OnbId) -> dict[str, Any]:
+        """One of my funded onboardings, with the identity check's address while it waits for me.
+        404 when not mine.
+        """
         cif = await _cif(deps, me)
         record = await _onboarding(deps).store.onboarding(onb)
         if record is None or record.cif != cif.cif:
@@ -367,6 +370,7 @@ def register(app: FastAPI) -> None:
 
     @app.post("/staff/progressions/{prg}/deny")
     async def deny(deps: D, me: Approver, prg: PrgId, body: DecisionBody) -> dict[str, Any]:
+        """Deny a stage pass awaiting approval, with a reason; no next stage is opened."""
         result: dict[str, Any] = await decide(deps, me, prg, False, body.reason)
         return result
 
@@ -426,4 +430,7 @@ def register(app: FastAPI) -> None:
     async def deny_onboarding(
         deps: D, me: IdentityReviewer, onb: OnbId, body: DecisionBody
     ) -> dict[str, Any]:
+        """Deny a funded onboarding after the identity review, with a reason; no funded account is
+        opened.
+        """
         return await decide_onboarding(deps, me, onb, False, body.reason)

@@ -94,6 +94,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/me/tickets")
     async def my_tickets(deps: D, me: Trader) -> list[dict[str, Any]]:
+        """My support tickets, newest first."""
         cif = await _cif(deps, me)
         return await _support(deps).tickets(cif.cif)
 
@@ -105,6 +106,9 @@ def register(app: FastAPI) -> None:
 
     @app.post("/me/tickets", status_code=201)
     async def open_ticket(deps: D, me: Trader, body: TicketBody) -> dict[str, Any]:
+        """Open a support ticket: category, subject, text, optional files, and the account or
+        payout it is about. Returns its number.
+        """
         cif = await _cif(deps, me)
         files = _uploads(body.files)
         try:
@@ -124,6 +128,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/me/tickets/{tkt}")
     async def my_ticket(deps: D, me: Trader, tkt: TktId) -> dict[str, Any]:
+        """One of my tickets with its messages and files. 404 when not mine."""
         cif = await _cif(deps, me)
         try:
             return await _support(deps).ticket(tkt, cif.cif, deps.clock())
@@ -143,6 +148,9 @@ def register(app: FastAPI) -> None:
     async def reply_ticket(
         deps: D, me: Trader, tkt: TktId, body: TicketReplyBody
     ) -> dict[str, Any]:
+        """Reply on one of my tickets, with optional files. Refused once the ticket is closed: open
+        a new one.
+        """
         cif = await _cif(deps, me)
         files = _uploads(body.files)
         try:
@@ -153,6 +161,7 @@ def register(app: FastAPI) -> None:
 
     @app.post("/me/tickets/{tkt}/close")
     async def close_my_ticket(deps: D, me: Trader, tkt: TktId) -> dict[str, Any]:
+        """Close one of my tickets."""
         cif = await _cif(deps, me)
         try:
             await _support(deps).close(tkt, cif.cif, deps.clock(), cif=cif.cif)
@@ -186,6 +195,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/staff/tickets/{tkt}")
     async def staff_ticket(deps: D, me: Staff, tkt: TktId) -> dict[str, Any]:
+        """One ticket for staff, with its messages and files."""
         try:
             return await _support(deps).ticket(tkt, None, deps.clock())
         except TicketRefused as exc:
@@ -193,6 +203,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/staff/tickets/{tkt}/files/{fid}")
     async def staff_ticket_file(deps: D, me: Staff, tkt: TktId, fid: int) -> dict[str, Any]:
+        """A file attached to a ticket, for staff."""
         try:
             return _file_view(await _support(deps).file(tkt, fid))
         except TicketRefused as exc:
@@ -200,6 +211,7 @@ def register(app: FastAPI) -> None:
 
     @app.post("/staff/tickets/{tkt}/messages", status_code=201)
     async def staff_reply(deps: D, me: Me, tkt: TktId, body: TicketReplyBody) -> dict[str, Any]:
+        """Reply on a ticket as staff, with optional files; the trader is told."""
         await _need(deps, me, "ticket.work")
         files = _uploads(body.files)
         try:
@@ -215,6 +227,7 @@ def register(app: FastAPI) -> None:
 
     @app.post("/staff/tickets/{tkt}/close")
     async def close_ticket(deps: D, me: Me, tkt: TktId) -> dict[str, Any]:
+        """Close a ticket as staff."""
         return await _ticket_step(deps, me, tkt, "close")
 
     @app.post("/staff/tickets/{tkt}/reopen")

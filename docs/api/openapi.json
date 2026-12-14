@@ -3425,6 +3425,7 @@
   },
   "/accounts/{account_id}": {
    "get": {
+    "description": "An account's live view (balance, equity, positions, orders, rules and objectives), with\nthe trading notices in force, to its owner or to staff who may view it.",
     "operationId": "account_accounts__account_id__get",
     "parameters": [
      {
@@ -3601,6 +3602,7 @@
   },
   "/accounts/{account_id}/history": {
    "get": {
+    "description": "An account's events after sequence `after`, oldest first, at most `limit`, to its owner\nor to staff who may view it.",
     "operationId": "history_accounts__account_id__history_get",
     "parameters": [
      {
@@ -3685,6 +3687,7 @@
   },
   "/accounts/{account_id}/orders": {
    "post": {
+    "description": "Place an order on my account: market or pending, with optional stop loss and take\nprofit. Throttled per account; refused while a payout of the account is in progress.\nAnswered with the engine's outcome.",
     "operationId": "place_accounts__account_id__orders_post",
     "parameters": [
      {
@@ -3749,6 +3752,7 @@
   },
   "/accounts/{account_id}/orders/{order_id}": {
    "delete": {
+    "description": "Cancel a pending order on my account; answered with the engine's outcome.",
     "operationId": "cancel_accounts__account_id__orders__order_id__delete",
     "parameters": [
      {
@@ -3872,6 +3876,7 @@
   },
   "/accounts/{account_id}/payouts": {
    "get": {
+    "description": "The payouts of one account, oldest first, to its owner or to staff who may view it.",
     "operationId": "account_payouts_accounts__account_id__payouts_get",
     "parameters": [
      {
@@ -4007,6 +4012,7 @@
   },
   "/accounts/{account_id}/positions/{position_id}/close": {
    "post": {
+    "description": "Close a position on my account, whole or the volume given; answered with the engine's\noutcome.",
     "operationId": "close_accounts__account_id__positions__position_id__close_post",
     "parameters": [
      {
@@ -4081,6 +4087,7 @@
   },
   "/accounts/{account_id}/positions/{position_id}/stops": {
    "put": {
+    "description": "Set or clear a position's stop loss and take profit; answered with the engine's outcome.",
     "operationId": "stops_accounts__account_id__positions__position_id__stops_put",
     "parameters": [
      {
@@ -4458,6 +4465,7 @@
   },
   "/admin/access/country-gating": {
    "put": {
+    "description": "Switch country gating and set the countries refused. Proposed for a second administrator\nwhere settings need one; applied at once otherwise.",
     "operationId": "set_country_gating_admin_access_country_gating_put",
     "parameters": [
      {
@@ -6199,6 +6207,7 @@
   },
   "/admin/settings/proposals": {
    "get": {
+    "description": "Setting changes proposed for a second administrator, open ones only by default, with\nwhen each expires.",
     "operationId": "setting_proposals_admin_settings_proposals_get",
     "parameters": [
      {
@@ -6325,6 +6334,7 @@
   },
   "/admin/settings/proposals/{pid}/reject": {
    "post": {
+    "description": "Reject a proposed setting change, with a reason; the setting stays as it is.",
     "operationId": "reject_setting_admin_settings_proposals__pid__reject_post",
     "parameters": [
      {
@@ -6393,6 +6403,7 @@
   },
   "/admin/settings/proposals/{pid}/withdraw": {
    "post": {
+    "description": "Withdraw my own proposed setting change, with a reason.",
     "operationId": "withdraw_setting_admin_settings_proposals__pid__withdraw_post",
     "parameters": [
      {
@@ -7399,6 +7410,7 @@
   },
   "/health": {
    "get": {
+    "description": "Liveness for monitors: ok, and the sequence number of the journal's last entry (None\nbefore the first).",
     "operationId": "health_health_get",
     "responses": {
      "200": {
@@ -7419,6 +7431,7 @@
   },
   "/inputs/{entry_id}": {
    "get": {
+    "description": "The outcome of an input sent to the engine (an order placed, a position closed, ...), by\nits journal entry, to the owner of the accounts it touched or to staff.",
     "operationId": "outcome_inputs__entry_id__get",
     "parameters": [
      {
@@ -7543,6 +7556,7 @@
   },
   "/me": {
    "get": {
+    "description": "My profile: client details, accounts, orders, stage passes awaiting approval and funded\nonboardings. 404 until I have registered (`POST /me`).",
     "operationId": "me_me_get",
     "parameters": [
      {
@@ -7589,6 +7603,7 @@
     "summary": "Me"
    },
    "post": {
+    "description": "Register as a trader: full name, date of birth and country of residence. Refused while\nthe site is in maintenance or registration is closed, for an age or country not\naccepted, and (409) when already registered.",
     "operationId": "register_me_post",
     "parameters": [
      {
@@ -8166,6 +8181,7 @@
   },
   "/me/commission/cashouts/{cco}/cancel": {
    "post": {
+    "description": "Cancel one of my commission cash outs while it awaits approval (D-15.59).",
     "operationId": "cancel_cashout_me_commission_cashouts__cco__cancel_post",
     "parameters": [
      {
@@ -8273,6 +8289,7 @@
   },
   "/me/leaderboard": {
    "get": {
+    "description": "Whether I appear on the public leaderboard (I can hide myself in my profile).",
     "operationId": "my_leaderboard_me_leaderboard_get",
     "parameters": [
      {
@@ -8636,6 +8653,7 @@
   },
   "/me/onboardings/{onb}": {
    "get": {
+    "description": "One of my funded onboardings, with the identity check's address while it waits for me.\n404 when not mine.",
     "operationId": "my_onboarding_me_onboardings__onb__get",
     "parameters": [
      {
@@ -8989,6 +9007,7 @@
   },
   "/me/payouts/{po}/cancel": {
    "post": {
+    "description": "Cancel one of my payout requests while it awaits approval; the amount was never taken\nfrom the account. 409 once approved or ended.",
     "operationId": "cancel_payout_me_payouts__po__cancel_post",
     "parameters": [
      {
@@ -9099,6 +9118,7 @@
   },
   "/me/policies/{slug}/accept": {
    "post": {
+    "description": "Accept a policy page's version in force (rule AC10); required before buying when a page\nhas changed.",
     "operationId": "accept_policy_me_policies__slug__accept_post",
     "parameters": [
      {
@@ -9275,6 +9295,7 @@
   },
   "/me/preferences/time-zone": {
    "put": {
+    "description": "Set the time zone the portal shows times in (an IANA name), or null to follow the\nbrowser (D-15.75). 422 for an unknown zone.",
     "operationId": "set_my_time_zone_me_preferences_time_zone_put",
     "parameters": [
      {
@@ -9980,6 +10001,7 @@
     "summary": "My Statements"
    },
    "put": {
+    "description": "Choose whether I receive account statements by email (rule AC13). 503 where statements\nare not configured.",
     "operationId": "set_my_statements_me_statements_put",
     "parameters": [
      {
@@ -10038,6 +10060,7 @@
   },
   "/me/testimonials": {
    "get": {
+    "description": "Testimonials I have given, newest first, and their state.",
     "operationId": "my_testimonials_me_testimonials_get",
     "parameters": [
      {
@@ -10204,6 +10227,7 @@
   },
   "/me/tickets": {
    "get": {
+    "description": "My support tickets, newest first.",
     "operationId": "my_tickets_me_tickets_get",
     "parameters": [
      {
@@ -10253,6 +10277,7 @@
     "summary": "My Tickets"
    },
    "post": {
+    "description": "Open a support ticket: category, subject, text, optional files, and the account or\npayout it is about. Returns its number.",
     "operationId": "open_ticket_me_tickets_post",
     "parameters": [
      {
@@ -10363,6 +10388,7 @@
   },
   "/me/tickets/{tkt}": {
    "get": {
+    "description": "One of my tickets with its messages and files. 404 when not mine.",
     "operationId": "my_ticket_me_tickets__tkt__get",
     "parameters": [
      {
@@ -10490,6 +10516,7 @@
   },
   "/me/tickets/{tkt}/close": {
    "post": {
+    "description": "Close one of my tickets.",
     "operationId": "close_my_ticket_me_tickets__tkt__close_post",
     "parameters": [
      {
@@ -10616,6 +10643,7 @@
   },
   "/me/tickets/{tkt}/messages": {
    "post": {
+    "description": "Reply on one of my tickets, with optional files. Refused once the ticket is closed: open\na new one.",
     "operationId": "reply_ticket_me_tickets__tkt__messages_post",
     "parameters": [
      {
@@ -10858,6 +10886,7 @@
   },
   "/me/wallet": {
    "get": {
+    "description": "My payout wallet: network, address and the date from which it may be used (D-15.76). 404\nbefore one is saved.",
     "operationId": "my_wallet_me_wallet_get",
     "parameters": [
      {
@@ -11015,6 +11044,7 @@
   },
   "/orders": {
    "post": {
+    "description": "Buy a challenge: product, size, add-ons, an optional code and a payment method, or\ncommission (D-15.59). Refused off sale, until updated policies are accepted (AC10), over\na limit and for a code not valid; keeps what the buyer agreed to (D-15.80). Returns the\norder and where to pay.",
     "operationId": "purchase_orders_post",
     "parameters": [
      {
@@ -11073,6 +11103,7 @@
   },
   "/orders/{ord_id}": {
    "get": {
+    "description": "One of my orders, with what I agreed to when buying (D-15.80). 404 when not mine.",
     "operationId": "get_order_orders__ord_id__get",
     "parameters": [
      {
@@ -11291,6 +11322,7 @@
   },
   "/quotes": {
    "get": {
+    "description": "The latest bid and ask of every symbol, to a signed-in user (licensed prices are not\npublic).",
     "operationId": "quotes_quotes_get",
     "parameters": [
      {
@@ -11342,6 +11374,7 @@
   },
   "/robots.txt": {
    "get": {
+    "description": "The crawler rules for the public site, with this site's address in the sitemap line.",
     "operationId": "robots_robots_txt_get",
     "responses": {
      "200": {
@@ -12220,6 +12253,7 @@
   },
   "/staff/apprentice/proposals/{pid}/reject": {
    "post": {
+    "description": "As the apprentice's mentor, reject an apprentice's proposal, with a reason.",
     "operationId": "reject_apprentice_staff_apprentice_proposals__pid__reject_post",
     "parameters": [
      {
@@ -12377,6 +12411,7 @@
   },
   "/staff/books/entries": {
    "get": {
+    "description": "The firm's book entries (the general ledger) with their postings, newest first.",
     "operationId": "book_entries_staff_books_entries_get",
     "parameters": [
      {
@@ -12428,6 +12463,7 @@
   },
   "/staff/books/expenses": {
    "get": {
+    "description": "Expenses entered in the books, newest first, with their approval state.",
     "operationId": "book_expenses_staff_books_expenses_get",
     "parameters": [
      {
@@ -12536,6 +12572,7 @@
   },
   "/staff/books/expenses/{exp}/decision": {
    "post": {
+    "description": "Approve or refuse an expense, with a reason. Refused (403) to the person who entered it,\n404 for an unknown one.",
     "operationId": "decide_expense_staff_books_expenses__exp__decision_post",
     "parameters": [
      {
@@ -12687,6 +12724,7 @@
   },
   "/staff/books/income-statement.csv": {
    "get": {
+    "description": "The income statement for the months `from` to `to` (YYYY-MM), on an accrual or a cash\nbasis, as a CSV file.",
     "operationId": "income_statement_csv_staff_books_income_statement_csv_get",
     "parameters": [
      {
@@ -13323,6 +13361,7 @@
   },
   "/staff/cases/{cas}": {
    "get": {
+    "description": "One risk case: its record, the alerts in it and its history. 404 for an unknown one.",
     "operationId": "get_case_staff_cases__cas__get",
     "parameters": [
      {
@@ -13578,6 +13617,7 @@
   },
   "/staff/cases/{cas}/notes": {
    "post": {
+    "description": "Add a note to a risk case; kept in its history.",
     "operationId": "note_case_staff_cases__cas__notes_post",
     "parameters": [
      {
@@ -13784,6 +13824,7 @@
   },
   "/staff/chargebacks": {
    "get": {
+    "description": "Chargebacks recorded on orders, newest first, with their state.",
     "operationId": "chargeback_list_staff_chargebacks_get",
     "parameters": [
      {
@@ -13835,6 +13876,7 @@
   },
   "/staff/chargebacks/{cbk}/decision": {
    "post": {
+    "description": "Record the outcome of a chargeback (won or lost), with a reason.",
     "operationId": "decide_chargeback_staff_chargebacks__cbk__decision_post",
     "parameters": [
      {
@@ -14113,6 +14155,7 @@
   },
   "/staff/codes/{code}": {
    "get": {
+    "description": "One discount code: its terms, use and history of changes. 404 for an unknown one.",
     "operationId": "get_code_staff_codes__code__get",
     "parameters": [
      {
@@ -14171,6 +14214,7 @@
   },
   "/staff/codes/{code}/switch": {
    "post": {
+    "description": "Switch a discount code on or off, with a reason; returns the code with its history of\nchanges.",
     "operationId": "switch_code_staff_codes__code__switch_post",
     "parameters": [
      {
@@ -14494,6 +14538,7 @@
   },
   "/staff/corrections": {
    "get": {
+    "description": "Trade corrections proposed by staff, newest first (at most 100), with their state.",
     "operationId": "list_corrections_staff_corrections_get",
     "parameters": [
      {
@@ -14758,6 +14803,7 @@
   },
   "/staff/corrections/{cor}": {
    "get": {
+    "description": "One trade correction: what it changes, who proposed it, its state. 404 for an unknown\none.",
     "operationId": "get_correction_staff_corrections__cor__get",
     "parameters": [
      {
@@ -14875,6 +14921,7 @@
   },
   "/staff/corrections/{cor}/reject": {
    "post": {
+    "description": "Reject a proposed trade correction; nothing in the account changes.",
     "operationId": "reject_correction_staff_corrections__cor__reject_post",
     "parameters": [
      {
@@ -14933,6 +14980,7 @@
   },
   "/staff/customers/{cif}/cluster": {
    "get": {
+    "description": "The identity cluster a customer belongs to: its members and the links that join them\n(shared device, payment, address, ...); the customer alone when in none.",
     "operationId": "customer_cluster_staff_customers__cif__cluster_get",
     "parameters": [
      {
@@ -15220,6 +15268,7 @@
   },
   "/staff/grants": {
    "get": {
+    "description": "Access grants, requested ones by default, or of the status given.",
     "operationId": "staff_grants_staff_grants_get",
     "parameters": [
      {
@@ -15353,6 +15402,7 @@
   },
   "/staff/grants/{grt}/approve": {
    "post": {
+    "description": "Approve an access grant, with a reason; needs a fresh second-factor sign-in.",
     "operationId": "approve_grant_staff_grants__grt__approve_post",
     "parameters": [
      {
@@ -15421,6 +15471,7 @@
   },
   "/staff/grants/{grt}/cancel": {
    "post": {
+    "description": "Cancel an access grant one requested, with a reason.",
     "operationId": "cancel_grant_staff_grants__grt__cancel_post",
     "parameters": [
      {
@@ -15489,6 +15540,7 @@
   },
   "/staff/grants/{grt}/deny": {
    "post": {
+    "description": "Deny an access grant, with a reason.",
     "operationId": "deny_grant_staff_grants__grt__deny_post",
     "parameters": [
      {
@@ -15557,6 +15609,7 @@
   },
   "/staff/grants/{grt}/revoke": {
    "post": {
+    "description": "Revoke an approved access grant, with a reason.",
     "operationId": "revoke_grant_staff_grants__grt__revoke_post",
     "parameters": [
      {
@@ -16074,6 +16127,7 @@
   },
   "/staff/me/todo": {
    "get": {
+    "description": "My work list: the queues I may work, with how many wait in each.",
     "operationId": "my_todo_staff_me_todo_get",
     "parameters": [
      {
@@ -16125,6 +16179,7 @@
   },
   "/staff/members": {
    "get": {
+    "description": "The staff directory: members, their team, lead and status (active, left or graduated).",
     "operationId": "staff_members_staff_members_get",
     "parameters": [
      {
@@ -16451,6 +16506,7 @@
   },
   "/staff/members/{sid}/move": {
    "post": {
+    "description": "Move a staff member to another team or lead, with a reason.",
     "operationId": "move_member_staff_members__sid__move_post",
     "parameters": [
      {
@@ -17374,6 +17430,7 @@
   },
   "/staff/notifications/{notification}/ack": {
    "post": {
+    "description": "Acknowledge one of my staff notifications.",
     "operationId": "acknowledge_notification_staff_notifications__notification__ack_post",
     "parameters": [
      {
@@ -17646,6 +17703,7 @@
   },
   "/staff/onboardings/{onb}/deny": {
    "post": {
+    "description": "Deny a funded onboarding after the identity review, with a reason; no funded account is\nopened.",
     "operationId": "deny_onboarding_staff_onboardings__onb__deny_post",
     "parameters": [
      {
@@ -18108,6 +18166,7 @@
   },
   "/staff/payouts": {
    "get": {
+    "description": "Payouts for staff, by status (all when none is given), oldest first, at most `limit`.",
     "operationId": "list_payouts_staff_payouts_get",
     "parameters": [
      {
@@ -18197,6 +18256,7 @@
   },
   "/staff/payouts/{po}": {
    "get": {
+    "description": "One payout for staff: its record, the wallet paid to, its history, the short-hold\nmeasure and the account's risk class where these can be read.",
     "operationId": "get_payout_staff_payouts__po__get",
     "parameters": [
      {
@@ -18324,6 +18384,7 @@
   },
   "/staff/payouts/{po}/deny": {
    "post": {
+    "description": "Deny a payout awaiting approval. The written reason goes to the trader; the ground is\ncounted in the monthly transparency report (D-15.47).",
     "operationId": "deny_payout_staff_payouts__po__deny_post",
     "parameters": [
      {
@@ -18731,6 +18792,7 @@
   },
   "/staff/progressions/{prg}/deny": {
    "post": {
+    "description": "Deny a stage pass awaiting approval, with a reason; no next stage is opened.",
     "operationId": "deny_staff_progressions__prg__deny_post",
     "parameters": [
      {
@@ -19082,6 +19144,7 @@
   },
   "/staff/reconciliations": {
    "get": {
+    "description": "Runs that matched a provider's statement against the books, newest first.",
     "operationId": "statement_runs_staff_reconciliations_get",
     "parameters": [
      {
@@ -19190,6 +19253,7 @@
   },
   "/staff/reconciliations/{run}": {
    "get": {
+    "description": "One reconciliation run: the statement's lines with what each matched, and the records the\nstatement is missing.",
     "operationId": "statement_run_staff_reconciliations__run__get",
     "parameters": [
      {
@@ -19490,6 +19554,7 @@
   },
   "/staff/refunds": {
    "get": {
+    "description": "Refunds proposed on orders, newest first, with their state.",
     "operationId": "refund_list_staff_refunds_get",
     "parameters": [
      {
@@ -19541,6 +19606,7 @@
   },
   "/staff/refunds/{rfd}/decision": {
    "post": {
+    "description": "Approve or refuse a refund, with a reason; a second person decides.",
     "operationId": "decide_refund_staff_refunds__rfd__decision_post",
     "parameters": [
      {
@@ -20205,6 +20271,7 @@
   },
   "/staff/reserve/moves": {
    "get": {
+    "description": "Moves of money into and out of the payout reserve, newest first, with their approval\nstate.",
     "operationId": "reserve_moves_staff_reserve_moves_get",
     "parameters": [
      {
@@ -20313,6 +20380,7 @@
   },
   "/staff/reserve/moves/{rsm}/decision": {
    "post": {
+    "description": "Approve or refuse a proposed reserve move, with a reason; a second person decides.",
     "operationId": "decide_reserve_move_staff_reserve_moves__rsm__decision_post",
     "parameters": [
      {
@@ -20482,6 +20550,7 @@
   },
   "/staff/scaling/{scl}/approve": {
    "post": {
+    "description": "Approve a funded account's scaling (a larger balance). Refused (409) while the reserve\ncover is thin and scaling is frozen (D-14.23).",
     "operationId": "approve_scaling_staff_scaling__scl__approve_post",
     "parameters": [
      {
@@ -20540,6 +20609,7 @@
   },
   "/staff/scaling/{scl}/reject": {
    "post": {
+    "description": "Reject a funded account's scaling; the account keeps its balance.",
     "operationId": "reject_scaling_staff_scaling__scl__reject_post",
     "parameters": [
      {
@@ -20763,6 +20833,7 @@
   },
   "/staff/threads/{ref}": {
    "get": {
+    "description": "Staff messages about a record (an order, an account, a case, ...), oldest first.",
     "operationId": "thread_staff_threads__ref__get",
     "parameters": [
      {
@@ -21013,6 +21084,7 @@
   },
   "/staff/tickets/{tkt}": {
    "get": {
+    "description": "One ticket for staff, with its messages and files.",
     "operationId": "staff_ticket_staff_tickets__tkt__get",
     "parameters": [
      {
@@ -21071,6 +21143,7 @@
   },
   "/staff/tickets/{tkt}/close": {
    "post": {
+    "description": "Close a ticket as staff.",
     "operationId": "close_ticket_staff_tickets__tkt__close_post",
     "parameters": [
      {
@@ -21198,6 +21271,7 @@
   },
   "/staff/tickets/{tkt}/files/{fid}": {
    "get": {
+    "description": "A file attached to a ticket, for staff.",
     "operationId": "staff_ticket_file_staff_tickets__tkt__files__fid__get",
     "parameters": [
      {
@@ -21265,6 +21339,7 @@
   },
   "/staff/tickets/{tkt}/messages": {
    "post": {
+    "description": "Reply on a ticket as staff, with optional files; the trader is told.",
     "operationId": "staff_reply_staff_tickets__tkt__messages_post",
     "parameters": [
      {

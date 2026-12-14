@@ -63,6 +63,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/me/leaderboard")
     async def my_leaderboard(deps: D, me: Trader) -> dict[str, Any]:
+        """Whether I appear on the public leaderboard (I can hide myself in my profile)."""
         cif = await _cif(deps, me)
         store = deps.leaderboard
         visible = True if store is None else await store.leaderboard_visible(cif.cif)
