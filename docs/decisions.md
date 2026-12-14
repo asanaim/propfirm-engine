@@ -3620,3 +3620,27 @@ records").
   so the generated reference shows what each does instead of its
   handler's name.
 - The data room index moves item 11 to done: 11 done, 6 partial, 9 open.
+
+D-15.92, data room item 14: drafts of the terms of use, privacy notice and
+risk disclosure (14 Dec 2026; strategic review v3, H1).
+- Written by the developer in `docs/legal/` from what the software does,
+  collects and keeps: products and rules, payment, refunds and chargebacks
+  (D-14.22), the forbidden practices the detectors look for (D-14.29,
+  D-14.36), payouts under the funded agreement, every kind of personal
+  data stored, its recipients (identity, payment, email, push, captcha,
+  chat, analytics, hosting), retention (5 years, D-15.5) and erasure,
+  backups of 30 days, and the browser storage the portal uses.
+- Each opens "DRAFT FOR COUNSEL. NOT IN FORCE. NOT LEGAL ADVICE." The
+  operator's details are `{BRACES}`; decisions for the operator and
+  counsel are marked `[CHOICE]`, with what the software does today first:
+  refunds before the first trade, a country refused after registration,
+  better terms for orders bought before, time lost to an outage, the
+  liability cap, and where consumers may bring claims. Lawful bases are a
+  starting point for counsel.
+- No figure that changes in the Office (targets, splits, leverage) is
+  written into the texts; they refer to the product's published rules.
+  The pass rate is left as `{PASS_RATE}` until measured.
+- A test keeps the draft notice on each and the two statements the
+  checkout asks traders to confirm (D-15.79) in the terms and the risk
+  disclosure.
+- The data room index moves item 14 to done: 12 done, 5 partial, 9 open.
