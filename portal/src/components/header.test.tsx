@@ -36,6 +36,34 @@ beforeEach(() => {
   window.matchMedia = vi.fn(() => ({ matches: false }) as MediaQueryList);
 });
 
+describe("the menu on the left, a choice (D-15.90)", () => {
+  afterEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("moves the menu to the left from the account menu, folds it to icons, and remembers both", async () => {
+    const { Layout } = await import("./Layout");
+    const first = renderWith(<Layout>x</Layout>, fakeAuth(), site([["GET", "/me/notices", 200, { notices: [], unread: 0, seen_at: 0 }]]));
+    expect(document.querySelector(".side-menu")).toBeNull(); // top by default (D-15.25)
+    fireEvent.click(await screen.findByRole("button", { name: "Account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu on the left" }));
+    const side = document.querySelector(".side-menu") as HTMLElement;
+    expect(within(side).getByRole("region", { name: "Payments" })).toBeInTheDocument();
+    expect(within(side).getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/billing");
+    expect(document.getElementById("main-menu")).toHaveClass("beside");
+    fireEvent.click(within(side).getByRole("button", { name: "Fold to icons" }));
+    expect(side).toHaveClass("folded");
+    expect(within(side).getByRole("link", { name: "Billing" })).toHaveAttribute("title", "Billing");
+    first.unmount();
+    renderWith(<Layout>x</Layout>, fakeAuth(), site([["GET", "/me/notices", 200, { notices: [], unread: 0, seen_at: 0 }]]));
+    expect(await screen.findByRole("button", { name: "Show names" })).toBeInTheDocument(); // remembered
+    expect(document.querySelector(".side-menu")).toHaveClass("folded");
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu on top" }));
+    expect(document.querySelector(".side-menu")).toBeNull();
+  });
+});
+
 describe("the header (D-15.89)", () => {
   it("shows the new notices on the bell and marks them seen when opened", async () => {
     const fetcher = site([
