@@ -148,7 +148,7 @@ async def drive(
     seed: int = 6,
 ) -> Result:
     """Prices, accounts, two positions each, then timed updates."""
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # nosec B311
     price = {s: START_UNITS * 10 ** digits[s] for s in symbols}
     seq = dict.fromkeys(symbols, 0)
     sent: list[str] = []
