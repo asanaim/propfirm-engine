@@ -78,7 +78,7 @@ describe("the grouped menu", () => {
     expect(rows.map((li) => (li as HTMLElement).style.getPropertyValue("--i"))).toEqual(["0", "1", "2", "3"]);
     fireEvent.click(screen.getByRole("button", { name: "Account" }));
     const account = Array.from(document.querySelectorAll(".account-menu .dropdown-list > li"));
-    expect(account.map((li) => (li as HTMLElement).style.getPropertyValue("--i"))).toEqual(["0", "1", "2"]);
+    expect(account.map((li) => (li as HTMLElement).style.getPropertyValue("--i"))).toEqual(["0", "1", "2", "3"]); // profile, security, menu place (D-15.90), sign out
   });
 });
 

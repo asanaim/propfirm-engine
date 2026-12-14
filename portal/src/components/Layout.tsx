@@ -1,4 +1,4 @@
-import { LogIn, LogOut, Menu, Moon, Sun, UserPlus, UserRound, X } from "lucide-react";
+import { LogIn, LogOut, Menu, Moon, PanelLeft, PanelTop, Sun, UserPlus, UserRound, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { PolicyGate, PolicyLinks } from "../pages/PolicyPages";
@@ -11,6 +11,7 @@ import { LanguagePicker, useT } from "./Language";
 import { ACCOUNT_NAV, Dropdown, isCurrent, MainNav, navFor, PUBLIC_NAV, stagger } from "./NavMenu";
 import { useApi } from "../api/ApiProvider";
 import { AccountSwitcher, NoticeBell } from "./HeaderTools";
+import { SideMenu, useMenuPlace } from "./SideMenu";
 import { FooterContact, MaintenanceBanner, TradingNoticeBanner, useSiteStatus } from "./SiteStatus";
 
 type Theme = "light" | "dark";
@@ -75,6 +76,9 @@ export function Layout({ children }: { children: ReactNode }) {
   // on a phone the menu is a drawer behind a button (D-15.89), closed on
   // moving to another page
   const [menuOpen, setMenuOpen] = useState(false);
+  const [place, choosePlace] = useMenuPlace();
+  const entries = auth.status === "signed_in" ? navFor(partner) : PUBLIC_NAV;
+  const left = auth.status === "signed_in" && place === "left"; // D-15.90
   const [menuPath, setMenuPath] = useState(path);
   if (menuPath !== path) {
     setMenuPath(path);
@@ -102,8 +106,8 @@ export function Layout({ children }: { children: ReactNode }) {
           {menuOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
           <span className="visually-hidden">{t("Menu")}</span>
         </button>
-        <div id="main-menu" className={menuOpen ? "main-menu open" : "main-menu"}>
-          <MainNav entries={auth.status === "signed_in" ? navFor(partner) : PUBLIC_NAV} />
+        <div id="main-menu" className={`main-menu${menuOpen ? " open" : ""}${left ? " beside" : ""}`}>
+          <MainNav entries={entries} />
         </div>
         <div className="topbar-actions">
           {auth.status === "signed_in" ? (
@@ -131,6 +135,16 @@ export function Layout({ children }: { children: ReactNode }) {
                 </li>
               ))}
               <li style={stagger(ACCOUNT_NAV.length)}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    choosePlace(left ? "top" : "left");
+                  }}
+                >
+                  {left ? <PanelTop aria-hidden="true" /> : <PanelLeft aria-hidden="true" />} {left ? t("Menu on top") : t("Menu on the left")}
+                </button>
+              </li>
+              <li style={stagger(ACCOUNT_NAV.length + 1)}>
                 <button type="button" onClick={() => void auth.signOut()}>
                   <LogOut aria-hidden="true" /> {t("Sign out")}
                 </button>
@@ -153,10 +167,13 @@ export function Layout({ children }: { children: ReactNode }) {
       <MaintenanceBanner status={site.status} />
       <TradingNoticeBanner status={site.status} />
       <PushInvite />
-      <main id="main" tabIndex={-1}>
-        <PolicyGate />
-        {children}
-      </main>
+      <div className={left ? "shell with-side" : "shell"}>
+        {left ? <SideMenu entries={entries} /> : null}
+        <main id="main" tabIndex={-1}>
+          <PolicyGate />
+          {children}
+        </main>
+      </div>
       <footer className="footer">
         <p>{t("Trading on this platform is simulated. Nothing here is investment advice.")}</p>
         <FooterContact contact={site.contact} />

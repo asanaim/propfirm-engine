@@ -3595,3 +3595,15 @@ D-15.89, part C: the menu and the header (14 Dec 2026; build plan section
   append only). `GET /me/notices`, `POST /me/notices/seen`. Read every
   minute. The subjects are English, as the emails are (D-15.25).
 - Overview with no account, two cards: done in D-15.81.
+
+D-15.90, the left menu as a choice (14 Dec 2026; owner: "left menu
+optional").
+- The menu stays in the top bar by default (D-15.25). The account menu
+  offers "Menu on the left" (and back, "Menu on top"); the choice is kept
+  in the viewer's browser, not on the server.
+- On the left: every place under its group's heading (Trading, Payments,
+  Insights) with Overview and Support, all open at once; the current page
+  marked; it folds to icons ("Fold to icons", each icon titled with its
+  place), the fold also kept in the browser. The top bar then shows no
+  menu on wide screens.
+- Phones keep the drawer of D-15.89 whichever place is chosen.
