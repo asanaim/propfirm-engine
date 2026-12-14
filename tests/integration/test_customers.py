@@ -38,6 +38,7 @@ from propfirm.customers.documents import SANDBOX_KEY, Seal
 from propfirm.customers.erasure import Erasures
 from propfirm.customers.exposure import Exposure
 from propfirm.customers.funding import Onboarding
+from propfirm.customers.inbox import Inbox
 from propfirm.customers.kyc import KycProvider, SandboxKyc
 from propfirm.customers.liability import Liabilities
 from propfirm.customers.lifecycle import Lifecycle
@@ -441,6 +442,7 @@ async def platform(
         support=support,
         statements=statements,
         preferences=Preferences(pool, config.customer_schema),
+        inbox=Inbox(pool, config.customer_schema),
         push=Pushes(
             PushStore(pool, config.customer_schema),
             SettingsKeys(settings, vault),
@@ -777,7 +779,7 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == list(range(1, 58))
+            assert await migrate(conn, schema) == list(range(1, 59))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

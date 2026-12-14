@@ -1863,6 +1863,23 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        58,
+        """
+        -- D-15.89: when a trader last opened the notification bell; the
+        -- latest row stands
+        CREATE TABLE {s}.notice_reads (
+            id bigserial PRIMARY KEY,
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.notice_reads (cif, id);
+        CREATE TRIGGER notice_reads_append_only BEFORE UPDATE OR DELETE
+            ON {s}.notice_reads FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE INDEX IF NOT EXISTS notifications_cif_created ON {s}.notifications (cif, created_at);
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

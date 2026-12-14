@@ -390,7 +390,9 @@ a {
   box-shadow: var(--shadow-raised, var(--shadow));
 }
 
-.account-menu .dropdown-list {
+.account-menu .dropdown-list,
+.bell-menu .dropdown-list,
+.account-switcher .dropdown-list {
   inset-inline-start: auto;
   inset-inline-end: 0;
 }
@@ -978,7 +980,7 @@ tbody th {
     gap: var(--space-2);
   }
 
-  .topbar nav {
+  .main-menu {
     order: 3;
     width: 100%;
   }
@@ -3399,4 +3401,81 @@ tr.top-three td {
   opacity: 0.55;
   filter: grayscale(1);
   border-style: dashed;
+}
+
+/* the header's account switcher and notification bell (D-15.89) */
+.bell-menu .dropdown-button {
+  position: relative;
+}
+
+.bell-count {
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-end: -2px;
+  min-width: 1.1rem;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--summit);
+  color: #fff;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.1rem;
+  text-align: center;
+}
+
+.bell-menu .dropdown-list {
+  width: min(22rem, 90vw);
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+.bell-menu .dropdown-list > li:not(:last-child) {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  font-size: 0.875rem;
+}
+
+.bell-menu .bell-new {
+  font-weight: 600;
+  border-inline-start: 3px solid var(--summit);
+}
+
+.switcher-name {
+  font-variant-numeric: tabular-nums;
+}
+
+/* the menu button shows on phones only */
+.menu-toggle {
+  display: none;
+}
+
+/* phones: the menu is a drawer behind the menu button (D-15.89) */
+@media (max-width: 719px) {
+  .menu-toggle {
+    display: inline-flex;
+    order: 2;
+  }
+
+  .main-menu {
+    display: none;
+  }
+
+  .main-menu.open {
+    display: block;
+  }
+
+  .main-menu.open nav > ul {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .main-menu.open .dropdown-list {
+    position: static;
+    box-shadow: none;
+  }
+
+  .switcher-name {
+    display: none;
+  }
 }

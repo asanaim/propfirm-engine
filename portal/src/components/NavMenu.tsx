@@ -82,7 +82,7 @@ export function isCurrent(href: string, path: string): boolean {
 
 /** A button that opens a short list below it (the disclosure pattern):
 closed by Escape, by a click elsewhere and by moving to another page. */
-export function Dropdown({ label, current, children, className }: { label: ReactNode; current: boolean; children: ReactNode; className?: string }) {
+export function Dropdown({ label, current, children, className, ariaLabel, onOpen }: { label: ReactNode; current: boolean; children: ReactNode; className?: string; ariaLabel?: string; onOpen?: () => void }) {
   const [open, setOpen] = useState(false);
   const path = usePath();
   const id = useId();
@@ -119,8 +119,10 @@ export function Dropdown({ label, current, children, className }: { label: React
         className="dropdown-button"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
+        aria-label={ariaLabel}
         data-current={current ? "true" : undefined}
         onClick={() => {
+          if (!open) onOpen?.();
           setOpen(!open);
         }}
       >
