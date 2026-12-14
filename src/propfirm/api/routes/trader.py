@@ -50,6 +50,9 @@ def register(app: FastAPI) -> None:
 
     @app.get("/me")
     async def me(deps: D, me: Trader) -> dict[str, Any]:
+        """My profile: client details, accounts, orders, stage passes awaiting approval and funded
+        onboardings. 404 until I have registered (`POST /me`).
+        """
         cif = await _cif(deps, me)
         accounts = await deps.customers.accounts_for(cif.cif)
         orders = await deps.customers.orders_for(cif.cif)
@@ -91,6 +94,9 @@ def register(app: FastAPI) -> None:
 
     @app.put("/me/statements")
     async def set_my_statements(deps: D, me: Trader, body: StatementChoiceBody) -> dict[str, Any]:
+        """Choose whether I receive account statements by email (rule AC13). 503 where statements
+        are not configured.
+        """
         cif = await _cif(deps, me)
         if deps.statements is None:
             raise HTTPException(status_code=503, detail="statements are not configured")
@@ -128,6 +134,9 @@ def register(app: FastAPI) -> None:
 
     @app.put("/me/preferences/time-zone")
     async def set_my_time_zone(deps: D, me: Trader, body: TimeZoneBody) -> dict[str, Any]:
+        """Set the time zone the portal shows times in (an IANA name), or null to follow the
+        browser (D-15.75). 422 for an unknown zone.
+        """
         cif = await _cif(deps, me)
         try:
             await _preferences(deps).choose_time_zone(cif.cif, body.zone, deps.clock())

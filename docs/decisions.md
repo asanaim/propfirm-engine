@@ -3607,3 +3607,16 @@ optional").
   place), the fold also kept in the browser. The top bar then shows no
   menu on wide screens.
 - Phones keep the drawer of D-15.89 whichever place is chosen.
+D-15.91, data room item 11 closed (14 Dec 2026; strategic review v3, H1,
+"architecture document, data dictionary, API reference, decision
+records").
+- `docs/architecture.md`: the as built architecture, written from the code
+  and the Compose files: the processes, how trading, reading and money
+  move between them, the stores and who writes each, and the trust
+  boundaries with their controls. It names what is not there (one host, no
+  metrics service, the production anchor store and real provider accounts
+  awaiting the operator).
+- The 75 API operations without a description of their own now have one,
+  so the generated reference shows what each does instead of its
+  handler's name.
+- The data room index moves item 11 to done: 11 done, 6 partial, 9 open.

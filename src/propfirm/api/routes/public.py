@@ -136,6 +136,9 @@ def register(app: FastAPI) -> None:
 
     @app.get("/health")
     async def health(deps: D) -> dict[str, Any]:
+        """Liveness for monitors: ok, and the sequence number of the journal's last entry (None
+        before the first).
+        """
         head = await deps.live.head()
         return {"status": "ok", "journal_seq": head["seq"] if head else None}
 
@@ -392,6 +395,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/robots.txt")
     async def robots(deps: D, request: Request) -> Response:
+        """The crawler rules for the public site, with this site's address in the sitemap line."""
         return Response(robots_txt(_base_url(deps, request)), media_type="text/plain")
 
     @app.get("/policies")

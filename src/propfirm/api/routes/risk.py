@@ -291,6 +291,9 @@ def register(app: FastAPI) -> None:
     async def customer_cluster(
         deps: D, me: CaseWorker, cif: Annotated[str, Path(pattern=r"^CIF[0-9]{8}$")]
     ) -> dict[str, Any]:
+        """The identity cluster a customer belongs to: its members and the links that join them
+        (shared device, payment, address, ...); the customer alone when in none.
+        """
         found = await _clusters(deps).cluster_of(cif)
         if found is None:
             return {"cluster": None, "members": [cif], "links": []}
@@ -309,6 +312,9 @@ def register(app: FastAPI) -> None:
 
     @app.post("/staff/scaling/{scl}/approve")
     async def approve_scaling(deps: D, me: Approver, scl: SclId) -> dict[str, Any]:
+        """Approve a funded account's scaling (a larger balance). Refused (409) while the reserve
+        cover is thin and scaling is frozen (D-14.23).
+        """
         if deps.reserve is not None and limits(await deps.reserve.state()).scaling_frozen:
             raise HTTPException(  # D-14.23
                 status_code=409,
@@ -324,6 +330,7 @@ def register(app: FastAPI) -> None:
 
     @app.post("/staff/scaling/{scl}/reject")
     async def reject_scaling(deps: D, me: Approver, scl: SclId) -> dict[str, Any]:
+        """Reject a funded account's scaling; the account keeps its balance."""
         try:
             return await _scaling(deps).reject(scl, me.subject, deps.clock())
         except ScalingRefused as exc:
@@ -331,6 +338,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/staff/corrections")
     async def list_corrections(deps: D, me: CaseWorker) -> list[dict[str, Any]]:
+        """Trade corrections proposed by staff, newest first (at most 100), with their state."""
         return await _corrections(deps).recent()
 
     @app.get("/staff/corrections/suspects")
@@ -376,6 +384,9 @@ def register(app: FastAPI) -> None:
 
     @app.get("/staff/corrections/{cor}")
     async def get_correction(deps: D, me: CaseWorker, cor: CorId) -> dict[str, Any]:
+        """One trade correction: what it changes, who proposed it, its state. 404 for an unknown
+        one.
+        """
         found = await _corrections(deps).get(cor)
         if found is None:
             raise HTTPException(status_code=404, detail="unknown correction")
@@ -392,6 +403,7 @@ def register(app: FastAPI) -> None:
 
     @app.post("/staff/corrections/{cor}/reject")
     async def reject_correction(deps: D, me: CaseWorker, cor: CorId) -> dict[str, Any]:
+        """Reject a proposed trade correction; nothing in the account changes."""
         try:
             return await _corrections(deps).reject(cor, me.subject, deps.clock())
         except CorrectionRefused as exc:

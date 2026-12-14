@@ -179,6 +179,9 @@ def register(app: FastAPI) -> None:
     async def setting_proposals(
         deps: D, me: SettingsReader, open_only: Annotated[bool, Query(alias="open")] = True
     ) -> list[dict[str, Any]]:
+        """Setting changes proposed for a second administrator, open ones only by default, with
+        when each expires.
+        """
         now, expiry = deps.clock(), await expiry_ms(deps)
         return [proposal_view(p, now, expiry) for p in await _settings(deps).proposals(open_only)]
 
@@ -209,6 +212,7 @@ def register(app: FastAPI) -> None:
     async def reject_setting(
         deps: D, me: SettingsChanger, pid: Annotated[int, Path(ge=1)], body: DecisionBody
     ) -> dict[str, Any]:
+        """Reject a proposed setting change, with a reason; the setting stays as it is."""
         tier = (await _access(deps, me)).tier
         try:
             found = await _settings(deps).reject(
@@ -223,6 +227,7 @@ def register(app: FastAPI) -> None:
     async def withdraw_setting(
         deps: D, me: SettingsChanger, pid: Annotated[int, Path(ge=1)], body: DecisionBody
     ) -> dict[str, Any]:
+        """Withdraw my own proposed setting change, with a reason."""
         try:
             found = await _settings(deps).withdraw(pid, me.subject, body.reason, deps.clock())
         except SettingsError as exc:
@@ -234,6 +239,9 @@ def register(app: FastAPI) -> None:
     async def set_country_gating(
         deps: D, me: SettingsChanger, body: CountryGatingBody
     ) -> dict[str, Any]:
+        """Switch country gating and set the countries refused. Proposed for a second administrator
+        where settings need one; applied at once otherwise.
+        """
         settings = _settings(deps)
         try:
             countries = parse_countries(body.blocked_countries, "blocked_countries")

@@ -85,6 +85,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/staff/cases/{cas}")
     async def get_case(deps: D, me: Viewer, cas: CasId) -> dict[str, Any]:
+        """One risk case: its record, the alerts in it and its history. 404 for an unknown one."""
         store = _cases(deps).store
         record = await store.case(cas)
         if record is None:
@@ -116,6 +117,7 @@ def register(app: FastAPI) -> None:
 
     @app.post("/staff/cases/{cas}/notes")
     async def note_case(deps: D, me: CaseWorker, cas: CasId, body: NoteBody) -> dict[str, Any]:
+        """Add a note to a risk case; kept in its history."""
         result: dict[str, Any] = await case_step(
             deps, lambda c: c.note(cas, me.subject, body.text, deps.clock())
         )

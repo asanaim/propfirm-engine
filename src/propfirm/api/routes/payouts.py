@@ -144,6 +144,9 @@ def register(app: FastAPI) -> None:
 
     @app.get("/me/wallet")
     async def my_wallet(deps: D, me: Trader) -> dict[str, Any]:
+        """My payout wallet: network, address and the date from which it may be used (D-15.76). 404
+        before one is saved.
+        """
         cif = await _cif(deps, me)
         wallet = await _payouts(deps).store.wallet(cif.cif)
         if wallet is None:
@@ -152,6 +155,9 @@ def register(app: FastAPI) -> None:
 
     @app.post("/me/payouts/{po}/cancel")
     async def cancel_payout(deps: D, me: Trader, po: PoId) -> dict[str, Any]:
+        """Cancel one of my payout requests while it awaits approval; the amount was never taken
+        from the account. 409 once approved or ended.
+        """
         cif = await _cif(deps, me)
         try:
             return payout_view(await _payouts(deps).cancel(po, cif, me.subject, deps.clock()))
@@ -216,6 +222,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/accounts/{account_id}/payouts")
     async def account_payouts(deps: D, me: Me, account_id: Ident) -> list[dict[str, Any]]:
+        """The payouts of one account, oldest first, to its owner or to staff who may view it."""
         await _may_read(deps, me, account_id)
         return [payout_view(p) for p in await _payouts(deps).store.payouts(acc=account_id)]
 
@@ -230,11 +237,15 @@ def register(app: FastAPI) -> None:
         status: PAYOUT_STATUS | None = None,
         limit: Annotated[int, Query(ge=1, le=1_000)] = 200,
     ) -> list[dict[str, Any]]:
+        """Payouts for staff, by status (all when none is given), oldest first, at most `limit`."""
         found = await _payouts(deps).store.payouts(status=status, limit=limit)
         return [payout_view(p) for p in found]
 
     @app.get("/staff/payouts/{po}")
     async def get_payout(deps: D, me: Viewer, po: PoId) -> dict[str, Any]:
+        """One payout for staff: its record, the wallet paid to, its history, the short-hold
+        measure and the account's risk class where these can be read.
+        """
         store = _payouts(deps).store
         record = await store.payout(po)
         if record is None:
@@ -279,6 +290,9 @@ def register(app: FastAPI) -> None:
     async def deny_payout(
         deps: D, me: PayoutDenier, po: PoId, body: PayoutDenialBody
     ) -> dict[str, Any]:
+        """Deny a payout awaiting approval. The written reason goes to the trader; the ground is
+        counted in the monthly transparency report (D-15.47).
+        """
         # the written reason goes to the trader; the ground is counted in the
         # monthly transparency report (D-15.47)
         payouts = _payouts(deps)

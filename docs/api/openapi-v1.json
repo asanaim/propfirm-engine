@@ -1086,6 +1086,7 @@
   },
   "/accounts/{account_id}": {
    "get": {
+    "description": "An account's live view (balance, equity, positions, orders, rules and objectives), with\nthe trading notices in force, to its owner or to staff who may view it.",
     "operationId": "account_accounts__account_id__get",
     "parameters": [
      {
@@ -1262,6 +1263,7 @@
   },
   "/accounts/{account_id}/history": {
    "get": {
+    "description": "An account's events after sequence `after`, oldest first, at most `limit`, to its owner\nor to staff who may view it.",
     "operationId": "history_accounts__account_id__history_get",
     "parameters": [
      {
@@ -1346,6 +1348,7 @@
   },
   "/accounts/{account_id}/orders": {
    "post": {
+    "description": "Place an order on my account: market or pending, with optional stop loss and take\nprofit. Throttled per account; refused while a payout of the account is in progress.\nAnswered with the engine's outcome.",
     "operationId": "place_accounts__account_id__orders_post",
     "parameters": [
      {
@@ -1410,6 +1413,7 @@
   },
   "/accounts/{account_id}/orders/{order_id}": {
    "delete": {
+    "description": "Cancel a pending order on my account; answered with the engine's outcome.",
     "operationId": "cancel_accounts__account_id__orders__order_id__delete",
     "parameters": [
      {
@@ -1533,6 +1537,7 @@
   },
   "/accounts/{account_id}/payouts": {
    "get": {
+    "description": "The payouts of one account, oldest first, to its owner or to staff who may view it.",
     "operationId": "account_payouts_accounts__account_id__payouts_get",
     "parameters": [
      {
@@ -1668,6 +1673,7 @@
   },
   "/accounts/{account_id}/positions/{position_id}/close": {
    "post": {
+    "description": "Close a position on my account, whole or the volume given; answered with the engine's\noutcome.",
     "operationId": "close_accounts__account_id__positions__position_id__close_post",
     "parameters": [
      {
@@ -1742,6 +1748,7 @@
   },
   "/accounts/{account_id}/positions/{position_id}/stops": {
    "put": {
+    "description": "Set or clear a position's stop loss and take profit; answered with the engine's\noutcome.",
     "operationId": "stops_accounts__account_id__positions__position_id__stops_put",
     "parameters": [
      {
@@ -2222,6 +2229,7 @@
   },
   "/health": {
    "get": {
+    "description": "Liveness for monitors: ok, and the sequence number of the journal's last entry (None\nbefore the first).",
     "operationId": "health_health_get",
     "responses": {
      "200": {
@@ -2242,6 +2250,7 @@
   },
   "/inputs/{entry_id}": {
    "get": {
+    "description": "The outcome of an input sent to the engine (an order placed, a position closed, ...), by\nits journal entry, to the owner of the accounts it touched or to staff.",
     "operationId": "outcome_inputs__entry_id__get",
     "parameters": [
      {
@@ -2366,6 +2375,7 @@
   },
   "/me": {
    "get": {
+    "description": "My profile: client details, accounts, orders, stage passes awaiting approval and funded\nonboardings. 404 until I have registered (`POST /me`).",
     "operationId": "me_me_get",
     "parameters": [
      {
@@ -2412,6 +2422,7 @@
     "summary": "Me"
    },
    "post": {
+    "description": "Register as a trader: full name, date of birth and country of residence. Refused while\nthe site is in maintenance or registration is closed, for an age or country not\naccepted, and (409) when already registered.",
     "operationId": "register_me_post",
     "parameters": [
      {
@@ -2989,6 +3000,7 @@
   },
   "/me/commission/cashouts/{cco}/cancel": {
    "post": {
+    "description": "Cancel one of my commission cash outs while it awaits approval (D-15.59).",
     "operationId": "cancel_cashout_me_commission_cashouts__cco__cancel_post",
     "parameters": [
      {
@@ -3096,6 +3108,7 @@
   },
   "/me/leaderboard": {
    "get": {
+    "description": "Whether I appear on the public leaderboard (I can hide myself in my profile).",
     "operationId": "my_leaderboard_me_leaderboard_get",
     "parameters": [
      {
@@ -3459,6 +3472,7 @@
   },
   "/me/onboardings/{onb}": {
    "get": {
+    "description": "One of my funded onboardings, with the identity check's address while it waits for me.\n404 when not mine.",
     "operationId": "my_onboarding_me_onboardings__onb__get",
     "parameters": [
      {
@@ -3812,6 +3826,7 @@
   },
   "/me/payouts/{po}/cancel": {
    "post": {
+    "description": "Cancel one of my payout requests while it awaits approval; the amount was never taken\nfrom the account. 409 once approved or ended.",
     "operationId": "cancel_payout_me_payouts__po__cancel_post",
     "parameters": [
      {
@@ -3922,6 +3937,7 @@
   },
   "/me/policies/{slug}/accept": {
    "post": {
+    "description": "Accept a policy page's version in force (rule AC10); required before buying when a page\nhas changed.",
     "operationId": "accept_policy_me_policies__slug__accept_post",
     "parameters": [
      {
@@ -4098,6 +4114,7 @@
   },
   "/me/preferences/time-zone": {
    "put": {
+    "description": "Set the time zone the portal shows times in (an IANA name), or null to follow the\nbrowser (D-15.75). 422 for an unknown zone.",
     "operationId": "set_my_time_zone_me_preferences_time_zone_put",
     "parameters": [
      {
@@ -4803,6 +4820,7 @@
     "summary": "My Statements"
    },
    "put": {
+    "description": "Choose whether I receive account statements by email (rule AC13). 503 where statements\nare not configured.",
     "operationId": "set_my_statements_me_statements_put",
     "parameters": [
      {
@@ -4861,6 +4879,7 @@
   },
   "/me/testimonials": {
    "get": {
+    "description": "Testimonials I have given, newest first, and their state.",
     "operationId": "my_testimonials_me_testimonials_get",
     "parameters": [
      {
@@ -5027,6 +5046,7 @@
   },
   "/me/tickets": {
    "get": {
+    "description": "My support tickets, newest first.",
     "operationId": "my_tickets_me_tickets_get",
     "parameters": [
      {
@@ -5076,6 +5096,7 @@
     "summary": "My Tickets"
    },
    "post": {
+    "description": "Open a support ticket: category, subject, text, optional files, and the account or\npayout it is about. Returns its number.",
     "operationId": "open_ticket_me_tickets_post",
     "parameters": [
      {
@@ -5186,6 +5207,7 @@
   },
   "/me/tickets/{tkt}": {
    "get": {
+    "description": "One of my tickets with its messages and files. 404 when not mine.",
     "operationId": "my_ticket_me_tickets__tkt__get",
     "parameters": [
      {
@@ -5313,6 +5335,7 @@
   },
   "/me/tickets/{tkt}/close": {
    "post": {
+    "description": "Close one of my tickets.",
     "operationId": "close_my_ticket_me_tickets__tkt__close_post",
     "parameters": [
      {
@@ -5439,6 +5462,7 @@
   },
   "/me/tickets/{tkt}/messages": {
    "post": {
+    "description": "Reply on one of my tickets, with optional files. Refused once the ticket is closed: open\na new one.",
     "operationId": "reply_ticket_me_tickets__tkt__messages_post",
     "parameters": [
      {
@@ -5681,6 +5705,7 @@
   },
   "/me/wallet": {
    "get": {
+    "description": "My payout wallet: network, address and the date from which it may be used (D-15.76). 404\nbefore one is saved.",
     "operationId": "my_wallet_me_wallet_get",
     "parameters": [
      {
@@ -5838,6 +5863,7 @@
   },
   "/orders": {
    "post": {
+    "description": "Buy a challenge: product, size, add-ons, an optional code and a payment method, or\ncommission (D-15.59). Refused off sale, until updated policies are accepted (AC10), over\na limit and for a code not valid; keeps what the buyer agreed to (D-15.80). Returns the\norder and where to pay.",
     "operationId": "purchase_orders_post",
     "parameters": [
      {
@@ -5896,6 +5922,7 @@
   },
   "/orders/{ord_id}": {
    "get": {
+    "description": "One of my orders, with what I agreed to when buying (D-15.80). 404 when not mine.",
     "operationId": "get_order_orders__ord_id__get",
     "parameters": [
      {
@@ -6114,6 +6141,7 @@
   },
   "/quotes": {
    "get": {
+    "description": "The latest bid and ask of every symbol, to a signed-in user (licensed prices are not\npublic).",
     "operationId": "quotes_quotes_get",
     "parameters": [
      {
@@ -6165,6 +6193,7 @@
   },
   "/robots.txt": {
    "get": {
+    "description": "The crawler rules for the public site, with this site's address in the sitemap line.",
     "operationId": "robots_robots_txt_get",
     "responses": {
      "200": {

@@ -23,17 +23,17 @@ factor. `/v1` routes take a trader's personal token instead
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/accounts/{account_id}` | Account |
+| GET | `/accounts/{account_id}` | An account's live view (balance, equity, positions, orders, rules and objectives), with the trading notices in force, to its owner or to staff who may view it. |
 | GET | `/accounts/{account_id}/best-day` | The best day rule meter (D-15.49): the best day's share of the profit the consistency rule reads, and the days and symbols that carry it. |
 | GET | `/accounts/{account_id}/days` | The account's statistics and daily results (D-15.67): the statistics of its closed trades, and one row per trading day (17:00 New York) with its closes, lots and the engine's daily result, for the summary table and the month calendar. |
-| GET | `/accounts/{account_id}/history` | History |
-| POST | `/accounts/{account_id}/orders` | Place |
-| DELETE | `/accounts/{account_id}/orders/{order_id}` | Cancel |
+| GET | `/accounts/{account_id}/history` | An account's events after sequence `after`, oldest first, at most `limit`, to its owner or to staff who may view it. |
+| POST | `/accounts/{account_id}/orders` | Place an order on my account: market or pending, with optional stop loss and take profit. |
+| DELETE | `/accounts/{account_id}/orders/{order_id}` | Cancel a pending order on my account; answered with the engine's outcome. |
 | GET | `/accounts/{account_id}/payout` | The account's payable profit and every payout eligibility check, now. |
-| GET | `/accounts/{account_id}/payouts` | Account Payouts |
+| GET | `/accounts/{account_id}/payouts` | The payouts of one account, oldest first, to its owner or to staff who may view it. |
 | POST | `/accounts/{account_id}/payouts` | Ask for the payout the eligibility shows now (MFA login, by policy), through a withdrawal method when any is offered (D-14.25): its limits are checked and its charge taken now. |
-| POST | `/accounts/{account_id}/positions/{position_id}/close` | Close |
-| PUT | `/accounts/{account_id}/positions/{position_id}/stops` | Stops |
+| POST | `/accounts/{account_id}/positions/{position_id}/close` | Close a position on my account, whole or the volume given; answered with the engine's outcome. |
+| PUT | `/accounts/{account_id}/positions/{position_id}/stops` | Set or clear a position's stop loss and take profit; answered with the engine's outcome. |
 | PUT | `/accounts/{account_id}/positions/{position_id}/trailing-stop` | Set the position's trailing stop, replacing any it has; removed with DELETE .../orders/{order_id}. |
 | GET | `/accounts/{account_id}/replay` | The breach replay (D-15.60): the one minute prices around the account's breach, its fills in that window and the limit figures, for the portal's screen only. |
 | GET | `/accounts/{account_id}/stream` | Server-sent events: `account` (the live state) and `quotes` whenever they change, a comment every 15 s otherwise, and `end` after `stream_max_s` (the client connects again with a fresh token). |
@@ -46,7 +46,7 @@ Called by administrators (settings proposals, two person rule).
 | Method | Path | What it does |
 | --- | --- | --- |
 | GET | `/admin/access` | The country-gating switch and list in force, and the minimum age. |
-| PUT | `/admin/access/country-gating` | Set Country Gating |
+| PUT | `/admin/access/country-gating` | Switch country gating and set the countries refused. |
 | PUT | `/admin/brand` | Change the brand: a proposal a second admin or owner approves (rules AC00, AC30). |
 | GET | `/admin/erasures` | Erasures proposed, their decision and what each overwrote (D-15.5). |
 | POST | `/admin/erasures` | Propose erasing a customer's personal data; refused while it must be kept (retention, open money, open case). |
@@ -75,10 +75,10 @@ Called by administrators (settings proposals, two person rule).
 | PUT | `/admin/products/{product_id}/stages/{stage}/limits` | New limits for one stage: a new rule-set version for new accounts. |
 | GET | `/admin/security` | The security switches (rule AC16), each with what it does; all are locked in the policy file and cannot be changed from the console. |
 | GET | `/admin/settings/changes` | Every admin change, latest first, with who, why and when it took effect. |
-| GET | `/admin/settings/proposals` | Setting Proposals |
+| GET | `/admin/settings/proposals` | Setting changes proposed for a second administrator, open ones only by default, with when each expires. |
 | POST | `/admin/settings/proposals/{pid}/approve` | The second person, never the maker (rule AC00): an admin or owner for country gating; the other owner, or the owners' stand-in, for a product change; the other owner for a stand-in appointment. |
-| POST | `/admin/settings/proposals/{pid}/reject` | Reject Setting |
-| POST | `/admin/settings/proposals/{pid}/withdraw` | Withdraw Setting |
+| POST | `/admin/settings/proposals/{pid}/reject` | Reject a proposed setting change, with a reason; the setting stays as it is. |
+| POST | `/admin/settings/proposals/{pid}/withdraw` | Withdraw my own proposed setting change, with a reason. |
 | GET | `/admin/sign-in` | The ways traders may sign in, each on or off (rule AC26, D-15.44). |
 | PUT | `/admin/sign-in` | Switch email, Google or Apple sign-in on or off: a proposal a second admin or owner approves (rule AC00). |
 | GET | `/admin/site` | For the editor: each section's fields and items, the approved text (with tokens, not filled), each token's value now, and the site's own words of a section where the editor starts from them (the questions, D-15.38; the About and payouts pages, D-15.40). |
@@ -121,13 +121,13 @@ Called by administrators (settings proposals, two person rule).
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/health` | Health |
+| GET | `/health` | Liveness for monitors: ok, and the sequence number of the journal's last entry (None before the first). |
 
 ## /inputs
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/inputs/{entry_id}` | Outcome |
+| GET | `/inputs/{entry_id}` | The outcome of an input sent to the engine (an order placed, a position closed, ...), by its journal entry, to the owner of the accounts it touched or to staff. |
 
 ## /leaderboard
 
@@ -147,8 +147,8 @@ Called by a signed in trader.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/me` | Me |
-| POST | `/me` | Register |
+| GET | `/me` | My profile: client details, accounts, orders, stage passes awaiting approval and funded onboardings. |
+| POST | `/me` | Register as a trader: full name, date of birth and country of residence. |
 | GET | `/me/accounts/states` | Each of my accounts' live state in one call, for the accounts list's tabs (D-15.73): status, balance, equity and starting balance, or null figures while the engine holds no state for it yet. |
 | GET | `/me/analysis` | Trader's analysis: figures from the trader's own closed trades in [since, until) (ms UTC), over all their accounts or one, narrowed by product, stage and outcome (ongoing, passed, failed), less the accounts in `exclude` (D-15.68). |
 | GET | `/me/api-tokens` | The trader's personal tokens, newest first (never a token itself), and the limits they are made under (D-15.65). |
@@ -156,27 +156,27 @@ Called by a signed in trader.
 | POST | `/me/api-tokens/{tok}/revoke` | Revoke one of the trader's tokens; at once and for good. |
 | PUT | `/me/certificate-name` | Choose the name on my certificates (D-15.86): my full name, my first name and initial, or a nickname. |
 | POST | `/me/commission/cashouts` | Cash out usable commission in USDT to the payout wallet (D-15.59): MFA as for payouts; identity and sanctions checks first; two members of staff decide. |
-| POST | `/me/commission/cashouts/{cco}/cancel` | Cancel Cashout |
+| POST | `/me/commission/cashouts/{cco}/cancel` | Cancel one of my commission cash outs while it awaits approval (D-15.59). |
 | GET | `/me/documents` | The trader's documents (D-15.26): certificates of each stage passed, each funded account opened and each payout paid, with the code anyone can check them by; signed agreements; invoices. |
-| GET | `/me/leaderboard` | My Leaderboard |
+| GET | `/me/leaderboard` | Whether I appear on the public leaderboard (I can hide myself in my profile). |
 | PUT | `/me/leaderboard` | Show or hide me on the public lists: my funded accounts on the leaderboard and my paid payouts on the proof page (D-15.46). |
 | GET | `/me/marketing` | My marketing choices per channel, with the wording each stands on (D-15.54); `email_offered` is false while the firm sends none. |
 | PUT | `/me/marketing` | Turn one channel on or off; kept with the wording version I saw. |
 | GET | `/me/messages` | The marketing messages the portal shows me now, newest first; none while my portal notice choice is off. |
 | GET | `/me/notices` | The notification bell (D-15.89): the latest notices written for me (a stage passed, a payout's progress, a ticket answered, ...), newest first, each marked new if written after I last opened the bell, and how many are new. |
 | POST | `/me/notices/seen` | I opened the bell: what was new is no longer counted. |
-| GET | `/me/onboardings/{onb}` | My Onboarding |
+| GET | `/me/onboardings/{onb}` | One of my funded onboardings, with the identity check's address while it waits for me. |
 | GET | `/me/onboardings/{onb}/contract` | The agreement to read before signing (and after). |
 | POST | `/me/onboardings/{onb}/sign` | Sign as the verified person: type the name on the identity document and confirm the SHA-256 of the text read. |
 | POST | `/me/onboardings/{onb}/verification` | Open (or return) the identity check; answers where to complete it. |
 | GET | `/me/orders/{ord_id}/payment` | Where to pay one of my unpaid orders (D-15.87), for the billing page's pay button: the provider's page, or a method paid by hand with its instructions and the reference to quote. |
 | GET | `/me/payouts` | All my payouts, every account, newest first (D-15.88), with the lifetime totals: what reached me (the net of paid payouts), how many, what is still in progress, and the first and last paid dates. |
-| POST | `/me/payouts/{po}/cancel` | Cancel Payout |
+| POST | `/me/payouts/{po}/cancel` | Cancel one of my payout requests while it awaits approval; the amount was never taken from the account. |
 | GET | `/me/policies/pending` | The pages in force this login has not accepted yet. |
-| POST | `/me/policies/{slug}/accept` | Accept Policy |
+| POST | `/me/policies/{slug}/accept` | Accept a policy page's version in force (rule AC10); required before buying when a page has changed. |
 | GET | `/me/preferences` | My time zone (null: the browser's own) and, for each notice kind and channel, whether it reaches me and whether I may switch it off (D-15.75). |
 | PUT | `/me/preferences/notices` | Switch one notice kind on or off for one channel; refused for a notice that always reaches the trader. |
-| PUT | `/me/preferences/time-zone` | Set My Time Zone |
+| PUT | `/me/preferences/time-zone` | Set the time zone the portal shows times in (an IANA name), or null to follow the browser (D-15.75). |
 | GET | `/me/push` | The key a browser turns notifications on with (null while push is off), and in how many of my browsers they are on (AC12, D-15.42). |
 | POST | `/me/push` | Turn notifications on in this browser: its push address and keys, as the browser gave them. |
 | POST | `/me/push/off` | Turn notifications off in one browser (no error if they were off). |
@@ -189,22 +189,22 @@ Called by a signed in trader.
 | GET | `/me/review-request` | The review request the portal shows me now (D-15.56, D-15.57): my latest paid payout or account that ended in a breach, and the firm's review page, or `request` null. |
 | POST | `/me/review-request/{ref}` | Record that I opened the review page or dismissed the request for this paid payout or ended account of mine; the first answer stands. |
 | GET | `/me/statements` | Whether the weekly account statement is emailed (D-15.10). |
-| PUT | `/me/statements` | Set My Statements |
-| GET | `/me/testimonials` | My Testimonials |
+| PUT | `/me/statements` | Choose whether I receive account statements by email (rule AC13). |
+| GET | `/me/testimonials` | Testimonials I have given, newest first, and their state. |
 | POST | `/me/testimonials` | Write a testimonial with consent; the editors choose which are shown, and the site shows them only while consent stands. |
 | POST | `/me/testimonials/{tid}/withdraw` | Withdraw consent: the testimonial leaves the site at once. |
-| GET | `/me/tickets` | My Tickets |
-| POST | `/me/tickets` | Open Ticket |
+| GET | `/me/tickets` | My support tickets, newest first. |
+| POST | `/me/tickets` | Open a support ticket: category, subject, text, optional files, and the account or payout it is about. |
 | GET | `/me/tickets/disputable` | Breaches and denied payouts the trader may still dispute. |
-| GET | `/me/tickets/{tkt}` | My Ticket |
+| GET | `/me/tickets/{tkt}` | One of my tickets with its messages and files. |
 | POST | `/me/tickets/{tkt}/appeal` | Appeal a dispute's decision once; a team lead decides it. |
-| POST | `/me/tickets/{tkt}/close` | Close My Ticket |
+| POST | `/me/tickets/{tkt}/close` | Close one of my tickets. |
 | GET | `/me/tickets/{tkt}/files/{fid}` | A file of the ticket (base64), for the portal to save. |
-| POST | `/me/tickets/{tkt}/messages` | Reply Ticket |
+| POST | `/me/tickets/{tkt}/messages` | Reply on one of my tickets, with optional files. |
 | POST | `/me/trial` | Open the trader's free trial: no payment, one per customer. |
 | GET | `/me/unpaid-order` | The unpaid order reminder the portal shows me now (D-15.61): my latest order still waiting for payment, placed within the policy's `remind_days`, with where to pay it (`pay_url`; empty for a method paid by hand, with its instructions and the reference to quote), or `order` null. |
 | POST | `/me/unpaid-order/{ord_id}/not-now` | Set the reminder for this unpaid order of mine aside: it is not shown again. |
-| GET | `/me/wallet` | My Wallet |
+| GET | `/me/wallet` | My payout wallet: network, address and the date from which it may be used (D-15.76). |
 | POST | `/me/wallet` | A new payout wallet (USDT, on an open network, D-14.26): used after the cooling-off period; replaces the one in use (MFA login, by policy). |
 
 ## /news
@@ -217,8 +217,8 @@ Called by a signed in trader.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| POST | `/orders` | Purchase |
-| GET | `/orders/{ord_id}` | Get Order |
+| POST | `/orders` | Buy a challenge: product, size, add-ons, an optional code and a payment method, or commission (D-15.59). |
+| GET | `/orders/{ord_id}` | One of my orders, with what I agreed to when buying (D-15.80). |
 
 ## /payment-methods
 
@@ -243,13 +243,13 @@ Called by a signed in trader.
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/quotes` | Quotes |
+| GET | `/quotes` | The latest bid and ask of every symbol, to a signed-in user (licensed prices are not public). |
 
 ## /robots.txt
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/robots.txt` | Robots |
+| GET | `/robots.txt` | The crawler rules for the public site, with this site's address in the sitemap line. |
 
 ## /seo
 
@@ -294,14 +294,14 @@ Called by staff in the Office (rights per role and grant).
 | GET | `/staff/apprentice/proposals` | An apprentice's own; a mentor's mentees'; every one for admins. |
 | POST | `/staff/apprentice/proposals` | An apprentice proposes; their mentor's approval carries it out. |
 | POST | `/staff/apprentice/proposals/{pid}/approve` | The mentor approves: the action is carried out in the mentor's name (who must be allowed to do it), naming the apprentice. |
-| POST | `/staff/apprentice/proposals/{pid}/reject` | Reject Apprentice |
+| POST | `/staff/apprentice/proposals/{pid}/reject` | As the apprentice's mentor, reject an apprentice's proposal, with a reason. |
 | GET | `/staff/audit` | The security audit trail, newest first, and the auditor's last check (admins and owners). |
-| GET | `/staff/books/entries` | Book Entries |
-| GET | `/staff/books/expenses` | Book Expenses |
+| GET | `/staff/books/entries` | The firm's book entries (the general ledger) with their postings, newest first. |
+| GET | `/staff/books/expenses` | Expenses entered in the books, newest first, with their approval state. |
 | POST | `/staff/books/expenses` | Propose an operating expense; it is posted when a second member of staff approves it. |
-| POST | `/staff/books/expenses/{exp}/decision` | Decide Expense |
+| POST | `/staff/books/expenses/{exp}/decision` | Approve or refuse an expense, with a reason. |
 | GET | `/staff/books/income-statement` | Income statement by UTC month and product (D-14.17), cents; income and costs positive. |
-| GET | `/staff/books/income-statement.csv` | Income Statement Csv |
+| GET | `/staff/books/income-statement.csv` | The income statement for the months `from` to `to` (YYYY-MM), on an accrual or a cash basis, as a CSV file. |
 | GET | `/staff/books/sales-by-source` | Orders placed in the UTC months `from` to `to`, by where they came from (D-15.52): channel, partner, source and campaign; free trials left out, older orders as `unrecorded`. |
 | GET | `/staff/books/trial-balance` | Every account's balance (debit positive) up to `until` (ms); the balances sum to zero. |
 | GET | `/staff/campaigns` | Newsletter campaigns, their decision and progress (D-15.2). |
@@ -310,43 +310,43 @@ Called by staff in the Office (rights per role and grant).
 | POST | `/staff/campaigns/{cid}/decision` | Approve (a second person: the confirmed list is fixed and sending starts), reject (a second person) or cancel (its maker). |
 | GET | `/staff/cases` | Cases by status or customer, soonest due first; `overdue`: past due, not closed. |
 | POST | `/staff/cases` | An employee's alert: joins the customer's case not closed, or opens one. |
-| GET | `/staff/cases/{cas}` | Get Case |
+| GET | `/staff/cases/{cas}` | One risk case: its record, the alerts in it and its history. |
 | POST | `/staff/cases/{cas}/assign` | Take the case. |
 | POST | `/staff/cases/{cas}/confirm` | The second employee confirms the proposed actions; they are carried out. |
 | POST | `/staff/cases/{cas}/decide` | cleared or warning closes the case; actioned proposes actions that a second employee must confirm. |
-| POST | `/staff/cases/{cas}/notes` | Note Case |
+| POST | `/staff/cases/{cas}/notes` | Add a note to a risk case; kept in its history. |
 | POST | `/staff/cases/{cas}/reject` | The second employee sends the proposed actions back. |
 | POST | `/staff/cases/{cas}/reopen` | Reopen a closed case on new evidence (an appeal). |
-| GET | `/staff/chargebacks` | Chargeback List |
-| POST | `/staff/chargebacks/{cbk}/decision` | Decide Chargeback |
+| GET | `/staff/chargebacks` | Chargebacks recorded on orders, newest first, with their state. |
+| POST | `/staff/chargebacks/{cbk}/decision` | Record the outcome of a chargeback (won or lost), with a reason. |
 | GET | `/staff/classes` | Every classed account's class in force (D-14.28), with counts; an account with no record is class B. |
 | GET | `/staff/clusters` | Customers linked as one person (D-14.27), largest first. |
 | GET | `/staff/codes` | Discount codes with their uses and what they gave away (D-14.14). |
 | POST | `/staff/codes` | A new code, on at once. |
-| GET | `/staff/codes/{code}` | Get Code |
-| POST | `/staff/codes/{code}/switch` | Switch Code |
+| GET | `/staff/codes/{code}` | One discount code: its terms, use and history of changes. |
+| POST | `/staff/codes/{code}/switch` | Switch a discount code on or off, with a reason; returns the code with its history of changes. |
 | GET | `/staff/cohorts` | Every cohort's results against its zero edge bound, and the alarms with their clears (D-14.33). |
 | POST | `/staff/cohorts/{alarm}/clear` | Ask to clear an alarm, or confirm another person's request: once confirmed, the cohort's payouts and the affiliate's commission resume (D-14.33). |
 | GET | `/staff/commission/cashouts` | Partners' commission cash outs, newest first (D-15.59). |
 | POST | `/staff/commission/cashouts/{cco}/decision` | Approve or deny a cash out: one member of staff proposes, a second who agrees carries it out (rule AC00); never one's own. |
-| GET | `/staff/corrections` | List Corrections |
+| GET | `/staff/corrections` | Trade corrections proposed by staff, newest first (at most 100), with their state. |
 | POST | `/staff/corrections` | Flag an applied price as bad (D-14.4); a second person approves. |
 | GET | `/staff/corrections/preview` | What a correction would do, before it is proposed. |
 | GET | `/staff/corrections/suspects` | Spikes in the stored prices (a move out and straight back), newest first, with the fills each caused: candidates for a correction. |
-| GET | `/staff/corrections/{cor}` | Get Correction |
+| GET | `/staff/corrections/{cor}` | One trade correction: what it changes, who proposed it, its state. |
 | POST | `/staff/corrections/{cor}/approve` | The second person: the balances are corrected and the accounts the bad price breached reinstated. |
-| POST | `/staff/corrections/{cor}/reject` | Reject Correction |
-| GET | `/staff/customers/{cif}/cluster` | Customer Cluster |
+| POST | `/staff/corrections/{cor}/reject` | Reject a proposed trade correction; nothing in the account changes. |
+| GET | `/staff/customers/{cif}/cluster` | The identity cluster a customer belongs to: its members and the links that join them (shared device, payment, address, ...); the customer alone when in none. |
 | GET | `/staff/customers/{cif}/sign-ins` | A customer's recent sign ins (device hash, country, rough place) and when they were last asked to step up (D-14.35). |
 | GET | `/staff/cutoffs` | Every ended login: pending, late (past the alert time), overdue (past the hard limit) or done, and how. |
 | POST | `/staff/cutoffs/{sid}/done` | Confirm a login disabled by hand at Keycloak (T3 or above). |
 | GET | `/staff/exposure` | Scenario liability per symbol and bloc against the free reserve, the lot cap cuts in force and their record (D-14.32). |
-| GET | `/staff/grants` | Staff Grants |
+| GET | `/staff/grants` | Access grants, requested ones by default, or of the status given. |
 | POST | `/staff/grants` | Ask for a tier, role, admin power or acting cover for someone else. |
-| POST | `/staff/grants/{grt}/approve` | Approve Grant |
-| POST | `/staff/grants/{grt}/cancel` | Cancel Grant |
-| POST | `/staff/grants/{grt}/deny` | Deny Grant |
-| POST | `/staff/grants/{grt}/revoke` | Revoke Grant |
+| POST | `/staff/grants/{grt}/approve` | Approve an access grant, with a reason; needs a fresh second-factor sign-in. |
+| POST | `/staff/grants/{grt}/cancel` | Cancel an access grant one requested, with a reason. |
+| POST | `/staff/grants/{grt}/deny` | Deny an access grant, with a reason. |
+| POST | `/staff/grants/{grt}/revoke` | Revoke an approved access grant, with a reason. |
 | GET | `/staff/liabilities` | What the firm owes or may owe traders (D-14.18): certain, open and expected, the largest single claim and the largest claims. |
 | GET | `/staff/marketing` | Marketing messages, their decision and how many browsers and emails each went to (D-15.54), with the pages a message may open. |
 | POST | `/staff/marketing` | Propose a marketing message; a second person approves it before it is shown or pushed. |
@@ -355,13 +355,13 @@ Called by staff in the Office (rights per role and grant).
 | POST | `/staff/me/duties/{sheet}/ack` | I have read the version in force of one of my duty sheets. |
 | POST | `/staff/me/notes` | A note of my own on my to-do list, optionally with a due time. |
 | POST | `/staff/me/notes/{note_id}/done` | Tick off one of my notes (it stays on record). |
-| GET | `/staff/me/todo` | My Todo |
-| GET | `/staff/members` | Staff Members |
+| GET | `/staff/me/todo` | My work list: the queues I may work, with how many wait in each. |
+| GET | `/staff/members` | The staff directory: members, their team, lead and status (active, left or graduated). |
 | POST | `/staff/members` | A joiner (T3 or above). |
 | GET | `/staff/members/{sid}` | One member with grants and history: the directory, or oneself. |
 | POST | `/staff/members/{sid}/graduate` | An admin approves a recommended apprentice: a new T1 staff member on its own login (an approval: step-up). |
 | POST | `/staff/members/{sid}/leave` | A leaver: access ends now, and every grant with it; the login is disabled at Keycloak and its sessions ended (`GET /staff/cutoffs`). |
-| POST | `/staff/members/{sid}/move` | Move Member |
+| POST | `/staff/members/{sid}/move` | Move a staff member to another team or lead, with a reason. |
 | POST | `/staff/members/{sid}/recommend` | The mentor recommends the apprentice for graduation. |
 | POST | `/staff/members/{sid}/reinstate` | A dormant account back to active (an admin). |
 | POST | `/staff/members/{sid}/review` | An access review: the member's lead (their team), an owner (an admin), or an admin (anyone below admin); never oneself. |
@@ -375,63 +375,63 @@ Called by staff in the Office (rights per role and grant).
 | POST | `/staff/news/events/{event_id}/impact` | The risk desk marks a release high, medium or low impact for the calendar. |
 | POST | `/staff/news/published` | An event with no fixed time was just published: no trades on its currency's symbols for the next 2 minutes. |
 | GET | `/staff/notifications` | Notifications reaching me now (by my permissions, or to me): open and not acknowledged, or every one with `all`. |
-| POST | `/staff/notifications/{notification}/ack` | Acknowledge Notification |
+| POST | `/staff/notifications/{notification}/ack` | Acknowledge one of my staff notifications. |
 | GET | `/staff/onboardings` | Onboardings in one status; by default the identity reviews waiting. |
 | GET | `/staff/onboardings/{onb}` | One onboarding with its full history and the verified identity. |
 | POST | `/staff/onboardings/{onb}/approve` | Accept a verified identity that differs from the customer record. |
-| POST | `/staff/onboardings/{onb}/deny` | Deny Onboarding |
+| POST | `/staff/onboardings/{onb}/deny` | Deny a funded onboarding after the identity review, with a reason; no funded account is opened. |
 | POST | `/staff/orders/{ord_id}/chargebacks` | Record a chargeback: the account ends, payouts are held by a case and the customer cannot buy, at once. |
 | POST | `/staff/orders/{ord_id}/receipts` | Record money seen for an order paid by hand; someone else confirms it. |
 | POST | `/staff/orders/{ord_id}/refunds` | Propose a refund; a different member of staff decides it. |
 | GET | `/staff/partners/quality` | The partner quality report (D-15.62), all time, costliest first: per partner, the referred customers' sales, refunds, chargebacks, detector hits, payouts and payout ratio (basis points, rounded down), the commission, any open cohort alarm and the stop switch. |
 | POST | `/staff/partners/{cif}/resume` | Ask to resume a stopped partner's commission, or confirm another person's ask (two people). |
 | POST | `/staff/partners/{cif}/stop` | Stop a partner's commission at once (one person, with a reason): nothing accrues, nothing is spent or cashed out until it is resumed; a customer whose first order is paid meanwhile never earns. |
-| GET | `/staff/payouts` | List Payouts |
-| GET | `/staff/payouts/{po}` | Get Payout |
+| GET | `/staff/payouts` | Payouts for staff, by status (all when none is given), oldest first, at most `limit`. |
+| GET | `/staff/payouts/{po}` | One payout for staff: its record, the wallet paid to, its history, the short-hold measure and the account's risk class where these can be read. |
 | POST | `/staff/payouts/{po}/approve` | The step due [decided 31 Oct 2026]: a pass (T2 or above, payouts role), then an authorisation (an admin, another person). |
-| POST | `/staff/payouts/{po}/deny` | Deny Payout |
+| POST | `/staff/payouts/{po}/deny` | Deny a payout awaiting approval. |
 | POST | `/staff/payouts/{po}/transfer` | Record the transaction that sent a payout by hand; it is paid once a second person confirms it (`/transfer/confirm`). |
 | POST | `/staff/payouts/{po}/transfer/confirm` | A second person confirms the recorded transfer (audit pass 3, D03); it is paid at the next round. |
 | GET | `/staff/progressions` | Progressions in one status; by default the funded reviews waiting. |
 | GET | `/staff/progressions/{prg}` | One progression with its full history. |
 | POST | `/staff/progressions/{prg}/approve` | Approve a funded review: funded onboarding follows (step 3b). |
-| POST | `/staff/progressions/{prg}/deny` | Deny |
+| POST | `/staff/progressions/{prg}/deny` | Deny a stage pass awaiting approval, with a reason; no next stage is opened. |
 | GET | `/staff/push` | The key a browser turns the Office's notifications on with (null while push is off), and in how many of my browsers they are on (AC12, D-15.43). |
 | POST | `/staff/push` | Turn the Office's notifications on in this browser: its push address and keys, as the browser gave them. |
 | POST | `/staff/push/off` | Turn the Office's notifications off in one browser (no error if they were off). |
 | GET | `/staff/receipts` | Receipts recorded, and pending orders of manual methods awaiting one. |
 | POST | `/staff/receipts/{rcp}/decision` | Confirm (the order is paid, its account opens) or reject. |
-| GET | `/staff/reconciliations` | Statement Runs |
+| GET | `/staff/reconciliations` | Runs that matched a provider's statement against the books, newest first. |
 | POST | `/staff/reconciliations` | Match a processor statement to orders and payouts (D-14.21); refused whole if any line is bad. |
-| GET | `/staff/reconciliations/{run}` | Statement Run |
+| GET | `/staff/reconciliations/{run}` | One reconciliation run: the statement's lines with what each matched, and the records the statement is missing. |
 | GET | `/staff/referrals` | The referral ledger, newest first. |
 | GET | `/staff/referrals/clawbacks` | Clawbacks proposed and waiting for a second person. |
 | POST | `/staff/referrals/{ord_id}/clawback` | Propose taking back the commission on an order (refund, self-referral); a second person decides (audit pass 3, D03). |
 | POST | `/staff/referrals/{ord_id}/clawback/decision` | Approve (the commission is taken back) or reject a proposed clawback; never by who proposed it. |
-| GET | `/staff/refunds` | Refund List |
-| POST | `/staff/refunds/{rfd}/decision` | Decide Refund |
+| GET | `/staff/refunds` | Refunds proposed on orders, newest first, with their state. |
+| POST | `/staff/refunds/{rfd}/decision` | Approve or refuse a refund, with a reason; a second person decides. |
 | GET | `/staff/reports/anomalies` | Approvals out of office hours and repeated maker-checker pairs (admins and owners; weekly by default). |
 | GET | `/staff/reports/emails` | Emails sent to traders (rule AC20), newest first, with the latest delivery state; subjects only, never bodies. |
 | GET | `/staff/reports/transactions` | The transaction log (rule AC20): purchases (money in), payouts, refunds, chargebacks and their processor fees (money out) and won chargebacks (money in), newest first, filtered by type, status, trader, remark, time (epoch ms, `until` excluded), reference (ORD, PO, RFD or CBK) and exact amount in cents (rule AC06); totals count money as the books' cash view does (D-15.37). |
 | GET | `/staff/reports/transactions/export` | The filtered transaction log as CSV, at most EXPORT_LIMIT rows (staff with full view; an apprentice does not export). |
-| GET | `/staff/reserve/moves` | Reserve Moves |
+| GET | `/staff/reserve/moves` | Moves of money into and out of the payout reserve, newest first, with their approval state. |
 | POST | `/staff/reserve/moves` | Propose a top-up or a release; someone else decides. |
-| POST | `/staff/reserve/moves/{rsm}/decision` | Decide Reserve Move |
+| POST | `/staff/reserve/moves/{rsm}/decision` | Approve or refuse a proposed reserve move, with a reason; a second person decides. |
 | GET | `/staff/scaling` | Scaling steps, newest first: proposed by the daily job, applied or rejected by staff (D-14.8). |
 | POST | `/staff/scaling/run` | Run the scaling check now, instead of waiting for the hourly run. |
-| POST | `/staff/scaling/{scl}/approve` | Approve Scaling |
-| POST | `/staff/scaling/{scl}/reject` | Reject Scaling |
+| POST | `/staff/scaling/{scl}/approve` | Approve a funded account's scaling (a larger balance). |
+| POST | `/staff/scaling/{scl}/reject` | Reject a funded account's scaling; the account keeps its balance. |
 | GET | `/staff/subscribers` | Each address with its consent record (time, source, wording shown, country) and its state; `status` filters. |
 | GET | `/staff/subscribers.csv` | The confirmed list with consent records, for a mailing tool. |
 | GET | `/staff/threads` | The records discussed most recently. |
-| GET | `/staff/threads/{ref}` | Thread |
+| GET | `/staff/threads/{ref}` | Staff messages about a record (an order, an account, a case, ...), oldest first. |
 | POST | `/staff/threads/{ref}` | An internal message on one record (never sent outside). |
 | GET | `/staff/tickets` | Support tickets, newest first, by status and category; `q` keeps those whose subject holds it or whose TKT, CIF, ACC or PO reference is it (rule AC06). |
-| GET | `/staff/tickets/{tkt}` | Staff Ticket |
-| POST | `/staff/tickets/{tkt}/close` | Close Ticket |
+| GET | `/staff/tickets/{tkt}` | One ticket for staff, with its messages and files. |
+| POST | `/staff/tickets/{tkt}/close` | Close a ticket as staff. |
 | POST | `/staff/tickets/{tkt}/decision` | Decide a dispute (a specialist of the desk that made the call) or its appeal (a team lead of that desk, not the first decider). |
-| GET | `/staff/tickets/{tkt}/files/{fid}` | Staff Ticket File |
-| POST | `/staff/tickets/{tkt}/messages` | Staff Reply |
+| GET | `/staff/tickets/{tkt}/files/{fid}` | A file attached to a ticket, for staff. |
+| POST | `/staff/tickets/{tkt}/messages` | Reply on a ticket as staff, with optional files; the trader is told. |
 | POST | `/staff/tickets/{tkt}/reopen` | Reopen a closed ticket (never a dispute whose appeal is decided). |
 | POST | `/staff/tickets/{tkt}/take` | Take the ticket: it is yours to answer. |
 | GET | `/staff/traders` | Traders by status (rule AC19), newest first, with each segment's count; an apprentice sees names and emails masked, and searches by CIF only (a name or email search would confirm what the mask hides). |

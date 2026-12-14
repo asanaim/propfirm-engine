@@ -384,6 +384,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/me/testimonials")
     async def my_testimonials(deps: D, me: Trader) -> list[dict[str, Any]]:
+        """Testimonials I have given, newest first, and their state."""
         cif = await _cif(deps, me)
         return [t.view() for t in await _claims(deps).testimonials(cif.cif)]
 

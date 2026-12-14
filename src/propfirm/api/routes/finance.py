@@ -149,6 +149,9 @@ def register(app: FastAPI) -> None:
         last: Annotated[str, Query(alias="to", pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")],
         view: Literal["accrual", "cash"] = "accrual",
     ) -> Response:
+        """The income statement for the months `from` to `to` (YYYY-MM), on an accrual or a cash
+        basis, as a CSV file.
+        """
         rows = await _statement(deps, view, first, last)
         return Response(
             statement_csv(rows, view),
@@ -184,10 +187,12 @@ def register(app: FastAPI) -> None:
 
     @app.get("/staff/books/entries")
     async def book_entries(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """The firm's book entries (the general ledger) with their postings, newest first."""
         return await _books(deps).entries()
 
     @app.get("/staff/books/expenses")
     async def book_expenses(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """Expenses entered in the books, newest first, with their approval state."""
         return await _books(deps).expenses()
 
     @app.get("/staff/receipts")
@@ -233,6 +238,9 @@ def register(app: FastAPI) -> None:
 
     @app.get("/staff/reserve/moves")
     async def reserve_moves(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """Moves of money into and out of the payout reserve, newest first, with their approval
+        state.
+        """
         return await _reserve(deps).moves()
 
     @app.post("/staff/reserve/moves", status_code=201)
@@ -256,6 +264,7 @@ def register(app: FastAPI) -> None:
         rsm: Annotated[str, Path(pattern=r"^RSM[0-9]{8}$")],
         body: ReserveMoveDecision,
     ) -> dict[str, Any]:
+        """Approve or refuse a proposed reserve move, with a reason; a second person decides."""
         try:
             return await _reserve(deps).decide(
                 rsm, body.approve, body.reason, me.subject, deps.clock()
@@ -265,6 +274,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/staff/refunds")
     async def refund_list(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """Refunds proposed on orders, newest first, with their state."""
         return await _disputes(deps).refunds()
 
     @app.post("/staff/orders/{ord_id}/refunds", status_code=201)
@@ -286,6 +296,7 @@ def register(app: FastAPI) -> None:
         rfd: Annotated[str, Path(pattern=r"^RFD[0-9]{8}$")],
         body: RefundDecision,
     ) -> dict[str, Any]:
+        """Approve or refuse a refund, with a reason; a second person decides."""
         try:
             return await _disputes(deps).decide_refund(
                 rfd, body.approve, body.reason, me.subject, deps.clock()
@@ -295,6 +306,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/staff/chargebacks")
     async def chargeback_list(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """Chargebacks recorded on orders, newest first, with their state."""
         return await _disputes(deps).chargebacks()
 
     @app.post("/staff/orders/{ord_id}/chargebacks", status_code=201)
@@ -324,6 +336,7 @@ def register(app: FastAPI) -> None:
         cbk: Annotated[str, Path(pattern=r"^CBK[0-9]{8}$")],
         body: ChargebackDecision,
     ) -> dict[str, Any]:
+        """Record the outcome of a chargeback (won or lost), with a reason."""
         try:
             return await _disputes(deps).decide_chargeback(
                 cbk, body.outcome, body.reason, me.subject, deps.clock()
@@ -351,6 +364,7 @@ def register(app: FastAPI) -> None:
 
     @app.get("/staff/reconciliations")
     async def statement_runs(deps: D, me: SettingsReader) -> list[dict[str, Any]]:
+        """Runs that matched a provider's statement against the books, newest first."""
         return await _recon(deps).runs()
 
     @app.get("/staff/reconciliations/{run}")
@@ -359,6 +373,9 @@ def register(app: FastAPI) -> None:
         me: SettingsReader,
         run: Annotated[str, Path(pattern=r"^REC[0-9]{8}$")],
     ) -> dict[str, Any]:
+        """One reconciliation run: the statement's lines with what each matched, and the records the
+        statement is missing.
+        """
         try:
             return await _recon(deps).detail(run)
         except StatementRefused as exc:
@@ -385,6 +402,9 @@ def register(app: FastAPI) -> None:
         exp: Annotated[str, Path(pattern=r"^EXP[0-9]{8}$")],
         body: ExpenseDecision,
     ) -> dict[str, Any]:
+        """Approve or refuse an expense, with a reason. Refused (403) to the person who entered it,
+        404 for an unknown one.
+        """
         try:
             return await _books(deps).decide_expense(
                 exp, body.approve, me.subject, body.reason, deps.clock()
