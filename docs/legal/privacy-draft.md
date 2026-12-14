@@ -2,9 +2,9 @@ DRAFT FOR COUNSEL. NOT IN FORCE. NOT LEGAL ADVICE.
 
 This text was written by the developer from what the software collects and
 keeps on 14 Dec 2026 (D-15.92), for the operator's counsel to check, change
-and settle. Words in {BRACES} are filled by the operator. Passages marked
-[CHOICE] are decisions for the operator and counsel. The lawful bases given
-are a starting point for counsel, not a conclusion. Publish only the
+and settle. Words in {BRACES} are filled by the operator. The owner's
+choices of 14 Dec 2026 follow FTMO and FundedNext (D-15.93). The lawful
+bases given are a starting point for counsel, not a conclusion. Publish only the
 settled text, as a policy page in the Office (rule AC10).
 
 # Privacy notice
@@ -32,7 +32,7 @@ representative, where the law requires one.}
 | Support tickets, messages and files | You | To answer you | Contract |
 | Notices we send you, and your choices about them | The platform | To tell you about your accounts, payouts and changes | Contract; your choices |
 | Newsletter and marketing consent | You | To send news you asked for | Consent, withdrawn at any time |
-| Where a visit came from (link tags, referring site, referral code) | Your browser | To count which channels bring customers and pay referral commission | Consent where asked (EU, UK); legitimate interest elsewhere [CHOICE] |
+| Where a visit came from (link tags, referring site, referral code) | Your browser | To count which channels bring customers and pay referral commission | Consent in the EU and the UK, where we ask first; legitimate interest elsewhere |
 | Testimonials and your name on the leaderboard or certificates | You | To publish them, as you chose | Consent |
 | Results of fraud checks on your trading (hedging across accounts, stale prices, gap trading, consistency gaming, request rate) and links between registrations (shared device, payment or address) | Our software | To keep evaluations fair and stop abuse | Legitimate interest (fraud prevention) |
 
@@ -94,8 +94,8 @@ time zone, menu layout, accounts you hid, messages you dismissed, a random
 device identifier for sign in protection, and, only after you allow it
 where we ask, where your visit came from. Sign in uses the cookies of our
 sign in service. We use no advertising cookies. The live chat, when
-switched on, sets its own cookies to keep your conversation. [CHOICE: the
-operator lists here each extension switched on in the Office.]
+switched on, sets its own cookies to keep your conversation.
+{EXTENSIONS: each extension switched on in the Office, by name.}
 
 ## 7. Security
 

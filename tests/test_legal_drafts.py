@@ -23,3 +23,14 @@ def test_the_drafts_state_the_two_checkout_statements() -> None:
         assert "simulated" in text
         assert "not a deposit" in text
     assert "not a return on any deposit or investment" in risk
+
+
+def test_the_owner_has_decided_every_choice() -> None:
+    """D-15.93: the owner's choices follow FTMO and FundedNext; none is left
+    open in the drafts."""
+    for name in DRAFTS:
+        text = (ROOT / "docs/legal" / name).read_text()
+        assert "CHOICE" not in text, name
+    terms = (ROOT / "docs/legal/terms-draft.md").read_text()
+    assert "within 14 days of payment if the\n   account has no trade" in terms
+    assert "six months" in terms and "30\ndays" in terms
