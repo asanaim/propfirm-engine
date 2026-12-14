@@ -3,8 +3,8 @@
 The 26 items a buyer's diligence asks for (strategic review v3, section
 H1), each with its state on 6 Dec 2026, where the evidence is, what is
 missing and who supplies it. The review counted 3 done, 7 partial and 16
-open on 12 Nov 2026; this index counts **12 done, 5 partial, 9 open**
-(D-15.31; items 11 and 14 done on 14 Dec 2026, D-15.91, D-15.92). Every path is in this repository unless marked otherwise.
+open on 12 Nov 2026; this index counts **13 done, 4 partial, 9 open**
+(D-15.31; items 3, 11 and 14 done on 14 Dec 2026, D-15.94, D-15.91, D-15.92). Every path is in this repository unless marked otherwise.
 Review the index at each release and before any sale or licence, with
 `OWNERSHIP.md`.
 
@@ -18,7 +18,7 @@ Supplier: who must act next (owner, counsel, a third party, or the code).
 | --- | --- | --- | --- | --- |
 | 1 | Written chain of title for code, designs and brand | Partial | `OWNERSHIP.md`: one human contributor (the owner), every commit counted and attributed, AI tools named; no other contributor, so no assignment is due | A signed statement of title by the owner, in the form counsel sets (owner, counsel) |
 | 2 | Licence file or proprietary notice | Done | `LICENSE` (proprietary, all rights reserved) | |
-| 3 | Third party licence inventory with a scan | Partial | Python: `docs/licences-python.md`, `scripts/licences.py`, CI fails on a licence not accepted, no copyleft (D-15.20, D-15.21). Browser apps: `portal/scripts/third-party-notices.mjs` and `backoffice/scripts/third-party-notices.mjs` fail the build on a licence not permissive and writes `public/third-party-notices.txt` | The container images' own software (Debian base, PostgreSQL, Valkey, Keycloak, Caddy) has no licence list; these run unmodified as separate programs (code) |
+| 3 | Third party licence inventory with a scan | Done | Python: `docs/licences-python.md`, `scripts/licences.py`, CI fails on a licence not accepted, no copyleft (D-15.20, D-15.21). Browser apps: `portal/scripts/third-party-notices.mjs` and `backoffice/scripts/third-party-notices.mjs` fail the build on a licence not permissive and write `public/third-party-notices.txt`. Container images: `docs/licences-images.md` lists every pinned image with its program's licence, base system and who distributes it (a test fails on an image not listed); the weekly CI run lists every package inside each image with its licence (Syft, `scripts/image_licences.py`, artefact `image-licences`) (D-15.94) | Counsel confirms the reasons, and the source offer if the operator ever hands built images to others (counsel) |
 | 4 | Record of AI tools and the ownership terms of their output | Partial | `OWNERSHIP.md`, "AI tools": Claude models named per commit | The owner confirms whether any other tool (Gemini, ChatGPT, DeepSeek) produced material in the repository; counsel reads the provider's terms on output (owner, counsel) |
 | 5 | Trademark search and filing; domain on a transferable account | Open | `brand/` holds the marks only | Search and filing for "pipridge" in the target classes and countries; domain registered to an account that can be transferred (owner, trademark agent) |
 | 6 | Secret scan over the full history | Done | `scripts/history_secrets.py`, weekly in CI; reviewed findings in `security/history-accepted.json` (D-15.20) | |

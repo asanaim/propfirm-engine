@@ -3680,3 +3680,25 @@ reading, so FTMO points come from its help pages and reviews of them.
   published text settled this point.
 - Not adopted: FundedNext's USD 25 chargeback fee (the software charges
   none).
+
+D-15.94, data room item 3: licences of the container images (14 Dec 2026;
+strategic review v3, H1).
+- `docs/licences-images.md`: every image the platform pins (PostgreSQL,
+  Valkey, Keycloak, Caddy; the two Pipridge builds on Debian with CPython
+  and on Alpine with Caddy; Node and uv in build stages only), with its
+  program's licence (all permissive), its base system, its role and who
+  distributes it. A test fails when a Compose file or Dockerfile pins an
+  image the list lacks, or with another reference.
+- The base systems carry GPL and LGPL programs (BusyBox, the GNU C
+  library, bash). They run unchanged as separate programs. Public images
+  are pulled by the operator from their publishers; Pipridge's two images
+  are built on the operator's host, not handed out. Should built images
+  ever be given to others, the GPL packages in them are then distributed
+  and their source is offered as those licences require; noted for
+  counsel.
+- Weekly CI (not on pull requests): Syft v1.57.1 reads every package in
+  the six images that run, and `scripts/image_licences.py` writes the
+  count per licence and the full package list as the artefact
+  `image-licences`. Syft is pinned by tag, not by digest (its digest was
+  not known when written); pin it at the first run.
+- The data room index moves item 3 to done: 13 done, 4 partial, 9 open.

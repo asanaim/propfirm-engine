@@ -158,6 +158,27 @@ jobs:
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$GRYPE" \
             pipridge-runtime:ci --only-fixed --fail-on high
           test "$(docker run --rm pipridge-runtime:ci id -u)" = 10001
+      - name: Licences inside every image (weekly; D-15.94)
+        if: github.event_name != 'pull_request'
+        env:
+          SYFT: anchore/syft:v1.57.1
+        run: |
+          docker build -f web/Dockerfile --build-context web=web -t pipridge-web:ci portal
+          mkdir -p "$RUNNER_TEMP/sbom"
+          i=0
+          for image in pipridge-runtime:ci pipridge-web:ci postgres:18.6-alpine \
+              valkey/valkey:9.1.3-alpine quay.io/keycloak/keycloak:26.8.1 \
+              "caddy:2.11.6-alpine@sha256:d44355d3c2149dc580ce2cac735955d1c08d3d00882c30489c241aa51a5c10d9"; do
+            i=$((i + 1))
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$SYFT" \
+              "$image" -o json > "$RUNNER_TEMP/sbom/$i.json"
+          done
+          python3 scripts/image_licences.py "$RUNNER_TEMP"/sbom/*.json > "$RUNNER_TEMP/image-licences.md"
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: image-licences
+          path: ${{ runner.temp }}/image-licences.md
 
   # The browser pass (build plan step 7, D-15.63): the platform as
   # `docker compose --profile platform up` runs it (synthetic prices,
