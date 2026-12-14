@@ -120,6 +120,36 @@ class UnpaidReminders:
             "pay_url": pay_url,
         }
 
+    async def payment(
+        self, cif: str, ord_id: str, now: int, placeable: Placeable
+    ) -> dict[str, Any]:
+        """Where to pay one of the trader's unpaid orders, for the billing
+        page's pay button (D-15.87): as `shown`, but for the order named,
+        whatever its age and whether or not its reminder was set aside or
+        reminders are on. Refused: not the trader's order (`unknown`), not
+        waiting for payment or paid with commission (`not_pending`), no way
+        to pay it kept (`no_link`), or it could not be placed today
+        (`not_placeable`: not on sale, or over a limit)."""
+        order = await self._store.order(ord_id)
+        if order is None or order.cif != cif:
+            raise UnpaidRefused("unknown", "no order of yours by that number")
+        if order.status != "pending" or order.provider == COMMISSION:
+            raise UnpaidRefused("not_pending", "the order is not waiting for payment")
+        pay_url = await self._store.pay_link(order.ord)
+        if pay_url is None:
+            raise UnpaidRefused("no_link", "no way to pay this order is kept")
+        if not await placeable(order, now):
+            raise UnpaidRefused("not_placeable", "this order cannot be paid today")
+        return {
+            "ord": order.ord,
+            "product_id": order.product_id,
+            "size_cents": order.size_cents,
+            "price_cents": order.price_cents,
+            "created_at": order.created_at,
+            "provider": order.provider,
+            "pay_url": pay_url,
+        }
+
     async def set_aside(self, cif: str, ord_id: str, now: int) -> bool:
         """Record that the trader set the reminder for this order aside;
         False when it already was. Refused for an order that is not the

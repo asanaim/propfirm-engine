@@ -111,3 +111,34 @@ def test_the_policy_can_switch_the_reminder_off(
             assert kept.json() == {"ord": order["ord"], "recorded": True}
 
     asyncio.run(scenario())
+
+
+def test_the_billing_page_pays_any_unpaid_order_of_mine(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """D-15.87: the pay button on the billing page, for an order set aside
+    or with reminders off; refused for others' orders and for paid ones."""
+    off = replace(load_policy(), unpaid=UnpaidPolicy(on=False))
+
+    async def scenario() -> None:
+        async with platform(database_url, valkey_url, pg_schema, off, start_engine=False) as p:
+            await p.call("POST", "/me", body=ADULT)
+            order = (await p.call("POST", "/orders", body=LITE_10K)).json()
+            await p.call("POST", f"/me/unpaid-order/{order['ord']}/not-now")
+            url = f"/me/orders/{order['ord']}/payment"
+            found = await p.call("GET", url)
+            assert found.status_code == 200, found.text
+            assert (found.json()["ord"], found.json()["pay_url"]) == (
+                order["ord"],
+                order["pay_url"],
+            )
+            assert found.json()["price_cents"] == order["price_cents"]
+            missing = await p.call("GET", "/me/orders/ORD99999999/payment")
+            assert (missing.status_code, missing.json()["detail"]["code"]) == (404, "unknown")
+            await p.call("POST", "/me", "u2", ADULT)
+            assert (await p.call("GET", url, "u2")).status_code == 404  # not theirs
+            await p.call("POST", order["pay_url"])  # the sandbox pays it
+            paid = await p.call("GET", url)
+            assert (paid.status_code, paid.json()["detail"]["code"]) == (409, "not_pending")
+
+    asyncio.run(scenario())
