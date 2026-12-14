@@ -3644,3 +3644,39 @@ risk disclosure (14 Dec 2026; strategic review v3, H1).
   checkout asks traders to confirm (D-15.79) in the terms and the risk
   disclosure.
 - The data room index moves item 14 to done: 12 done, 5 partial, 9 open.
+
+D-15.93, the legal choices of D-15.92 (owner, 14 Dec 2026: "follow ftmo
+and funded next"). Read from FTMO's and FundedNext's published terms and
+help pages on 14 Dec 2026; FTMO's full terms file refuses automated
+reading, so FTMO points come from its help pages and reviews of them.
+- Refund on request: in full within 14 days of payment if the account has
+  no trade (FTMO's 14 days, the longer of the two; FundedNext allows 7),
+  then none. A statutory right to withdraw is lost once the trader trades.
+  Staff refund as before (D-14.22); the software does not test the 14 days
+  or the trade, staff do.
+- A country refused after registration: accounts may be suspended or
+  ended, results cancelled, payouts held or taken back, no fee refunded
+  (FundedNext 5.8 and 7.7.1). Nothing in the software ends them by itself.
+- A later change of a product's rules, even in the trader's favour,
+  applies only to accounts bought after it (as the software:
+  `favourable_to_existing = false`, D-15.13).
+- Outages: no liability for delays, price differences or outages; the
+  trader reports in writing at once and owns results traded after
+  noticing; the remedy is a fix or a reasonable price reduction; no
+  extension or reinstatement for time or results lost (FundedNext 15,
+  18.2, 25).
+- Liability: limited to the amount paid for the service in question, per
+  event or set of related events; no indirect loss or lost profit; claims
+  within six months (FundedNext 18.1 to 18.8).
+- Changes to terms: material changes notified; not accepting means
+  closing, which by itself gives no refund or payout (FundedNext 22).
+- Complaints answered within 30 days; disputes by written notice, then
+  arbitration after 30 days before one arbitrator, consumer rules that
+  cannot be set aside kept, no class actions (FundedNext 25, 27, 18.9).
+  The seat and rules stay `{SEAT}` and `{ARBITRATION_RULES}`: they follow
+  the operator's company.
+- Where a visit came from: consent asked in the EU and the UK, legitimate
+  interest elsewhere, as the software does (D-15.58); neither firm's
+  published text settled this point.
+- Not adopted: FundedNext's USD 25 chargeback fee (the software charges
+  none).
