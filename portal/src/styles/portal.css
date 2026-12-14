@@ -3337,3 +3337,38 @@ a soft fade and a slight scale, on the system's spring-like curve */
   gap: var(--space-3);
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
 }
+
+/* the leaderboard's first three, set apart above the table (D-15.85) */
+.podium {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  padding: 0;
+  margin: var(--space-3) 0;
+  list-style: none;
+}
+
+.podium li {
+  display: grid;
+  gap: 0.25rem;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.podium-1 {
+  border-color: var(--accent);
+  border-width: 2px;
+}
+
+.podium-rank {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+tr.top-three th,
+tr.top-three td {
+  font-weight: 600;
+}

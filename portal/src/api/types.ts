@@ -116,6 +116,13 @@ export interface LeaderboardRow {
   size_cents: number;
   gain_cents: number;
   gain_basis_points: number;
+  equity_cents?: number; // D-15.85
+}
+
+/** One account size's own board (D-15.85). */
+export interface LeaderboardSize {
+  size_cents: number;
+  rows: LeaderboardRow[];
 }
 
 /** Funded onboarding (ONB): identity check, review, contract, signature. */

@@ -3504,3 +3504,17 @@ close, swap long and short, contract size").
   4 h", with the next holiday closure in the trader's time zone. The time
   left counts down every 30 seconds; when it passes, the page reads the
   list again.
+
+D-15.85, the leaderboard (14 Dec 2026; build plan section 9, part B,
+line 3, "tabs per account size, the first three set apart, equity and
+profit columns").
+- `GET /leaderboard` adds `sizes`: one board per account size, each ranked
+  on its own (top 20), smallest first, sizes with no ranked account left
+  out; read in the same once-a-minute pass as the board of all sizes, which
+  stays in `rows`. Each row adds `equity_cents`.
+- The page: "All sizes" then one tab per size; the first three as cards
+  above the table (the first framed in the accent colour) and bold in it;
+  columns rank, trader, country, account, equity, gain, profit.
+- The gain in basis points was computed through a float; it is now integer
+  division toward zero (the repository's rule: no float), with the same
+  results for every size in use.

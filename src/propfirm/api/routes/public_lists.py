@@ -51,8 +51,15 @@ def register(app: FastAPI) -> None:
         """The public leaderboard: active funded accounts by gain on the
         starting balance (first name and initial, country); refreshed at
         most once a minute. Traders who opted out are left off."""
-        rows = await _board(deps).rows(deps.clock())
-        return {"rows": [r.view() for r in rows], "refresh_ms": LEADERBOARD_TTL_MS}
+        rows, sizes = await _board(deps).boards(deps.clock())
+        return {
+            "rows": [r.view() for r in rows],
+            # one board per account size, each ranked on its own (D-15.85)
+            "sizes": [
+                {"size_cents": size, "rows": [r.view() for r in board]} for size, board in sizes
+            ],
+            "refresh_ms": LEADERBOARD_TTL_MS,
+        }
 
     @app.get("/me/leaderboard")
     async def my_leaderboard(deps: D, me: Trader) -> dict[str, Any]:

@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from propfirm.customers.leaderboard import display_name, rank
+from propfirm.customers.leaderboard import basis_points, by_size, display_name, rank
 from propfirm.customers.store import AccountRecord
 
 
@@ -53,3 +53,34 @@ def test_basis_points_round_toward_zero_and_ties_go_by_amount() -> None:
     assert [r.gain_basis_points for r in rows] == [0, 0]  # 0.99 bp each, toward zero
     assert [r.name for r in rows] == ["C D.", "A B."]
     assert rows[0].gain_cents == 1_998  # the larger amount first on a tie
+
+
+def test_each_size_has_its_own_board_with_equity() -> None:
+    """D-15.85: one board per account size, ranked on its own, smallest
+    size first; the equity is shown."""
+    entrants = [
+        (account("ACC1"), "Ada Lovelace", "GB"),
+        (account("ACC2", 2_500_000), "Bo Chen", "SG"),
+        (account("ACC3"), "Cy Dee", "US"),
+        (account("ACC4", 5_000_000), "Di Eve", "DE"),  # no live view: no board for 50K
+    ]
+    views = {
+        "ACC1": live(10_500_000),
+        "ACC2": live(2_700_000, 2_500_000),
+        "ACC3": live(10_600_000),
+    }
+    boards = by_size(entrants, views)
+    assert [(size, [(r.rank, r.name, r.equity_cents) for r in rows]) for size, rows in boards] == [
+        (2_500_000, [(1, "Bo C.", 2_700_000)]),
+        (10_000_000, [(1, "Cy D.", 10_600_000), (2, "Ada L.", 10_500_000)]),
+    ]
+    assert rank(entrants, views)[0].view()["equity_cents"] == 2_700_000
+
+
+def test_basis_points_are_integer_and_toward_zero() -> None:
+    assert basis_points(999, 10_000_000) == 0
+    assert basis_points(-999, 10_000_000) == 0
+    assert basis_points(1_000, 10_000_000) == 1
+    assert basis_points(-1_001, 10_000_000) == -1
+    big = 10**20  # no float: exact at any size
+    assert basis_points(big + 1, big * 10_000) == 1

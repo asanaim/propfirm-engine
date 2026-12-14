@@ -79,9 +79,29 @@ describe("the client area pages", () => {
   it("shows the public leaderboard", async () => {
     const rows = [{ rank: 1, name: "Bo C.", country: "SG", product_id: "lite", size_cents: 10_000_000, gain_cents: 812_000, gain_basis_points: 812 }];
     renderWith(<LeaderboardPage />, fakeAuth({ status: "anonymous", session: null }), fakeFetch([["GET", "/leaderboard", 200, { rows }]]));
-    expect(await screen.findByText("Bo C.")).toBeInTheDocument();
-    expect(screen.getByText("+8.12%")).toBeInTheDocument();
-    expect(screen.getByText("Singapore")).toBeInTheDocument();
+    expect(await screen.findByRole("rowheader", { name: "Bo C." })).toBeInTheDocument();
+    expect(screen.getAllByText("+8.12%").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Singapore").length).toBeGreaterThan(0);
+  });
+
+  it("gives each account size its own tab and sets the first three apart (D-15.85)", async () => {
+    const row = (rank: number, name: string, size: number, bp: number) => ({ rank, name, country: "DE", product_id: "lite", size_cents: size, gain_cents: bp * 100, gain_basis_points: bp, equity_cents: size + bp * 100 });
+    const all = [row(1, "Ana B.", 2_500_000, 900), row(2, "Bo C.", 10_000_000, 800), row(3, "Cy D.", 2_500_000, 500), row(4, "Di E.", 10_000_000, 100)];
+    const sizes = [
+      { size_cents: 2_500_000, rows: [row(1, "Ana B.", 2_500_000, 900), row(2, "Cy D.", 2_500_000, 500)] },
+      { size_cents: 10_000_000, rows: [row(1, "Bo C.", 10_000_000, 800), row(2, "Di E.", 10_000_000, 100)] },
+    ];
+    renderWith(<LeaderboardPage />, fakeAuth({ status: "anonymous", session: null }), fakeFetch([["GET", "/leaderboard", 200, { rows: all, sizes }]]));
+    const user = userEvent.setup();
+    const podium = await screen.findByRole("list", { name: "Top three" });
+    expect(within(podium).getAllByRole("listitem").map((li) => li.querySelector("strong")?.textContent)).toEqual(["Ana B.", "Bo C.", "Cy D."]);
+    expect(screen.getByRole("radio", { name: "All sizes" })).toBeChecked();
+    expect(screen.getByRole("columnheader", { name: "Equity" })).toBeInTheDocument();
+    expect(screen.getByRole("rowheader", { name: "Di E." }).closest("tr")).toHaveTextContent("$100,100.00");
+    await user.click(screen.getByRole("radio", { name: "$100K" }));
+    const table = screen.getByRole("table", { name: "Leaderboard" });
+    expect(within(table).getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["Bo C.", "Di E."]);
+    expect(within(table).getAllByRole("row")[1]).toHaveTextContent(/^1Bo C\./);
   });
 });
 

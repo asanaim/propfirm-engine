@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApi, useMe } from "../api/ApiProvider";
 import { ApiError } from "../api/client";
-import type { LeaderboardRow, Me, Order, Referrals } from "../api/types";
+import type { LeaderboardRow, LeaderboardSize, Me, Order, Referrals } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { formatCents, formatDate, formatSize } from "../lib/money";
@@ -926,16 +926,20 @@ export function InvoicePage({ ord }: { ord: string }) {
 
 // --- leaderboard ------------------------------------------------------------------
 
+/** The public leaderboard (D-15.85, as FTMO's): all sizes together or one
+tab per account size, each ranked on its own; the first three set apart
+above the table. */
 export function LeaderboardPage() {
   const t = useT();
   const api = useApi();
-  const [rows, setRows] = useState<LeaderboardRow[] | null>(null);
+  const [board, setBoard] = useState<{ rows: LeaderboardRow[]; sizes?: LeaderboardSize[] } | null>(null);
   const [error, setError] = useState(false);
+  const [size, setSize] = useState<number | null>(null); // null: all sizes
   useEffect(() => {
     let live = true;
-    api.get<{ rows: LeaderboardRow[] }>("/leaderboard").then(
+    api.get<{ rows: LeaderboardRow[]; sizes?: LeaderboardSize[] }>("/leaderboard").then(
       (r) => {
-        if (live) setRows(r.rows);
+        if (live) setBoard(r);
       },
       () => {
         if (live) setError(true);
@@ -945,6 +949,9 @@ export function LeaderboardPage() {
       live = false;
     };
   }, [api]);
+  const sizes = board?.sizes ?? [];
+  const rows = board === null ? null : size === null ? board.rows : (sizes.find((s) => s.size_cents === size)?.rows ?? []);
+  const podium = (rows ?? []).filter((r) => r.rank <= 3);
   return (
     <div className="page">
       <h1>{t("Leaderboard")}</h1>
@@ -953,10 +960,43 @@ export function LeaderboardPage() {
       </p>
       {error ? <Notice tone="error">{t("The leaderboard could not be loaded.")}</Notice> : null}
       {rows === null && !error ? <Loading /> : null}
+      {sizes.length > 0 ? (
+        <fieldset className="segmented">
+          <legend className="visually-hidden">{t("Account size")}</legend>
+          {[null, ...sizes.map((s) => s.size_cents)].map((value) => (
+            <label key={value ?? "all"} className="segment">
+              <input
+                type="radio"
+                name="leaderboard-size"
+                checked={size === value}
+                onChange={() => {
+                  setSize(value);
+                }}
+              />
+              <span>{value === null ? t("All sizes") : formatSize(value)}</span>
+            </label>
+          ))}
+        </fieldset>
+      ) : null}
       {rows !== null && rows.length === 0 ? (
         <Card>
           <p>{t("No funded traders on the board yet.")}</p>
         </Card>
+      ) : null}
+      {podium.length > 0 ? (
+        <ol className="podium" aria-label={t("Top three")}>
+          {podium.map((r) => (
+            <li key={r.rank} className={`podium-${String(r.rank)}`}>
+              <span className="podium-rank">{r.rank}</span>
+              <strong>{r.name}</strong>
+              <span className="muted">
+                {countryName(r.country)} · {productName(r.product_id)} {formatSize(r.size_cents)}
+              </span>
+              <span className={r.gain_basis_points >= 0 ? "gain-up" : "gain-down"}>{gainText(r.gain_basis_points)}</span>
+              <span>{formatCents(r.gain_cents)}</span>
+            </li>
+          ))}
+        </ol>
       ) : null}
       {rows !== null && rows.length > 0 ? (
         <div className="table-wrap">
@@ -968,19 +1008,21 @@ export function LeaderboardPage() {
                 <th scope="col">{t("Trader")}</th>
                 <th scope="col">{t("Country")}</th>
                 <th scope="col">{t("Account")}</th>
+                <th scope="col">{t("Equity")}</th>
                 <th scope="col">{t("Gain")}</th>
                 <th scope="col">{t("Profit")}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.rank}>
+                <tr key={r.rank} className={r.rank <= 3 ? "top-three" : undefined}>
                   <td>{r.rank}</td>
                   <th scope="row">{r.name}</th>
                   <td>{countryName(r.country)}</td>
                   <td>
                     {productName(r.product_id)} {formatSize(r.size_cents)}
                   </td>
+                  <td>{r.equity_cents === undefined ? "—" : formatCents(r.equity_cents)}</td>
                   <td className={r.gain_basis_points >= 0 ? "gain-up" : "gain-down"}>{gainText(r.gain_basis_points)}</td>
                   <td>{formatCents(r.gain_cents)}</td>
                 </tr>
