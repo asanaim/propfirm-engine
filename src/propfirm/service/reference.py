@@ -47,6 +47,7 @@ from propfirm.market.oanda import (
 from propfirm.market.router import Candidate, encode_candidate, mid_points
 from propfirm.market.symbols import SYMBOLS
 from propfirm.service.feeder import now_ms
+from propfirm.service.metrics import start as start_metrics
 from propfirm.service.router import CANDIDATES_MAXLEN, candidates_key
 
 log = logging.getLogger("propfirm.reference")
@@ -241,6 +242,7 @@ async def main() -> None:
     if unknown:
         raise SystemExit(f"no OANDA instrument for: {unknown}")
     base = os.environ.get("OANDA_STREAM", PRACTICE_STREAM)
+    start_metrics("reference")
     client = avalkey.Valkey.from_url(os.environ["VALKEY_URL"])
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

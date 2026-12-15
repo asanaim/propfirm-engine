@@ -82,6 +82,8 @@ if [[ ! -f .env.prod ]]; then
     echo "# SMTP_PASSWORD="
     echo "# MAIL_FROM="
     echo "# NEWS_ALERT_EMAILS="
+    echo "# monitoring alerts (D-15.96), comma-separated; sent through the SMTP above"
+    echo "# ALERT_EMAILS="
     echo "# DIDIT_API_KEY="
     echo "# DIDIT_WORKFLOW_ID="
     echo "# DIDIT_WEBHOOK_SECRET="
@@ -91,6 +93,12 @@ else
   sed -i "s/^PIPRIDGE_REVISION=.*/PIPRIDGE_REVISION=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)/" .env.prod
   echo "kept .env.prod"
 fi
+# added by later versions: a server installed before keeps its file and
+# gains the new secret
+grep -q '^GRAFANA_ADMIN_PASSWORD=' .env.prod || echo "GRAFANA_ADMIN_PASSWORD=$(word)" >> .env.prod
+# the backup's time for monitoring (deploy/backup.sh); made here so the
+# container does not create it as root
+mkdir -p backups/metrics && chmod 755 backups/metrics
 compose=(docker compose --env-file .env.prod -f compose.yaml -f compose.live.yaml -f compose.prod.yaml)
 # PIPRIDGE_COMPOSE_EXTRA: one more compose file, last (this host's own
 # changes; the rehearsal's build settings)
@@ -142,7 +150,8 @@ case "$office" in
 esac
 running=$("${compose[@]}" --profile platform ps --status running --format '{{.Service}}' | sort -u | tr '\n' ' ')
 echo "running: $running"
-for s in postgres valkey keycloak api engine projector scheduler router twelvedata auditor portal backoffice edge; do
+for s in postgres valkey keycloak api engine projector scheduler router twelvedata auditor portal backoffice edge \
+  prometheus alertmanager node-exporter grafana; do
   [[ " $running " == *" $s "* ]] || { echo "FAIL  $s is not running"; ok=0; }
 done
 
@@ -151,6 +160,8 @@ if [[ $ok == 1 ]]; then
   echo "Site:    https://$SITE_DOMAIN"
   echo "Office:  https://$OFFICE_DOMAIN"
   echo "Sign-in: https://$AUTH_DOMAIN"
+  echo "Monitoring: ssh -L 3000:localhost:3000 <server>, then http://localhost:3000"
+  echo "  (admin, GRAFANA_ADMIN_PASSWORD in .env.prod); alerts to ALERT_EMAILS"
   echo "Next: create the two owners' logins (deploy/README.md, \"First owners\")."
 else
   fail "a check failed: '${compose[*]} logs <service>' shows why"

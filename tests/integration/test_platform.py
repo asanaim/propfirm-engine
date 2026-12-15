@@ -30,6 +30,7 @@ from propfirm.service.engine import run
 from propfirm.service.feeder import now_ms
 from propfirm.service.gateway import Gateway
 from propfirm.service.live import LiveReader
+from propfirm.service.metrics import sample
 from propfirm.service.projector import HistoryReader, Projector
 from propfirm.service.setup import setup_from_policy
 from propfirm.settings.store import SettingsStore
@@ -100,10 +101,15 @@ def test_trade_through_the_api_and_restart(
         api = httpx.AsyncClient(transport=transport, base_url="http://api", headers=bearer("u"))
         try:
             t0 = now_ms()
+            kind = {"kind": "PriceUpdate"}
+            decided = sample("propfirm_engine_inputs_total", kind) or 0
             async with engine(config):
                 await writer.publish(OpenAccount("A", "lite-s1-v3", 10_000_000, t0))
                 await writer.publish(PriceUpdate("EUR/USD", 1, t0, t0, 110_000))
                 await eventually(lambda: live.account("A"))
+                # the engine's metrics (D-15.96): timed from the stream id
+                assert sample("propfirm_engine_inputs_total", kind) == decided + 1
+                assert sample("propfirm_engine_decision_seconds_count", kind)
                 order = {"symbol": "EUR/USD", "side": "buy", "type": "market", "volume": 100}
                 opened = (await api.post("/accounts/A/orders", json=order)).json()
                 assert opened["status"] == "done", opened

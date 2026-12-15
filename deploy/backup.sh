@@ -46,4 +46,9 @@ du -sh "$dir"
 # backups/<UTC time> folders older than 30 days (names checked: nothing else)
 find backups -mindepth 1 -maxdepth 1 -type d -name '20[0-9][0-9][01][0-9][0-3][0-9]T*Z' \
   -mtime +30 -print -exec rm -r -- {} +
+# for monitoring (D-15.96): the time of this backup, read by node-exporter
+# (alert BackupMissing after 26 hours); written whole, then renamed
+mkdir -p backups/metrics && chmod 755 backups/metrics
+printf 'pipridge_backup_last_success_timestamp_seconds %s\n' "$(date +%s)" > backups/metrics/.backup.tmp
+chmod 644 backups/metrics/.backup.tmp && mv backups/metrics/.backup.tmp backups/metrics/backup.prom
 echo "backup: $dir (copy it off this server)"

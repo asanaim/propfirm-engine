@@ -1,0 +1,142 @@
+# Alerts (D-15.96). critical: traders are or may be affected now; warning:
+# look today. Thresholds are the firm's defaults; change them here.
+groups:
+  - name: pipridge-services
+    rules:
+      - alert: EngineDown
+        expr: up{job="engine"} == 0 or absent(up{job="engine"})
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: The engine is not answering; no order, price or breach is decided.
+          runbook: docs/runbooks.md, section 1
+      - alert: ApiDown
+        expr: up{job="api"} == 0 or absent(up{job="api"})
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: The API is not answering; the portal and the Office are down.
+          runbook: docs/runbooks.md, section 1
+      - alert: PriceConnectorDown
+        expr: up{job="twelvedata"} == 0 or absent(up{job="twelvedata"})
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: The Twelve Data connector is not answering; no new prices.
+          runbook: docs/runbooks.md, section 2
+      - alert: ServiceDown
+        expr: up{job=~"projector|scheduler|auditor|router|reference|node|alertmanager"} == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.job }} is not answering."
+          runbook: deploy/README.md, section 9 (dc logs -f <service>)
+      - alert: ErrorsLogged
+        expr: sum by (process) (increase(propfirm_log_errors_total[10m])) > 10
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.process }} logged {{ $value | humanize }} errors in 10 minutes."
+          runbook: deploy/README.md, section 9 (dc logs <service>)
+
+  - name: pipridge-trading
+    rules:
+      - alert: EngineStalled
+        expr: >
+          (time() - propfirm_engine_last_commit_timestamp_seconds > 120)
+          and on () (count(propfirm_engine_price_age_seconds) > 0)
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: Markets are open and the engine has journaled nothing for over 2 minutes.
+          runbook: docs/runbooks.md, sections 1 and 2
+      - alert: DecisionsSlow
+        expr: >
+          histogram_quantile(0.99,
+            sum by (le) (rate(propfirm_engine_decision_seconds_bucket{kind="PriceUpdate"}[5m])))
+          > 0.25
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "99th percentile price-to-decision time {{ $value | humanizeDuration }} (alert above 250 ms)."
+          runbook: deploy/README.md, section 11
+      - alert: PriceStale
+        expr: propfirm_engine_price_age_seconds > 120
+        for: 3m
+        labels: {severity: critical}
+        annotations:
+          summary: "No {{ $labels.symbol }} price for {{ $value | humanizeDuration }} inside its trading hours."
+          runbook: docs/runbooks.md, section 2
+      - alert: SymbolsFrozen
+        expr: propfirm_engine_frozen_symbols > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value }} open symbols frozen by a price guard."
+          runbook: docs/runbooks.md, section 2
+
+  - name: pipridge-api
+    rules:
+      - alert: ApiErrors
+        expr: >
+          (sum(rate(propfirm_api_requests_total{status="5xx"}[5m]))
+            / sum(rate(propfirm_api_requests_total[5m])) > 0.02)
+          and on () (sum(rate(propfirm_api_requests_total[5m])) > 0.1)
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of API requests fail (5xx)."
+          runbook: deploy/README.md, section 9 (dc logs api)
+      - alert: ApiSlow
+        expr: >
+          histogram_quantile(0.95, sum by (le) (rate(propfirm_api_request_seconds_bucket[5m]))) > 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "95th percentile API answer time {{ $value | humanizeDuration }}."
+      - alert: LifecycleStopped
+        expr: time() - propfirm_api_round_timestamp_seconds{round="lifecycle"} > 60
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: The API's lifecycle loop has stopped; passes, payouts and notifications wait.
+          runbook: deploy/README.md, section 9 (dc restart api)
+      - alert: BackgroundLoopStopped
+        expr: time() - propfirm_api_round_timestamp_seconds{round!="lifecycle"} > 600
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "The API's {{ $labels.round }} loop has not run for 10 minutes."
+
+  - name: pipridge-host
+    rules:
+      - alert: DiskLow
+        expr: >
+          node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}
+            / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} < 0.15
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the disk is free."
+      - alert: DiskCritical
+        expr: >
+          node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}
+            / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"} < 0.05
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the disk is free; the database stops when it is full."
+      - alert: MemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of memory is available."
+      - alert: BackupMissing
+        expr: >
+          time() - pipridge_backup_last_success_timestamp_seconds > 26 * 3600
+          or absent(pipridge_backup_last_success_timestamp_seconds)
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: No backup in the last 26 hours, or none yet (deploy/backup.sh in cron).
+          runbook: deploy/README.md, section 6

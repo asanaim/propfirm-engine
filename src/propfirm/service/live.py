@@ -20,8 +20,8 @@ This is a cache, never a record: the journal decides and keeps everything,
 and a restart republishes it. It holds quotes and fill prices, which come
 from licensed prices, so it is flushed with every licensed-data purge.
 
-Limit [DEFAULT]: every account is republished on each publish; fine for
-P2 volumes, to be narrowed to changed accounts before load test 6.
+Each publish writes at most `MAX_ACCOUNTS` account views, those an input
+or price touched first, then a sweep of the rest (D-15.95).
 """
 
 import json

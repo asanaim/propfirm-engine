@@ -29,6 +29,10 @@ starts them).
 | `feeder` | Synthetic prices, development only; never started in production (`compose.live.yaml`) | the Valkey input stream | |
 | `postgres` | PostgreSQL: every schema below | | |
 | `valkey` | Valkey: the engine's input stream, the live state, caches, rate limits | | |
+| `prometheus` | Prometheus (production): scrapes every process's metrics on port 9100 and the host; evaluates the alert rules (`deploy/monitoring/`, D-15.96) | its own volume, 30 days | the processes above, `node-exporter` |
+| `alertmanager` | Sends alerts by email through the platform's SMTP (`ALERT_EMAILS`) | its own volume | `prometheus` |
+| `node-exporter` | The host's disk, memory and CPU; the last backup's time | nothing | the host (read only), `backups/metrics/` |
+| `grafana` | Dashboards for staff, on the server's own address only | its own volume | `prometheus` |
 
 ## 2. Data flow
 
@@ -117,7 +121,7 @@ job (`customers/erasure.py`) in the tables built for it.
 
 | Boundary | Control |
 | --- | --- |
-| Internet to host | Only the edge listens (ports 80 and 443); every other port binding is removed in production (`compose.prod.yaml`). HTTPS with HSTS. |
+| Internet to host | Only the edge listens (ports 80 and 443); every other port binding is removed in production (`compose.prod.yaml`). HTTPS with HSTS. Grafana listens on 127.0.0.1 only (an SSH tunnel); metrics ports stay inside the Compose network. |
 | Internet to the Office | The Office name answers only from the allowed addresses (`OFFICE_ALLOW`); others get 403 at the edge. |
 | Internet to Keycloak | Its administration console is refused at the edge; it is administered on the host. |
 | Browser to API | Every operation but the public ones needs a Keycloak access token, checked by `api` (`api/auth.py`): trader roles for `/me` and an account's owner for its records; staff permissions from the staff directory for `/staff` and `/admin`. Money and setting changes need a second person where the policy says so (`customers/four_eyes.py`, settings proposals). Sensitive steps need a fresh second-factor sign in. |
@@ -130,6 +134,8 @@ job (`customers/erasure.py`) in the tables built for it.
 
 - One host only: no replica, no second site. Backups and restore:
   `deploy/backup.sh`, `deploy/restore.sh`, `docs/runbooks.md`.
-- Monitoring: the processes log to standard output; no metrics service runs.
+- Monitoring from outside the host: Prometheus runs on the host it watches,
+  so a host that is down or cut off sends no alert. An outside check
+  (the outline's Uptime Kuma, on another host) is not set up (D-15.96).
 - The production anchor store and the real payment, payout and identity
   accounts (NOWPayments, Didit) await the operator.

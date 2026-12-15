@@ -28,6 +28,7 @@ from propfirm.journal.anchor import FileAnchorStore
 from propfirm.service._wait import wait_or_stop
 from propfirm.service.config import ConfigError
 from propfirm.service.feeder import now_ms
+from propfirm.service.metrics import start as start_metrics
 from propfirm.service.scheduler import _interval
 
 
@@ -54,6 +55,7 @@ async def _main(verify: bool, stop: asyncio.Event | None = None) -> int:
             note = "" if anchors else " (no anchors configured: internal consistency only)"
             print(f"ok: {status.verified_seq} records, anchored to {status.anchored_seq}{note}")
             return 0
+        start_metrics("auditor")
         sinks = sinks_from(os.environ.get("PROPFIRM_SIEM_SINKS", "stdout"), socket.gethostname())
         auditor = Auditor(
             store, anchors, sinks, now_ms, _interval("PROPFIRM_AUDIT_ANCHOR_MS", 300_000)
