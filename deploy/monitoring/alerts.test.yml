@@ -105,3 +105,14 @@ tests:
             exp_annotations:
               summary: The API's lifecycle loop has stopped; passes, payouts and notifications wait.
               runbook: deploy/README.md, section 9 (dc restart api)
+
+  - name: the watchdog always fires, for the outside heartbeat
+    interval: 1m
+    input_series: []
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels: {severity: none}
+            exp_annotations:
+              summary: Monitoring is working; its absence outside the host is the alert.

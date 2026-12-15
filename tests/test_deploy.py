@@ -82,7 +82,14 @@ def test_every_process_serves_metrics_and_prometheus_scrapes_it(
     assert grafana["GF_AUTH_ANONYMOUS_ENABLED"] == "false"
     assert grafana["GF_USERS_ALLOW_SIGN_UP"] == "false"
     rules = (ROOT / "deploy" / "monitoring" / "alerts.yml").read_text("utf-8")
-    for alert in ("EngineDown", "ApiDown", "PriceStale", "EngineStalled", "BackupMissing"):
+    for alert in (
+        "Watchdog",
+        "EngineDown",
+        "ApiDown",
+        "PriceStale",
+        "EngineStalled",
+        "BackupMissing",
+    ):
         assert f"alert: {alert}" in rules
 
 
@@ -100,6 +107,7 @@ def _alertmanager_config(tmp_path: Path, **env: str) -> str:
 def test_alert_email_uses_the_platforms_smtp_and_quotes_every_value(tmp_path: Path) -> None:
     none = _alertmanager_config(tmp_path)
     assert "email_configs" not in none  # nothing to send with: kept, not sent
+    assert "webhook_configs" not in none
     sent = _alertmanager_config(
         tmp_path,
         SMTP_HOST="smtp.example.test",
@@ -109,11 +117,32 @@ def test_alert_email_uses_the_platforms_smtp_and_quotes_every_value(tmp_path: Pa
         SMTP_PASSWORD="it's: a secret",  # pragma: allowlist secret (a test value)
         MAIL_FROM="ops@example.test",
         ALERT_EMAILS="a@example.test, b@example.test",
+        ACME_EMAIL="owner@example.test",
+        HEARTBEAT_URL="https://hc-ping.com/check-id",
     )
     assert "      - to: 'a@example.test, b@example.test'" in sent
     assert "        smarthost: 'smtp.example.test:465'" in sent
     assert "        require_tls: false" in sent  # 465: TLS from the start
     assert "        auth_password: 'it''s: a secret'" in sent  # pragma: allowlist secret
+    assert "      - url: 'https://hc-ping.com/check-id'" in sent
+
+
+def test_alerts_reach_the_operator_when_no_list_is_set(tmp_path: Path) -> None:
+    """D-15.97: ALERT_EMAILS, else NEWS_ALERT_EMAILS, else ACME_EMAIL."""
+    smtp = {"SMTP_HOST": "smtp.example.test", "MAIL_FROM": "ops@example.test"}
+    owner = _alertmanager_config(tmp_path, **smtp, ACME_EMAIL="owner@example.test")
+    assert "      - to: 'owner@example.test'" in owner
+    news = _alertmanager_config(
+        tmp_path, **smtp, ACME_EMAIL="owner@example.test", NEWS_ALERT_EMAILS="desk@example.test"
+    )
+    assert "      - to: 'desk@example.test'" in news
+
+
+@needs_compose
+def test_alertmanager_gets_the_fallback_and_the_heartbeat(services: dict[str, Any]) -> None:
+    env = services["alertmanager"]["environment"]
+    assert env["ACME_EMAIL"] == SETTINGS["ACME_EMAIL"]
+    assert {"NEWS_ALERT_EMAILS", "HEARTBEAT_URL", "ALERT_EMAILS"} <= set(env)
 
 
 @needs_compose

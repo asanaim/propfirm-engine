@@ -207,13 +207,13 @@ engine and its anchors are not touched; the two engines share the CPU
 while it runs.
 
     dc run --rm --no-deps engine /opt/venv/bin/python -m propfirm.service.loadtest \
-        --accounts 5000 --symbols 30 --updates 600 --bound-ms 50
+        --accounts 5000 --symbols 30 --updates 600
 
 It prints the median, 95th and 99th percentile and the slowest update,
-and how many of its inputs the engine refused (0 expected). With
-`--bound-ms` it exits 1 when the 99th percentile is above the bound. Set
-the bound, record the result in `docs/data-room.md` (item 10), and keep
-the printed line. The figure errs high by up to about a millisecond (the
+and how many of its inputs the engine refused (0 expected). It passes when
+the 99th percentile is 100 ms or less (D-15.97; `--bound-ms` changes it)
+and exits 1 above. Record the result in `docs/data-room.md` (item 10) and
+keep the printed line. The figure errs high by up to about a millisecond (the
 journal is polled every 0.5 ms).
 
 Development sandbox, 14 Dec 2026 (2 vCPU Xeon 2.1 GHz, PostgreSQL and
@@ -230,10 +230,11 @@ Installed with the platform (D-15.96; configuration in
   network; Prometheus keeps them 30 days (2 GB at most) and evaluates the
   alert rules in `deploy/monitoring/alerts.yml`;
 - Alertmanager emails each alert, and again when it clears, to
-  `ALERT_EMAILS` (comma-separated, in `.env.prod`) through the SMTP
-  settings the platform's own email uses; critical alerts repeat every
-  hour, warnings every 4 hours. Without SMTP or `ALERT_EMAILS` nothing is
-  sent: set both, then `deploy/install.sh`;
+  `ALERT_EMAILS` (comma-separated, in `.env.prod`), else
+  `NEWS_ALERT_EMAILS`, else `ACME_EMAIL` (D-15.97), through the SMTP
+  settings the platform's own email uses (Amazon SES); critical alerts
+  repeat every hour, warnings every 4 hours. Without SMTP nothing is
+  sent: set it, then `deploy/install.sh`;
 - Grafana, on this server's own address only:
   `ssh -L 3000:localhost:3000 server`, then `http://localhost:3000`, user
   `admin`, password `GRAFANA_ADMIN_PASSWORD` in `.env.prod`. The
@@ -259,12 +260,37 @@ Alerts (critical: traders are or may be affected now):
 | BackgroundLoopStopped | another API loop idle for 10 minutes | warning |
 | DiskLow, MemoryLow | under 15% of the disk, under 10% of memory | warning |
 | BackupMissing | no backup in 26 hours, or none yet | warning |
+| Watchdog | always; sent only to `HEARTBEAT_URL`, never by email | none |
 
 The thresholds are the firm's defaults: change them in
 `deploy/monitoring/alerts.yml` (CI checks the file and its tests,
 `scripts/check_monitoring.sh`), then `dc restart prometheus`.
 
-Not covered: the host itself down or cut off (nothing on it can send the
-alert). Set up a check from elsewhere on `https://SITE_DOMAIN/api/health`
-(the outline's Uptime Kuma on a second small host, or a paid uptime
-service) to email the same addresses.
+### Checks from outside the host (D-15.97)
+
+Nothing on the host can report the host down or cut off. Two free
+services do, set up once by the operator (about 15 minutes, no card):
+
+1. **Heartbeat, Healthchecks.io** (free plan, 20 checks; the software is
+   open source, so it can be self-hosted later). Create a check: period 5
+   minutes, grace 5 minutes, email to the alert addresses. Put its ping
+   URL in `.env.prod` as `HEARTBEAT_URL=https://hc-ping.com/...`, then
+   `deploy/install.sh`. Alertmanager pings it every minute with the
+   always-firing Watchdog alert; when the host, Prometheus or
+   Alertmanager stops, the pings stop and Healthchecks emails within
+   about 10 minutes.
+2. **Uptime, UptimeRobot** (free plan, 50 monitors, 5-minute checks,
+   commercial use allowed by its terms). Monitors, each emailing the
+   alert addresses:
+   - keyword monitor on `https://SITE_DOMAIN/api/health`, keyword `"ok"`;
+   - HTTP monitor on `https://SITE_DOMAIN/`;
+   - HTTP monitor on `https://AUTH_DOMAIN/realms/propfirm/.well-known/openid-configuration`;
+   - SSL and domain expiry alerts on both names (14 days ahead).
+   The Office is not monitored from outside: it answers only from the
+   allowed addresses (`OFFICE_ALLOW`).
+   Its 30-day and 90-day uptime figures are the evidence run's uptime
+   (data room item 19). Its free public status page may be linked from
+   the site's help pages.
+
+Both are replaceable: Uptime Kuma on a second small host does the same
+for the price of that host.

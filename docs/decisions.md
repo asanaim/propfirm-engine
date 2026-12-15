@@ -3774,3 +3774,39 @@ runbooks' list of what the platform lacks; data room items 12 and 19).
 - The outline's M11 (automatic time extension after an outage the firm
   caused) is not built: the draft terms give no extension (D-15.93,
   following FundedNext). The runbooks say so.
+
+D-15.97, the choices D-15.95 and D-15.96 left to the owner (15 Dec 2026;
+owner: "best decisions which will be sustainable and profitable for the
+firm").
+- Load test pass bound: a 99th percentile of 100 ms from price to decision
+  committed (`propfirm.service.loadtest` default; exit 1 above). The
+  sandbox gave 65.6 ms on 2 vCPU (D-15.95); a production server should do
+  better, so 100 ms is met with margin and still catches a regression of
+  the kind found in D-15.95 (645 ms). The monitoring alert stays at 250
+  ms (D-15.96): a gate before launch is strict, a page in operation is not
+  raised by short bursts.
+- Alert recipients: `ALERT_EMAILS`, else `NEWS_ALERT_EMAILS`, else
+  `ACME_EMAIL` (required at install). With SMTP set, alerts always reach
+  someone. SMTP is Amazon SES, already the confirmed transactional email
+  provider (outline: $0.10 per 1,000 emails); alerts add cents a month.
+- Outside checks, at no cost and no second server:
+  - heartbeat: Healthchecks.io, free plan (20 checks; no commercial
+    restriction on its pricing page; open source, so it can be self-hosted
+    later). Prometheus's always-firing Watchdog alert goes to
+    `HEARTBEAT_URL` every minute; no ping for 5 minutes plus 5 of grace
+    and Healthchecks emails. This reports the host down, cut off, or its
+    monitoring broken, which nothing on the host can.
+  - site checks: UptimeRobot, free plan (50 monitors, 5-minute checks;
+    its terms allow commercial and business use): the site's health
+    keyword, the site, the sign-in service, certificate and domain expiry.
+    Its uptime history is the evidence run's uptime figure (data room
+    item 19).
+  - Rejected: Uptime Kuma on a second host (a server to pay for, patch
+    and watch, for what two free services do); paid paging (PagerDuty,
+    Better Stack paid) before there is a team on call; Better Stack's
+    free plan (marketed for personal projects).
+  - Setup is the operator's, about 15 minutes, no card: two accounts and
+    `HEARTBEAT_URL` in `.env.prod` (`deploy/README.md`, section 12).
+- M11 (automatic time extension after an outage the firm caused) stays
+  not built: the terms give none (D-15.93, FundedNext). Remedy for an
+  outage is the fix or a price reduction, decided case by case.

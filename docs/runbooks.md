@@ -13,12 +13,14 @@ Alerts come by email from Alertmanager (`ALERT_EMAILS`; D-15.96); each
 names the section to follow. Grafana (`deploy/README.md`, section 12)
 shows what the engine, the API, the price feed and the host are doing.
 
-What does not exist yet, so these runbooks do not rely on it: a check
-from outside the host (the outline's Uptime Kuma: a host that is down
-sends no alert), an incident record in the platform (outline M30), an
-automatic time extension for accounts hit by an outage the firm caused
-(outline M11; the draft terms give none, D-15.93), and a tool that
-re-encrypts stored secrets under a new key.
+A host that is down or cut off is reported from outside: Healthchecks.io
+when the heartbeat stops, UptimeRobot when the site stops answering
+(D-15.97; set up in `deploy/README.md`, section 12).
+
+What does not exist yet, so these runbooks do not rely on it: an
+incident record in the platform (outline M30) and a tool that
+re-encrypts stored secrets under a new key. There is no automatic time
+extension after an outage, by decision: the terms give none (D-15.93).
 
 ## 1. Incident
 

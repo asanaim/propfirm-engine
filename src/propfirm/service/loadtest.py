@@ -5,7 +5,7 @@ against its loss limits) committed to the journal in PostgreSQL.
 
     docker compose run --rm --no-deps engine \\
         /opt/venv/bin/python -m propfirm.service.loadtest \\
-        --accounts 5000 --symbols 30 --updates 600 --bound-ms 50
+        --accounts 5000 --symbols 30 --updates 600
 
 It never touches the platform's own data. It starts a second engine process
 on a schema and a stream of its own (`loadtest_<n>`, `loadtest:<n>:inputs`),
@@ -14,6 +14,8 @@ each, then sends price updates one at a time and times each from the moment
 it is written to the stream to the moment its journal row can be read. At
 the end it stops that engine and drops its schema, stream and live keys
 (`--keep` leaves them for inspection).
+
+The pass bound is a 99th percentile of 100 ms (D-15.97): exit 1 above it.
 
 Only symbols whose market is open now are used, so run it during the forex
 week to cover 30 symbols. The figure includes one database read after the
@@ -51,6 +53,7 @@ POLL_S = 0.0005  # journal poll while waiting for one input
 WAIT_S = 30.0  # longest wait for one input before the run is called failed
 BALANCE_CENTS = 10_000_000  # $100,000 per account
 START_UNITS = 2  # first price: 2.0 in the quote currency, so positions stay small
+BOUND_MS = 100.0  # the pass bound for the 99th percentile (D-15.97)
 CHUNK = 600  # inputs sent between fresh prices while the accounts are set up
 
 
@@ -199,7 +202,9 @@ async def run(argv: Sequence[str], env: dict[str, str]) -> int:
     args.add_argument("--accounts", type=int, default=5000)
     args.add_argument("--symbols", type=int, default=30)
     args.add_argument("--updates", type=int, default=600)
-    args.add_argument("--bound-ms", type=float, default=None, help="p99 bound; above it, exit 1")
+    args.add_argument(
+        "--bound-ms", type=float, default=BOUND_MS, help="p99 bound; above it, exit 1"
+    )
     args.add_argument("--keep", action="store_true", help="leave the test schema and stream")
     opts = args.parse_args(argv)
     config = ServiceConfig.from_env(env)
@@ -265,8 +270,6 @@ async def run(argv: Sequence[str], env: dict[str, str]) -> int:
         await pool.close()
         await client.aclose()
     print(result.report())
-    if opts.bound_ms is None:
-        return 0
     p99 = result.percentile(0.99)
     verdict = "within" if p99 <= opts.bound_ms else "above"
     print(f"p99 {p99:.2f} ms is {verdict} the bound of {opts.bound_ms:.2f} ms")
