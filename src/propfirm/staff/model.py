@@ -90,6 +90,10 @@ PERMISSIONS: dict[str, Permission] = {
         _P("appeal.breach", Tier.LEAD, "risk", False, "decide a breach dispute's appeal"),
         _P("appeal.payout", Tier.LEAD, "payouts", False, "decide a payout dispute's appeal"),
         _P("news.desk", Tier.ASSOCIATE, "risk", False, "add restricted news windows"),
+        # incidents (outline M30, D-15.102): anyone on staff opens one and
+        # adds to it; a team lead or above closes it after its review
+        _P("incident.work", Tier.ASSOCIATE, None, False, "open incidents and add to them"),
+        _P("incident.close", Tier.LEAD, None, False, "close an incident after its review"),
         _P("news.cancel", Tier.ADMIN, None, True, "cancel a news window"),
         _P("settings.view", Tier.ADMIN, None, False, "read admin settings and their history"),
         _P("settings.change", Tier.ADMIN, None, True, "change business settings"),

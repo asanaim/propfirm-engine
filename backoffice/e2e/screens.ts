@@ -52,6 +52,7 @@ export const PAGES = [
   "marketing",
   "extensions",
   "erasures",
+  "incidents",
   "profile",
   "policies",
   "site",

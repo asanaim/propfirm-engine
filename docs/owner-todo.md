@@ -63,8 +63,7 @@ wants his own name at first, no company); each must be transferable
 | --- | --- | --- |
 | E1 | Evidence run (stage 3): pass rates, detector results, latency, uptime; the pass rate then goes into the risk disclosure (`{PASS_RATE}`) | data room 19 |
 
-## 6. Code (the developer, in this order)
+## 6. Code
 
-| # | What | Why |
-| --- | --- | --- |
-| D1 | Incident record in the platform (outline M30) | runbooks keep incidents by hand today |
+None left from the review of 15 Dec 2026. New work comes from the items
+above (the feed trial, the evidence run, the penetration test's findings).

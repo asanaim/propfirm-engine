@@ -1003,6 +1003,36 @@
     "title": "ImpactBody",
     "type": "object"
    },
+   "IncidentEventBody": {
+    "additionalProperties": false,
+    "properties": {
+     "kind": {
+      "enum": [
+       "note",
+       "status",
+       "severity",
+       "commander",
+       "account",
+       "action",
+       "action_done",
+       "review"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "value": {
+      "additionalProperties": true,
+      "title": "Value",
+      "type": "object"
+     }
+    },
+    "required": [
+     "kind",
+     "value"
+    ],
+    "title": "IncidentEventBody",
+    "type": "object"
+   },
    "LandingBody": {
     "additionalProperties": false,
     "description": "The visit that led to an order, as the portal saw it (D-15.52). Any\ntext is accepted and cleaned; a value that is not a short tag or host\nname is dropped, so a bad link never stops a purchase.",
@@ -1694,6 +1724,47 @@
      "reason"
     ],
     "title": "OfferingBody",
+    "type": "object"
+   },
+   "OpenIncidentBody": {
+    "additionalProperties": false,
+    "properties": {
+     "class": {
+      "pattern": "^(outage|price|rules|market|payments|data_breach|ddos|vendor|regulatory|key_person|other)$",
+      "title": "Class",
+      "type": "string"
+     },
+     "severity": {
+      "pattern": "^(sev1|sev2|sev3)$",
+      "title": "Severity",
+      "type": "string"
+     },
+     "started_at": {
+      "exclusiveMinimum": 0.0,
+      "title": "Started At",
+      "type": "integer"
+     },
+     "text": {
+      "maxLength": 2000,
+      "minLength": 3,
+      "title": "Text",
+      "type": "string"
+     },
+     "title": {
+      "maxLength": 200,
+      "minLength": 3,
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "class",
+     "severity",
+     "title",
+     "started_at",
+     "text"
+    ],
+    "title": "OpenIncidentBody",
     "type": "object"
    },
    "OrderBody": {
@@ -15674,6 +15745,253 @@
      }
     },
     "summary": "Revoke Grant"
+   }
+  },
+  "/staff/incidents": {
+   "get": {
+    "description": "The latest incidents first, with their state (no timeline).",
+    "operationId": "list_incidents_staff_incidents_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "open",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Open",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "title": "Response List Incidents Staff Incidents Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "List Incidents"
+   },
+   "post": {
+    "description": "Open an incident: class, severity, what is known. The opener is\nits first commander until another is named.",
+    "operationId": "open_incident_staff_incidents_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OpenIncidentBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Open Incident Staff Incidents Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Open Incident"
+   }
+  },
+  "/staff/incidents/{ref}": {
+   "get": {
+    "description": "One incident, its state and its whole timeline.",
+    "operationId": "incident_staff_incidents__ref__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "ref",
+      "required": true,
+      "schema": {
+       "pattern": "^INC[0-9]{8}$",
+       "title": "Ref",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Incident Staff Incidents  Ref  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Incident"
+   }
+  },
+  "/staff/incidents/{ref}/events": {
+   "post": {
+    "description": "Add to the record: a note, a status (forward only), a new severity\nor commander, an affected account, a corrective action or its\ncompletion, the review. Closing needs `incident.close`, the review\nand every corrective action done.",
+    "operationId": "incident_event_staff_incidents__ref__events_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "ref",
+      "required": true,
+      "schema": {
+       "pattern": "^INC[0-9]{8}$",
+       "title": "Ref",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IncidentEventBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Incident Event Staff Incidents  Ref  Events Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Incident Event"
    }
   },
   "/staff/liabilities": {

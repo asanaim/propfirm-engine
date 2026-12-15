@@ -39,6 +39,7 @@ from propfirm.customers.erasure import Erasures
 from propfirm.customers.exposure import Exposure
 from propfirm.customers.funding import Onboarding
 from propfirm.customers.inbox import Inbox
+from propfirm.customers.incidents import Incidents
 from propfirm.customers.kyc import KycProvider, SandboxKyc
 from propfirm.customers.liability import Liabilities
 from propfirm.customers.lifecycle import Lifecycle
@@ -436,6 +437,7 @@ async def platform(
         partners=partners,
         captcha=fake_captcha,
         erasures=erasures,
+        incidents=Incidents(pool, config.customer_schema),
         claims=claims,
         proof=Proof(pool, config.customer_schema),
         transparency=Transparency(pool, config.customer_schema),
@@ -779,7 +781,7 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == list(range(1, 59))
+            assert await migrate(conn, schema) == list(range(1, 60))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

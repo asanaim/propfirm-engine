@@ -65,6 +65,8 @@ need two admins or one owner.
 | `appeal.breach` | T3 | risk | no | decide a breach dispute's appeal |
 | `appeal.payout` | T3 | payouts | no | decide a payout dispute's appeal |
 | `news.desk` | T1 | risk | no | add restricted news windows |
+| `incident.work` | T1 | any | no | open incidents and add to them |
+| `incident.close` | T3 | any | no | close an incident after its review |
 | `news.cancel` | T4 | | yes | cancel a news window |
 | `settings.view` | T4 | | no | read settings and their history |
 | `settings.change` | T4 | | yes | propose and approve business settings |
@@ -132,6 +134,7 @@ granted.
 | Page | Who sees | What it is for |
 | --- | --- | --- |
 | News desk | news.desk | Sources the news collector cannot read and what to do, a form to add a missed release, the month's releases as a calendar, the desk's latest actions (an admin cancels an event) |
+| Incidents | incident.work (closing: incident.close, team lead or above) | Open an incident (class, severity, what is known), then its timeline: notes, status open, contained, resolved, closed (forward only), commander, accounts affected, corrective actions and their completion, the review. It closes only after the review and every action; nothing is edited or deleted (D-15.102) |
 | Price feeds | news.desk | The main and backup price providers, each symbol's active provider, failovers and halts. Changing providers is a proposal a second admin or owner approves (`docs/runbooks.md`, section 2) |
 | Identity clusters | staff.view | Customers who are, or act as, one person; a cluster counts as one trader for the reserve's largest claim |
 | Trader classes | staff.view | The daily classes of funded accounts; a class set by a person stands until a newer fact. C and D: every payout reviewed, no scaling, no Instant purchase |
