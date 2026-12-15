@@ -3894,3 +3894,24 @@ D1).
   covers it). The application key should lack delete; the code does not
   depend on that.
 - Owner: the bucket and key (O16).
+D-15.101, rotating the secrets key without entering every secret again
+(15 Dec 2026; `docs/owner-todo.md` D1; runbook "Secrets and keys").
+- The vault holds the current key (seals and opens) and, during a
+  rotation only, the previous one (`PROPFIRM_SECRETS_KEY_OLD`: opens,
+  never seals). Every secret keeps working throughout: no quiet hour, no
+  provider secret entered again.
+- `python -m propfirm.settings.rekey --by <name> --reason <why>`
+  (`--dry-run` first) opens each secret in force that is not yet under
+  the current key, seals it again with a fresh nonce, and records it as a
+  new setting change in force at once, in the operator's name, reason
+  prefixed "secrets key rotation:". Records stay append-only; the old
+  sealed values remain in the history, unreadable once the old key is
+  removed. A second run does nothing.
+- No second approval: the value does not change (AC02 covers changes of
+  value), and the tool runs only with server access and both keys. The
+  setting history shows who ran it and when.
+- A secret neither key opens is reported, left untouched, and the run
+  exits 1: that secret is entered again in the Office.
+- Industry practice (envelope-free symmetric rotation with a decrypt-only
+  previous key, as in Rails' and Django's key rotation); no KMS, no new
+  dependency or cost.

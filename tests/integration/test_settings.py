@@ -398,3 +398,51 @@ def test_language_settings_are_stored(database_url: str, pg_schema: str) -> None
             await pool.close()
 
     asyncio.run(go())
+
+
+def test_rekey_seals_every_secret_again_under_the_new_key(
+    database_url: str, pg_schema: str
+) -> None:
+    """D-15.101: each secret in force recorded again under the new key, in
+    the operator's name; one already under it is left; one neither key
+    opens is reported, never touched; a second run does nothing."""
+    import os
+
+    from propfirm.settings.methods import Vault, secrets_in_force
+    from propfirm.settings.rekey import REASON_PREFIX, rekey
+
+    old, new, lost = bytes(32), bytes(range(32)), bytes(range(1, 33))
+
+    async def go() -> None:
+        pool = await asyncpg.create_pool(database_url)
+        try:
+            store = await SettingsStore.open(pool, pg_schema)
+            for owner, name, key in (
+                ("nowpayments", "api_key", old),
+                ("nowpayments", "ipn_secret", old),
+                ("ext-push", "private_key", new),
+                ("ext-captcha", "secret", lost),
+            ):
+                sealed = Vault(key).seal(owner, name, f"{owner}-{name}", os.urandom(12))
+                await store.record(sealed, "owner-1", None, "entered", 1, applied=True)
+            vault = Vault(new, (old,))
+            dry = await rekey(store, vault, "Ops Person", "test", 2, dry_run=True)
+            assert dry[0] == ["nowpayments/api_key", "nowpayments/ipn_secret"]
+            done, current, unreadable = await rekey(store, vault, "Ops Person", "test", 2)
+            assert done == ["nowpayments/api_key", "nowpayments/ipn_secret"]
+            assert current == ["ext-push/private_key"]
+            assert unreadable == ["ext-captcha/secret"]
+            changes = sorted(await store.applied_changes(), key=lambda c: c.id)
+            secrets = secrets_in_force(c.setting for c in changes)
+            only_new = Vault(new)
+            for owner, name in (("nowpayments", "api_key"), ("nowpayments", "ipn_secret")):
+                assert only_new.open(secrets[(owner, name)]) == f"{owner}-{name}"
+            history = await store.history()
+            assert history[0].change.author == "Ops Person"
+            assert history[0].change.reason == REASON_PREFIX + "test"
+            again = await rekey(store, vault, "Ops Person", "test", 3)
+            assert again[0] == [] and len(again[1]) == 3
+        finally:
+            await pool.close()
+
+    asyncio.run(go())

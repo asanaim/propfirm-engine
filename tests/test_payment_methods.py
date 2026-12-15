@@ -168,3 +168,37 @@ def test_once_methods_are_attached_a_purchase_names_an_enabled_one() -> None:
     over = api("POST", "/orders", {**order, "method": "card"}, **trader)
     assert (over.status_code, over.json()["detail"]["code"]) == (422, "method_limits")
     assert Tier.OWNER  # the approver of every method change
+
+
+def test_a_rotated_key_still_opens_what_the_old_one_sealed() -> None:
+    """D-15.101: the old key opens, never seals; the new one does both."""
+    old, new = KEY, bytes(range(1, 33))
+    before = Vault(old).seal("card", "api_key", "sk_live_123", os.urandom(12))
+    rotating = Vault(new, (old,))
+    assert rotating.open(before) == "sk_live_123"
+    assert not rotating.under_current(before)
+    after = rotating.seal("card", "api_key", "sk_live_123", os.urandom(12))
+    assert rotating.under_current(after) and Vault(new).open(after) == "sk_live_123"
+    with pytest.raises(InvalidTag):
+        Vault(old).open(after)
+    with pytest.raises(InvalidTag):
+        Vault(new).open(before)  # the old key removed: what it sealed is gone
+    env = {
+        "PROPFIRM_SECRETS_KEY": base64.b64encode(new).decode(),
+        "PROPFIRM_SECRETS_KEY_OLD": base64.b64encode(old).decode(),
+    }
+    assert Vault.from_env(env).open(before) == "sk_live_123"
+    with pytest.raises(ValueError, match="current one"):
+        Vault(new, (new,))
+
+
+def test_the_rekey_command_refuses_without_a_name_or_a_database(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import asyncio
+
+    from propfirm.settings.rekey import _main
+
+    assert asyncio.run(_main(["--by", " ", "--reason", "x"])) == 2
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    assert asyncio.run(_main(["--by", "Ops", "--reason", "x"])) == 2
