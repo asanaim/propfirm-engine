@@ -8,6 +8,7 @@ export function screensFor(permissions: readonly string[]): Set<string> {
   }
   if (has("staff.view")) out.add("tickets"); // support tickets (AC21): never masked, so not apprentices
   if (has("news.desk")) out.add("news");
+  if (has("incident.work")) out.add("incidents"); // incident records (M30, D-15.102)
   if (has("staff.directory")) for (const s of ["members", "grants", "cutoffs"]) out.add(s);
   if (has("settings.view")) for (const s of ["proposals", "changes", "anomalies", "audit", "settings"]) out.add(s);
   if (has("settings.change")) out.add("policies"); // owners propose; the API checks the tier

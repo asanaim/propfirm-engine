@@ -42,6 +42,7 @@ const NewsletterPage = lazyPage(() => import("./Newsletter"), "NewsletterPage");
 const MarketingPage = lazyPage(() => import("./Marketing"), "MarketingPage");
 const ExtensionsPage = lazyPage(() => import("./Extensions"), "ExtensionsPage");
 const ErasuresPage = lazyPage(() => import("./Erasures"), "ErasuresPage");
+const IncidentsPage = lazyPage(() => import("./Incidents"), "IncidentsPage");
 const TicketsPage = lazyPage(() => import("./Tickets"), "TicketsPage");
 const AccountsPage = lazyPage(() => import("./Accounts"), "AccountsPage");
 const ScalingPage = lazyPage(() => import("./Scaling"), "ScalingPage");
@@ -116,6 +117,7 @@ export function App({ api, manager }: { api: Api; manager: UserManager }) {
                 {screens.has("anomalies") ? <Route path="/anomalies" element={<AnomalyReport />} /> : null}
                 {screens.has("audit") ? <Route path="/audit" element={<AuditTrail />} /> : null}
                 {screens.has("news") ? <Route path="/news" element={<NewsDesk />} /> : null}
+                {screens.has("incidents") ? <Route path="/incidents" element={<IncidentsPage />} /> : null}
                 {screens.has("news") ? <Route path="/price-feeds" element={<PriceFeedsPage />} /> : null}
                 {screens.has("cases") ? <Route path="/corrections" element={<CorrectionsPage />} /> : null}
                 {screens.has("cases") ? <Route path="/clusters" element={<ClustersPage />} /> : null}

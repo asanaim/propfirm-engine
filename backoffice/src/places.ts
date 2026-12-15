@@ -57,6 +57,7 @@ export const PLACES: readonly Place[] = [
   { group: "finance", screen: "payouts", label: "Payouts", path: "/payouts", icon: "payouts", keywords: "withdrawals transactions money paid" },
   { group: "finance", screen: "transactions", label: "Transactions and emails", path: "/transactions", icon: "transactions", keywords: "transaction log purchases payouts money export csv email log reports" },
   { group: "finance", screen: "methods", label: "Payment methods", path: "/payment-methods", icon: "methods", keywords: "gateways deposits withdrawal methods charges" },
+  { group: "risk", screen: "incidents", label: "Incidents", path: "/incidents", icon: "incidents", keywords: "incident outage commander timeline review root cause corrective action m30" },
   { group: "risk", screen: "news", label: "News desk", path: "/news", icon: "news", keywords: "calendar economic events impact" },
   { group: "risk", screen: "news", label: "Price feeds", path: "/price-feeds", icon: "feeds", keywords: "price feed provider backup failover halt divergence twelve data oanda quotes" },
   { group: "risk", screen: "cases", label: "Identity clusters", path: "/clusters", icon: "clusters", keywords: "cluster linked multi accounting same person wallet identity copy trading" },

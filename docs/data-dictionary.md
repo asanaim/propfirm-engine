@@ -11,7 +11,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | --- | --- | --- |
 | `engine` | 7 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
-| `customers` | 97 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
+| `customers` | 99 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
@@ -906,6 +906,51 @@ Constraints:
 - check: `CHECK ((side = ANY (ARRAY['buy'::text, 'sell'::text])))`
 
 Triggers: `exposure_moves_append_only`, `exposure_moves_no_truncate`.
+
+### `customers.incident_events`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `incident` | bigint | no |  |
+| `kind` | text | no |  |
+| `value` | jsonb | no |  |
+| `author` | text | no |  |
+| `at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- foreign key: `FOREIGN KEY (incident) REFERENCES customers.incidents(id)`
+- check: `CHECK ((kind = ANY (ARRAY['note'::text, 'status'::text, 'severity'::text, 'commander'::text, 'account'::text, 'action'::text, 'action_done'::text, 'review'::text])))`
+
+Indexes:
+
+- `INDEX ON customers.incident_events USING btree (incident, id)`
+
+Triggers: `incident_events_append_only`, `incident_events_no_truncate`.
+
+### `customers.incidents`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `class_` | text | no |  |
+| `severity` | text | no |  |
+| `title` | text | no |  |
+| `opened_by` | text | no |  |
+| `opened_at` | bigint | no |  |
+| `started_at` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- check: `CHECK (((length(title) >= 3) AND (length(title) <= 200)))`
+- check: `CHECK ((class_ = ANY (ARRAY['outage'::text, 'price'::text, 'rules'::text, 'market'::text, 'payments'::text, 'data_breach'::text, 'ddos'::text, 'vendor'::text, 'regulatory'::text, 'key_person'::text, 'other'::text])))`
+- check: `CHECK ((severity = ANY (ARRAY['sev1'::text, 'sev2'::text, 'sev3'::text])))`
+- check: `CHECK ((started_at <= opened_at))`
+
+Triggers: `incidents_append_only`, `incidents_no_truncate`.
 
 ### `customers.kyc_cases`
 

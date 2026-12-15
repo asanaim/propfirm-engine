@@ -3915,3 +3915,25 @@ D-15.101, rotating the secrets key without entering every secret again
 - Industry practice (envelope-free symmetric rotation with a decrypt-only
   previous key, as in Rails' and Django's key rotation); no KMS, no new
   dependency or cost.
+
+D-15.102, incident records in the platform (15 Dec 2026; outline M30;
+`docs/owner-todo.md`, the last code item).
+- An incident: class (the outline's eleven, plus other), severity sev1
+  to sev3 (sev1: traders cannot trade or be paid), title, when it began,
+  what is known. Every later fact is an event, folded in order: notes,
+  status (open, contained, resolved, closed; forward only), severity,
+  commander (the opener first), accounts affected, corrective actions
+  with an owner and their completion, the post-incident review (root
+  cause, impact on traders). Append-only tables in the customer schema
+  (migration 59): nothing is edited or deleted.
+- Closing needs the incident resolved, the review written and every
+  corrective action done, and `incident.close` (team lead or above);
+  everything else `incident.work` (any staff member from associate up),
+  so whoever sees it first can open it. Industry practice (incident
+  commander, timeline, blameless review, tracked actions).
+- Not built, by decision: automatic time extension (D-15.93), status page
+  and mass notices from the record (the outline's M23 step; notices go
+  through the existing templates). Remediation of accounts stays in its
+  own records (corrections, disputes, cases), linked by a note.
+- Office: Risk, Incidents (list, open, timeline, add). Runbook section 1
+  now uses it.

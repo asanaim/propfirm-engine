@@ -65,6 +65,7 @@ import {
   TrendingUp,
   ReceiptText,
   Undo2,
+  OctagonAlert,
 } from "lucide-react";
 
 export const STROKE = 1.75;
@@ -142,4 +143,5 @@ export const ICONS = {
   receipts: Landmark,
   transfers: Send,
   referrals: UserPlus,
+  incidents: OctagonAlert,
 } satisfies Record<string, LucideIcon>;

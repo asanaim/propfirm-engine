@@ -65,6 +65,7 @@ from propfirm.customers.erasure import Erasures
 from propfirm.customers.exposure import Exposure
 from propfirm.customers.funding import Onboarding
 from propfirm.customers.inbox import Inbox
+from propfirm.customers.incidents import Incidents
 from propfirm.customers.kyc import DiditKyc, KycProvider, SandboxKyc, WorkflowScreening
 from propfirm.customers.liability import Liabilities
 from propfirm.customers.lifecycle import Lifecycle
@@ -597,6 +598,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         support = Support(pool, config.customer_schema, settings, live)
         statements = Statements(pool, config.customer_schema, live, settings)
         erasures = Erasures(pool, config.customer_schema, settings, live)
+        incidents = Incidents(pool, config.customer_schema)
         stale = StalePrice(
             pool,
             config.customer_schema,
@@ -772,6 +774,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             api_tokens=ApiTokens(pool, config.customer_schema),
             partners=partners,
             erasures=erasures,
+            incidents=incidents,
             claims=claims,
             proof=Proof(pool, config.customer_schema),
             transparency=Transparency(pool, config.customer_schema),

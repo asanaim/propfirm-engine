@@ -31,6 +31,7 @@ from propfirm.customers.erasure import Erasures
 from propfirm.customers.exposure import Exposure
 from propfirm.customers.funding import Onboarding
 from propfirm.customers.inbox import Inbox
+from propfirm.customers.incidents import Incidents
 from propfirm.customers.liability import Liabilities
 from propfirm.customers.lifecycle import Lifecycle
 from propfirm.customers.marketing import Marketing
@@ -312,6 +313,7 @@ class Deps:
     partners: Partners | None = None  # partner quality report and commission stop (D-15.62)
     captcha: Verifier = turnstile  # captcha verification (AC22)
     erasures: Erasures | None = None  # erasure of personal data (AC27, D-15.5)
+    incidents: Incidents | None = None  # incident records (M30, D-15.102)
     claims: Claims | None = None  # live figures and testimonials (AC09, D-15.6)
     proof: PaidPayouts | None = None  # payout times on the proof page (D-15.45)
     transparency: TransparencyRecords | None = None  # monthly report on it (D-15.47)

@@ -79,6 +79,7 @@ from propfirm.api.routes import (
     cases,
     checkout,
     finance,
+    incidents,
     marketing,
     news,
     onboarding,
@@ -128,6 +129,7 @@ ROUTES = (
     news,
     staff,
     trader_api,  # D-15.65, added after the split
+    incidents,  # outline M30, D-15.102
     published,
 )
 

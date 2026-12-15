@@ -1880,6 +1880,39 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        59,
+        """
+        -- D-15.102 (outline M30): incident records; what was known when it
+        -- was opened, then every fact as an event, folded in order
+        CREATE TABLE {s}.incidents (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            class_ text NOT NULL CHECK (class_ IN ('outage', 'price', 'rules', 'market',
+                'payments', 'data_breach', 'ddos', 'vendor', 'regulatory', 'key_person',
+                'other')),
+            severity text NOT NULL CHECK (severity IN ('sev1', 'sev2', 'sev3')),
+            title text NOT NULL CHECK (length(title) BETWEEN 3 AND 200),
+            opened_by text NOT NULL,
+            opened_at bigint NOT NULL,
+            started_at bigint NOT NULL CHECK (started_at <= opened_at)
+        );
+        CREATE TABLE {s}.incident_events (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            incident bigint NOT NULL REFERENCES {s}.incidents (id),
+            kind text NOT NULL CHECK (kind IN ('note', 'status', 'severity', 'commander',
+                'account', 'action', 'action_done', 'review')),
+            value jsonb NOT NULL,
+            author text NOT NULL,
+            at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.incident_events (incident, id);
+        CREATE TRIGGER incidents_append_only BEFORE UPDATE OR DELETE
+            ON {s}.incidents FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER incident_events_append_only BEFORE UPDATE OR DELETE
+            ON {s}.incident_events FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

@@ -17,9 +17,9 @@ A host that is down or cut off is reported from outside: Healthchecks.io
 when the heartbeat stops, UptimeRobot when the site stops answering
 (D-15.97; set up in `deploy/README.md`, section 12).
 
-What does not exist yet, so these runbooks do not rely on it: an
-incident record in the platform (outline M30). There is no automatic time
-extension after an outage, by decision: the terms give none (D-15.93).
+Incidents are recorded in the Office (Risk, Incidents; D-15.102). There
+is no automatic time extension after an outage, by decision: the terms
+give none (D-15.93).
 
 ## 1. Incident
 
@@ -29,10 +29,13 @@ wrong decisions, a broken audit chain, a leaked secret.
 
 ### 1.1 First 15 minutes
 
-1. Open a written log (time in UTC, what was seen, who did what). It is
-   the incident record until the platform has one.
-2. Name one person in charge. Owners decide on anything that touches
-   money or traders' accounts.
+1. Open the incident in the Office (Risk, Incidents; D-15.102): class,
+   severity (sev1: traders cannot trade or be paid), what is known. If
+   the Office itself is down, keep a written log (time in UTC, what was
+   seen, who did what) and copy it into the record once it is back.
+2. Name one person in charge (the record's commander; the opener until
+   another is named). Owners decide on anything that touches money or
+   traders' accounts.
 3. See what runs: the alert email, Grafana's "pipridge operations"
    dashboard, then
    ```
@@ -72,11 +75,15 @@ wrong decisions, a broken audit chain, a leaked secret.
 
 ### 1.4 After
 
-- Traders whose accounts were hit by an outage the firm caused: the
-  platform has no automatic extension yet, so owners decide case by case;
-  record each decision on the account's case.
-- Write the incident up: timeline, cause, what traders saw, what changes.
-  A change of code or setting follows the usual pull request or proposal.
+- Traders whose accounts were hit by an outage the firm caused: no time
+  is extended (D-15.93); a breach the firm caused is remediated through
+  its own record (a bad-price correction, a dispute), linked to the
+  incident by a note, and each account affected is added to the record.
+- In the record: move it to resolved, write the review (root cause, what
+  traders saw), add a corrective action for each change, each with an
+  owner, and mark each done. A team lead or above then closes it; it
+  cannot close before. A change of code or setting follows the usual pull
+  request or proposal.
 
 ## 2. Price feed outage
 
