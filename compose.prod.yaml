@@ -147,6 +147,8 @@ services:
       PROPFIRM_SANDBOX: "0"
       PROPFIRM_PUBLIC_URL: https://${SITE_DOMAIN:?set SITE_DOMAIN}
       PROPFIRM_SECRETS_KEY: ${PROPFIRM_SECRETS_KEY:?set PROPFIRM_SECRETS_KEY}
+      # set only while rotating it (D-15.101; docs/runbooks.md, section 3)
+      PROPFIRM_SECRETS_KEY_OLD: ${PROPFIRM_SECRETS_KEY_OLD:-}
       STAFF_IDP_CLIENT_SECRET: ${STAFF_IDP_CLIENT_SECRET:?set STAFF_IDP_CLIENT_SECRET}
       # the two owners, recorded once (deploy/owner-login.sh; README, staff)
       STAFF_OWNERS: ${STAFF_OWNERS:-}

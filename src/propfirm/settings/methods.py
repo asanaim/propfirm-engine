@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any
 
+from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from propfirm.policy import PolicyError, parse_percent, percent_text
@@ -118,17 +119,30 @@ class SecretsUnavailable(Exception):
 
 class Vault:
     """AES-256-GCM with a 32-byte key from outside the database. The method id
-    and secret name are bound to each ciphertext (associated data)."""
+    and secret name are bound to each ciphertext (associated data).
 
-    def __init__(self, key: bytes | None) -> None:
-        if key is not None and len(key) != 32:
-            raise ValueError("the secrets key is 32 bytes")
+    Key rotation (D-15.101): `old` keys only open, never seal. With the new
+    key in PROPFIRM_SECRETS_KEY and the previous one in
+    PROPFIRM_SECRETS_KEY_OLD, every secret still opens while
+    `python -m propfirm.settings.rekey` seals each again under the new key."""
+
+    def __init__(self, key: bytes | None, old: tuple[bytes, ...] = ()) -> None:
+        for k in (key, *old):
+            if k is not None and len(k) != 32:
+                raise ValueError("the secrets key is 32 bytes")
+        if key is not None and key in old:
+            raise ValueError("the old secrets key is the current one")
         self._key = key
+        self._old = old
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Vault:
         raw = env.get("PROPFIRM_SECRETS_KEY", "")
-        return cls(base64.b64decode(raw, validate=True) if raw else None)
+        old = env.get("PROPFIRM_SECRETS_KEY_OLD", "")
+        return cls(
+            base64.b64decode(raw, validate=True) if raw else None,
+            (base64.b64decode(old, validate=True),) if old else (),
+        )
 
     def _aes(self) -> AESGCM:
         if self._key is None:
@@ -142,11 +156,32 @@ class Vault:
             method_id, name, base64.b64encode(nonce).decode(), base64.b64encode(data).decode()
         )
 
+    def _parts(self, secret: MethodSecret) -> tuple[bytes, bytes, bytes]:
+        return (
+            base64.b64decode(secret.nonce),
+            base64.b64decode(secret.ciphertext),
+            f"{secret.method_id}:{secret.name}".encode(),
+        )
+
+    def under_current(self, secret: MethodSecret) -> bool:
+        """Sealed under the current key (no rotation left to do for it)."""
+        try:
+            self._aes().decrypt(*self._parts(secret))
+        except InvalidTag:
+            return False
+        return True
+
     def open(self, secret: MethodSecret) -> str:
-        nonce = base64.b64decode(secret.nonce)
-        data = base64.b64decode(secret.ciphertext)
-        aad = f"{secret.method_id}:{secret.name}".encode()
-        return self._aes().decrypt(nonce, data, aad).decode()
+        nonce, data, aad = self._parts(secret)
+        try:
+            return self._aes().decrypt(nonce, data, aad).decode()
+        except InvalidTag:
+            for key in self._old:  # sealed before the rotation
+                try:
+                    return AESGCM(key).decrypt(nonce, data, aad).decode()
+                except InvalidTag:
+                    continue
+            raise
 
 
 # --- stored form -----------------------------------------------------------------------

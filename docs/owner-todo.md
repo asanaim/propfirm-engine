@@ -67,5 +67,4 @@ wants his own name at first, no company); each must be transferable
 
 | # | What | Why |
 | --- | --- | --- |
-| D1 | Re-encrypt stored secrets under a new key | key rotation runbook needs it |
-| D2 | Incident record in the platform (outline M30) | runbooks keep incidents by hand today |
+| D1 | Incident record in the platform (outline M30) | runbooks keep incidents by hand today |

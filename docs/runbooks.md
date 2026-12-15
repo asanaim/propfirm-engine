@@ -18,8 +18,7 @@ when the heartbeat stops, UptimeRobot when the site stops answering
 (D-15.97; set up in `deploy/README.md`, section 12).
 
 What does not exist yet, so these runbooks do not rely on it: an
-incident record in the platform (outline M30) and a tool that
-re-encrypts stored secrets under a new key. There is no automatic time
+incident record in the platform (outline M30). There is no automatic time
 extension after an outage, by decision: the terms give none (D-15.93).
 
 ## 1. Incident
@@ -135,7 +134,8 @@ knew one leaves.
 | `KEYCLOAK_ADMIN_PASSWORD` | Used only at Keycloak's first start. Change it with `dc exec keycloak /opt/keycloak/bin/kcadm.sh` (`set-password` for user `admin` in realm `master`, after logging in with the old one), then put the new value in `.env.prod`: the set up job logs in with it | None |
 | `STAFF_IDP_CLIENT_SECRET` | New value in `.env.prod`, then `deploy/install.sh`: its set up job gives the cut off client the new secret and the API restarts with it | Leaver cut offs fail for the minute between the two |
 | `TWELVE_DATA_API_KEY` | New key in Twelve Data's account, then `.env.prod`, then `deploy/install.sh` | Prices pause while the connector restarts; symbols freeze and resume |
-| `PROPFIRM_SECRETS_KEY` (encrypts the payment, withdrawal and captcha secrets entered in the Office) | No re-encryption tool exists. Put a new key (`head -c 32 /dev/urandom \| base64`) in `.env.prod`, run `deploy/install.sh`, then enter every such secret again in the Office (a proposal each, owner approval, AC02, AC14) | Until each secret is entered again its method or the captcha cannot reach its provider: plan a quiet hour, or rotate the provider secrets at the same time anyway |
+| `PROPFIRM_SECRETS_KEY` (encrypts the payment, withdrawal, captcha and push secrets entered in the Office) | 1. In `.env.prod`: the new key (`head -c 32 /dev/urandom \| base64`) as `PROPFIRM_SECRETS_KEY`, the previous one as `PROPFIRM_SECRETS_KEY_OLD`; `deploy/install.sh`. 2. `dc run --rm --no-deps api /opt/venv/bin/python -m propfirm.settings.rekey --by "<your name>" --reason "<why>"` (try `--dry-run` first): every secret is sealed again under the new key and recorded in the setting history in your name. 3. Remove `PROPFIRM_SECRETS_KEY_OLD`; `deploy/install.sh`; keep the new `.env.prod` off the server (D-15.101) | None: the old key opens every secret until step 2 has sealed them all again. A secret the run reports unreadable (neither key opens it) must be entered again in the Office | <!-- pragma: allowlist secret -->
+| Backblaze B2 application keys (`PGBACKREST_REPO1_S3_KEY*`, `PROPFIRM_ANCHOR_S3_KEY*`) | Make a new key in B2 with the same bucket and capabilities, put it in `.env.prod`, `deploy/install.sh` (it checks both), then delete the old key in B2. Never change `PGBACKREST_REPO1_CIPHER_PASS`: the backups already taken need it | None |
 | Payment, withdrawal and captcha provider secrets | New secret at the provider, then a proposal in the Office replacing it (owner approves) | The old secret works until the provider revokes it |
 | Documents key (`document_key` in the database, or `PROPFIRM_DOCUMENTS_KEY`) | Do not rotate: every certificate already issued is checked with it, and a new key makes all of them fail the public check. If it leaked, anyone can forge a verification code for an existing record id; a forged code still shows only what that record says. Rotate only on an owner's decision, accepting that old certificates stop verifying | |
 | Keycloak's signing keys | Keycloak, realm `propfirm`, Realm settings, Keys: add a new RSA key with a higher priority, wait one access token lifetime, then disable the old one. The API fetches the new key on its first use (`api/auth.py`) | None |
