@@ -138,6 +138,22 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "{{ $value | humanizePercentage }} of memory is available."
+      - alert: WalArchiveStale
+        expr: time() - pipridge_wal_archive_last_success_timestamp_seconds > 900
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: No WAL segment archived offsite for 15 minutes; the database keeps them and the disk fills.
+          runbook: deploy/README.md, section 6 (dc logs postgres)
+      - alert: OffsiteBackupMissing
+        expr: >
+          time() - pipridge_offsite_backup_last_success_timestamp_seconds > 26 * 3600
+          or absent(pipridge_offsite_backup_last_success_timestamp_seconds)
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: No offsite backup in the last 26 hours, or none set up (PGBACKREST_REPO1_TYPE).
+          runbook: deploy/README.md, section 6
       - alert: BackupMissing
         expr: >
           time() - pipridge_backup_last_success_timestamp_seconds > 26 * 3600

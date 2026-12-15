@@ -12,6 +12,7 @@ system package of each image with its licence (Syft, then
 | Image | Reference | Program and licence | Base system | Role | Distributed by |
 | --- | --- | --- | --- | --- | --- |
 | PostgreSQL | `postgres:18.6-alpine` | PostgreSQL, PostgreSQL License (permissive) | Alpine Linux | The database | Pulled from Docker Hub by the operator |
+| PostgreSQL, production | `pipridge-postgres:18.6`, built from `postgres:18.6-alpine3.24` (`deploy/postgres/Dockerfile`) | PostgreSQL, PostgreSQL License; pgBackRest 2.58.0 (Alpine's build), MIT | Alpine Linux | The database, with continuous backup to object storage (D-15.99) | Built on the operator's server; not distributed |
 | Valkey | `valkey/valkey:9.1.3-alpine` | Valkey, BSD-3-Clause | Alpine Linux | Stream, live state, caches | Pulled from Docker Hub by the operator |
 | Keycloak | `quay.io/keycloak/keycloak:26.8.1` | Keycloak, Apache-2.0 | Red Hat Universal Base Image | Sign in | Pulled from Quay by the operator |
 | Caddy (edge) | `caddy:2.11.6-alpine@sha256:d44355d3c2149dc580ce2cac735955d1c08d3d00882c30489c241aa51a5c10d9` | Caddy, Apache-2.0 | Alpine Linux | HTTPS edge | Pulled from Docker Hub by the operator |

@@ -10,6 +10,11 @@
 # which may be kept only 30 days after the subscription ends (CLAUDE.md;
 # the outline's backup rule). Keep the offsite copies to the same limit.
 #
+# Offsite (D-15.99): when PGBACKREST_REPO1_TYPE is set in .env.prod, it
+# also runs pgBackRest's backup to Backblaze B2 (full on Sundays, else
+# differential; WAL goes there continuously), which restores to any moment
+# of the last 21 days (deploy/restore-offsite.sh).
+#
 # Not in the backup: Valkey (working queues, rebuilt), the edge's
 # certificates (obtained again), .env.prod (keep it with the other secrets;
 # a restore needs the same one).
@@ -46,9 +51,22 @@ du -sh "$dir"
 # backups/<UTC time> folders older than 30 days (names checked: nothing else)
 find backups -mindepth 1 -maxdepth 1 -type d -name '20[0-9][0-9][01][0-9][0-3][0-9]T*Z' \
   -mtime +30 -print -exec rm -r -- {} +
-# for monitoring (D-15.96): the time of this backup, read by node-exporter
-# (alert BackupMissing after 26 hours); written whole, then renamed
-mkdir -p backups/metrics && chmod 755 backups/metrics
-printf 'pipridge_backup_last_success_timestamp_seconds %s\n' "$(date +%s)" > backups/metrics/.backup.tmp
-chmod 644 backups/metrics/.backup.tmp && mv backups/metrics/.backup.tmp backups/metrics/backup.prom
+# for monitoring (D-15.96): the time of each backup, read by node-exporter
+# (alerts BackupMissing, OffsiteBackupMissing after 26 hours); written
+# whole, then renamed. The folder is open to the database container's user
+# too (its last archived WAL segment's time), sticky like /tmp.
+mkdir -p backups/metrics && chmod 1777 backups/metrics
+metric() { # file name
+  printf '%s %s\n' "$2" "$(date +%s)" > "backups/metrics/.$1.tmp"
+  chmod 644 "backups/metrics/.$1.tmp" && mv "backups/metrics/.$1.tmp" "backups/metrics/$1.prom"
+}
+metric backup pipridge_backup_last_success_timestamp_seconds
+repo=$(sed -n 's/^PGBACKREST_REPO1_TYPE=//p' .env.prod | tail -n 1)
+if [[ -n "$repo" ]]; then
+  type=diff; [[ $(date -u +%u) == 7 ]] && type=full
+  # a first backup is always full (pgBackRest promotes it); expiry follows
+  "${compose[@]}" exec -T -u postgres postgres pgbackrest backup --type="$type"
+  metric offsite pipridge_offsite_backup_last_success_timestamp_seconds
+  echo "offsite: $type backup done"
+fi
 echo "backup: $dir (copy it off this server)"

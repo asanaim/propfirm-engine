@@ -160,15 +160,18 @@ jobs:
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock "$GRYPE" \
             pipridge-runtime:ci --only-fixed --fail-on high
           test "$(docker run --rm pipridge-runtime:ci id -u)" = 10001
+      - name: Point in time backup, end to end (D-15.99)
+        run: scripts/check_pitr.sh
       - name: Licences inside every image (weekly; D-15.94)
         if: github.event_name != 'pull_request'
         env:
           SYFT: anchore/syft:v1.57.1
         run: |
           docker build -f web/Dockerfile --build-context web=web -t pipridge-web:ci portal
+          docker build -t pipridge-postgres:ci deploy/postgres
           mkdir -p "$RUNNER_TEMP/sbom"
           i=0
-          for image in pipridge-runtime:ci pipridge-web:ci postgres:18.6-alpine \
+          for image in pipridge-runtime:ci pipridge-web:ci pipridge-postgres:ci postgres:18.6-alpine \
               valkey/valkey:9.1.3-alpine quay.io/keycloak/keycloak:26.8.1 \
               "caddy:2.11.6-alpine@sha256:d44355d3c2149dc580ce2cac735955d1c08d3d00882c30489c241aa51a5c10d9" \
               "prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c" \

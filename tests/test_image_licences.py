@@ -12,7 +12,14 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from image_licences import NOT_STATED, licences_of, summary  # noqa: E402
 
 INVENTORY = (ROOT / "docs/licences-images.md").read_text()
-SOURCES = ["compose.yaml", "compose.prod.yaml", "compose.live.yaml", "Dockerfile", "web/Dockerfile"]
+SOURCES = [
+    "compose.yaml",
+    "compose.prod.yaml",
+    "compose.live.yaml",
+    "Dockerfile",
+    "web/Dockerfile",
+    "deploy/postgres/Dockerfile",
+]
 REF = re.compile(r"^\s*(?:image:\s*|FROM\s+|COPY\s+--from=)(\S+)", re.MULTILINE)
 
 
