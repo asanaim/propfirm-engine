@@ -67,7 +67,7 @@ us at once at {CONTACT_EMAIL} if someone else may have used your login.
    software from the account's records and is not reversed except where
    our records show an error on our side.
 4. We may change spreads, leverage, lot limits, swaps or trading hours for
-   new trading after publishing a notice {NOTICE_DAYS} days ahead, except
+   new trading after publishing a notice 3 days ahead, except
    where a market event or a provider's change leaves no time.
 
 ## 6. Payment
@@ -77,7 +77,7 @@ us at once at {CONTACT_EMAIL} if someone else may have used your login.
    understand the account is simulated and the fee buys an evaluation,
    before you pay; what you agreed to is kept with the order.
 2. Payment is made through the methods shown at checkout. An unpaid order
-   lapses after {UNPAID_HOLD_HOURS} hours for the purpose of our limits.
+   lapses after 24 hours for the purpose of our limits.
 3. A discount code may be used once per trader, on the terms it was
    issued with.
 

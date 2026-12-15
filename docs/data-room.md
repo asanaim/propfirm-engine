@@ -6,7 +6,8 @@ missing and who supplies it. The review counted 3 done, 7 partial and 16
 open on 12 Nov 2026; this index counts **13 done, 4 partial, 9 open**
 (D-15.31; items 3, 11 and 14 done on 14 Dec 2026, D-15.94, D-15.91, D-15.92). Every path is in this repository unless marked otherwise.
 Review the index at each release and before any sale or licence, with
-`OWNERSHIP.md`.
+`OWNERSHIP.md`. The working list of what remains, by who acts, is
+`docs/owner-todo.md`.
 
 States: **Done**, the evidence exists and a buyer can check it;
 **Partial**, part of it exists, the gap is named; **Open**, nothing yet.

@@ -45,9 +45,9 @@ reviewed by two people.
 
 | Recipient | What | Why |
 | --- | --- | --- |
-| Identity verification provider ({KYC_PROVIDER}, today Didit) | Your document and a live image, through its own page | Identity check |
-| Payment providers ({PAYMENT_PROVIDERS}, today NOWPayments for crypto) | Order number and amount | Taking payment |
-| Email provider ({EMAIL_PROVIDER}) | Your email address and the notice | Sending email |
+| Identity verification provider (Didit) | Your document and a live image, through its own page | Identity check |
+| Payment providers (NOWPayments, for crypto; any other the Office switches on is named here before it is used) | Order number and amount | Taking payment |
+| Email provider (Amazon Web Services, Simple Email Service) | Your email address and the notice | Sending email |
 | Your browser maker's push service | An encrypted notice it cannot read | Browser notifications, if you turn them on |
 | Captcha provider (Cloudflare Turnstile), when switched on | Signals from your browser on public forms | Stopping automated abuse |
 | Live chat provider (Crisp), when switched on | What you write in the chat and your browser's details | Answering you |
@@ -64,9 +64,9 @@ each recipient (adequacy decision or standard contractual clauses).}
 
 ## 4. How long we keep it
 
-1. While your registration is open, and then for {AML_YEARS} years after
-   your last activity on record (today 5, the minimum for anti-money
-   laundering records), so that we can meet our legal obligations and
+1. While your registration is open, and then for 5 years after your
+   last activity on record (the minimum for anti-money laundering
+   records), so that we can meet our legal obligations and
    answer claims. Data under a legal hold (an open case, a payout not
    settled) is kept until the hold ends.
 2. After that you may ask us to erase your personal data. Erasure
