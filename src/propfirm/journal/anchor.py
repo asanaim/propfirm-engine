@@ -10,9 +10,9 @@ same hash. A rewrite or a rollback before the latest anchor is then
 detected.
 
 `FileAnchorStore` appends to a local file and syncs it to disk. It protects
-only if the file sits outside the database operator's control (another
-host, write-once storage) [DEFAULT; where production anchors live is an
-open decision, e.g. object storage with a retention lock].
+only if the file sits outside the database operator's control. Production
+mirrors it to a write-once bucket (Object Lock, compliance mode;
+`propfirm.journal.anchor_remote`, D-15.100).
 """
 
 import json

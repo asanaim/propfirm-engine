@@ -23,6 +23,8 @@ The engine adds (`EngineMetrics`):
                                              inside their trading hours only
     propfirm_engine_frozen_symbols           open symbols the gap or delay
                                              guard has frozen
+    propfirm_engine_anchor_pending           1 while an anchor waits to be
+                                             published (D-15.100)
 
 The API adds `propfirm_api_requests_total{method,route,status}`,
 `propfirm_api_request_seconds{route}` (route templates, never paths with
@@ -108,6 +110,10 @@ class EngineMetrics:
         ["symbol"],
     )
     frozen = Gauge("propfirm_engine_frozen_symbols", "Open symbols frozen by a price guard")
+    anchor_pending = Gauge(
+        "propfirm_engine_anchor_pending",
+        "1 while the latest checkpoint's anchor waits to be published (store unreachable)",
+    )
 
     def __init__(self) -> None:
         self._aged: set[str] = set()

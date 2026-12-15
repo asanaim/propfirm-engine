@@ -87,6 +87,12 @@ if [[ ! -f .env.prod ]]; then
     echo "# ALERT_EMAILS="
     echo "# a Healthchecks.io ping URL; it emails when the pings stop (deploy/README.md, 12)"
     echo "# HEARTBEAT_URL="
+    echo "# the anchors in a write-once bucket (deploy/README.md, 13; D-15.100)"
+    echo "# PROPFIRM_ANCHOR_S3_ENDPOINT=https://s3.<region>.backblazeb2.com"
+    echo "# PROPFIRM_ANCHOR_S3_REGION=<region>"
+    echo "# PROPFIRM_ANCHOR_S3_BUCKET="
+    echo "# PROPFIRM_ANCHOR_S3_KEY="
+    echo "# PROPFIRM_ANCHOR_S3_KEY_SECRET="
     echo "# offsite backup to Backblaze B2 (deploy/README.md, 6; D-15.99)"
     echo "# PGBACKREST_REPO1_TYPE=s3"
     echo "# PGBACKREST_REPO1_S3_ENDPOINT=s3.<region>.backblazeb2.com"
@@ -120,6 +126,15 @@ if [[ -n "${PIPRIDGE_COMPOSE_EXTRA:-}" ]]; then compose+=(-f "$PIPRIDGE_COMPOSE_
 "${compose[@]}" --profile platform config --quiet || fail "the settings are incomplete (see above)"
 
 say "3/6 build and start (several minutes the first time)"
+# the anchors' write-once bucket (D-15.100), once configured: reachable,
+# and refusing to delete a locked object, before the engine relies on it
+if [[ -n "$(sed -n 's/^PROPFIRM_ANCHOR_S3_ENDPOINT=//p' .env.prod | tail -n 1)" ]]; then
+  "${compose[@]}" --profile platform build engine
+  "${compose[@]}" --profile platform run --rm --no-deps -T --entrypoint /opt/venv/bin/python engine \
+    -m propfirm.journal.anchor_remote --check || fail "the anchor bucket failed its check (above)"
+else
+  echo "anchor bucket: off (PROPFIRM_ANCHOR_S3_ENDPOINT not set; deploy/README.md, section 13)"
+fi
 # everything but the edge: the sign-in server imports the development realm
 # (demo logins, the dev-cli client), and nothing is public until step 4 has
 # removed them (audit pass 4, D02). A failed step 4 stops here, edge closed.

@@ -23,6 +23,7 @@ import asyncpg
 import valkey.asyncio as avalkey
 
 from propfirm.journal.anchor import FileAnchorStore
+from propfirm.journal.anchor_remote import anchor_store
 from propfirm.journal.inputs import UpdateTrading
 from propfirm.journal.postgres import PostgresJournal
 from propfirm.journal.runner import Runner
@@ -56,7 +57,8 @@ async def run(
     try:
         reader = InputStreamReader(client, config.stream, config.group, config.consumer)
         await reader.ensure_group()
-        anchors = FileAnchorStore(config.anchor_path) if config.anchor_path else None
+        local = FileAnchorStore(config.anchor_path) if config.anchor_path else None
+        anchors = anchor_store(os.environ, local, "journal")  # mirrored to a bucket if set
         runner = await Runner.start(
             store, reader, setup, anchors=anchors, keep_stored_setup=policy is not None
         )
@@ -104,6 +106,7 @@ async def run(
                 metrics.publish.observe(published - began)
             if time.monotonic() - gauged >= GAUGE_S:  # also while no input comes
                 metrics.state(runner.machine, now_ms())
+                metrics.anchor_pending.set(runner.anchor_error is not None)
                 gauged = time.monotonic()
         if dirty:
             await publisher.publish(runner.machine, full=True)

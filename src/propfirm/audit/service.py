@@ -25,6 +25,7 @@ from propfirm.audit.auditor import Auditor
 from propfirm.audit.sinks import sinks_from
 from propfirm.audit.store import AuditStore, migrate
 from propfirm.journal.anchor import FileAnchorStore
+from propfirm.journal.anchor_remote import anchor_store
 from propfirm.service._wait import wait_or_stop
 from propfirm.service.config import ConfigError
 from propfirm.service.feeder import now_ms
@@ -41,7 +42,8 @@ async def _main(verify: bool, stop: asyncio.Event | None = None) -> int:
         raise ConfigError("DATABASE_URL is required")
     schema = os.environ.get("PROPFIRM_AUDIT_SCHEMA", "audit")
     anchor_path = os.environ.get("PROPFIRM_AUDIT_ANCHOR_PATH")
-    anchors = FileAnchorStore(Path(anchor_path)) if anchor_path else None
+    local = FileAnchorStore(Path(anchor_path)) if anchor_path else None
+    anchors = anchor_store(os.environ, local, "audit")  # mirrored to a bucket if set
     pool = await asyncpg.create_pool(url, min_size=1, max_size=2)
     try:
         async with pool.acquire() as conn:

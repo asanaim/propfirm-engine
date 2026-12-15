@@ -80,6 +80,13 @@ groups:
         annotations:
           summary: "{{ $value }} open symbols frozen by a price guard."
           runbook: docs/runbooks.md, section 2
+      - alert: AnchorsNotPublished
+        expr: propfirm_engine_anchor_pending == 1
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: The journal's anchors have not reached their store for 30 minutes; trading goes on, tamper evidence waits.
+          runbook: deploy/README.md, section 13
 
   - name: pipridge-api
     rules:

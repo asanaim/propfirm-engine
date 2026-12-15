@@ -54,6 +54,7 @@ wrong decisions, a broken audit chain, a leaked secret.
 | --- | --- | --- |
 | A service restarts again and again | `dc logs <service>` | Fix the cause; `deploy/install.sh` restarts and checks all |
 | Engine refuses to start: journal rolled back or replaced | engine log; anchors | Do not start it on that database. Restore the last good backup (`deploy/README.md`, Restore); the restore ends with the journal check |
+| Engine does not start: "anchor bucket unreachable" or "anchors not listed" | engine log; B2 status page | Not tampering: the anchor bucket cannot be read (D-15.100). Wait for B2, or check the key and bucket in `.env.prod` (`deploy/install.sh` checks them). The engine retries on its own restarts |
 | Red banner "audit chain broken" in the Office (Risk, Security log); `audit.chain_broken` in the SIEM | `dc exec auditor /opt/venv/bin/python -m propfirm.audit.service --verify` | Treat as a breach (1.3). Anchoring has stopped until it is resolved |
 | Prices stopped or wrong | Office, Risk, Price feeds | Section 2 |
 | Sign in fails for everyone | `dc logs keycloak`; `https://AUTH_DOMAIN/realms/propfirm/.well-known/openid-configuration` | Keycloak database or certificate; `deploy/install.sh` reruns its set up |
