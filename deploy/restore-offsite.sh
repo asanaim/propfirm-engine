@@ -43,8 +43,9 @@ mkdir -p backups/metrics && chmod 1777 backups/metrics
   mkdir -p "$PGBACKREST_PG1_PATH"
   chown -R postgres:postgres /var/lib/postgresql
   chmod 700 "$PGBACKREST_PG1_PATH"
-  su-exec postgres pgbackrest info
-  su-exec postgres pgbackrest restore
+  as=$(command -v gosu || command -v su-exec)  # whichever the image has
+  "$as" postgres pgbackrest info
+  "$as" postgres pgbackrest restore
 '
 # PostgreSQL replays the archive to its end, then opens
 "${compose[@]}" up -d --wait --wait-timeout 1800 postgres
