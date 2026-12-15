@@ -114,16 +114,27 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
 
-  engine: &prod-service
+  engine: &anchored-service
     restart: unless-stopped
     environment:
       DATABASE_URL: *db-url
       PROPFIRM_METRICS_PORT: "9100"  # inside the Compose network only
-  projector: *prod-service
+      # the anchors also in a write-once bucket (D-15.100; deploy/README.md,
+      # section 13); unset: the anchor file only
+      PROPFIRM_ANCHOR_S3_ENDPOINT: ${PROPFIRM_ANCHOR_S3_ENDPOINT:-}
+      PROPFIRM_ANCHOR_S3_REGION: ${PROPFIRM_ANCHOR_S3_REGION:-}
+      PROPFIRM_ANCHOR_S3_BUCKET: ${PROPFIRM_ANCHOR_S3_BUCKET:-}
+      PROPFIRM_ANCHOR_S3_KEY: ${PROPFIRM_ANCHOR_S3_KEY:-}
+      PROPFIRM_ANCHOR_S3_KEY_SECRET: ${PROPFIRM_ANCHOR_S3_KEY_SECRET:-}
+  auditor: *anchored-service
+  projector: &prod-service
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: *db-url
+      PROPFIRM_METRICS_PORT: "9100"
   scheduler: *prod-service
   twelvedata: *prod-service
   router: *prod-service
-  auditor: *prod-service
   reference: *prod-service
 
   api:

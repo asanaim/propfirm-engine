@@ -377,3 +377,16 @@ def test_offsite_backup_scripts_are_wired() -> None:
     rules = (ROOT / "deploy" / "monitoring" / "alerts.yml").read_text("utf-8")
     for alert in ("WalArchiveStale", "OffsiteBackupMissing"):
         assert f"alert: {alert}" in rules
+
+
+@needs_compose
+def test_the_anchor_bucket_reaches_the_engine_and_the_auditor_only(
+    services: dict[str, Any],
+) -> None:
+    """D-15.100: the bucket's key goes where anchors are written, nowhere else."""
+    for name in ("engine", "auditor"):
+        assert "PROPFIRM_ANCHOR_S3_KEY_SECRET" in services[name]["environment"], name
+    for name in ("projector", "scheduler", "twelvedata", "api"):
+        assert "PROPFIRM_ANCHOR_S3_KEY_SECRET" not in services[name]["environment"], name
+    install = (ROOT / "deploy" / "install.sh").read_text("utf-8")
+    assert "-m propfirm.journal.anchor_remote --check" in install

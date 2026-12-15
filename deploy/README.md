@@ -182,8 +182,10 @@ deploy/install.sh
 ```
 
 It restores to the end of the archive, starts a new backup history, puts
-back the anchors of the folder given (none given: the engine starts new
-ones), and verifies the journal and the audit trail as above. It refuses
+back the anchors of the folder given, and verifies the journal and the
+audit trail as above. With the anchor bucket set up (section 13) the
+anchors come from there as well, so no folder is needed to check the
+journal against them. It refuses
 a server that holds a database. It never restores to an earlier moment:
 the engine refuses a journal older than its anchors.
 
@@ -351,3 +353,37 @@ services do, set up once by the operator (about 15 minutes, no card):
 
 Both are replaceable: Uptime Kuma on a second small host does the same
 for the price of that host.
+
+## 13. Anchors in a write-once bucket (D-15.100)
+
+The anchors (the journal's and the audit trail's tamper evidence) are
+written to a file on this server and, once set up, to a Backblaze B2
+bucket with Object Lock in compliance mode: no one, the account owner
+included, can change or delete them for six years. The engine and the
+auditor read both, which must agree; the engine does not start on anchors
+it cannot read (a B2 outage at a restart delays the start; the running
+engine is not affected). The bucket gets each journal anchor when the next
+one is written (every 10 minutes), so a server restored from the offsite
+backup never lacks a record the bucket names.
+
+Set up once (the bucket holds about 10 MB a year: inside B2's free 10 GB):
+
+1. A new private bucket with **Object Lock enabled** (it can be turned on
+   only when the bucket is made), no default retention.
+2. An application key for that bucket only, with read, list and write,
+   **not delete**.
+3. In `.env.prod`:
+   ```
+   PROPFIRM_ANCHOR_S3_ENDPOINT=https://s3.us-west-004.backblazeb2.com
+   PROPFIRM_ANCHOR_S3_REGION=us-west-004
+   PROPFIRM_ANCHOR_S3_BUCKET=<bucket>
+   PROPFIRM_ANCHOR_S3_KEY=<keyID>
+   PROPFIRM_ANCHOR_S3_KEY_SECRET=<applicationKey>
+   ```
+4. `deploy/install.sh`: it writes a test object locked for a day and
+   stops unless its deletion is refused, then starts the engine on both.
+
+Alert AnchorsNotPublished: no anchor reached the store for 30 minutes
+(trading goes on; the anchors wait and are sent when it answers).
+The bucket cannot be emptied or removed before the last retention ends:
+a buyer takes over the account, or copies it (data room item 15).

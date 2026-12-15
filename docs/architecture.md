@@ -127,7 +127,7 @@ job (`customers/erasure.py`) in the tables built for it.
 | Browser to API | Every operation but the public ones needs a Keycloak access token, checked by `api` (`api/auth.py`): trader roles for `/me` and an account's owner for its records; staff permissions from the staff directory for `/staff` and `/admin`. Money and setting changes need a second person where the policy says so (`customers/four_eyes.py`, settings proposals). Sensitive steps need a fresh second-factor sign in. |
 | Providers to API | Payment notices are accepted only with a valid signature (HMAC, compared in constant time); the KYC result likewise. |
 | API to engine | The API never writes the journal; it only adds inputs. The engine decides. |
-| Database operators | The journal and the audit trail are hash chained, and their heads are copied to anchors outside the database; a rewrite or roll back before the latest anchor is detected at start and by the auditor. Where the anchors live in production (storage the database's operators cannot change) is an open decision. |
+| Database operators | The journal and the audit trail are hash chained, and their heads are copied to anchors outside the database; a rewrite or roll back before the latest anchor is detected at start and by the auditor. In production the anchors are also written to a Backblaze B2 bucket with Object Lock in compliance mode, which no one, the account owner included, can change or delete for six years (D-15.100). |
 | Secrets | Created new by `deploy/install.sh` for each installation; the start refuses a missing one; none has a production default. CI scans the tree for secrets. |
 
 ## 5. What is not here
@@ -138,5 +138,5 @@ job (`customers/erasure.py`) in the tables built for it.
 - Monitoring from outside the host runs on two outside services, not on
   a second host of the firm's: a heartbeat (Healthchecks.io) pinged every
   minute by Alertmanager, and site checks (UptimeRobot) (D-15.97).
-- The production anchor store and the real payment, payout and identity
-  accounts (NOWPayments, Didit) await the operator.
+- The anchor bucket, and the real payment, payout and identity accounts
+  (NOWPayments, Didit), await the operator.

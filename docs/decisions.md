@@ -3861,3 +3861,36 @@ pgBackRest, $6.95/TB-month, first 10 GB free", confirmed).
   fails loudly on a wrong key, bucket or region.
 - Owner: the B2 account and settings (O14), and `.env.prod` kept off the
   server (O15): without its passphrase the backups cannot be read.
+
+D-15.100, the production anchor store (15 Dec 2026; the architecture's
+open decision "where the anchors live in production"; `docs/owner-todo.md`
+D1).
+- The anchors (journal and audit trail heads) are also written to an
+  S3-compatible bucket with Object Lock in compliance mode: Backblaze B2,
+  the firm's offsite provider already (D-15.99), in a bucket of their own.
+  Compliance mode: no one, the account owner included, can change or
+  delete a locked version before its retention ends. Retention six years
+  (the records' five plus one; `PROPFIRM_ANCHOR_S3_RETAIN_DAYS`). About
+  10 MB a year: inside B2's free 10 GB. Industry practice for tamper
+  evidence (SEC 17a-4-style WORM storage); no blockchain, no paid notary.
+- Each anchor is one object named by itself
+  (`journal/<fingerprint>/<seq>-<hash>`): one listing reads them all. The
+  listing is of object versions, so a delete marker cannot hide an anchor.
+  Two hashes for one record, or an object no writer makes, is tampering.
+- The local file stays and is written first; the bucket gets each journal
+  anchor one behind (when the next is written), so a server restored from
+  the offsite backup (WAL up to a minute late) never lacks a record the
+  bucket names. Reads take both, which must agree.
+- Fail closed on reading: the engine does not start on anchors it cannot
+  read (a B2 outage delays a restart; a running engine is unaffected).
+  Publishing stays not fail-stop: anchors wait and are sent later; alert
+  AnchorsNotPublished after 30 minutes.
+- Requests are signed with Signature Version 4 in the code (httpx, no new
+  dependency), checked against three of AWS's published S3 examples.
+  `deploy/install.sh` runs `python -m propfirm.journal.anchor_remote
+  --check`: a test object locked for a day must refuse deletion, else the
+  install stops ("the bucket is not write-once").
+- Not proven here: B2 itself (the operator's account; the install check
+  covers it). The application key should lack delete; the code does not
+  depend on that.
+- Owner: the bucket and key (O16).

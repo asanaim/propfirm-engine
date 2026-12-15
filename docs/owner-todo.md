@@ -28,6 +28,7 @@ wants his own name at first, no company); each must be transferable
 | O13 | Load test | Run it on the production server during the forex week; it passes at a p99 of 100 ms or less (D-15.97); record the line in item 10 | none | `deploy/README.md`, 11 |
 | O14 | Offsite backup | Backblaze B2: private bucket, lifecycle "keep only the last version", an application key for it; the `PGBACKREST_REPO1_*` settings in `.env.prod`, then `deploy/install.sh` | 6.95 dollars per TB a month, first 10 GB free | `deploy/README.md`, 6 |
 | O15 | Secrets off the server | A copy of `.env.prod` with the firm's secrets (a password manager): the backups cannot be read without it | none | `deploy/README.md`, 6 |
+| O16 | Anchor bucket | Backblaze B2: a second private bucket with Object Lock on, an application key without delete; the `PROPFIRM_ANCHOR_S3_*` settings in `.env.prod`, then `deploy/install.sh` | within the free 10 GB | `deploy/README.md`, 13 |
 
 ## 2. Owner: brand and ownership
 
@@ -66,6 +67,5 @@ wants his own name at first, no company); each must be transferable
 
 | # | What | Why |
 | --- | --- | --- |
-| D1 | Production anchor store outside the database operators' reach | the tamper evidence is only as strong as where the anchors live |
-| D2 | Re-encrypt stored secrets under a new key | key rotation runbook needs it |
-| D3 | Incident record in the platform (outline M30) | runbooks keep incidents by hand today |
+| D1 | Re-encrypt stored secrets under a new key | key rotation runbook needs it |
+| D2 | Incident record in the platform (outline M30) | runbooks keep incidents by hand today |

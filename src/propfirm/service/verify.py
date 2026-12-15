@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from propfirm.journal.anchor import FileAnchorStore
+from propfirm.journal.anchor_remote import anchor_store, bucket_from_env
 from propfirm.journal.codec import digest
 from propfirm.journal.machine import JournalIntegrityError, PricesUnavailableError
 from propfirm.journal.postgres import PostgresJournal
@@ -46,8 +47,13 @@ async def verify(database_url: str, schema: str, anchor_path: Path | None = None
             text = await store.setup()
             if text is None:
                 raise JournalIntegrityError("no setup: an empty journal cannot match anchors")
-            await check_anchors(store, digest(text), records, FileAnchorStore(anchor_path))
+            anchors = anchor_store(os.environ, FileAnchorStore(anchor_path), "journal")
+            if anchors is None:  # never: a file is given
+                raise JournalIntegrityError("no anchor store")
+            await check_anchors(store, digest(text), records, anchors)
             anchored = "match"
+            if bucket_from_env(os.environ) is not None:
+                anchored = "match (file and bucket)"
         try:
             await rebuild(store, full=True)
             replay = "identical"
