@@ -10,7 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 tag=pipridge-postgres:check
 run="pitr-check-$$"
-docker build -q -t "$tag" deploy/postgres >/dev/null
+docker build --progress=plain -t "$tag" deploy/postgres
 work=$(mktemp -d)
 mkdir -m 1777 "$work/metrics"
 cleanup() {

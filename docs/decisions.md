@@ -3831,9 +3831,10 @@ D-15.99, continuous offsite backup of the database (15 Dec 2026;
 `docs/owner-todo.md` D1; outline, Project configuration: "Backblaze B2 via
 pgBackRest, $6.95/TB-month, first 10 GB free", confirmed).
 - Production builds `deploy/postgres`: the same PostgreSQL 18.6 image
-  (Alpine 3.24) with pgBackRest 2.58.0. Only the program is taken from
-  Alpine's package (the package would also install Alpine's own server);
-  its libraries are installed as packages. MIT licence.
+  (Alpine 3.24) with pgBackRest 2.58.0. Only the program is kept from
+  Alpine's package: the package pulls in Alpine's own server, so it is
+  installed, the program copied out and the package removed with what it
+  pulled in, in one layer; its libraries stay. MIT licence.
 - PostgreSQL archives every WAL segment through pgBackRest (archive_timeout
   60 s: a lost server loses about a minute). The archive command is named
   `pgbackrest-archive` because pgBackRest's own check requires the word.
