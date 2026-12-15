@@ -25,6 +25,7 @@ SETTINGS = {
     "PROPFIRM_SECRETS_KEY": "secrets-key",  # pragma: allowlist secret (a test value)
     "TWELVE_DATA_API_KEY": "td-key",  # pragma: allowlist secret (a test value)
     "GRAFANA_ADMIN_PASSWORD": "grafana-secret",  # pragma: allowlist secret (a test value)
+    "PGBACKREST_REPO1_CIPHER_PASS": "cipher-pass",  # pragma: allowlist secret (a test value)
 }
 compose_missing = shutil.which("docker") is None
 needs_compose = pytest.mark.skipif(compose_missing, reason="Docker Compose is not installed")
@@ -217,6 +218,8 @@ def test_the_sign_in_servers_administration_is_not_public() -> None:
         "owner-login.sh",
         "postgres-init.sh",
         "monitoring/alertmanager/start.sh",
+        "restore-offsite.sh",
+        "postgres/archive.sh",
     ],
 )
 def test_the_scripts_parse_and_stop_on_errors(name: str) -> None:
@@ -324,6 +327,53 @@ def test_a_backup_records_its_time_for_monitoring() -> None:
     written whole and renamed, readable by the container."""
     text = (ROOT / "deploy" / "backup.sh").read_text("utf-8")
     assert "pipridge_backup_last_success_timestamp_seconds" in text
-    assert "mv backups/metrics/.backup.tmp backups/metrics/backup.prom" in text
+    assert 'mv "backups/metrics/.$1.tmp" "backups/metrics/$1.prom"' in text
     rules = (ROOT / "deploy" / "monitoring" / "alerts.yml").read_text("utf-8")
     assert "pipridge_backup_last_success_timestamp_seconds" in rules
+
+
+@needs_compose
+def test_the_database_archives_to_the_offsite_repository(services: dict[str, Any]) -> None:
+    """D-15.99: WAL archived through pgBackRest (the command must name it:
+    pgBackRest's own check requires that), encrypted, 21 days kept."""
+    pg = services["postgres"]
+    assert pg["build"]["context"].endswith("deploy/postgres")
+    command = " ".join(pg["command"])
+    assert "archive_mode=on" in command and "archive_timeout=60" in command
+    assert "archive_command=/usr/local/bin/pgbackrest-archive %p" in command
+    env = pg["environment"]
+    assert env["PGBACKREST_REPO1_CIPHER_TYPE"] == "aes-256-cbc"
+    assert env["PGBACKREST_REPO1_CIPHER_PASS"] == "cipher-pass"  # pragma: allowlist secret
+    assert (
+        env["PGBACKREST_REPO1_RETENTION_FULL_TYPE"],
+        env["PGBACKREST_REPO1_RETENTION_FULL"],
+    ) == (
+        "time",
+        "21",
+    )
+    assert env["PGBACKREST_REPO1_TYPE"] == ""  # off until the operator sets it
+    assert env["PGBACKREST_PG1_PATH"] == "/var/lib/postgresql/18/docker"
+
+
+def test_the_archive_command_does_nothing_without_a_repository(tmp_path: Path) -> None:
+    """Unconfigured, a segment is let go (exit 0) and no metric is written."""
+    script = ROOT / "deploy" / "postgres" / "archive.sh"
+    done = subprocess.run(
+        ["sh", str(script), "pg_wal/000000010000000000000001"],
+        env={"PATH": "/usr/bin:/bin"},
+        capture_output=True,
+        check=False,
+    )
+    assert done.returncode == 0
+
+
+def test_offsite_backup_scripts_are_wired() -> None:
+    install = (ROOT / "deploy" / "install.sh").read_text("utf-8")
+    assert "PGBACKREST_REPO1_CIPHER_PASS=$(word)$(word)" in install
+    assert "pgbackrest)" in install and "stanza-create" in install
+    backup = (ROOT / "deploy" / "backup.sh").read_text("utf-8")
+    assert "pipridge_offsite_backup_last_success_timestamp_seconds" in backup
+    assert "chmod 1777 backups/metrics" in backup
+    rules = (ROOT / "deploy" / "monitoring" / "alerts.yml").read_text("utf-8")
+    for alert in ("WalArchiveStale", "OffsiteBackupMissing"):
+        assert f"alert: {alert}" in rules

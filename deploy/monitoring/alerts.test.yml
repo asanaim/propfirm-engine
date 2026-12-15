@@ -116,3 +116,20 @@ tests:
           - exp_labels: {severity: none}
             exp_annotations:
               summary: Monitoring is working; its absence outside the host is the alert.
+
+  - name: the WAL archive stopping
+    interval: 1m
+    input_series:
+      - series: 'pipridge_wal_archive_last_success_timestamp_seconds'
+        values: '0x30'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: WalArchiveStale
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: WalArchiveStale
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: No WAL segment archived offsite for 15 minutes; the database keeps them and the disk fills.
+              runbook: deploy/README.md, section 6 (dc logs postgres)

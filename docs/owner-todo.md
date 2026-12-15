@@ -24,8 +24,10 @@ wants his own name at first, no company); each must be transferable
 | O9 | Payments | NOWPayments account (crypto, USDT on TRC-20); its API key and notice secret as the payment method's secrets in the Office. Payouts are sent by hand from its dashboard at launch (D-14.25) | 1% per payment (vendor-stated, D-14.24) | Office, Settings, Payment methods |
 | O10 | Identity checks | Didit account; `DIDIT_API_KEY`, `DIDIT_WORKFLOW_ID`, `DIDIT_WEBHOOK_SECRET` in `.env.prod` | per check | `.env.prod` |
 | O11 | Office access | The staff's public addresses in `OFFICE_ALLOW`; unset, the Office answers everyone (sign in still required) | none | `.env.prod` |
-| O12 | Backups | The nightly cron line, and a daily encrypted copy off the server | storage | `deploy/README.md`, 6 |
+| O12 | Backups | The nightly cron line (`deploy/backup.sh`); copy each night's `backups/<time>/` (the anchors) off the server | storage | `deploy/README.md`, 6 |
 | O13 | Load test | Run it on the production server during the forex week; it passes at a p99 of 100 ms or less (D-15.97); record the line in item 10 | none | `deploy/README.md`, 11 |
+| O14 | Offsite backup | Backblaze B2: private bucket, lifecycle "keep only the last version", an application key for it; the `PGBACKREST_REPO1_*` settings in `.env.prod`, then `deploy/install.sh` | 6.95 dollars per TB a month, first 10 GB free | `deploy/README.md`, 6 |
+| O15 | Secrets off the server | A copy of `.env.prod` with the firm's secrets (a password manager): the backups cannot be read without it | none | `deploy/README.md`, 6 |
 
 ## 2. Owner: brand and ownership
 
@@ -64,7 +66,6 @@ wants his own name at first, no company); each must be transferable
 
 | # | What | Why |
 | --- | --- | --- |
-| D1 | Continuous database backup to object storage (pgBackRest, WAL archive to Backblaze B2, as the outline decided) | today a server failure loses up to a day |
-| D2 | Production anchor store outside the database operators' reach | the tamper evidence is only as strong as where the anchors live |
-| D3 | Re-encrypt stored secrets under a new key | key rotation runbook needs it |
-| D4 | Incident record in the platform (outline M30) | runbooks keep incidents by hand today |
+| D1 | Production anchor store outside the database operators' reach | the tamper evidence is only as strong as where the anchors live |
+| D2 | Re-encrypt stored secrets under a new key | key rotation runbook needs it |
+| D3 | Incident record in the platform (outline M30) | runbooks keep incidents by hand today |

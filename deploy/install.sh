@@ -87,6 +87,13 @@ if [[ ! -f .env.prod ]]; then
     echo "# ALERT_EMAILS="
     echo "# a Healthchecks.io ping URL; it emails when the pings stop (deploy/README.md, 12)"
     echo "# HEARTBEAT_URL="
+    echo "# offsite backup to Backblaze B2 (deploy/README.md, 6; D-15.99)"
+    echo "# PGBACKREST_REPO1_TYPE=s3"
+    echo "# PGBACKREST_REPO1_S3_ENDPOINT=s3.<region>.backblazeb2.com"
+    echo "# PGBACKREST_REPO1_S3_REGION=<region>"
+    echo "# PGBACKREST_REPO1_S3_BUCKET="
+    echo "# PGBACKREST_REPO1_S3_KEY="
+    echo "# PGBACKREST_REPO1_S3_KEY_SECRET="
     echo "# DIDIT_API_KEY="
     echo "# DIDIT_WORKFLOW_ID="
     echo "# DIDIT_WEBHOOK_SECRET="
@@ -99,9 +106,13 @@ fi
 # added by later versions: a server installed before keeps its file and
 # gains the new secret
 grep -q '^GRAFANA_ADMIN_PASSWORD=' .env.prod || echo "GRAFANA_ADMIN_PASSWORD=$(word)" >> .env.prod
-# the backup's time for monitoring (deploy/backup.sh); made here so the
-# container does not create it as root
-mkdir -p backups/metrics && chmod 755 backups/metrics
+# the offsite backups' encryption passphrase (D-15.99): without it no
+# offsite backup can be read; keep it with the other secrets, off this server
+grep -q '^PGBACKREST_REPO1_CIPHER_PASS=' .env.prod || echo "PGBACKREST_REPO1_CIPHER_PASS=$(word)$(word)" >> .env.prod
+# the backups' times for monitoring (deploy/backup.sh, the database's WAL
+# archive); made here so no container creates it as root; sticky, open to
+# the database container's user
+mkdir -p backups/metrics && chmod 1777 backups/metrics
 compose=(docker compose --env-file .env.prod -f compose.yaml -f compose.live.yaml -f compose.prod.yaml)
 # PIPRIDGE_COMPOSE_EXTRA: one more compose file, last (this host's own
 # changes; the rehearsal's build settings)
@@ -115,6 +126,19 @@ say "3/6 build and start (several minutes the first time)"
 inside=$("${compose[@]}" --profile platform config --services | grep -vx edge)
 # shellcheck disable=SC2086  # one service name per word
 "${compose[@]}" --profile platform up -d --build --wait --wait-timeout 600 $inside
+
+# offsite backup (D-15.99), once configured: the repository's stanza
+# (made once, checked after), WAL archiving checked, and a first full
+# backup if there is none yet
+if [[ -n "$(sed -n 's/^PGBACKREST_REPO1_TYPE=//p' .env.prod | tail -n 1)" ]]; then
+  pgb=("${compose[@]}" exec -T -u postgres postgres pgbackrest)
+  "${pgb[@]}" stanza-create
+  "${pgb[@]}" check
+  if "${pgb[@]}" info | grep -q "no valid backups"; then "${pgb[@]}" backup --type=full; fi
+  echo "offsite backup: on"
+else
+  echo "offsite backup: off (PGBACKREST_REPO1_TYPE not set; deploy/README.md, section 6)"
+fi
 
 say "4/6 sign-in server"
 "${compose[@]}" --profile platform --profile setup run --rm keycloak-theme

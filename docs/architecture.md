@@ -27,7 +27,7 @@ starts them).
 | `router` | Chooses the active price provider per symbol and alone writes prices to the engine's stream (AC24, D-15.15) | the Valkey input stream | provider candidates |
 | `auditor` | Checks the security audit chain and writes its anchors | anchors file | `audit` schema |
 | `feeder` | Synthetic prices, development only; never started in production (`compose.live.yaml`) | the Valkey input stream | |
-| `postgres` | PostgreSQL: every schema below | | |
+| `postgres` | PostgreSQL: every schema below; in production with pgBackRest, archiving every WAL segment to Backblaze B2 (D-15.99) | the B2 repository, encrypted | |
 | `valkey` | Valkey: the engine's input stream, the live state, caches, rate limits | | |
 | `prometheus` | Prometheus (production): scrapes every process's metrics on port 9100 and the host; evaluates the alert rules (`deploy/monitoring/`, D-15.96) | its own volume, 30 days | the processes above, `node-exporter` |
 | `alertmanager` | Sends alerts by email through the platform's SMTP (`ALERT_EMAILS`) | its own volume | `prometheus` |
@@ -133,7 +133,8 @@ job (`customers/erasure.py`) in the tables built for it.
 ## 5. What is not here
 
 - One host only: no replica, no second site. Backups and restore:
-  `deploy/backup.sh`, `deploy/restore.sh`, `docs/runbooks.md`.
+  `deploy/backup.sh`, `deploy/restore.sh`, `deploy/restore-offsite.sh`
+  (to about a minute before a loss, from Backblaze B2), `docs/runbooks.md`.
 - Monitoring from outside the host runs on two outside services, not on
   a second host of the firm's: a heartbeat (Healthchecks.io) pinged every
   minute by Alertmanager, and site checks (UptimeRobot) (D-15.97).

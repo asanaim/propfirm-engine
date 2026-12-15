@@ -109,10 +109,48 @@ server, encrypted, every day, and keep those copies 30 days too (cron:
 job). Valkey (working queues) and the certificates are not backed up: they
 are rebuilt.
 
-Not yet in place (decided in the outline, Project configuration):
-pgBackRest with continuous WAL archiving to Backblaze B2, which restores to
-any moment rather than to the last nightly dump. Until then the loss on a
-server failure is up to one day of records.
+### Offsite, continuous (D-15.99)
+
+The database archives every WAL segment (at least one a minute) to
+Backblaze B2 through pgBackRest, encrypted on the server (AES-256) before
+it leaves; `deploy/backup.sh` adds a full backup each Sunday and a
+differential one the other nights. A lost server is restored to about a
+minute before the loss. Kept 21 days of restore points; nothing older
+than 28 days stays (licensed prices: 30).
+
+Set up once (B2's price: 6.95 dollars per TB a month, the first 10 GB
+free; the outline's figure):
+
+1. Backblaze account; a private bucket, server-side encryption off (the
+   data is encrypted before it leaves), lifecycle "Keep only the last
+   version of the file" (pgBackRest deletes expired files itself; this
+   makes B2 delete them too).
+2. An application key for that bucket only, read and write.
+3. In `.env.prod` (the bucket's endpoint shows its region, as in
+   `s3.us-west-004.backblazeb2.com`):
+   ```
+   PGBACKREST_REPO1_TYPE=s3
+   PGBACKREST_REPO1_S3_ENDPOINT=s3.us-west-004.backblazeb2.com
+   PGBACKREST_REPO1_S3_REGION=us-west-004
+   PGBACKREST_REPO1_S3_BUCKET=<bucket>
+   PGBACKREST_REPO1_S3_KEY=<keyID>
+   PGBACKREST_REPO1_S3_KEY_SECRET=<applicationKey>
+   ```
+4. `deploy/install.sh`: it creates the repository, checks archiving and
+   takes the first full backup.
+5. Keep `.env.prod` with the firm's other secrets, off this server:
+   without `PGBACKREST_REPO1_CIPHER_PASS` and the B2 key no offsite backup
+   can be read, and without `PROPFIRM_SECRETS_KEY` no stored payment
+   secret.
+
+`dc exec -u postgres postgres pgbackrest info` lists the backups and the
+archive. Alerts: WalArchiveStale (no segment archived for 15 minutes;
+PostgreSQL keeps them, so the disk fills) and OffsiteBackupMissing.
+CI rehearses it on every pull request: archive, lose the server, restore
+from the repository alone (`scripts/check_pitr.sh`).
+
+The anchors are not in the database: copy each night's `backups/<time>/`
+off the server too (step 5's place will do); a restore takes them back.
 
 ## 7. Restore
 
@@ -131,6 +169,23 @@ propfirm.service.verify`): the hash chain intact and a full replay
 identical to the record, written to `backups/<time>/verify-after-restore.json`.
 After a purge of licensed prices the replay is reported as not possible
 and the chain is still checked.
+
+### From the offsite repository (D-15.99)
+
+The server is lost, or its database is: on an empty server (or after
+`docker compose ... down -v`), with the lost server's `.env.prod` and the
+code at a revision with the same migrations:
+
+```
+deploy/restore-offsite.sh backups/20261205T120000Z   # the latest copied off
+deploy/install.sh
+```
+
+It restores to the end of the archive, starts a new backup history, puts
+back the anchors of the folder given (none given: the engine starts new
+ones), and verifies the journal and the audit trail as above. It refuses
+a server that holds a database. It never restores to an earlier moment:
+the engine refuses a journal older than its anchors.
 
 ## 8. Rollback
 
@@ -260,6 +315,8 @@ Alerts (critical: traders are or may be affected now):
 | BackgroundLoopStopped | another API loop idle for 10 minutes | warning |
 | DiskLow, MemoryLow | under 15% of the disk, under 10% of memory | warning |
 | BackupMissing | no backup in 26 hours, or none yet | warning |
+| OffsiteBackupMissing | no offsite backup in 26 hours, or none set up | warning |
+| WalArchiveStale | no WAL segment archived offsite for 15 minutes | warning |
 | Watchdog | always; sent only to `HEARTBEAT_URL`, never by email | none |
 
 The thresholds are the firm's defaults: change them in

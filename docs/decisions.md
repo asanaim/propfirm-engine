@@ -3826,3 +3826,37 @@ remaining works").
   (`unpaid_hold_hours`), records kept 5 years (`[retention] aml_years`),
   Didit, NOWPayments, Amazon SES. A test fails if the policy and the
   drafts part. The braces left are the company's and counsel's.
+
+D-15.99, continuous offsite backup of the database (15 Dec 2026;
+`docs/owner-todo.md` D1; outline, Project configuration: "Backblaze B2 via
+pgBackRest, $6.95/TB-month, first 10 GB free", confirmed).
+- Production builds `deploy/postgres`: the same PostgreSQL 18.6 image
+  (Alpine 3.24) with pgBackRest 2.58.0. Only the program is taken from
+  Alpine's package (the package would also install Alpine's own server);
+  its libraries are installed as packages. MIT licence.
+- PostgreSQL archives every WAL segment through pgBackRest (archive_timeout
+  60 s: a lost server loses about a minute). The archive command is named
+  `pgbackrest-archive` because pgBackRest's own check requires the word.
+  Unconfigured, it lets the segment go, as without archiving; configured
+  and failing, PostgreSQL keeps the segment and retries (alert
+  WalArchiveStale after 15 minutes: the disk fills slowly).
+- Repository: Backblaze B2 (S3 interface), encrypted on the server
+  (aes-256-cbc, passphrase made by install.sh) before upload; zstd.
+  `deploy/backup.sh` takes a full backup each Sunday and a differential
+  one the other nights; retention by time, 21 days of restore points, so
+  with weekly fulls nothing older than 28 days is kept: inside the 30
+  days licensed prices allow. B2's lifecycle keeps only the last version,
+  so files pgBackRest expires are really deleted.
+- Restore: `deploy/restore-offsite.sh`, onto an empty server only, to the
+  end of the archive, never to an earlier moment (the engine refuses a
+  journal older than its anchors); then a new full backup, the anchors of
+  the latest copied folder, and the journal and audit verification.
+- Proven: locally with PostgreSQL 16 and pgBackRest 2.50 (archive, lose
+  the server, restore, every row back); in CI on every pull request with
+  the production image (`scripts/check_pitr.sh`, a local repository in
+  place of B2).
+- Not proven here: the B2 connection itself (needs the operator's
+  account). install.sh runs pgBackRest's `check` once it is set, which
+  fails loudly on a wrong key, bucket or region.
+- Owner: the B2 account and settings (O14), and `.env.prod` kept off the
+  server (O15): without its passphrase the backups cannot be read.
