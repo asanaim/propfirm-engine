@@ -39,6 +39,6 @@ render "$work/am-none.yml"
 render "$work/am-email.yml" SMTP_HOST=smtp.example.com SMTP_PORT=587 SMTP_TLS=starttls \
   SMTP_USERNAME=user "SMTP_PASSWORD=it's secret" MAIL_FROM=ops@example.com \
   "ALERT_EMAILS=a@example.com, b@example.com"
-grep -q "auth_password: 'it''s secret'" "$work/am-email.yml"
+grep -q "auth_password: 'it''s secret'" "$work/am-email.yml"  # pragma: allowlist secret (a test value)
 python3 -c 'import json, sys; json.load(open(sys.argv[1]))' deploy/monitoring/grafana/dashboards/pipridge.json
 echo "monitoring configuration: ok"
