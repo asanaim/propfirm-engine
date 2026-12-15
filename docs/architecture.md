@@ -134,8 +134,8 @@ job (`customers/erasure.py`) in the tables built for it.
 
 - One host only: no replica, no second site. Backups and restore:
   `deploy/backup.sh`, `deploy/restore.sh`, `docs/runbooks.md`.
-- Monitoring from outside the host: Prometheus runs on the host it watches,
-  so a host that is down or cut off sends no alert. An outside check
-  (the outline's Uptime Kuma, on another host) is not set up (D-15.96).
+- Monitoring from outside the host runs on two outside services, not on
+  a second host of the firm's: a heartbeat (Healthchecks.io) pinged every
+  minute by Alertmanager, and site checks (UptimeRobot) (D-15.97).
 - The production anchor store and the real payment, payout and identity
   accounts (NOWPayments, Didit) await the operator.

@@ -3,6 +3,13 @@
 groups:
   - name: pipridge-services
     rules:
+      # always firing: Alertmanager forwards it every minute to HEARTBEAT_URL
+      # (Healthchecks.io); the pings stopping is the alert (D-15.97)
+      - alert: Watchdog
+        expr: vector(1)
+        labels: {severity: none}
+        annotations:
+          summary: Monitoring is working; its absence outside the host is the alert.
       - alert: EngineDown
         expr: up{job="engine"} == 0 or absent(up{job="engine"})
         for: 1m

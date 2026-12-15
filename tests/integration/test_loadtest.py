@@ -50,3 +50,10 @@ def test_percentiles_are_nearest_rank() -> None:
     r = Result(1, ("EUR/USD",), 100, 0, tuple(float(i) for i in range(1, 101)))
     assert (r.percentile(0.5), r.percentile(0.95), r.percentile(0.99)) == (50.0, 95.0, 99.0)
     assert Result(1, ("X",), 3, 0, (1.0, 2.0, 3.0)).percentile(0.99) == 3.0
+
+
+def test_the_pass_bound_is_the_owners_100_ms() -> None:
+    """D-15.97: without --bound-ms the run fails above a 100 ms p99."""
+    from propfirm.service import loadtest
+
+    assert loadtest.BOUND_MS == 100.0

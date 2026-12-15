@@ -20,7 +20,8 @@
 #   never started (CLAUDE.md);
 # - monitoring (D-15.96): every process serves metrics on 9100 inside the
 #   Compose network; Prometheus scrapes them and the host (node-exporter),
-#   Alertmanager emails alerts (ALERT_EMAILS), Grafana shows them on
+#   Alertmanager emails alerts (ALERT_EMAILS, else the operator's address)
+#   and pings an outside heartbeat (HEARTBEAT_URL), Grafana shows them on
 #   127.0.0.1:3000 only (reached through `ssh -L 3000:localhost:3000`).
 #   Configuration: deploy/monitoring/.
 
@@ -204,6 +205,9 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
       ALERT_EMAILS: ${ALERT_EMAILS:-}
+      NEWS_ALERT_EMAILS: ${NEWS_ALERT_EMAILS:-}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      HEARTBEAT_URL: ${HEARTBEAT_URL:-}
     volumes:
       - ./deploy/monitoring/alertmanager:/etc/alertmanager-start:ro
       - alertmanager-data:/alertmanager
