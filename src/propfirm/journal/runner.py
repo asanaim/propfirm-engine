@@ -177,6 +177,9 @@ class Runner:
         self._stopped = False
         self._unanchored: Anchor | None = None
         self.anchor_error: Exception | None = None
+        # (stream entry id, input kind) journaled by the last poll: for the
+        # service's metrics, never read by the machine
+        self.committed: list[tuple[str, str]] = []
 
     @classmethod
     async def start(
@@ -224,18 +227,22 @@ class Runner:
         if self._stopped:
             raise RunnerStoppedError("runner stopped after a failure")
         try:
+            self.committed = []
             messages = await self._source.read(count, block_ms)
             batch: list[StoredRecord] = []
             snapshots: list[Snapshot] = []
+            applied: list[tuple[str, str]] = []
             for m in messages:
                 if self._machine.is_journaled(m.entry_id):
                     continue
                 batch.append(self._machine.apply(m.entry_id, m.item))
+                applied.append((m.entry_id, type(m.item).__name__))
                 snapshot = self._machine.take_snapshot()
                 if snapshot is not None:
                     snapshots.append(snapshot)
             if batch:
                 await self._store.append(batch, snapshots)
+                self.committed = applied
             if messages:
                 await self._source.ack([m.entry_id for m in messages])
         except BaseException:

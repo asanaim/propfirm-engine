@@ -51,6 +51,7 @@ from propfirm.pgschema import check_schema
 from propfirm.policy import FeedsPolicy, load_policy
 from propfirm.service.config import ServiceConfig
 from propfirm.service.feeder import now_ms
+from propfirm.service.metrics import start as start_metrics
 from propfirm.settings.store import policy_in_force
 from propfirm.staff.desk import StaffDesk, load_duties
 
@@ -373,6 +374,7 @@ async def _main() -> None:
     config = ServiceConfig.from_env(os.environ)
     if config.price_source != "twelve_data":
         raise SystemExit("PROPFIRM_PRICE_SOURCE must be twelve_data to route licensed prices")
+    start_metrics("router")
     base = load_policy(config.policy_path)
 
     async def feeds() -> FeedsPolicy:

@@ -9,11 +9,16 @@ run in the repository folder on the server (`deploy/README.md`,
 Data"); leaver (`README.md`, "Staff directory"); first owners
 (`deploy/README.md`).
 
-What does not exist yet, so these runbooks do not rely on it: a
-monitoring stack (the outline names Prometheus, Grafana and Uptime Kuma;
-none is deployed), an incident record in the platform (outline M30), an
+Alerts come by email from Alertmanager (`ALERT_EMAILS`; D-15.96); each
+names the section to follow. Grafana (`deploy/README.md`, section 12)
+shows what the engine, the API, the price feed and the host are doing.
+
+What does not exist yet, so these runbooks do not rely on it: a check
+from outside the host (the outline's Uptime Kuma: a host that is down
+sends no alert), an incident record in the platform (outline M30), an
 automatic time extension for accounts hit by an outage the firm caused
-(outline M11), and a tool that re-encrypts stored secrets under a new key.
+(outline M11; the draft terms give none, D-15.93), and a tool that
+re-encrypts stored secrets under a new key.
 
 ## 1. Incident
 
@@ -27,7 +32,8 @@ wrong decisions, a broken audit chain, a leaked secret.
    the incident record until the platform has one.
 2. Name one person in charge. Owners decide on anything that touches
    money or traders' accounts.
-3. See what runs:
+3. See what runs: the alert email, Grafana's "pipridge operations"
+   dashboard, then
    ```
    dc --profile platform ps
    curl -fsS https://SITE_DOMAIN/api/health

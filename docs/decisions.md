@@ -3735,3 +3735,42 @@ time from price update to breach decision on the production server").
   affected: they are made in the engine, not from the live view. The cap
   is `MAX_ACCOUNTS` in `propfirm/service/live.py`.
 - Still open: the bound (owner) and the run on the production server.
+
+D-15.96, monitoring and alerting on the production host (15 Dec 2026;
+outline "Project configuration": Prometheus, Grafana and Uptime Kuma;
+runbooks' list of what the platform lacks; data room items 12 and 19).
+- Metrics: every long-running process serves Prometheus metrics on 9100
+  inside the Compose network only (`propfirm.service.metrics`, client
+  library prometheus-client, Apache-2.0 and BSD-2-Clause). The engine:
+  price to decision time from the input's stream id to its journal
+  commit (acceptance test 6's measure, kept continuously), inputs by
+  kind, last commit, publish time, accounts, price age per symbol inside
+  its trading hours, frozen symbols. The API: requests by method, route
+  template and status class, answer time, the start of each background
+  loop's round. Every process: errors logged, process resources. No
+  prices, account ids or personal data in any metric; the runner only
+  names what it committed, so replay is unchanged.
+- Stack (industry standard, all free): Prometheus 3.17.0, Alertmanager
+  0.35.1, node-exporter 1.13.1, Grafana 13.3.3 (AGPL-3.0, unmodified),
+  pinned by digest, in `compose.prod.yaml`. Prometheus keeps 30 days, 2 GB
+  at most. Grafana listens on 127.0.0.1 only (SSH tunnel), no sign-up, no
+  anonymous access; its admin password is a new `.env.prod` secret.
+- Alerts by email through the platform's existing SMTP to `ALERT_EMAILS`:
+  no paid paging service. Critical repeats hourly, warnings every 4
+  hours; the engine down holds back the alerts it causes. Fourteen alert
+  kinds (`deploy/README.md`, section 12). Default thresholds: price to
+  decision p99 above 250 ms for 10 minutes (about four times the sandbox's
+  65.6 ms; D-15.95), price age above 2 minutes for 3, the engine silent 2
+  minutes while markets are open, API 5xx above 2%, disk under 15% and
+  5%, no backup in 26 hours (`deploy/backup.sh` now records its time).
+- Checked in CI: `scripts/check_monitoring.sh` runs promtool (configuration,
+  rules, rule unit tests) and amtool on the pinned releases, verified by
+  SHA-256. The weekly licence scan covers the four new images.
+- Not done: Uptime Kuma, or any check from outside the host. A host that
+  is down sends nothing; the uptime figure for the evidence run (item 19)
+  needs an outside check on a second host or a paid uptime service
+  (owner: which, and the second host). Postgres and Valkey are watched
+  through the services that use them, not by their own exporters.
+- The outline's M11 (automatic time extension after an outage the firm
+  caused) is not built: the draft terms give no extension (D-15.93,
+  following FundedNext). The runbooks say so.

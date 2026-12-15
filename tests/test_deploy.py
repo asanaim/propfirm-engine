@@ -24,6 +24,7 @@ SETTINGS = {
     "STAFF_IDP_CLIENT_SECRET": "cutoff-secret",  # pragma: allowlist secret (a test value)
     "PROPFIRM_SECRETS_KEY": "secrets-key",  # pragma: allowlist secret (a test value)
     "TWELVE_DATA_API_KEY": "td-key",  # pragma: allowlist secret (a test value)
+    "GRAFANA_ADMIN_PASSWORD": "grafana-secret",  # pragma: allowlist secret (a test value)
 }
 compose_missing = shutil.which("docker") is None
 needs_compose = pytest.mark.skipif(compose_missing, reason="Docker Compose is not installed")
@@ -52,9 +53,67 @@ def services() -> dict[str, Any]:
 @needs_compose
 def test_only_the_edge_listens_on_the_network(services: dict[str, Any]) -> None:
     published = {name for name, s in services.items() if s.get("ports")}
-    assert published == {"edge"}
+    assert published == {"edge", "grafana"}
     ports = {(p["target"], p.get("protocol", "tcp")) for p in services["edge"]["ports"]}
     assert ports == {(80, "tcp"), (443, "tcp"), (443, "udp")}
+    # Grafana: this server's own address only (D-15.96)
+    assert [(p["host_ip"], p["target"]) for p in services["grafana"]["ports"]] == [
+        ("127.0.0.1", 3000)
+    ]
+
+
+PROCESSES = ("engine", "api", "projector", "scheduler", "auditor", "twelvedata", "router")
+
+
+@needs_compose
+def test_every_process_serves_metrics_and_prometheus_scrapes_it(
+    services: dict[str, Any],
+) -> None:
+    """D-15.96: each pipridge process on 9100 inside the network, each a
+    Prometheus job; the monitoring services themselves run."""
+    scraped = (ROOT / "deploy" / "monitoring" / "prometheus.yml").read_text("utf-8")
+    for name in PROCESSES:
+        assert services[name]["environment"]["PROPFIRM_METRICS_PORT"] == "9100", name
+        assert f"names: [{name}], type: A, port: 9100" in scraped, name
+    for name in ("prometheus", "alertmanager", "node-exporter", "grafana"):
+        assert name in services
+    grafana = services["grafana"]["environment"]
+    assert grafana["GF_SECURITY_ADMIN_PASSWORD"] == "grafana-secret"  # pragma: allowlist secret
+    assert grafana["GF_AUTH_ANONYMOUS_ENABLED"] == "false"
+    assert grafana["GF_USERS_ALLOW_SIGN_UP"] == "false"
+    rules = (ROOT / "deploy" / "monitoring" / "alerts.yml").read_text("utf-8")
+    for alert in ("EngineDown", "ApiDown", "PriceStale", "EngineStalled", "BackupMissing"):
+        assert f"alert: {alert}" in rules
+
+
+def _alertmanager_config(tmp_path: Path, **env: str) -> str:
+    out = tmp_path / "alertmanager.yml"
+    clean = {"PATH": "/usr/bin:/bin", "ALERTMANAGER_CONFIG": str(out), "ALERTMANAGER_BIN": "true"}
+    script = ROOT / "deploy" / "monitoring" / "alertmanager" / "start.sh"
+    done = subprocess.run(
+        ["sh", str(script)], env={**clean, **env}, capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    return out.read_text("utf-8")
+
+
+def test_alert_email_uses_the_platforms_smtp_and_quotes_every_value(tmp_path: Path) -> None:
+    none = _alertmanager_config(tmp_path)
+    assert "email_configs" not in none  # nothing to send with: kept, not sent
+    sent = _alertmanager_config(
+        tmp_path,
+        SMTP_HOST="smtp.example.test",
+        SMTP_PORT="465",
+        SMTP_TLS="tls",
+        SMTP_USERNAME="user",
+        SMTP_PASSWORD="it's: a secret",  # pragma: allowlist secret (a test value)
+        MAIL_FROM="ops@example.test",
+        ALERT_EMAILS="a@example.test, b@example.test",
+    )
+    assert "      - to: 'a@example.test, b@example.test'" in sent
+    assert "        smarthost: 'smtp.example.test:465'" in sent
+    assert "        require_tls: false" in sent  # 465: TLS from the start
+    assert "        auth_password: 'it''s: a secret'" in sent  # pragma: allowlist secret
 
 
 @needs_compose
@@ -121,7 +180,15 @@ def test_the_sign_in_servers_administration_is_not_public() -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["install.sh", "backup.sh", "restore.sh", "owner-login.sh", "postgres-init.sh"]
+    "name",
+    [
+        "install.sh",
+        "backup.sh",
+        "restore.sh",
+        "owner-login.sh",
+        "postgres-init.sh",
+        "monitoring/alertmanager/start.sh",
+    ],
 )
 def test_the_scripts_parse_and_stop_on_errors(name: str) -> None:
     script = ROOT / "deploy" / name
@@ -221,3 +288,13 @@ def test_the_sign_in_port_moves_every_address_that_names_it() -> None:
         assert [p["published"] for p in s["api"]["ports"]] == [api_port]
         # inside Docker everything still reaches Keycloak on its own port
         assert s["api"]["environment"]["OIDC_JWKS_URL"].startswith("http://keycloak:8080/")
+
+
+def test_a_backup_records_its_time_for_monitoring() -> None:
+    """D-15.96: node-exporter reads backups/metrics/backup.prom; the file is
+    written whole and renamed, readable by the container."""
+    text = (ROOT / "deploy" / "backup.sh").read_text("utf-8")
+    assert "pipridge_backup_last_success_timestamp_seconds" in text
+    assert "mv backups/metrics/.backup.tmp backups/metrics/backup.prom" in text
+    rules = (ROOT / "deploy" / "monitoring" / "alerts.yml").read_text("utf-8")
+    assert "pipridge_backup_last_success_timestamp_seconds" in rules

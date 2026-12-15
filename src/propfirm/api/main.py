@@ -121,6 +121,8 @@ from propfirm.service.config import ConfigError, ServiceConfig
 from propfirm.service.feeder import now_ms
 from propfirm.service.gateway import Gateway
 from propfirm.service.live import LiveReader
+from propfirm.service.metrics import API_METRICS
+from propfirm.service.metrics import start as start_metrics
 from propfirm.service.projector import HistoryReader, ensure_read_model
 from propfirm.service.reference import ReferenceReader
 from propfirm.service.router import FeedEventStore, FeedReader
@@ -145,6 +147,7 @@ log = logging.getLogger(__name__)
 async def _reconcile_forever(checkout: Checkout | None, settings: Settings) -> None:
     while True:
         await asyncio.sleep(RECONCILE_S)
+        API_METRICS.round_started("reconcile", now_ms())
         try:
             await settings.publish_pending(now_ms())
         except Exception:  # retried next round; the previous limits stay in force
@@ -160,6 +163,7 @@ async def _reconcile_forever(checkout: Checkout | None, settings: Settings) -> N
 async def _oversight_forever(oversight: Oversight, settings: Settings) -> None:
     """Escalations and dormant accounts, every minute."""
     while True:
+        API_METRICS.round_started("oversight", now_ms())
         try:
             staff = (await settings.current()).staff
             await oversight.advance(now_ms(), oversight_policy(staff))
@@ -171,6 +175,7 @@ async def _oversight_forever(oversight: Oversight, settings: Settings) -> None:
 async def _cutoffs_forever(cutoffs: Cutoffs) -> None:
     """Leavers' logins disabled at the identity provider, every minute."""
     while True:
+        API_METRICS.round_started("cutoffs", now_ms())
         try:
             await cutoffs.advance(now_ms())
         except Exception:  # retried next round; late ones are alerted
@@ -223,6 +228,7 @@ async def _lifecycle_forever(
 ) -> None:
     while True:
         await asyncio.sleep(LIFECYCLE_S)
+        API_METRICS.round_started("lifecycle", now_ms())
         try:
             await lifecycle.poll(now_ms())
             await lifecycle.advance(now_ms())
@@ -349,6 +355,7 @@ async def _lifecycle_forever(
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     config = ServiceConfig.from_env(os.environ)
+    start_metrics("api")
     if not config.oidc_issuer or not config.oidc_jwks_url:
         raise ConfigError("OIDC_ISSUER and OIDC_JWKS_URL are required")
     client = avalkey.Valkey.from_url(config.valkey_url)

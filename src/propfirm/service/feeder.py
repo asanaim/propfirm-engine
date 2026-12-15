@@ -37,6 +37,7 @@ from propfirm.market.types import PriceUpdate
 from propfirm.policy import load_policy
 from propfirm.service._wait import wait_or_stop
 from propfirm.service.config import ServiceConfig
+from propfirm.service.metrics import start as start_metrics
 from propfirm.trading.hours import TradingHours
 
 WEEK_MS = 7 * 24 * 3_600_000
@@ -140,6 +141,7 @@ async def _main() -> None:
     config = ServiceConfig.from_env(os.environ)
     if config.price_source != "synthetic":
         raise SystemExit("synthetic prices never mix with licensed ones (CLAUDE.md)")
+    start_metrics("feeder")
     symbols = tuple(s for s in os.environ.get("PROPFIRM_FEED_SYMBOLS", "").split(",") if s)
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

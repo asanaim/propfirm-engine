@@ -8,8 +8,9 @@ bring the engine in line with the policy in force (the policy file with the
 applied admin changes; `policy_changes`), then polls until SIGTERM or
 SIGINT. A new journal starts from the policy in force.
 After each batch it republishes the live state (at most every
-`publish_ms`). A stop request finishes the current batch first, so
-nothing is half done; a crash is safe anyway (acceptance test 4).
+`publish_ms`) and its metrics (`propfirm.service.metrics`). A stop request
+finishes the current batch first, so nothing is half done; a crash is safe
+anyway (acceptance test 4).
 """
 
 import asyncio
@@ -31,10 +32,12 @@ from propfirm.policy import Policy, load_policy
 from propfirm.service.config import ServiceConfig
 from propfirm.service.feeder import now_ms
 from propfirm.service.live import LivePublisher
+from propfirm.service.metrics import EngineMetrics, start
 from propfirm.service.setup import held_for_notice, policy_changes, setup_from_policy
 from propfirm.settings.store import announced_trading, policy_in_force
 
 NOTICE_CHECK_S = 60.0
+GAUGE_S = 5.0  # the metrics' state gauges (price age, accounts)
 log = logging.getLogger(__name__)
 
 
@@ -72,9 +75,12 @@ async def run(
                     runner.machine.supervisor.engine.config_version,
                 )
         checked = time.monotonic()
+        metrics = EngineMetrics()
+        metrics.last_commit.set(now_ms() / 1000)  # from the start: no stall alert at once
         publisher = LivePublisher(client, config.live_prefix)
         await publisher.publish(runner.machine, full=True)
-        published = time.monotonic()
+        metrics.state(runner.machine, now_ms())
+        published = gauged = time.monotonic()
         dirty = False
         while not stop.is_set():
             if held and policy is not None and time.monotonic() - checked >= NOTICE_CHECK_S:
@@ -90,9 +96,15 @@ async def run(
                 except OSError, asyncpg.PostgresError:  # looked at again next time
                     log.exception("trading notices not read")
             dirty |= await runner.poll(config.batch, config.block_ms) > 0
+            metrics.batch(runner.committed, now_ms())
             if dirty and (time.monotonic() - published) * 1000 >= config.publish_ms:
+                began = time.monotonic()
                 await publisher.publish(runner.machine)
                 published, dirty = time.monotonic(), False
+                metrics.publish.observe(published - began)
+            if time.monotonic() - gauged >= GAUGE_S:  # also while no input comes
+                metrics.state(runner.machine, now_ms())
+                gauged = time.monotonic()
         if dirty:
             await publisher.publish(runner.machine, full=True)
         return runner
@@ -107,6 +119,7 @@ async def _main() -> None:
     for sig in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(sig, stop.set)
     config = ServiceConfig.from_env(os.environ)
+    start("engine")
     policy = await policy_in_force(
         config.database_url, config.settings_schema, load_policy(config.policy_path)
     )

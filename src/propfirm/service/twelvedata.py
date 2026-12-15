@@ -75,6 +75,7 @@ from propfirm.market.types import PriceUpdate
 from propfirm.policy import RestFillPolicy, load_policy
 from propfirm.service.config import ServiceConfig
 from propfirm.service.feeder import follow_hours, now_ms
+from propfirm.service.metrics import start as start_metrics
 from propfirm.service.router import CANDIDATES_MAXLEN, candidates_key, router_seq_key
 from propfirm.trading.hours import TradingHours
 
@@ -493,6 +494,7 @@ async def _main() -> None:
     config = ServiceConfig.from_env(os.environ)
     if config.price_source != "twelve_data":
         raise SystemExit("PROPFIRM_PRICE_SOURCE must be twelve_data to run the connector")
+    start_metrics("twelvedata")
     key = os.environ.get("TWELVE_DATA_API_KEY", "")
     if not key:
         raise SystemExit("TWELVE_DATA_API_KEY is required")

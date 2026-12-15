@@ -25,6 +25,7 @@ answers with the operating system's certificate list; it is not listed.
 | httpx | 0.28.1 | BSD | classifier | permissive (BSD, clause count not stated) |
 | idna | 3.20 | BSD-3-Clause | License-Expression | permissive |
 | opentelemetry-api | 1.45.2 | Apache-2.0 | License-Expression | permissive; keep its NOTICE files |
+| prometheus-client | 0.26.0 | Apache-2.0 AND BSD-2-Clause | License-Expression | permissive; permissive; keep its NOTICE files |
 | pycparser | 3.12 | BSD-3-Clause | License-Expression | permissive |
 | pydantic | 2.14.1 | MIT | License-Expression | permissive |
 | pydantic-core | 2.50.1 | MIT | License-Expression | permissive |

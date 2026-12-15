@@ -29,6 +29,7 @@ from propfirm.pgschema import Conn
 from propfirm.service._wait import wait_or_stop
 from propfirm.service.config import ServiceConfig
 from propfirm.service.jsonview import view
+from propfirm.service.metrics import start as start_metrics
 
 _NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 _LOCK_CLASS = 0x70726F6A  # "proj"
@@ -281,6 +282,7 @@ class HistoryReader:
 
 async def _main() -> None:
     config = ServiceConfig.from_env(os.environ)
+    start_metrics("projector")
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):

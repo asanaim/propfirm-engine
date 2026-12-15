@@ -60,6 +60,7 @@ and trader part of the description (`propfirm.api.routes.published`).
 
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractAsyncContextManager
 
@@ -99,6 +100,7 @@ from propfirm.api.routes import (
 from propfirm.audit.chain import AuditEvent
 from propfirm.audit.http import UNMATCHED, audited, clean, client_ip
 from propfirm.audit.http import target as audit_target
+from propfirm.service.metrics import API_METRICS
 from propfirm.staff.masking import mask_pii
 
 __all__ = ["Currency", "DenialGround", "Deps", "create_app", "header_country"]
@@ -195,6 +197,20 @@ def create_app(
             logging.getLogger(__name__).exception(
                 "audit record not written for %s %s", request.method, route
             )
+        return response
+
+    @app.middleware("http")
+    async def measured(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """Counted and timed by route template (`propfirm.service.metrics`):
+        never the path itself, which carries ids."""
+        began = time.perf_counter()
+        response = await call_next(request)
+        route = getattr(request.scope.get("route"), "path", UNMATCHED)
+        API_METRICS.request(
+            request.method, route, response.status_code, time.perf_counter() - began
+        )
         return response
 
     for module in ROUTES:

@@ -24,6 +24,7 @@ from propfirm.journal.stream import InputStreamWriter
 from propfirm.service._wait import wait_or_stop
 from propfirm.service.config import ConfigError, ServiceConfig
 from propfirm.service.feeder import now_ms
+from propfirm.service.metrics import start as start_metrics
 
 
 async def schedule(
@@ -61,6 +62,7 @@ def _interval(name: str, default: int) -> int:
 
 async def _main() -> None:
     config = ServiceConfig.from_env(os.environ)
+    start_metrics("scheduler")
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGTERM, signal.SIGINT):

@@ -1,0 +1,107 @@
+# promtool test rules deploy/monitoring/alerts.test.yml (CI, D-15.96)
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+tests:
+  - name: the engine down or missing is critical within a minute
+    interval: 1m
+    input_series:
+      - series: 'up{job="api"}'
+        values: '1x5'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: EngineDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: engine}
+            exp_annotations:
+              summary: The engine is not answering; no order, price or breach is decided.
+              runbook: docs/runbooks.md, section 1
+
+  - name: a stalled engine alerts only while markets are open
+    interval: 1m
+    input_series:
+      # last commit at 0 s; at 10 m the clock reads 600 s
+      - series: 'propfirm_engine_last_commit_timestamp_seconds'
+        values: '0x10'
+      - series: 'propfirm_engine_price_age_seconds{symbol="EUR/USD"}'
+        values: '1x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EngineStalled
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: Markets are open and the engine has journaled nothing for over 2 minutes.
+              runbook: docs/runbooks.md, sections 1 and 2
+
+  - name: closed markets give no age and no stall alert
+    interval: 1m
+    input_series:
+      - series: 'propfirm_engine_last_commit_timestamp_seconds'
+        values: '0x10'
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: EngineStalled
+        exp_alerts: []
+
+  - name: a stale price inside trading hours
+    interval: 1m
+    input_series:
+      - series: 'propfirm_engine_price_age_seconds{symbol="XAU/USD"}'
+        values: '0+60x10'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: PriceStale
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: PriceStale
+        exp_alerts:
+          - exp_labels: {severity: critical, symbol: XAU/USD}
+            exp_annotations:
+              summary: "No XAU/USD price for 8m 0s inside its trading hours."
+              runbook: docs/runbooks.md, section 2
+
+  - name: slow decisions above 250 ms at the 99th percentile
+    interval: 1m
+    input_series:
+      - series: 'propfirm_engine_decision_seconds_bucket{kind="PriceUpdate",le="0.25"}'
+        values: '0+90x20'
+      - series: 'propfirm_engine_decision_seconds_bucket{kind="PriceUpdate",le="0.5"}'
+        values: '0+100x20'
+      - series: 'propfirm_engine_decision_seconds_bucket{kind="PriceUpdate",le="+Inf"}'
+        values: '0+100x20'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: DecisionsSlow
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "99th percentile price-to-decision time 475ms (alert above 250 ms)."
+              runbook: deploy/README.md, section 11
+
+  - name: no backup yet
+    interval: 10m
+    input_series:
+      - series: 'up{job="node"}'
+        values: '1x6'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: BackupMissing
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: No backup in the last 26 hours, or none yet (deploy/backup.sh in cron).
+              runbook: deploy/README.md, section 6
+
+  - name: the lifecycle loop stopped
+    interval: 1m
+    input_series:
+      - series: 'propfirm_api_round_timestamp_seconds{round="lifecycle"}'
+        values: '0x5'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LifecycleStopped
+        exp_alerts:
+          - exp_labels: {severity: critical, round: lifecycle}
+            exp_annotations:
+              summary: The API's lifecycle loop has stopped; passes, payouts and notifications wait.
+              runbook: deploy/README.md, section 9 (dc restart api)

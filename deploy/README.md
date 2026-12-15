@@ -220,3 +220,51 @@ Development sandbox, 14 Dec 2026 (2 vCPU Xeon 2.1 GHz, PostgreSQL and
 Valkey on the same host): 5,000 accounts, 30 symbols, 600 updates:
 median 8.0 ms, 95th percentile 28.1 ms, 99th percentile 65.6 ms, slowest
 117.8 ms (D-15.95).
+
+## 12. Monitoring
+
+Installed with the platform (D-15.96; configuration in
+`deploy/monitoring/`):
+
+- every pipridge process serves metrics on port 9100 inside the Compose
+  network; Prometheus keeps them 30 days (2 GB at most) and evaluates the
+  alert rules in `deploy/monitoring/alerts.yml`;
+- Alertmanager emails each alert, and again when it clears, to
+  `ALERT_EMAILS` (comma-separated, in `.env.prod`) through the SMTP
+  settings the platform's own email uses; critical alerts repeat every
+  hour, warnings every 4 hours. Without SMTP or `ALERT_EMAILS` nothing is
+  sent: set both, then `deploy/install.sh`;
+- Grafana, on this server's own address only:
+  `ssh -L 3000:localhost:3000 server`, then `http://localhost:3000`, user
+  `admin`, password `GRAFANA_ADMIN_PASSWORD` in `.env.prod`. The
+  "pipridge operations" dashboard shows the services, the alerts firing,
+  the price to decision time, the price age per open symbol, the API, the
+  host and the last backup.
+
+Alerts (critical: traders are or may be affected now):
+
+| Alert | When | Severity |
+| --- | --- | --- |
+| EngineDown, ApiDown | not answering for 1 minute | critical |
+| PriceConnectorDown | the Twelve Data connector not answering for 2 minutes | critical |
+| EngineStalled | markets open and nothing journaled for 2 minutes | critical |
+| PriceStale | no price for an open symbol for 5 minutes (age above 2 minutes, held 3) | critical |
+| LifecycleStopped | the API's lifecycle loop (passes, payouts, notifications) stopped | critical |
+| DiskCritical | under 5% of the disk free | critical |
+| DecisionsSlow | price to decision 99th percentile above 250 ms for 10 minutes | warning |
+| SymbolsFrozen | an open symbol frozen by a price guard for 5 minutes | warning |
+| ServiceDown | another service not answering for 5 minutes | warning |
+| ApiErrors, ApiSlow | over 2% of answers 5xx; 95th percentile above 1 s | warning |
+| ErrorsLogged | over 10 errors logged by one process in 10 minutes | warning |
+| BackgroundLoopStopped | another API loop idle for 10 minutes | warning |
+| DiskLow, MemoryLow | under 15% of the disk, under 10% of memory | warning |
+| BackupMissing | no backup in 26 hours, or none yet | warning |
+
+The thresholds are the firm's defaults: change them in
+`deploy/monitoring/alerts.yml` (CI checks the file and its tests,
+`scripts/check_monitoring.sh`), then `dc restart prometheus`.
+
+Not covered: the host itself down or cut off (nothing on it can send the
+alert). Set up a check from elsewhere on `https://SITE_DOMAIN/api/health`
+(the outline's Uptime Kuma on a second small host, or a paid uptime
+service) to email the same addresses.

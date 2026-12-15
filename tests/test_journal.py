@@ -211,3 +211,20 @@ def test_runner_stops_after_a_failure() -> None:
         assert restarted.machine.seq == 2
 
     asyncio.run(scenario())
+
+
+def test_the_runner_names_what_its_last_poll_committed() -> None:
+    """For the engine's metrics (D-15.96): ids and kinds of the inputs
+    journaled by the last poll; nothing for a poll that journaled nothing."""
+
+    async def scenario() -> None:
+        store, stream = MemoryJournal(), MemoryStream()
+        stream.publish([U, replace(U, seq=2)])
+        runner = await start(store, stream.reader())
+        assert runner.committed == []
+        await runner.poll(5)
+        assert runner.committed == [("1-0", "PriceUpdate"), ("2-0", "PriceUpdate")]
+        await runner.poll(5)
+        assert runner.committed == []
+
+    asyncio.run(scenario())
