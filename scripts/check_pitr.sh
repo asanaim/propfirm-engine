@@ -65,8 +65,10 @@ docker rm -f "$run-a" >/dev/null
 docker volume rm "$run-data-a" >/dev/null
 
 # a new server, from the repository alone (as deploy/restore-offsite.sh)
-docker run --rm "${env[@]}" -u postgres -v "$run-data-b:/var/lib/postgresql" -v "$run-repo:/repo" \
-  --entrypoint sh "$tag" -c 'mkdir -p -m 700 "$PGBACKREST_PG1_PATH" && pgbackrest restore'
+# a new volume is root's, as the image's own entrypoint finds it
+docker run --rm "${env[@]}" -v "$run-data-b:/var/lib/postgresql" -v "$run-repo:/repo" \
+  --entrypoint sh "$tag" -c 'mkdir -p "$PGBACKREST_PG1_PATH" && chown -R postgres:postgres /var/lib/postgresql \
+    && chmod 700 "$PGBACKREST_PG1_PATH" && su-exec postgres pgbackrest restore'
 docker run -d --name "$run-b" "${env[@]}" -v "$run-data-b:/var/lib/postgresql" \
   -v "$run-repo:/repo" -v "$work/metrics:/metrics" "$tag" "${server[@]}" >/dev/null
 ready "$run-b"

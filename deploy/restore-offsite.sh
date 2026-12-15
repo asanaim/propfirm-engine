@@ -32,15 +32,19 @@ mkdir -p backups/metrics && chmod 1777 backups/metrics
 "${compose[@]}" build postgres
 # never over a database: the restore runs only where there is none
 # shellcheck disable=SC2016  # expanded inside the container
-"${compose[@]}" run --rm --no-deps -T -u postgres --entrypoint sh postgres -c '
+# as root, as the image's own entrypoint: a new volume is root's; the
+# restore itself runs as the database's user
+"${compose[@]}" run --rm --no-deps -T --entrypoint sh postgres -c '
   set -eu
   if [ -s "$PGBACKREST_PG1_PATH/PG_VERSION" ]; then
     echo "STOPPED: a database exists here; restore only onto an empty server" >&2
     exit 1
   fi
-  mkdir -p -m 700 "$PGBACKREST_PG1_PATH"
-  pgbackrest info
-  pgbackrest restore
+  mkdir -p "$PGBACKREST_PG1_PATH"
+  chown -R postgres:postgres /var/lib/postgresql
+  chmod 700 "$PGBACKREST_PG1_PATH"
+  su-exec postgres pgbackrest info
+  su-exec postgres pgbackrest restore
 '
 # PostgreSQL replays the archive to its end, then opens
 "${compose[@]}" up -d --wait --wait-timeout 1800 postgres
