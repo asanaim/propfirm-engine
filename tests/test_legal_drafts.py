@@ -34,3 +34,19 @@ def test_the_owner_has_decided_every_choice() -> None:
     terms = (ROOT / "docs/legal/terms-draft.md").read_text()
     assert "within 14 days of payment if the\n   account has no trade" in terms
     assert "six months" in terms and "30\ndays" in terms
+
+
+def test_the_drafts_state_the_policy_in_force() -> None:
+    """D-15.98: figures the platform enforces are written in the drafts, not
+    left for counsel; a policy change changes the draft in the same pull
+    request (docs/legal/README.md, point 3)."""
+    from propfirm.policy import load_policy
+
+    policy = load_policy()
+    terms = (ROOT / "docs/legal/terms-draft.md").read_text()
+    privacy = (ROOT / "docs/legal/privacy-draft.md").read_text()
+    assert f"a notice {policy.trading.notice_days} days ahead" in terms
+    assert f"lapses after {policy.catalogue.unpaid_hold_hours} hours" in terms
+    assert f"for {policy.retention.aml_years} years after your" in privacy
+    for gone in ("NOTICE_DAYS", "UNPAID_HOLD_HOURS", "AML_YEARS", "EMAIL_PROVIDER"):
+        assert gone not in terms + privacy, gone

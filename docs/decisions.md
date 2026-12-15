@@ -3810,3 +3810,19 @@ firm").
 - M11 (automatic time extension after an outage the firm caused) stays
   not built: the terms give none (D-15.93, FundedNext). Remedy for an
   outage is the fix or a price reduction, decided case by case.
+
+D-15.98, one list of remaining work; the legal drafts state the policy
+in force (15 Dec 2026; owner: "keep it in to do list with all the other
+remaining works").
+- `docs/owner-todo.md` lists what remains by who acts: owner accounts
+  and setup (server, domain, install, Amazon SES, Healthchecks.io,
+  UptimeRobot, alert addresses, Twelve Data key, NOWPayments, Didit,
+  Office addresses, backups, the load test on the server), brand and
+  ownership, counsel, third parties, the evidence run, and the code
+  still to write. The data room index stays the buyer's view.
+- Legal drafts: the braces the platform already decides are filled from
+  the policy and the confirmed vendors: change notice 3 days
+  (`[trading] notice_days`), unpaid order hold 24 hours
+  (`unpaid_hold_hours`), records kept 5 years (`[retention] aml_years`),
+  Didit, NOWPayments, Amazon SES. A test fails if the policy and the
+  drafts part. The braces left are the company's and counsel's.
