@@ -3587,6 +3587,7 @@ tr.top-three td {
   width: 15rem;
   max-height: calc(100vh - 64px);
   overflow-y: auto;
+  overflow-x: hidden; /* a row shifted on hover never adds a scroll bar */
   padding: var(--space-4) var(--space-3);
   border-inline-end: 1px solid var(--border);
 }
@@ -3715,7 +3716,9 @@ tr.top-three td {
 }
 
 .side-menu.folded {
-  width: auto;
+  /* a fixed width, not auto, so the fold animates: the side padding, a
+     row's padding and one icon */
+  width: calc(2 * var(--space-3) + 20px + 18px + 2px);
 }
 
 .side-menu.folded .side-label,
