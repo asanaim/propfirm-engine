@@ -4,7 +4,7 @@ import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { OffersPage, trialUnused } from "./OffersPage";
 
 const ME = { cif: "CIF00000001", email: "ada@example.com", full_name: "Ada Trader", date_of_birth: "1990-05-17", residence_country: "DE", status: "active", created_at: 0, accounts: [], orders: [], progressions: [], onboardings: [] } as unknown as Me;
-const REFERRALS = { on: true, spend: true, stopped: false, usable_cents: 4_400 };
+const REFERRALS = { on: true, spend: true, stopped: false, held: false, usable_cents: 4_400 };
 
 describe("my offers (D-15.77)", () => {
   it("knows whether the free trial was used", () => {

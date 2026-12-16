@@ -4049,3 +4049,30 @@ D-15.112, agreement outlines (16 Dec 2026; data room item 25).
 - Heads of terms for a licence agreement and an asset sale agreement,
   each clause tied to the confirmed terms sheet; schedules listed.
   Counsel writes the agreements.
+
+D-15.113, self-referral detection and a case holds commission (16 Dec
+2026; D-14.15 and D-15.82 left it open: "self-referral detection by device
+or payment wallet", outline M17; owner, D-14.7: take the most profitable
+and sustainable option).
+- Detector `self_referral` (policy `[detectors] self_referral`, on): a
+  commission accrued and not taken back whose partner and referred
+  customer are in one identity cluster (same verified identity, same
+  payout wallet, or trades placed together; D-14.27) raises a medium
+  fraud alert on the partner, once per order, with the order, the
+  referred customer, the amount and the cluster. The alert opens a case.
+- A case not closed now holds the partner's commission as it holds
+  payouts: no spend on a challenge (`commission_held`, 409), no cash out
+  request, no approval, and an approved cash out is not sent until the
+  case closes. Commission is still earned meanwhile. The partner page
+  says the commission is held for review, without naming the alert.
+- Staff take the commission back through the existing clawback (one
+  proposes, another decides); nothing is taken back automatically.
+- Why: the programme pays 10 percent on a first paid account, so an
+  account opened by the partner for themself would buy at a 10 percent
+  discount, and a payout wallet shared between them would cash it out.
+  FTMO's affiliate rules (FAQ, read 16 Dec 2026) forbid registering or
+  buying through one's own link and reject the commission on such
+  orders; Prop Firm Match also excludes referrals the affiliate controls.
+  It needs no new provider or record: the links exist.
+- Not built: device links (the platform keeps no device fingerprint) and
+  payer wallet links (hosted payment pages give none).

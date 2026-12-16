@@ -124,7 +124,7 @@ granted.
 | Refunds and chargebacks | settings view | A refund is proposed by one person and decided by another; a chargeback ends the account, holds payouts by a case and stops purchases at once; another person records its outcome |
 | Reconciliation | settings view | A processor statement matched line by line to orders and payouts; anything unmatched or missing is listed |
 | Books | settings view | The operator ledger: trial balance, and operating expenses proposed by one person and approved by another |
-| Referrals | settings view | The referral ledger: 10% of a referred trader's first paid account, available after the holdback; a clawback is a new entry |
+| Referrals | settings view | The referral ledger: 10% of a referred trader's first paid account, available after the holdback; a clawback is a new entry. A commission whose partner and referred trader are in one identity cluster raises a self-referral alert on the partner's case, which holds the partner's commission until the case closes (D-15.113); if confirmed, propose the clawback |
 | Payouts | staff.view | Payout requests: pass (payouts desk, T2+), then authorise (an admin, another person); deny with a reason (for the trader) and a ground (counted in the public monthly report, D-15.47) |
 | Transactions and emails | staff.view | The transaction log (purchases, payouts, refunds, chargebacks and their fees) with filters, totals and CSV export, and the log of emails sent |
 | Payment methods | settings change | Payment and withdrawal methods: limits, charges, instructions and sealed keys; an owner approves every change |

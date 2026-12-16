@@ -814,6 +814,7 @@ rate = true                    # request rate: throttle at the API
 rate_orders_per_day = 2000     # order requests per account per trading day, then 429
 rate_repeats = 2               # this many throttled days ...
 rate_repeat_days = 30          # ... in this many days raise an alert (a case)
+self_referral = true           # partner and referred customer in one identity cluster (a case)
 
 [exposure]
 # The exposure desk (D-14.32; strategic review v3, D4): scenario liability

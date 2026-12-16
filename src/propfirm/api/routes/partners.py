@@ -76,6 +76,7 @@ async def _commission_use(deps: Deps, cif: str, now: int) -> dict[str, Any]:
         ),
         "spends": [] if found is None else await found.spends(cif),
         "stopped": False if used is None else used.stopped,  # D-15.62
+        "held": False if used is None else used.held,  # D-15.113
     }
 
 

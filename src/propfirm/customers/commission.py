@@ -40,6 +40,10 @@ While a partner's commission is stopped (D-15.62, `customers.partners`)
 nothing is spent or cashed out: a spend and a cash out request are refused,
 a cash out is not approved (it may still be denied or cancelled) and an
 approved one is not sent until the commission is resumed.
+
+The same holds while the partner has a case not closed (D-15.113), as an
+open case holds payouts: a self-referral alert, or any other, keeps the
+commission where it is until staff close the case.
 """
 
 import json
@@ -79,6 +83,14 @@ CASHOUT_KINDS = (
 )
 ENDED = ("denied", "cancelled")  # a cash out that uses nothing
 IN_PROGRESS = ("requested", "approved", "sent")
+
+
+async def under_review(conn: Conn | asyncpg.Pool, s: str, cif: str) -> bool:
+    """Whether the customer has a case not closed (D-15.113)."""
+    found = await conn.fetchval(
+        f"SELECT 1 FROM {s}.cases WHERE cif = $1 AND status <> 'closed' LIMIT 1", cif
+    )
+    return found is not None
 
 
 class CommissionRefused(Exception):
@@ -140,6 +152,7 @@ class Usable:
     cashed_cents: int  # cash outs not denied or cancelled
     usable_cents: int
     stopped: bool = False  # the partner's commission is stopped (D-15.62)
+    held: bool = False  # the partner has a case not closed (D-15.113)
 
 
 class Identity(Protocol):
@@ -220,13 +233,18 @@ class Commission:
             )
         )
         stopped = await is_stopped(conn, s, cif)
-        return Usable(available, spent, cashed, usable_of(available, spent, cashed), stopped)
+        held = await under_review(conn, s, cif)
+        return Usable(available, spent, cashed, usable_of(available, spent, cashed), stopped, held)
 
     async def _not_stopped(
         self, conn: Conn, cif: str, message: str = "your commission is stopped; contact support"
     ) -> None:
         if await is_stopped(conn, self._s, cif):
             raise CommissionRefused("stopped", message)
+        if await under_review(conn, self._s, cif):
+            raise CommissionRefused(
+                "held", "the commission is held while a case is open; contact support"
+            )
 
     async def usable(self, cif: str, now: int) -> Usable:
         async with self._pool.acquire() as conn:
@@ -402,6 +420,8 @@ class Commission:
                 if found["status"] == "approved":
                     if await is_stopped(self._pool, self._s, found["cif"]):
                         continue  # sent once the commission is resumed (D-15.62)
+                    if await under_review(self._pool, self._s, found["cif"]):
+                        continue  # sent once the case is closed (D-15.113)
                     await self._send(found, now)
                 else:
                     await self._confirm(found, now)

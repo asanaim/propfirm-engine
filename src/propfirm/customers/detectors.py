@@ -29,6 +29,15 @@ Also built (D-14.30):
   boundary and opened again within 60 seconds after it, 3 times in 30
   days. The payout's consistency check merges the two days of every such
   re-entry, whatever the count (`payouts.merged_day_pnl`).
+
+Also built (D-15.113):
+- self-referral (medium fraud alert on the partner, one per order): a
+  referral commission accrued and not taken back whose partner and
+  referred customer are in one identity cluster (same verified identity,
+  same payout wallet, or trades placed together; D-14.27). The alert
+  opens a case on the partner, which holds their commission (no spend, no
+  cash out) as it holds payouts; staff take the commission back through
+  the clawback (one proposes, another decides).
 """
 
 import json
@@ -328,6 +337,37 @@ def month_of(ts: int) -> str:
     return datetime.fromtimestamp(ts // 1000, tz=UTC).strftime("%Y-%m")
 
 
+@dataclass(frozen=True, slots=True)
+class SelfReferral:
+    ord: str
+    referrer_cif: str
+    referred_cif: str
+    amount_cents: int
+    cluster: str
+
+
+def self_referrals(
+    entries: Iterable[Mapping[str, Any]], cluster_of: Callable[[str], str | None]
+) -> list[SelfReferral]:
+    """The accrued commissions (`ord`, `referrer_cif`, `referred_cif`,
+    `amount_cents`) whose two customers are in one cluster, in order of
+    `ord`. `cluster_of` gives a customer's cluster, None for one in none."""
+    found = []
+    for e in entries:
+        a, b = cluster_of(str(e["referrer_cif"])), cluster_of(str(e["referred_cif"]))
+        if a is not None and a == b:
+            found.append(
+                SelfReferral(
+                    str(e["ord"]),
+                    str(e["referrer_cif"]),
+                    str(e["referred_cif"]),
+                    int(e["amount_cents"]),
+                    a,
+                )
+            )
+    return sorted(found, key=lambda x: x.ord)
+
+
 class Detectors:
     def __init__(
         self,
@@ -424,12 +464,55 @@ class Detectors:
         await self._alerts.alert(cif, acc, SOURCE, kind, severity, detail, now)
         return 1
 
+    async def self_referrals(self) -> list[SelfReferral]:
+        """Commissions accrued, not taken back, inside one identity cluster."""
+        rows = await self._pool.fetch(
+            f"SELECT a.ord, a.referrer_cif, a.referred_cif, a.amount_cents "
+            f"FROM {self._s}.referral_entries a WHERE a.kind = 'accrued' AND NOT EXISTS "
+            f"(SELECT 1 FROM {self._s}.referral_entries c WHERE c.ord = a.ord "
+            f"AND c.kind = 'clawback')"
+        )
+        if not rows:
+            return []
+        groups = await self._clusters.map()
+        return self_referrals((dict(r) for r in rows), groups.get)
+
+    async def _raise_on_customer(
+        self, cif: str, kind: str, severity: str, detail: dict[str, Any], now: int
+    ) -> int:
+        """Raise an alert on a customer, not an account, once per key."""
+        found = await self._pool.fetchval(
+            f"SELECT 1 FROM {self._s}.alerts WHERE cif = $1 AND acc IS NULL AND source = $2 "
+            f"AND detail->>'key' = $3 LIMIT 1",
+            cif,
+            SOURCE,
+            detail["key"],
+        )
+        if found is not None:
+            return 0
+        await self._alerts.alert(cif, None, SOURCE, kind, severity, detail, now)
+        return 1
+
     async def run(self, now: int, every_ms: int = 3_600_000) -> int:
         """Run every detector switched on; return how many alerts were raised."""
         if self._last >= 0 and now - self._last < every_ms:
             return 0
         self._last = now
         policy = (await self._policy.current()).detectors
+        raised = 0
+        if policy.self_referral:
+            for sr in await self.self_referrals():
+                detail = {
+                    "key": f"self_referral:{sr.ord}",
+                    "detector": "self_referral",
+                    "order": sr.ord,
+                    "referred": sr.referred_cif,
+                    "amount_cents": sr.amount_cents,
+                    "cluster": sr.cluster,
+                }
+                raised += await self._raise_on_customer(
+                    sr.referrer_cif, "fraud", "medium", detail, now
+                )
         days = [
             d
             for on, d in (
@@ -440,9 +523,8 @@ class Detectors:
             if on
         ]
         if not days:
-            return 0
+            return raised
         legs = await self._legs(now - max(days) * DAY_MS, now)
-        raised = 0
         if policy.hedging:
             for f in await self.hedging(now, legs):
                 for acc, cif in ((f.a_acc, f.a_cif), (f.b_acc, f.b_cif)):
