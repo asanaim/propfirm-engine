@@ -1238,13 +1238,32 @@ def test_the_contact_section_takes_an_address_with_digits_and_a_valid_email() ->
             "company_name": "Pipridge Ltd",
             "support_email": "help@pipridge.example",
             "address": "House 12, Road 5, Dhaka 1219",  # digits are facts here, not figures
+            "status_url": "https://stats.uptimerobot.com/AbCdE12345",
         },
     )
     assert contact.fields["address"].startswith("House 12")
-    assert SiteSection("contact", {"company_name": "", "support_email": "", "address": ""})
-    for bad in ({"support_email": "not an address"}, {"company_name": "{max_split}"}):
+    empty = {"company_name": "", "support_email": "", "address": "", "status_url": ""}
+    assert SiteSection("contact", empty)
+    for bad in (
+        {"support_email": "not an address"},
+        {"company_name": "{max_split}"},
+        {"status_url": "http://status.example.com"},  # https only
+        {"status_url": "https://x.example/a?b=1"},  # no query
+        {"status_url": "javascript:alert(1)"},
+    ):
         with pytest.raises(PolicyError):
-            SiteSection("contact", {"company_name": "", "support_email": "", "address": "", **bad})
+            SiteSection("contact", {**empty, **bad})
+
+
+def test_a_contact_section_stored_before_the_status_link_still_reads() -> None:
+    """D-15.103: an optional field added later reads as empty in old records."""
+    from propfirm.settings.site import section_from_json
+
+    old = {
+        "section": "contact",
+        "fields": {"company_name": "P", "support_email": "", "address": ""},
+    }
+    assert section_from_json(old).fields["status_url"] == ""
 
 
 def _in_force(monkeypatch: pytest.MonkeyPatch, symbols: dict[str, Any]) -> None:

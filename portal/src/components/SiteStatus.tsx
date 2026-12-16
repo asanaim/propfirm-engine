@@ -75,14 +75,27 @@ export function FooterContact({ contact }: { contact: Record<string, string> }) 
   const name = contact.company_name ?? "";
   const address = contact.address ?? "";
   const email = contact.support_email ?? "";
-  if (name === "" && address === "" && email === "") return null;
+  // the status page hosted outside the firm's server (D-15.103): it still
+  // answers when this site does not
+  const t = useT();
+  const status = /^https:\/\//.test(contact.status_url ?? "") ? (contact.status_url ?? "") : "";
+  if (name === "" && address === "" && email === "" && status === "") return null;
+  const before = name !== "" || address !== "";
   return (
     <p className="footer-contact">
       {[name, address].filter((t) => t !== "").join(", ")}
       {email !== "" ? (
         <>
-          {name !== "" || address !== "" ? " · " : ""}
+          {before ? " · " : ""}
           <a href={`mailto:${email}`}>{email}</a>
+        </>
+      ) : null}
+      {status !== "" ? (
+        <>
+          {before || email !== "" ? " · " : ""}
+          <a href={status} target="_blank" rel="noopener noreferrer">
+            {t("System status")}
+          </a>
         </>
       ) : null}
     </p>

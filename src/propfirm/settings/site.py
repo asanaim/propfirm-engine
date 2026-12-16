@@ -67,6 +67,8 @@ PUBLIC_PATH = re.compile(
 )
 ROBOTS = re.compile(r"^(index|noindex)$")
 EMAIL = re.compile(r"^[^@\s]{1,64}@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$")
+# an outside page (the status page, D-15.103): https, a host, a plain path
+HTTPS_URL = re.compile(r"^https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+(/[A-Za-z0-9._~/-]*)?$")
 
 SECTIONS: dict[str, Shape] = {
     "hero": Shape({"title_line_1": 80, "title_line_2": 80, "lead": 300, "button": 40}),
@@ -140,11 +142,13 @@ SECTIONS: dict[str, Shape] = {
         patterns={"path": PUBLIC_PATH, "robots": ROBOTS},
     ),
     # rule AC05, General (14 Nov 2026): the firm's contact details, shown in
-    # the public site's footer; empty fields are not shown
+    # the public site's footer; empty fields are not shown. status_url
+    # (D-15.103): the status page hosted outside the firm's server
+    # (UptimeRobot, D-15.97), linked as "System status"
     "contact": Shape(
-        {"company_name": 120, "support_email": 120, "address": 300},
-        optional=frozenset({"company_name", "support_email", "address"}),
-        field_patterns={"support_email": EMAIL},
+        {"company_name": 120, "support_email": 120, "address": 300, "status_url": 200},
+        optional=frozenset({"company_name", "support_email", "address", "status_url"}),
+        field_patterns={"support_email": EMAIL, "status_url": HTTPS_URL},
         literal=frozenset({"company_name", "address"}),
     ),
     "maintenance": Shape(
@@ -373,9 +377,11 @@ def section_from_json(value: Mapping[str, Any]) -> SiteSection:
     fields, items = value.get("fields"), value.get("items", [])
     if not isinstance(fields, dict) or not isinstance(items, list):
         raise PolicyError("a section has fields and items")
-    return SiteSection(
-        str(value["section"]), dict(fields), tuple(dict(i) for i in items if isinstance(i, dict))
-    )
+    section = str(value["section"])
+    shape = SECTIONS.get(section)
+    if shape is not None:  # an optional field added later reads as empty
+        fields = {**{k: "" for k in shape.optional if k not in fields}, **fields}
+    return SiteSection(section, dict(fields), tuple(dict(i) for i in items if isinstance(i, dict)))
 
 
 def _is_text(shape: Shape, key: str, value: str, item: bool) -> bool:

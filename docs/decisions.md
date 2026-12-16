@@ -3937,3 +3937,20 @@ D-15.102, incident records in the platform (15 Dec 2026; outline M30;
   own records (corrections, disputes, cases), linked by a note.
 - Office: Risk, Incidents (list, open, timeline, add). Runbook section 1
   now uses it.
+
+D-15.103, the status page (16 Dec 2026; build plan section 10, line 9,
+"status page", approved 14 Nov 2026 with the market-check additions).
+- The status page is UptimeRobot's free public page (D-15.97), not a page
+  of the platform: a status page on the server it reports on goes dark
+  exactly when it is needed. Industry practice is a page hosted apart
+  (Atlassian Statuspage, Better Stack, UptimeRobot).
+- The Office's General settings gain an optional "status url" (https
+  only, no query; a second person approves, as every General field). Set,
+  the site's footer links it as "System status" in a new tab; empty, no
+  link. A contact section stored before reads with the field empty.
+- What the platform itself already tells traders on the site (payment
+  paused, maintenance, registration closed; `/site/status`) is unchanged;
+  incidents are recorded in the Office (D-15.102), not published from
+  there.
+- Owner: publish the page with the UptimeRobot monitors and enter its
+  address (O6).
