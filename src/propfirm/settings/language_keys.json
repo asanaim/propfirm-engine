@@ -570,6 +570,8 @@
   "Payout wallet changed",
   "Payouts",
   "Payouts are made from funded accounts. See {link} for your onboarding.",
+  "Payouts are taking longer than usual since {date}. Every approved payout will be paid, in the order it was requested; you do not need to request again.",
+  "Payouts are taking longer than usual. Every approved payout will be paid, in the order it was requested; you do not need to request again.",
   "Payouts denied",
   "Payouts paid",
   "Payouts to it from",

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useApi } from "../api/ApiProvider";
 import type { SiteSection } from "../pages/OverviewPage";
 import { useSitePath, useT } from "./Language";
-import { tk } from "../lib/i18n";
+import { tk, type Translate } from "../lib/i18n";
+import { formatDate } from "../lib/money";
 import { setSignInWays } from "../auth/session";
 
 /** Maintenance and registration in force (rule AC17). */
@@ -163,10 +164,12 @@ export function TradingNoticeBanner({ status }: { status: SiteStatus }) {
   );
 }
 
-/** The words shown on the payouts page while payouts are delayed (D-14.23). */
-export function payoutDelayText(since: number | null | undefined): string {
-  const from = since ? ` since ${new Date(since).toISOString().slice(0, 10)}` : "";
-  return `Payouts are taking longer than usual${from}. Every approved payout will be paid, in the order it was requested; you do not need to request again.`;
+/** The words shown on the payouts page while payouts are delayed (D-14.23),
+in the trader's language, the date as every other date on the portal. */
+export function payoutDelayText(since: number | null | undefined, t: Translate): string {
+  return since
+    ? t("Payouts are taking longer than usual since {date}. Every approved payout will be paid, in the order it was requested; you do not need to request again.", { date: formatDate(since) })
+    : t("Payouts are taking longer than usual. Every approved payout will be paid, in the order it was requested; you do not need to request again.");
 }
 
 /** One website section's approved fields (empty until approved, or if

@@ -3228,6 +3228,68 @@ a soft fade and a slight scale, on the system's spring-like curve */
 .newsletter-row input {
   flex: 1;
   min-width: 0;
+  min-height: 40px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-small);
+  border: 1px solid var(--muted);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+/* the same pill as every other button (it was the browser's own) */
+.newsletter-row button {
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    box-shadow 200ms var(--ease-out),
+    transform 260ms var(--ease-spring);
+}
+
+.newsletter-row button:hover:not(:disabled),
+.newsletter-row button:focus-visible {
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
+}
+
+.newsletter-row button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* a file field: the browser's own "Choose files" becomes a pill inside
+   the field, as the rest of the form */
+.field input[type="file"] {
+  display: flex;
+  align-items: center;
+  padding: 6px var(--space-2);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.field input[type="file"]::file-selector-button {
+  margin-inline-end: var(--space-3);
+  min-height: 32px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: box-shadow 200ms var(--ease-out);
+}
+
+.field input[type="file"]:hover::file-selector-button {
+  box-shadow: var(--shadow);
 }
 
 .nowrap {

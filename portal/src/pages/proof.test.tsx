@@ -1,3 +1,4 @@
+import { formatDate } from "../lib/money";
 import { screen, within } from "@testing-library/react";
 import { OPEN } from "../components/SiteStatus";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
@@ -39,7 +40,7 @@ describe("the proof page (build plan step 6, D-15.45)", () => {
   it("repeats a published payout delay", async () => {
     const late: Proof = { ...PROOF, payouts_delayed: true, payouts_delayed_since: Date.UTC(2026, 11, 9) };
     renderWith(<ProofPage />, signedOut, fakeFetch([["GET", "/site/proof", 200, late]]));
-    expect(await screen.findByText(/Payouts are taking longer than usual since 2026-12-09/)).toBeInTheDocument();
+    expect(await screen.findByText(new RegExp(`Payouts are taking longer than usual since ${formatDate(Date.UTC(2026, 11, 9))}`))).toBeInTheDocument();
   });
 
   it("says so when nothing is owed, and when the page is switched off", async () => {

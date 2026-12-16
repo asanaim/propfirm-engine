@@ -68,7 +68,7 @@ export function PayoutsPage() {
   return (
     <div className="page">
       <h1>{t("Payouts")}</h1>
-      {site.status.payouts_delayed ? <Notice>{payoutDelayText(site.status.payouts_delayed_since)}</Notice> : null}
+      {site.status.payouts_delayed ? <Notice>{payoutDelayText(site.status.payouts_delayed_since, t)}</Notice> : null}
       <WalletCard onSaved={walletSaved} />
       {funded.length === 0 ? (
         <Card>
