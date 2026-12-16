@@ -746,6 +746,9 @@ def test_payment_while_the_engine_is_down_is_provisioned_later(
             paid = (await p.call("POST", order["pay_url"])).json()
             assert (paid["status"], paid["acc"]) == ("paid", "ACC00000001")  # no engine answer
             await p.engine()
+            # the engine is up once it has opened the account from the stored
+            # input; then the retry's answer comes within wait_s on a slow runner
+            await eventually(lambda: p.live.account("ACC00000001"))
             checkout = p.api._transport.app.state.deps.checkout  # type: ignore[attr-defined]
             assert await checkout.reconcile(now_ms()) == 1
             done = (await p.call("GET", f"/orders/{order['ord']}")).json()
