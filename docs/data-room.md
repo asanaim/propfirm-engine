@@ -3,7 +3,7 @@
 The 26 items a buyer's diligence asks for (strategic review v3, section
 H1), each with its state on 6 Dec 2026, where the evidence is, what is
 missing and who supplies it. The review counted 3 done, 7 partial and 16
-open on 12 Nov 2026; this index counts **13 done, 4 partial, 9 open**
+open on 12 Nov 2026; this index counts **13 done, 6 partial, 7 open**
 (D-15.31; items 3, 11 and 14 done on 14 Dec 2026, D-15.94, D-15.91, D-15.92). Every path is in this repository unless marked otherwise.
 Review the index at each release and before any sale or licence, with
 `OWNERSHIP.md`. The working list of what remains, by who acts, is
