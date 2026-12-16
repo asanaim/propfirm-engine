@@ -3954,3 +3954,19 @@ D-15.103, the status page (16 Dec 2026; build plan section 10, line 9,
   there.
 - Owner: publish the page with the UptimeRobot monitors and enter its
   address (O6).
+
+D-15.104, an access sweep of every route, before the independent
+penetration test (16 Dec 2026; data room item 9; broken access control is
+the first risk of the OWASP Top 10).
+- `tests/test_access_sweep.py` calls every route of the API, with every
+  method, once without a token and once with a trader's token. Office
+  routes (/staff, /admin; 200 at the time): 401 without a token; a trader
+  gets 403, or 404/422 for a request malformed before the permission is
+  read, never an answer or an internal error. A trader's own routes: 401
+  without a token. Every other top path is public by decision and named
+  in the test, so a new route fails CI until it is placed.
+- Result on 16 Dec 2026: no route answered without the access it needs.
+  The sandbox-only routes (/dev) need a trader's token and answer 404
+  unless PROPFIRM_SANDBOX=1, which production refuses (test_deploy).
+- It does not replace the independent test (item 9 stays open); it lowers
+  what that test finds, and so its cost.
