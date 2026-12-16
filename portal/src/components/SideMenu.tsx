@@ -20,7 +20,7 @@ import {
 import { useState } from "react";
 import { Link, usePath } from "../router";
 import { useT } from "./Language";
-import { isCurrent, isGroup, type NavEntry } from "./NavMenu";
+import { isCurrent, isGroup, type NavEntry, stagger } from "./NavMenu";
 
 /** Where the signed in menu sits (D-15.90): in the top bar (the default,
 D-15.25) or down the left side, a choice each viewer makes. */
@@ -84,10 +84,11 @@ export function SideMenu({ entries }: { entries: NavEntry[] }) {
     setFolded(!folded);
     store(FOLD_KEY, folded ? "0" : "1");
   };
+  let n = 0; // each row's place, so the menu rises in row by row
   const item = (href: string, label: string) => {
     const Icon = ICONS[href] ?? LayoutDashboard;
     return (
-      <li key={href}>
+      <li key={href} style={stagger(n++)}>
         <Link href={href} aria-current={isCurrent(href, path) ? "page" : undefined} title={folded ? t(label) : undefined}>
           <Icon aria-hidden="true" />
           <span className="side-label">{t(label)}</span>
@@ -101,7 +102,9 @@ export function SideMenu({ entries }: { entries: NavEntry[] }) {
         {entries.map((e) =>
           isGroup(e) ? (
             <section key={e.label} aria-label={t(e.label)}>
-              <h2 className="side-group">{t(e.label)}</h2>
+              <h2 className="side-group" style={stagger(n++)}>
+                {t(e.label)}
+              </h2>
               <ul>{e.items.map((i) => item(i.href, i.label))}</ul>
             </section>
           ) : (

@@ -208,7 +208,7 @@ export function ProofPage() {
       <p className="lead">{t("Read from our own records when you open this page, not typed by anyone.")}</p>
       <section>
         <h2>{t("Payout times")}</h2>
-        {proof.payouts_delayed ? <Notice>{payoutDelayText(proof.payouts_delayed_since)}</Notice> : null}
+        {proof.payouts_delayed ? <Notice>{payoutDelayText(proof.payouts_delayed_since, t)}</Notice> : null}
         {times === null ? (
           <p>
             {t("Fewer than {min} payouts were paid in the last {days} days, so no time is shown yet.", {
