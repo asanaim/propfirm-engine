@@ -569,6 +569,12 @@ operators included, can change it unnoticed (`src/propfirm/audit/`).
 - **Client address:** `PROPFIRM_CLIENT_IP_HEADER` (X-Forwarded-For behind
   Caddy): the last entry, the one the proxy added. Only set it when the API
   is reachable through the proxy alone.
+- **Request limits per address (D-15.116):** every request from one
+  client address, `PROPFIRM_EDGE_PER_MIN` a minute (900), and changes made
+  without a sign-in, `PROPFIRM_EDGE_WRITE_PER_MIN` (30); 0 turns either
+  off. Over it: 429 with Retry-After. Counted in Valkey, shared by every
+  API process. Not counted: webhooks, `/health`, staff routes, and calls
+  from inside the platform's network (no proxy header).
 - **Open for production (step 7c):** anchors on storage the database's
   operators cannot write (object storage with a retention lock); separate
   database roles (the API may only insert, the auditor only read); the SIEM
