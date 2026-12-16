@@ -4099,3 +4099,17 @@ left device links open; owner, D-14.7).
   browser avoids the link; two people sharing a home computer are linked
   and cleared by staff on the case. Payer wallet links stay open (hosted
   payment pages give none).
+
+D-15.115, the request rate count shared in Valkey (16 Dec 2026; D-14.31
+said to move it before scaling out; owner, D-14.7).
+- Each order request is one INCR on `{customer schema}:rate:{account}:
+  {trading day}` in Valkey, kept 2 days. Every API process shares the
+  count, so the limit of 2,000 a trading day holds however many processes
+  a buyer runs, and a restart or deploy no longer resets it to zero.
+- Without Valkey the process count of D-14.31 is used (unit tests only).
+  Valkey is already required: an order cannot reach the engine without
+  it, so this adds no new way to fail.
+- Why: a buyer scaling the API to more processes would otherwise multiply
+  the limit by the number of processes, and each deploy would give every
+  account a fresh allowance. Cost: one small key per active account a
+  day.

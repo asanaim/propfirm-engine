@@ -64,7 +64,7 @@ from propfirm.customers.rails import Rails, SandboxRail
 from propfirm.customers.receipts import Receipts
 from propfirm.customers.reconciliation import Reconciliations
 from propfirm.customers.referrals import Referrals
-from propfirm.customers.request_rate import RequestRate
+from propfirm.customers.request_rate import RequestRate, SharedCounter
 from propfirm.customers.reserve import Evaluations, Reserve, limits
 from propfirm.customers.reviews import ReviewRequests
 from propfirm.customers.risk_sync import RiskSync
@@ -375,7 +375,9 @@ async def platform(
         store,
     )
     clusters = Clusters(pool, config.customer_schema, config.read_schema, cases)
-    request_rate = RequestRate(pool, config.customer_schema, settings, cases)
+    request_rate = RequestRate(
+        pool, config.customer_schema, settings, cases, SharedCounter(client, config.customer_schema)
+    )
     detectors = Detectors(
         pool, config.customer_schema, config.read_schema, settings, clusters, cases
     )
