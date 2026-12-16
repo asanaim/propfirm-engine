@@ -93,3 +93,45 @@ def test_clusters(database_url: str, valkey_url: str, pg_schema: str) -> None:
             assert refused.status_code == 403
 
     asyncio.run(scenario())
+
+
+def test_one_portal_device_links_two_customers(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """D-15.114: two customers signing in on one portal device are linked
+    and each gets a medium fraud alert; a shared browser agent alone never
+    links."""
+
+    async def scenario() -> None:
+        async with platform(database_url, valkey_url, pg_schema) as p:
+            assert p.clusters is not None
+            agent = {"User-Agent": "Mozilla/5.0 Firefox/150.0"}
+            for who in ("u1", "u2", "u3", "u4"):
+                await p.call("POST", "/me", who, {**ADULT, "full_name": f"Trader {who}"})
+            for who in ("u1", "u2"):  # one portal device
+                seen = await p.call("GET", "/me", who, headers=agent | {"X-Device-Id": "dev-a"})
+                assert seen.status_code == 200
+            for who in ("u3", "u4"):  # the same browser agent, no device id
+                assert (await p.call("GET", "/me", who, headers=agent)).status_code == 200
+
+            await project(p, database_url)  # the read schema the trades link reads
+            assert await p.clusters.link(now_ms(), every_ms=0) == 1
+            assert await p.clusters.link(now_ms(), every_ms=0) == 0
+            listed = (await p.call("GET", "/staff/clusters", "admin-1", None, ADMIN)).json()
+            assert [c["members"] for c in listed] == [["CIF00000001", "CIF00000002"]]
+            (link,) = listed[0]["links"]
+            assert link["reason"] == "device" and len(link["evidence"]["devices"]) == 1
+            conn = await asyncpg.connect(database_url)
+            try:
+                raised = await conn.fetch(
+                    f"SELECT cif, severity, detail->>'key' AS key "
+                    f"FROM {p.config.customer_schema}.alerts WHERE source = 'cluster' ORDER BY cif"
+                )
+            finally:
+                await conn.close()
+            assert [(r["cif"], r["severity"], r["key"]) for r in raised] == [
+                ("CIF00000001", "medium", "device:CIF00000002"),
+                ("CIF00000002", "medium", "device:CIF00000001"),
+            ]
+
+    asyncio.run(scenario())

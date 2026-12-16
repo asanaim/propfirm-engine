@@ -20,6 +20,7 @@ describe("identity clusters (D-14.27)", () => {
     expect(evidenceText(CLUSTER.links[0] as never)).toBe("5 positions opened within 2 s of each other (EUR/USD, XAU/USD), last 30 days");
     expect(evidenceText(CLUSTER.links[1] as never)).toBe("address tr7nh");
     expect(evidenceText({ a_cif: "a", b_cif: "b", reason: "identity", evidence: {}, first_seen: 0, last_seen: 0 })).toBe("found at an identity check");
+    expect(evidenceText({ a_cif: "a", b_cif: "b", reason: "device", evidence: { devices: ["3f2a9c1b"] }, first_seen: 0, last_seen: 0 })).toBe("signed in on the same portal device (3f2a9c1b), last 30 days");
   });
 
   it("lists clusters with their members as one trader", async () => {

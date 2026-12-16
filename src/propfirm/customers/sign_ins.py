@@ -38,9 +38,13 @@ PLACE_STEP = 10  # tenths of a degree
 
 
 def device_hash(device_id: str | None, user_agent: str | None) -> str:
-    """A device's hash: its id when the portal sent one, else its agent."""
-    raw = f"id:{device_id}" if device_id else f"ua:{user_agent or ''}"
-    return hashlib.sha256(raw.encode()).hexdigest()[:32]
+    """A device's hash, 32 characters: its id when the portal sent one (32
+    hex digits), else its agent ("ua" and 30 hex digits). An agent is shared
+    by every browser of one version, so only an id hash can link two
+    customers (D-15.114)."""
+    if device_id:
+        return hashlib.sha256(f"id:{device_id}".encode()).hexdigest()[:32]
+    return "ua" + hashlib.sha256(f"ua:{user_agent or ''}".encode()).hexdigest()[:30]
 
 
 def tenths(value: str | None, limit: int) -> int | None:

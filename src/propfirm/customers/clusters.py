@@ -15,11 +15,15 @@ hourly):
   case and so holds payouts until staff decide;
 - trades: at least 5 positions opened within 2 seconds of one another on
   the same symbol, either side, in the last 30 days, on accounts of the
-  two customers (copy trading or hedging between people).
+  two customers (copy trading or hedging between people);
+- device (D-15.114): a sign in by each of the two customers on one
+  portal device (its own random id, `customers.sign_ins`) in the last 30
+  days. A device known only by its browser agent never links, as many
+  browsers share one agent. A new device link raises a medium fraud
+  alert on both, as a wallet link does.
 
-Not yet: device and payment instrument links. The platform keeps no
-device fingerprint, and hosted payment pages give it no card or payer
-wallet; each comes with its source.
+Not yet: payment instrument links. Hosted payment pages give the
+platform no card or payer wallet.
 
 A cluster is the connected set of linked customers; its id is its lowest
 CIF, so the same links always give the same clusters.
@@ -39,7 +43,8 @@ DAY_MS = 86_400_000
 TRADE_WINDOW_MS = 2_000
 TRADE_MATCHES = 5
 TRADE_DAYS = 30
-REASONS = ("identity", "wallet", "trades")
+REASONS = ("identity", "wallet", "trades", "device")
+DEVICE_ID = "^[0-9a-f]{32}$"  # a device hash from the portal's id, not an agent
 
 
 class Alerts(Protocol):
@@ -150,12 +155,28 @@ class Clusters:
             for row in rows
         ]
 
+    async def _devices(self, now: int) -> list[Link]:
+        s = self._s
+        rows = await self._pool.fetch(
+            f"SELECT a.cif AS a, b.cif AS b, array_agg(DISTINCT left(a.device, 8)) AS devices "
+            f"FROM {s}.sign_ins a JOIN {s}.sign_ins b ON a.device = b.device AND a.cif < b.cif "
+            f"WHERE a.device ~ $1 AND a.at >= $2 AND b.at >= $2 GROUP BY a.cif, b.cif",
+            DEVICE_ID,
+            now - TRADE_DAYS * DAY_MS,
+        )
+        return [Link(r["a"], r["b"], "device", {"devices": sorted(r["devices"])}) for r in rows]
+
     async def link(self, now: int, every_ms: int = 3_600_000) -> int:
         """Find links and record them; return how many are new."""
         if self._last >= 0 and now - self._last < every_ms:
             return 0
         self._last = now
-        found = await self._identity() + await self._wallets() + await self._trades(now)
+        found = (
+            await self._identity()
+            + await self._wallets()
+            + await self._trades(now)
+            + await self._devices(now)
+        )
         new: list[Link] = []
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
@@ -176,7 +197,7 @@ class Clusters:
                     new.append(link)
         if self._alerts is not None:
             for link in new:
-                if link.reason != "wallet":
+                if link.reason not in ("wallet", "device"):
                     continue  # identity has its own alert; trades go to the detectors
                 for cif, other in ((link.a_cif, link.b_cif), (link.b_cif, link.a_cif)):
                     await self._alerts.alert(
@@ -185,7 +206,11 @@ class Clusters:
                         "cluster",
                         "fraud",
                         "medium",
-                        {"key": f"wallet:{other}", "linked_to": other, **link.evidence},
+                        {
+                            "key": f"{link.reason}:{other}",
+                            "linked_to": other,
+                            **link.evidence,
+                        },
                         now,
                     )
         return len(new)
