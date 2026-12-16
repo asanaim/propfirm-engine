@@ -18,7 +18,7 @@ wants his own name at first, no company); each must be transferable
 | O3 | Install | `deploy/install.sh` on the server, then the first owners | none | `deploy/README.md`, 3 and 4 |
 | O4 | Email (SMTP) | Amazon SES: verify the domain (SPF, DKIM, DMARC records), leave the sandbox, put the SMTP settings and `MAIL_FROM` in `.env.prod` | 0.10 dollars per 1,000 emails | `docs/email-authentication.md`; `.env.prod` |
 | O5 | Heartbeat | Healthchecks.io free: one check, period 5 minutes, grace 5 minutes, email the alert addresses; its ping URL as `HEARTBEAT_URL` | free | `deploy/README.md`, 12 |
-| O6 | Uptime checks | UptimeRobot free: the four monitors listed | free | `deploy/README.md`, 12 |
+| O6 | Uptime checks | UptimeRobot free: the four monitors listed; its public status page, its address in the Office (General, Status url) | free | `deploy/README.md`, 12 |
 | O7 | Alert addresses | `ALERT_EMAILS` in `.env.prod` (else `ACME_EMAIL` gets them) | none | `.env.prod` |
 | O8 | Prices | Twelve Data paid key in `TWELVE_DATA_API_KEY`; then the 12 day feed trial (item 18) | the plan the trial needs | `docs/data-room.md`, 18 |
 | O9 | Payments | NOWPayments account (crypto, USDT on TRC-20); its API key and notice secret as the payment method's secrets in the Office. Payouts are sent by hand from its dashboard at launch (D-14.25) | 1% per payment (vendor-stated, D-14.24) | Office, Settings, Payment methods |

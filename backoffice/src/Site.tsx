@@ -103,6 +103,8 @@ export function SectionEditor({ name, shape, data, onDone }: { name: string; sha
           ? "A public page: /, /shop, /about, /how-payouts-work, /proof, /tools, /tools/symbols, /tools/reset, /tools/simulator or /legal/<page>"
           : key === "support_email"
             ? "Optional: shown in the website's footer as the support address"
+          : key === "status_url"
+            ? "Optional: the status page outside this server (UptimeRobot's public page, https://...), linked in the footer as System status"
           : key === "robots"
             ? "index (shown in search) or noindex; empty: index"
             : shape.item_optional?.includes(key) && value === ""

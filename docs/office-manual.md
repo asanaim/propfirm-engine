@@ -174,7 +174,7 @@ says so), and the proposer may withdraw it until then.
 
 | Card | What it is for |
 | --- | --- |
-| General | The firm's contact details shown on the website (editable by proposal), and the fixed basics: site name, base currency, the 17:00 New York reset, versions |
+| General | The firm's contact details shown on the website, and the address of the status page outside the server (linked as System status; D-15.103) (editable by proposal), and the fixed basics: site name, base currency, the 17:00 New York reset, versions |
 | Brand | The site's name, logos, three brand colours and font, as tokens; text that would lose its contrast is refused |
 | Notification templates | As 3.6 |
 | Payment methods, Withdrawal methods | As 3.3. Payout requests do not yet apply a withdrawal method's limits or charges |

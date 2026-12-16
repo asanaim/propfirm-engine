@@ -348,8 +348,10 @@ services do, set up once by the operator (about 15 minutes, no card):
    The Office is not monitored from outside: it answers only from the
    allowed addresses (`OFFICE_ALLOW`).
    Its 30-day and 90-day uptime figures are the evidence run's uptime
-   (data room item 19). Its free public status page may be linked from
-   the site's help pages.
+   (data room item 19). Publish its free public status page with these
+   monitors and put its address in the Office (Settings, General, Status
+   url): the site's footer links it as "System status", and it answers
+   when this server does not (D-15.103).
 
 Both are replaceable: Uptime Kuma on a second small host does the same
 for the price of that host.
