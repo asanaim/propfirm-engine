@@ -328,10 +328,13 @@ a {
   transition:
     color 160ms var(--ease-out),
     background-color 200ms var(--ease-out),
-    box-shadow 220ms var(--ease-out);
+    box-shadow 220ms var(--ease-out),
+    transform 280ms var(--ease-spring);
 }
 
 .account-menu .dropdown-button {
+  min-height: 36px;
+  padding-block: 0;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -3445,6 +3448,93 @@ tr.top-three td {
   font-variant-numeric: tabular-nums;
 }
 
+/* both are pills like the account menu beside them: the same border,
+   surface, type and height, and the same lift as the menu's pills */
+.account-switcher .dropdown-button,
+.bell-menu .dropdown-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+  transition:
+    background-color 200ms var(--ease-out),
+    box-shadow 220ms var(--ease-out),
+    transform 280ms var(--ease-spring);
+}
+
+/* the bell is a round icon button, as the theme switch next to it */
+.bell-menu .dropdown-button {
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+}
+
+.bell-menu .dropdown-button svg:last-child {
+  display: none; /* no chevron on an icon button */
+}
+
+.bell-menu .dropdown-button svg:first-child {
+  transform-origin: 50% 10%;
+}
+
+.bell-menu .dropdown-button:hover svg:first-child,
+.bell-menu .dropdown-button[aria-expanded="true"] svg:first-child {
+  animation: bell-ring 600ms var(--ease-out);
+}
+
+@keyframes bell-ring {
+  20% {
+    transform: rotate(14deg);
+  }
+  45% {
+    transform: rotate(-10deg);
+  }
+  70% {
+    transform: rotate(5deg);
+  }
+}
+
+.account-switcher .dropdown-button:hover,
+.account-switcher .dropdown-button:focus-visible,
+.account-switcher .dropdown-button[aria-expanded="true"],
+.bell-menu .dropdown-button:hover,
+.bell-menu .dropdown-button:focus-visible,
+.bell-menu .dropdown-button[aria-expanded="true"],
+.account-menu .dropdown-button:hover,
+.account-menu .dropdown-button:focus-visible,
+.account-menu .dropdown-button[aria-expanded="true"],
+.topbar .icon-button:hover,
+.topbar .icon-button:focus-visible {
+  box-shadow: var(--shadow);
+  transform: translateY(-1px);
+}
+
+.account-switcher .dropdown-button:active,
+.bell-menu .dropdown-button:active,
+.account-menu .dropdown-button:active,
+.topbar .icon-button:active {
+  transform: scale(0.96);
+  transition-duration: 90ms;
+}
+
+.account-switcher .dropdown-button[data-current] {
+  border-color: color-mix(in srgb, var(--summit) 55%, var(--border));
+}
+
+.topbar .icon-button {
+  transition:
+    box-shadow 220ms var(--ease-out),
+    transform 280ms var(--ease-spring);
+}
+
 /* the menu button shows on phones only */
 .menu-toggle {
   display: none;
@@ -3488,6 +3578,8 @@ tr.top-three td {
 }
 
 .side-menu {
+  perspective: 900px;
+  transition: width 280ms var(--ease-out);
   position: sticky;
   top: 64px;
   display: grid;
@@ -3519,6 +3611,7 @@ tr.top-three td {
 
 .side-menu a,
 .side-fold {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -3526,29 +3619,99 @@ tr.top-three td {
   border: 0;
   border-radius: 10px;
   background: none;
-  color: inherit;
+  color: var(--muted);
   font: inherit;
+  font-weight: 550;
   text-decoration: none;
   cursor: pointer;
+  transition:
+    color 160ms var(--ease-out),
+    background-color 200ms var(--ease-out),
+    box-shadow 220ms var(--ease-out),
+    transform 260ms var(--ease-spring);
+}
+
+/* the menu rises in row by row when the portal opens, as the back office's
+   and the top bar's do; it stays mounted, so page changes leave it still */
+.side-menu li,
+.side-group {
+  animation: side-rise 560ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 30ms);
+}
+
+@keyframes side-rise {
+  from {
+    opacity: 0;
+    transform: rotateX(18deg) translateY(10px) translateX(-6px);
+  }
 }
 
 .side-menu a:hover,
 .side-menu a:focus-visible,
 .side-fold:hover,
 .side-fold:focus-visible {
+  color: var(--text);
   background: var(--surface);
+  box-shadow: var(--shadow);
+  transform: translateX(4px);
+}
+
+[dir="rtl"] .side-menu a:hover,
+[dir="rtl"] .side-menu a:focus-visible,
+[dir="rtl"] .side-fold:hover,
+[dir="rtl"] .side-fold:focus-visible {
+  transform: translateX(-4px);
+}
+
+.side-menu a:active,
+.side-fold:active {
+  transform: scale(0.97);
+  transition-duration: 90ms;
 }
 
 .side-menu a[aria-current="page"] {
+  color: var(--text);
   background: var(--surface);
   font-weight: 600;
-  box-shadow: inset 3px 0 0 var(--summit);
+  box-shadow: var(--shadow-raised, var(--shadow));
+}
+
+/* the current page's bar grows from its middle, as the top bar's pip pops */
+.side-menu a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--summit);
+  animation: side-bar 420ms var(--ease-spring) backwards;
+}
+
+@keyframes side-bar {
+  from {
+    transform: scaleY(0);
+  }
 }
 
 .side-menu svg {
   width: 18px;
   height: 18px;
   flex: none;
+  transition:
+    color 160ms var(--ease-out),
+    transform 320ms var(--ease-spring);
+}
+
+.side-menu a:hover svg,
+.side-menu a:focus-visible svg {
+  transform: scale(1.15) rotate(-8deg);
+}
+
+.side-menu a:hover svg,
+.side-menu a[aria-current="page"] svg {
+  color: var(--summit);
 }
 
 .side-menu.folded {
