@@ -4049,6 +4049,7 @@ D-15.112, agreement outlines (16 Dec 2026; data room item 25).
 - Heads of terms for a licence agreement and an asset sale agreement,
   each clause tied to the confirmed terms sheet; schedules listed.
   Counsel writes the agreements.
+
 D-15.113, self-referral detection and a case holds commission (16 Dec
 2026; D-14.15 and D-15.82 left it open: "self-referral detection by device
 or payment wallet", outline M17; owner, D-14.7: take the most profitable
