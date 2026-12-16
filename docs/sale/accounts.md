@@ -1,6 +1,6 @@
 # Accounts and how each moves to a buyer
 
-Data room item 15, owner to-do B4 (D-15.105). Every account the platform
+Data room item 15, owner to-do B4 (D-15.105; the owner confirmed the list on 16 Dec 2026, D-15.107). Every account the platform
 needs, who should hold it, and how a buyer takes it over. The principle
 (review v3): no account depends on the seller; the buyer opens its own
 wherever a vendor's terms tie an account to a business, and the seller

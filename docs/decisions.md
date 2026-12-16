@@ -3999,3 +3999,14 @@ sustainable option where a choice is open, D-14.7).
   identity, email) is the buyer's own; the anchor bucket's account is
   handed over whole, its locks being permanent.
 - Drafts for the owner, then counsel (items 24 and 25); not offers.
+
+D-15.107, the owner confirms the price and terms sheet and the account
+list (16 Dec 2026; owner: "Accept drafts as is").
+- `docs/sale/terms-sheet-draft.md` stands as written in D-15.105: licence
+  7,500 dollars setup, then 1,990 dollars a month before the evidence run
+  and 2,490 after, 12 months minimum, no revenue share; outright sale
+  60,000 dollars before the evidence run and 120,000 after, paid 30, 40
+  and 30 percent; handover, acceptance, warranty and liability as there.
+  Counsel writes it into the contracts (C3; data room items 23 and 25).
+- `docs/sale/accounts.md` stands as written; the owner names each holder
+  as the accounts are opened (B4).

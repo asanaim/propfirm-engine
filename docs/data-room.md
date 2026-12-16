@@ -46,7 +46,7 @@ Supplier: who must act next (owner, counsel, a third party, or the code).
 
 | # | Item | State | Evidence | Missing, and who |
 | --- | --- | --- | --- | --- |
-| 15 | Repository, domain, hosting, email, feed, KYC and processor accounts opened by or transferable to the buyer | Partial | `docs/sale/accounts.md`: each account, who should hold it and how it moves (D-15.105) | A list of each account, its holder and how it moves; no vendor account is opened yet (owner) |
+| 15 | Repository, domain, hosting, email, feed, KYC and processor accounts opened by or transferable to the buyer | Partial | `docs/sale/accounts.md`: each account, who should hold it and how it moves; confirmed by the owner (D-15.105, D-15.107) | Each account opened and its holder named; none is opened yet (owner) |
 | 16 | Brand, countries, payment methods, products and legal text changeable without code | Done | From the Office, under the two person rule: brand tokens (D-15.18), country gating, payment and withdrawal methods (D-14.25), products and prices (`README.md`, "Change products, prices and switches"), policy pages (AC10), languages (D-15.23). Firm name and governing law are empty by design, for the buyer | |
 | 17 | Sandbox mode and demo data for a buyer's own trial | Done | `README.md`, "Demo data"; `PROPFIRM_SANDBOX` | |
 
@@ -64,7 +64,7 @@ Supplier: who must act next (owner, counsel, a third party, or the code).
 | # | Item | State | Evidence | Missing, and who |
 | --- | --- | --- | --- | --- |
 | 22 | Financial model the buyer can rerun | Done, not in this repository | `model_v3.py`, written for strategic review v3 | Place it in the data room; it is in neither this repository nor the project's documents (owner) |
-| 23 | Price and terms sheet for sale and for licence; handover scope and length; warranty limits | Partial | `docs/sale/terms-sheet-draft.md`: licence and sale, proposed prices before and after the evidence run, handover, acceptance, warranty limits (D-15.105) | (owner, counsel) |
+| 23 | Price and terms sheet for sale and for licence; handover scope and length; warranty limits | Partial | `docs/sale/terms-sheet-draft.md`: licence and sale, prices before and after the evidence run, handover, acceptance, warranty limits; confirmed by the owner (D-15.105, D-15.107) | Counsel writes it into the sale and licence contracts (counsel) |
 | 24 | Counsel's opinion on the seller's capacity to sell and on export of the software | Open | | Gate G0 (counsel) |
 | 25 | Sale agreement: IP assignment, title warranty, handover milestones, payment against milestones | Open | | (counsel) |
 | 26 | Tax treatment of the proceeds and receipt through a bank | Open | | (counsel, tax adviser) |

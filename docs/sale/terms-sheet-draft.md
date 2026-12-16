@@ -1,8 +1,9 @@
-# Price and terms sheet: DRAFT for the owner and counsel
+# Price and terms sheet: for counsel
 
-Data room item 23 (D-15.105). Proposed figures and terms, to be confirmed
-by the owner and written into a contract by counsel (items 24 and 25).
-Nothing here is an offer.
+Data room item 23 (D-15.105). The owner confirmed these figures and terms
+as they stand on 16 Dec 2026 (D-15.107); counsel writes them into a
+contract (items 24 and 25). Nothing here is an offer until that contract
+is signed.
 
 ## 1. What is sold
 
@@ -43,8 +44,9 @@ Why these figures:
   outside platform. The evidence run removes the first discount, so the
   price doubles after it; before it, the floor is about a third of the
   lowest cost to recreate.
-- Every figure is the owner's to change; the review holds that no single
-  price is defensible before the evidence run (stage 3).
+- Confirmed by the owner on 16 Dec 2026. The review holds that no single
+  price is defensible before the evidence run (stage 3); the two price
+  rows reflect that.
 
 ## 3. Handover (both forms)
 
