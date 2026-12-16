@@ -34,8 +34,8 @@ wants his own name at first, no company); each must be transferable
 
 | # | What | Who | Where |
 | --- | --- | --- | --- |
-| B1 | Trademark search and filing for "pipridge" in the target classes and countries | owner, trademark agent | data room 5 |
-| B2 | Signed statement of title, in the form counsel sets | owner, counsel | data room 1 |
+| B1 | Trademark search and filing for "pipridge": pick an agent, approve classes and countries, pay, sign (plan and knockout screen: `docs/sale/trademark-plan.md`) | owner, trademark agent | data room 5 |
+| B2 | Signed statement of title, in the form counsel sets (draft: `docs/sale/statement-of-title-draft.md`) | owner, counsel | data room 1 |
 | B3 | Confirm in writing that no AI tool but Claude produced material in the repository (stated 13 Nov 2026); counsel reads the provider's terms on output | owner, counsel | data room 4 |
 | B4 | Name each holder in `docs/sale/accounts.md` as the accounts are opened (list confirmed 16 Dec 2026) | owner | data room 15 |
 
@@ -43,18 +43,18 @@ wants his own name at first, no company); each must be transferable
 
 | # | What | Where |
 | --- | --- | --- |
-| C1 | Opinion on the seller's capacity to sell and on export of the software (gate G0) | data room 24 |
+| C1 | Opinion on the seller's capacity to sell and on export of the software (gate G0); brief: `docs/sale/counsel-brief.md` | data room 24 |
 | C2 | Settle the legal drafts: firm name, company number, address, contact and privacy emails, governing law, arbitration rules and seat, data protection representative, supervisory authority, transfers, hosting provider and country, version and date | `docs/legal/` |
 | C3 | Write the confirmed price and terms sheet (`docs/sale/terms-sheet-draft.md`, owner confirmed 16 Dec 2026) into a contract | data room 23 |
-| C4 | Sale agreement: IP assignment, title warranty, milestones | data room 25 |
-| C5 | Tax on the proceeds and receipt through a bank | data room 26 (with a tax adviser) |
+| C4 | Licence and sale agreements from the outlines in `docs/sale/agreement-outlines-draft.md` | data room 25 |
+| C5 | Tax on the proceeds and receipt through a bank; brief: `docs/sale/counsel-brief.md`, section 3; note the ICT exemption ends 30 June 2027 under current law | data room 26 (with a tax adviser) |
 | C6 | Confirm the licence reasons and any source offer for images | data room 3 |
 
 ## 4. Third parties
 
 | # | What | Where |
 | --- | --- | --- |
-| T1 | Independent code review and penetration test, no high finding left open | data room 9 |
+| T1 | Independent code review and penetration test, no high finding left open; send `docs/sale/pentest-scope.md` to two or three firms for quotes | data room 9 |
 | T2 | Install from an empty server by someone other than the developer, on a real server with public DNS | data room 7 |
 
 ## 5. After the feed trial

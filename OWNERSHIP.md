@@ -29,9 +29,22 @@ No other person has committed to this repository.
 | --- | --- | --- | --- |
 | Claude (models Claude Opus 5.5, Claude Sonnet 5.5 and Claude Fable 5.2), through Claude Code and the Claude apps | Anthropic | Writing code, tests, documentation and specifications to the owner's instructions; research; the brand name screen and the logo, built as vector outlines with no font | All 218 non-merge commits carry a `Co-Authored-By: Claude` line (212 Opus 5.5, 4 Sonnet 5.5, 2 Fable 5.2); 151 of them are authored as "Claude", 67 as "asanaim". 15 merge commits between branches are authored as "Claude" |
 
-To confirm by the owner: whether any other AI tool (for example Gemini,
-ChatGPT or DeepSeek) produced material that entered this repository. If
-one did, it is added to the table with what it produced.
+Other AI tools: none. The owner stated on 13 Nov 2026 that no AI tool
+other than Claude produced material in this repository; he holds Gemini
+and DeepSeek subscriptions, used outside it. The signed statement of title
+repeats this (`docs/sale/statement-of-title-draft.md`).
+
+### The provider's terms on output (for counsel)
+
+- Claude through Claude Pro and Claude Code under an individual plan falls
+  under Anthropic's Consumer Terms of Service (effective 8 Oct 2025 when
+  read on 16 Dec 2026). Section 4: Anthropic assigns to the user its
+  rights in Outputs, if any, subject to the user's compliance with the
+  terms.
+- Anthropic's Commercial Terms (API, Team and Enterprise) state that the
+  customer owns its Outputs and assign Anthropic's rights in them.
+- Neither says whether an Output is protected by copyright where the
+  owner or a buyer is; that is counsel's question (data room item 4).
 
 ## Points for the buyer's review
 
@@ -40,7 +53,7 @@ one did, it is added to the table with what it produced.
    material is protected by copyright differs between jurisdictions, and
    the AI provider's terms of service govern rights in its output. Both
    are for the owner's lawyer to confirm in writing.
-2. Third-party software is used under its own licences: Python packages in
+2. Third party software is used under its own licences: Python packages in
    `pyproject.toml` and `uv.lock`; browser packages in the
    `public/third-party-notices.txt` that each app's build writes
    (`portal/`, `backoffice/`).

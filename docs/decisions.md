@@ -4010,3 +4010,42 @@ list (16 Dec 2026; owner: "Accept drafts as is").
   Counsel writes it into the contracts (C3; data room items 23 and 25).
 - `docs/sale/accounts.md` stands as written; the owner names each holder
   as the accounts are opened (B4).
+
+D-15.108, the statement of title and the AI tools record (16 Dec 2026;
+data room items 1 and 4).
+- A statement of title for the owner to sign, drafted from
+  `OWNERSHIP.md` in plain facts; counsel sets the form.
+- `OWNERSHIP.md` records the owner's statement (13 Nov 2026) that no AI
+  tool but Claude produced material, and summarises Anthropic's terms on
+  output: consumer terms (8 Oct 2025) assign Anthropic's rights in
+  Outputs, if any, subject to compliance; commercial terms say the
+  customer owns its Outputs. Copyright in AI assisted work stays
+  counsel's question.
+
+D-15.109, trademark plan (16 Dec 2026; data room item 5).
+- Knockout screen by web search found no "pipridge" mark; the official
+  searches are the agent's.
+- Word mark in classes 9 and 42, and 36 only if the buyer will trade
+  under the name. National filings: Bangladesh is not in the Madrid
+  system. United States (350 dollars a class; a US attorney is required
+  for a foreign applicant), European Union, Bangladesh. What is sold is
+  software, so 9 and 42 come first.
+
+D-15.110, penetration test scope (16 Dec 2026; data room item 9).
+- Grey box on a staging copy; OWASP ASVS 5.0 level 2 and the API Top
+  10; money movement and access between roles first; retest and a
+  closing letter required. Quotes from two or three firms.
+
+D-15.111, brief for counsel and the tax adviser (16 Dec 2026; data room
+items 24 and 26).
+- Facts, questions and the public rules found: Bangladesh Bank's 22 Jul
+  2026 circular for individual service exporters (no EXP form for
+  nonphysical services; repatriation and reporting still apply;
+  retention up to 50 percent for software); the ICT tax exemption to 30
+  June 2027 on filing a return. The open point flagged: whether an
+  outright sale of copyright and brand is a service export.
+
+D-15.112, agreement outlines (16 Dec 2026; data room item 25).
+- Heads of terms for a licence agreement and an asset sale agreement,
+  each clause tied to the confirmed terms sheet; schedules listed.
+  Counsel writes the agreements.
