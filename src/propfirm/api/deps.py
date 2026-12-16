@@ -12,6 +12,7 @@ from typing import Annotated, Any, Protocol
 from fastapi import Path
 
 from propfirm.api.auth import AppClients, TokenVerifier
+from propfirm.api.edge_limit import EdgeLimit
 from propfirm.audit.store import AuditStore
 from propfirm.customers.api_tokens import ApiTokens, Throttle
 from propfirm.customers.books import Books
@@ -295,6 +296,7 @@ class Deps:
     request_rate: RequestRate | None = None  # order request limit (D-14.31)
     scaling: Scaling | None = None  # scaling steps (D-14.8)
     client_ip_header: str | None = None  # set by a trusted proxy (X-Forwarded-For), else None
+    edge: EdgeLimit | None = None  # requests per client address (D-15.116)
     didit_webhook_secret: str | None = None
     sandbox: bool = False  # sandbox payments endpoint; never in production
     country_header: str | None = None  # set by a trusted proxy (GeoIP), else None
