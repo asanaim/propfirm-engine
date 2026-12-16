@@ -24,3 +24,6 @@ dump.rdb
 
 # deploy/backup.sh output
 backups/
+
+# deploy/release.sh: the revision under check (D-15.117)
+.release/

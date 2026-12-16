@@ -4113,3 +4113,36 @@ said to move it before scaling out; owner, D-14.7).
   the limit by the number of processes, and each deploy would give every
   account a fresh allowance. Cost: one small key per active account a
   day.
+
+D-15.117, the release gate: a new revision replays the live journal first
+(16 Dec 2026; build plan step 7, "Staging as a second compose profile; a
+release is deployed only after staging replays the journal identically";
+owner, D-14.7).
+- `deploy/release.sh <revision>` replaces `git pull && deploy/install.sh`:
+  a backup with the running code; the revision's engine image built under
+  its own name (`pipridge-release`), so the running images stay as they
+  are; its `python -m propfirm.service.release_check` against the live
+  database; then, only when identical, the checkout and `install.sh`.
+- The check copies the engine's journal (setup, records, ledger, stored
+  prices and keys) into a scratch schema of the same database in one
+  consistent snapshot, verifies the copy with the new code (hash chain and
+  a full replay; `propfirm.service.verify`) and drops it, whatever the
+  outcome (it holds licensed prices). The live journal is only read and
+  the live engine keeps running. The copy takes the new code's table
+  layout, so a journal migration in the release runs on the copy first.
+- Refused, and nothing changes: a broken chain, a replay that differs, or
+  a replay that is not possible after a licensed-price purge. Every run is
+  logged in `backups/releases.log`.
+- Read of "staging" taken, by cost: not a second full stack (a second
+  database, sign-in server, feed and edge on the same server, or a second
+  server's rent) but the part that proves what the line asks, a replay of
+  the live journal by the code about to run it. The development profile
+  (`docker compose --profile platform`) remains the place to try a
+  release by hand. A buyer who wants a staging server can run
+  `deploy/install.sh` on a second one; the gate needs nothing from it.
+- Measured: the demo journal (318,535 records, 315,619 stored prices) was
+  copied, verified and dropped in 85 s on a 2 vCPU sandbox: replay
+  identical.
+- Limits: the copy needs free disk about the journal's size for the minutes
+  it exists; the check does not exercise the Office or the portal (their
+  tests and the browser pass do, D-15.63).
