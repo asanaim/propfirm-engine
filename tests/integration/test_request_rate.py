@@ -71,3 +71,32 @@ def test_request_rate(database_url: str, valkey_url: str, pg_schema: str) -> Non
                 await conn.close()
 
     asyncio.run(scenario())
+
+
+def test_the_count_is_shared_by_every_api_process(valkey_url: str, pg_schema: str) -> None:
+    """D-15.115: two processes (two counters on one Valkey) count together,
+    a restart keeps the day's count, and the key expires after two days."""
+    import valkey.asyncio as avalkey
+
+    from propfirm.customers.request_rate import SharedCounter
+
+    async def scenario() -> None:
+        client = avalkey.Valkey.from_url(valkey_url)
+        try:
+            now = now_ms()
+            one, two = SharedCounter(client, pg_schema), SharedCounter(client, pg_schema)
+            day, n = await one.add("ACC00000001", now)
+            assert n == 1
+            assert (await two.add("ACC00000001", now))[1] == 2  # the other process
+            assert (await SharedCounter(client, pg_schema).add("ACC00000001", now))[1] == 3
+            assert (await one.add("ACC00000002", now))[1] == 1  # per account
+            assert (await SharedCounter(client, f"{pg_schema}x").add("ACC00000001", now))[1] == 1
+            key = f"{pg_schema}:rate:ACC00000001:{day}"
+            ttl = await client.pttl(key)
+            assert 0 < ttl <= SharedCounter.KEEP_MS
+            await client.delete(key, f"{pg_schema}:rate:ACC00000002:{day}")
+            await client.delete(f"{pg_schema}x:rate:ACC00000001:{day}")
+        finally:
+            await client.aclose()
+
+    asyncio.run(scenario())

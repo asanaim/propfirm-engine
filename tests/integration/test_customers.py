@@ -64,7 +64,7 @@ from propfirm.customers.rails import Rails, SandboxRail
 from propfirm.customers.receipts import Receipts
 from propfirm.customers.reconciliation import Reconciliations
 from propfirm.customers.referrals import Referrals
-from propfirm.customers.request_rate import RequestRate
+from propfirm.customers.request_rate import RequestRate, SharedCounter
 from propfirm.customers.reserve import Evaluations, Reserve, limits
 from propfirm.customers.reviews import ReviewRequests
 from propfirm.customers.risk_sync import RiskSync
@@ -375,7 +375,9 @@ async def platform(
         store,
     )
     clusters = Clusters(pool, config.customer_schema, config.read_schema, cases)
-    request_rate = RequestRate(pool, config.customer_schema, settings, cases)
+    request_rate = RequestRate(
+        pool, config.customer_schema, settings, cases, SharedCounter(client, config.customer_schema)
+    )
     detectors = Detectors(
         pool, config.customer_schema, config.read_schema, settings, clusters, cases
     )
@@ -744,6 +746,9 @@ def test_payment_while_the_engine_is_down_is_provisioned_later(
             paid = (await p.call("POST", order["pay_url"])).json()
             assert (paid["status"], paid["acc"]) == ("paid", "ACC00000001")  # no engine answer
             await p.engine()
+            # the engine is up once it has opened the account from the stored
+            # input; then the retry's answer comes within wait_s on a slow runner
+            await eventually(lambda: p.live.account("ACC00000001"))
             checkout = p.api._transport.app.state.deps.checkout  # type: ignore[attr-defined]
             assert await checkout.reconcile(now_ms()) == 1
             done = (await p.call("GET", f"/orders/{order['ord']}")).json()

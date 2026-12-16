@@ -97,7 +97,7 @@ from propfirm.customers.rails import NoDefaultRail, Rails, SandboxRail
 from propfirm.customers.receipts import Receipts
 from propfirm.customers.reconciliation import Reconciliations
 from propfirm.customers.referrals import Referrals
-from propfirm.customers.request_rate import RequestRate
+from propfirm.customers.request_rate import RequestRate, SharedCounter
 from propfirm.customers.reserve import Evaluations, Reserve, limits
 from propfirm.customers.reviews import ReviewRequests
 from propfirm.customers.risk_sync import RiskSync
@@ -720,7 +720,13 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             daily_classes=daily_classes,
             exposure=exposure,
             cohorts=cohorts,
-            request_rate=RequestRate(pool, config.customer_schema, settings, cases),
+            request_rate=RequestRate(
+                pool,
+                config.customer_schema,
+                settings,
+                cases,
+                SharedCounter(client, config.customer_schema),  # D-15.115
+            ),
             receipts=None
             if checkout is None
             else Receipts(pool, config.customer_schema, checkout, rails),

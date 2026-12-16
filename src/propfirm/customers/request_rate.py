@@ -7,13 +7,14 @@ first refusal of a day is recorded in `rate_days`; the `rate_repeats`-th
 such day within `rate_repeat_days` raises a medium integrity alert, which
 opens a case. One alert per throttled day.
 
-The count lives in the API process: one process at launch. With several
-API processes each counts its own share, so the limit is per process until
-the count moves to Valkey.
+The count lives in Valkey (D-15.115), one key per account and trading day
+(`{prefix}:rate:{acc}:{day}`, kept 2 days), so every API process shares it
+and a restart does not reset it. Without Valkey (unit tests) it lives in
+the process.
 """
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Protocol
 
 import asyncpg
 
@@ -48,20 +49,69 @@ class Counter:
         return day, n
 
 
+class Pipeline(Protocol):
+    def incr(self, name: str) -> Any: ...
+    def pexpire(self, name: str, time: int) -> Any: ...
+    async def execute(self) -> list[Any]: ...
+
+
+class Store(Protocol):
+    def pipeline(self, transaction: bool = True) -> Any: ...
+
+
+class SharedCounter:
+    """The same count, in Valkey: one INCR per request, the key kept 2
+    trading days so the day's count survives a restart and is shared."""
+
+    KEEP_MS = 2 * DAY_MS
+
+    def __init__(
+        self,
+        store: Store,
+        prefix: str,
+        day_of: Callable[[int], int] = NEW_YORK_17.day_start,
+    ) -> None:
+        self._store = store
+        self._prefix = prefix
+        self._day_of = day_of
+
+    async def add(self, acc: str, now: int) -> tuple[int, int]:
+        day = self._day_of(now)
+        key = f"{self._prefix}:rate:{acc}:{day}"
+        pipe = self._store.pipeline(transaction=True)
+        pipe.incr(key)
+        pipe.pexpire(key, self.KEEP_MS)
+        n, _ = await pipe.execute()
+        return day, int(n)
+
+
 class RequestRate:
-    def __init__(self, pool: asyncpg.Pool, schema: str, policy: Any, alerts: Alerts) -> None:
+    def __init__(
+        self,
+        pool: asyncpg.Pool,
+        schema: str,
+        policy: Any,
+        alerts: Alerts,
+        shared: SharedCounter | None = None,
+    ) -> None:
         self._pool = pool
         self._s = schema
         self._policy = policy
         self._alerts = alerts
         self._counter = Counter()
+        self._shared = shared
+
+    async def _add(self, acc: str, now: int) -> tuple[int, int]:
+        if self._shared is not None:
+            return await self._shared.add(acc, now)
+        return self._counter.add(acc, now)
 
     async def check(self, acc: str, now: int) -> None:
         """Count an order request; raise RequestRateExceeded above the limit."""
         policy = (await self._policy.current()).detectors
         if not policy.rate:
             return
-        day, n = self._counter.add(acc, now)
+        day, n = await self._add(acc, now)
         if n <= policy.rate_orders_per_day:
             return
         if n == policy.rate_orders_per_day + 1:  # the day's first refusal
