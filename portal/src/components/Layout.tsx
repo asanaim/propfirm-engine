@@ -126,7 +126,7 @@ export function Layout({ children }: { children: ReactNode }) {
             {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
           </button>
           {auth.status === "signed_in" ? (
-            <Dropdown className="account-menu" label={<><UserRound aria-hidden="true" /> {t("Account")}</>} current={ACCOUNT_NAV.some((i) => isCurrent(i.href, path))}>
+            <Dropdown className="account-menu" label={<><UserRound aria-hidden="true" /> <span className="account-word">{t("Account")}</span></>} current={ACCOUNT_NAV.some((i) => isCurrent(i.href, path))}>
               {ACCOUNT_NAV.map((item, i) => (
                 <li key={item.href} style={stagger(i)}>
                   <Link href={item.href} aria-current={isCurrent(item.href, path) ? "page" : undefined}>
