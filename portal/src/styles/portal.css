@@ -793,6 +793,12 @@ main:has(.page.shop) {
 
 /* --- forms -------------------------------------------------------------- */
 
+/* a form's own submit button is as wide as its words, as everywhere else
+   (the payout wallet's "Save wallet" stretched across the whole card) */
+.form > .button {
+  justify-self: start;
+}
+
 .form {
   display: grid;
   gap: var(--space-4);
@@ -3629,6 +3635,78 @@ tr.top-three td {
 
   .switcher-name {
     display: none;
+  }
+
+  /* one row on a phone: the logo, then round icon buttons. The switcher
+     and the account menu drop their words and arrows (their names stay
+     for screen readers: the switcher's in its label, the account's in
+     the hidden word) */
+  .topbar {
+    flex-wrap: nowrap;
+  }
+
+  .topbar .main-menu.open {
+    position: absolute;
+    inset-inline: 0;
+    top: 100%;
+    padding: var(--space-2) var(--space-4) var(--space-4);
+    background: var(--bg); /* solid: the page must not show through */
+    border-bottom: 1px solid var(--border);
+    box-shadow: var(--shadow);
+  }
+
+  .topbar .main-menu.open nav > ul {
+    border-radius: var(--radius-large); /* a pill shape is for a row, not a column */
+  }
+
+  .brand img {
+    height: 28px;
+  }
+
+  .topbar-actions {
+    gap: var(--space-1);
+  }
+
+  .account-switcher .dropdown-button,
+  .account-menu .dropdown-button {
+    justify-content: center;
+    width: 36px;
+    padding: 0;
+  }
+
+  .account-switcher .dropdown-button svg:last-child,
+  .account-menu .dropdown-button svg:last-child {
+    display: none;
+  }
+
+  .account-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .topbar .dropdown-list {
+    inset-inline-end: 0;
+    max-width: calc(100vw - 2 * var(--space-4));
+  }
+}
+
+/* the smallest phones: slightly smaller buttons keep the one row */
+@media (max-width: 359px) {
+  .brand img {
+    height: 24px;
+  }
+
+  .topbar .icon-button,
+  .account-switcher .dropdown-button,
+  .bell-menu .dropdown-button,
+  .account-menu .dropdown-button {
+    width: 32px;
+    height: 32px;
+    min-height: 32px;
   }
 }
 
