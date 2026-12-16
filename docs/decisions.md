@@ -3970,3 +3970,32 @@ the first risk of the OWASP Top 10).
   unless PROPFIRM_SANDBOX=1, which production refuses (test_deploy).
 - It does not replace the independent test (item 9 stays open); it lowers
   what that test finds, and so its cost.
+
+D-15.105, a draft price and terms sheet and the account register (16 Dec
+2026; data room items 23 and 15; owner: take the most profitable and
+sustainable option where a choice is open, D-14.7).
+- Two forms, as review v3 set: a licence (setup fee and monthly fee, no
+  revenue share) and an outright sale. Proposed: licence 7,500 dollars
+  setup, then 1,990 dollars a month before the evidence run and 2,490
+  after (minimum 12 months); sale 60,000 dollars before the evidence run
+  and 120,000 after, paid 30, 40 and 30 percent against signing,
+  acceptance and the end of handover.
+- Basis (October to December 2026 published prices): Match-Trader's white
+  label 2,500 dollars a month (basic) and 4,000 (turnkey); a stand-alone
+  prop CRM from 1,500 a month; white-label setup 5,000 to 50,000 dollars;
+  capital-backed platforms take up to 50 percent of net profit. pipridge
+  has no branded trading terminal, so it prices between a CRM and a white
+  label, with no revenue share. The sale price sits inside the review's
+  bounds (rental 90,000 to 180,000 over three years; cost to recreate
+  100,000 to 320,000) after a buyer's discounts; the evidence run removes
+  the largest, so the price doubles after it.
+- Handover 60 days and 40 hours, then 60 dollars an hour; acceptance on
+  the buyer's server (install, verification, load test at 100 ms,
+  offsite restore); warranty 90 days on defects; liability capped at 12
+  months' fees; no warranty of trading results or legality where the
+  buyer operates.
+- Accounts: the seller holds only what can move (the repository, the
+  domain); every account a vendor ties to a business (feed, payments,
+  identity, email) is the buyer's own; the anchor bucket's account is
+  handed over whole, its locks being permanent.
+- Drafts for the owner, then counsel (items 24 and 25); not offers.

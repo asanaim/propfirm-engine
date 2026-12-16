@@ -37,7 +37,7 @@ wants his own name at first, no company); each must be transferable
 | B1 | Trademark search and filing for "pipridge" in the target classes and countries | owner, trademark agent | data room 5 |
 | B2 | Signed statement of title, in the form counsel sets | owner, counsel | data room 1 |
 | B3 | Confirm in writing that no AI tool but Claude produced material in the repository (stated 13 Nov 2026); counsel reads the provider's terms on output | owner, counsel | data room 4 |
-| B4 | List of every account, its holder and how it moves to a buyer | owner | data room 15 |
+| B4 | Confirm the account list (`docs/sale/accounts.md`), name each holder as accounts are opened | owner | data room 15 |
 
 ## 3. Counsel
 
@@ -45,7 +45,7 @@ wants his own name at first, no company); each must be transferable
 | --- | --- | --- |
 | C1 | Opinion on the seller's capacity to sell and on export of the software (gate G0) | data room 24 |
 | C2 | Settle the legal drafts: firm name, company number, address, contact and privacy emails, governing law, arbitration rules and seat, data protection representative, supervisory authority, transfers, hosting provider and country, version and date | `docs/legal/` |
-| C3 | Price and terms sheet for sale and licence; handover scope; warranty limits | data room 23 |
+| C3 | Confirm or change the draft price and terms sheet (`docs/sale/terms-sheet-draft.md`; owner first), then write it as a contract | data room 23 |
 | C4 | Sale agreement: IP assignment, title warranty, milestones | data room 25 |
 | C5 | Tax on the proceeds and receipt through a bank | data room 26 (with a tax adviser) |
 | C6 | Confirm the licence reasons and any source offer for images | data room 3 |
