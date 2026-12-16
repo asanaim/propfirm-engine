@@ -3970,3 +3970,14 @@ the first risk of the OWASP Top 10).
   unless PROPFIRM_SANDBOX=1, which production refuses (test_deploy).
 - It does not replace the independent test (item 9 stays open); it lowers
   what that test finds, and so its cost.
+
+D-15.106, the document tests on a documents-only pull request (16 Dec
+2026). ci.yml starts only when code, tests or deployment files change
+(D-14.11, Actions minutes), so a pull request that changed only documents
+ran none of the six tests that read them (the data room index and its
+counts, the legal drafts against the policy, the Office manual, the API
+reference, the image licences, the published API); #265 was such a pull
+request. `.github/workflows/docs.yml` runs those six alone when `docs/`,
+`README.md` or `OWNERSHIP.md` change: about a minute, no database. A test
+(`tests/test_docs_workflow.py`) fails when a new test reads the documents
+and is not listed there.

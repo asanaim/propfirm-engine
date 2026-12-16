@@ -1,0 +1,37 @@
+name: docs
+
+# A pull request that changes only documents does not start ci.yml (its
+# paths, D-14.11), yet several tests read the documents: the data room
+# index and its counts, the legal drafts against the policy, the Office
+# manual's permissions, the API reference, the image licences. This runs
+# those tests alone, in about a minute of Actions time (D-15.106). Any
+# pull request that also changes code runs them again in ci.yml.
+on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - "README.md"
+      - "OWNERSHIP.md"
+      - ".github/workflows/docs.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  documents:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.13.6"
+      - run: uv python install 3.15
+      - run: uv sync --frozen
+      - name: The tests that read the documents
+        run: >-
+          uv run --frozen pytest -q
+          tests/test_sale_evidence.py tests/test_legal_drafts.py
+          tests/test_office_manual.py tests/test_api_reference.py
+          tests/test_image_licences.py tests/test_published_api.py
