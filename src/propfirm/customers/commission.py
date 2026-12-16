@@ -85,10 +85,10 @@ ENDED = ("denied", "cancelled")  # a cash out that uses nothing
 IN_PROGRESS = ("requested", "approved", "sent")
 
 
-async def under_review(conn: Conn | asyncpg.Pool, schema: str, cif: str) -> bool:
+async def under_review(conn: Conn | asyncpg.Pool, s: str, cif: str) -> bool:
     """Whether the customer has a case not closed (D-15.113)."""
     found = await conn.fetchval(
-        f"SELECT 1 FROM {schema}.cases WHERE cif = $1 AND status <> 'closed' LIMIT 1", cif
+        f"SELECT 1 FROM {s}.cases WHERE cif = $1 AND status <> 'closed' LIMIT 1", cif
     )
     return found is not None
 
