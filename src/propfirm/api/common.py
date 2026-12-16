@@ -697,6 +697,7 @@ def _refused(exc: CheckoutError) -> HTTPException:
         "commission_off": 409,  # D-15.59
         "not_enough_commission": 409,
         "commission_stopped": 409,  # D-15.62
+        "commission_held": 409,  # D-15.113
         "code_used": 409,  # D-15.78: a code once per trader
     }.get(exc.code, 422)
     return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})

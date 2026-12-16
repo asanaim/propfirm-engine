@@ -350,6 +350,10 @@ class Checkout:
         got = await commission.usable(cif, ts)
         if getattr(got, "stopped", False):
             raise CheckoutError("commission_stopped", "your commission is stopped; contact support")
+        if getattr(got, "held", False):
+            raise CheckoutError(
+                "commission_held", "the commission is held while a case is open; contact support"
+            )
         usable = int(got.usable_cents)
         if usable < price_cents:
             raise CheckoutError(
@@ -601,6 +605,7 @@ _COMMISSION_CODES = {
     "not_enough": "not_enough_commission",
     "spend_off": "commission_off",
     "stopped": "commission_stopped",
+    "held": "commission_held",
 }
 
 

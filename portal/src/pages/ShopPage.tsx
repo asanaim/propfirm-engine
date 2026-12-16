@@ -382,7 +382,7 @@ export function ShopPage() {
     });
     api.get<Referrals>("/me/referrals").then(
       (r) => {
-        setUsable(r.on && r.spend && !r.stopped ? Math.max(r.usable_cents, 0) : 0);
+        setUsable(r.on && r.spend && !r.stopped && !r.held ? Math.max(r.usable_cents, 0) : 0);
       },
       () => {
         setUsable(0); // no commission choice when it cannot be read

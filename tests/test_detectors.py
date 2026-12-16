@@ -222,3 +222,26 @@ def test_the_policy_file_turns_the_request_rate_on() -> None:
     policy = load_policy().detectors
     assert policy.rate and policy.rate_orders_per_day == 2_000
     assert (policy.rate_repeats, policy.rate_repeat_days) == (2, 30)
+
+
+def test_self_referral_is_a_commission_inside_one_cluster() -> None:
+    from propfirm.customers.detectors import SelfReferral, self_referrals
+
+    entries = [
+        {"ord": "ORD00000003", "referrer_cif": "CIF1", "referred_cif": "CIF2", "amount_cents": 550},
+        {"ord": "ORD00000001", "referrer_cif": "CIF1", "referred_cif": "CIF3", "amount_cents": 990},
+        {"ord": "ORD00000002", "referrer_cif": "CIF4", "referred_cif": "CIF5", "amount_cents": 100},
+    ]
+    groups = {"CIF1": "CIF1", "CIF2": "CIF1", "CIF3": "CIF3", "CIF5": "CIF5"}
+    assert self_referrals(entries, groups.get) == [
+        SelfReferral("ORD00000003", "CIF1", "CIF2", 550, "CIF1")
+    ]
+    # neither in a cluster, or each in its own: nothing
+    none: dict[str, str] = {}
+    assert self_referrals(entries, none.get) == []
+
+
+def test_self_referral_switch_reads_from_the_policy() -> None:
+    assert load_policy().detectors.self_referral is True
+    off = parse_policy(edited(lambda d: d["detectors"].update(self_referral=False)))
+    assert off.detectors.self_referral is False

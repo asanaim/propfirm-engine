@@ -493,6 +493,9 @@ export interface Referrals {
   /** staff stopped this partner's commission (D-15.62): nothing new is
   earned, spent or cashed out until two of them resume it */
   stopped: boolean;
+  /** a case is open on the partner (D-15.113): commission is still
+  earned but not spent or cashed out until staff close the case */
+  held: boolean;
 }
 
 /** A trader the partner referred (D-15.82): numbered by sign-up order;

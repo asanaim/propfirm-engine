@@ -43,7 +43,7 @@ function Offers({ me }: { me: Me }) {
     api.get<Product[]>("/catalogue").then(keep(setProducts), () => undefined);
     api.get<Referrals>("/me/referrals").then(
       keep((r: Referrals) => {
-        setUsable(r.on && r.spend && !r.stopped ? Math.max(r.usable_cents, 0) : 0);
+        setUsable(r.on && r.spend && !r.stopped && !r.held ? Math.max(r.usable_cents, 0) : 0);
       }),
       () => undefined,
     );

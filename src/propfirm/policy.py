@@ -743,8 +743,10 @@ class DetectorsPolicy:
     outsized volume. Consistency gaming (`reentry_*`): the same trade
     closed before a trading day boundary and opened again just after it;
     the payout's consistency check merges the two days whatever the
-    count. Request rate (`rate_*`): order requests on one account in one
-    trading day above the limit are refused; `rate_repeats` such days in
+    count. Self-referral (`self_referral`): a referral commission whose
+    partner and referred customer are in one identity cluster. Request
+    rate (`rate_*`): order requests on one account in one trading day
+    above the limit are refused; `rate_repeats` such days in
     `rate_repeat_days` raise an alert."""
 
     hedging: bool = False
@@ -770,6 +772,7 @@ class DetectorsPolicy:
     rate_orders_per_day: int = 2_000
     rate_repeats: int = 2
     rate_repeat_days: int = 30
+    self_referral: bool = False  # partner and referred customer in one cluster
 
 
 @dataclass(frozen=True, slots=True)
@@ -1600,6 +1603,7 @@ def _detectors(t: _Table) -> DetectorsPolicy:
         rate_orders_per_day=t.integer("rate_orders_per_day", 1),
         rate_repeats=t.integer("rate_repeats", 1),
         rate_repeat_days=t.integer("rate_repeat_days", 1),
+        self_referral=t.boolean("self_referral"),
     )
     t.done()
     if policy.hedging_overlap_percent > 100:

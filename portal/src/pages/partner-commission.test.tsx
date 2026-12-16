@@ -49,6 +49,7 @@ const REFERRALS: Referrals = {
   cashouts: [{ cco: "CCO00000001", amount_cents: 5_000, requested_at: AT, status: "cancelled", waiting_for_second: false, history: [] }],
   spends: [{ ord: "ORD00000007", amount_cents: 5_500, ts: AT - DAY, returned_cents: 1_000 }],
   stopped: false,
+  held: false,
 };
 
 it("reads typed dollars as exact cents", () => {
@@ -144,8 +145,8 @@ it("pays a challenge with commission in the shop", async () => {
   expect(JSON.parse(order?.[1]?.body as string)).toEqual({ product_id: "lite", size_cents: 1_000_000, commission: true, consent: true });
 });
 
-it("offers no commission choice with nothing usable, spending off or commission stopped", async () => {
-  for (const r of [{ ...REFERRALS, usable_cents: 0 }, { ...REFERRALS, spend: false }, { ...REFERRALS, stopped: true }]) {
+it("offers no commission choice with nothing usable, spending off, commission stopped or held", async () => {
+  for (const r of [{ ...REFERRALS, usable_cents: 0 }, { ...REFERRALS, spend: false }, { ...REFERRALS, stopped: true }, { ...REFERRALS, held: true }]) {
     const fetcher = fakeFetch([
       ["GET", "/catalogue", 200, [LITE]],
       ["GET", "/me", 200, ME],
@@ -171,6 +172,19 @@ it("says when staff stopped the commission and offers no cash out (D-15.62)", as
   renderWith(<PartnerPage />, fakeAuth(), fetcher);
   const user = userEvent.setup();
   expect(await screen.findByText(/Your commission is stopped/)).toBeInTheDocument();
+  expect(screen.queryByText(/pay for a whole challenge/)).not.toBeInTheDocument();
+  await user.type(screen.getByLabelText("Amount in US dollars"), "60");
+  expect(screen.getByRole("button", { name: "Cash out" })).toBeDisabled();
+});
+
+it("says when a review holds the commission and offers no cash out (D-15.113)", async () => {
+  const fetcher = fakeFetch([
+    ["GET", "/me", 200, ME],
+    ["GET", "/me/referrals", 200, { ...REFERRALS, held: true }],
+  ]);
+  renderWith(<PartnerPage />, fakeAuth(), fetcher);
+  const user = userEvent.setup();
+  expect(await screen.findByText(/Your commission is held while we review your account/)).toBeInTheDocument();
   expect(screen.queryByText(/pay for a whole challenge/)).not.toBeInTheDocument();
   await user.type(screen.getByLabelText("Amount in US dollars"), "60");
   expect(screen.getByRole("button", { name: "Cash out" })).toBeDisabled();
