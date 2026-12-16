@@ -29,10 +29,22 @@ No other person has committed to this repository.
 | --- | --- | --- | --- |
 | Claude (models Claude Opus 5.5, Claude Sonnet 5.5 and Claude Fable 5.2), through Claude Code and the Claude apps | Anthropic | Writing code, tests, documentation and specifications to the owner's instructions; research; the brand name screen and the logo, built as vector outlines with no font | All 218 non-merge commits carry a `Co-Authored-By: Claude` line (212 Opus 5.5, 4 Sonnet 5.5, 2 Fable 5.2); 151 of them are authored as "Claude", 67 as "asanaim". 15 merge commits between branches are authored as "Claude" |
 
-Other AI tools: none. The owner stated on 13 Nov 2026 that no AI tool
-other than Claude produced material in this repository; he holds Gemini
-and DeepSeek subscriptions, used outside it. The signed statement of title
-repeats this (`docs/sale/statement-of-title-draft.md`).
+Other AI tools: none produced material. The owner stated on 13 Nov 2026
+that no AI tool other than Claude produced material in this repository.
+The signed statement of title repeats this
+(`docs/sale/statement-of-title-draft.md`).
+
+AI tools used for review only (they read the code; none of their text is
+in the repository):
+
+| Tool | When | What it did | What followed |
+| --- | --- | --- | --- |
+| Gemini (Google, web app) | Dec 2026 | Four audit passes: engine, apps, tests, configuration | Each finding checked with a failing test; confirmed ones fixed by Claude in pull requests 191 to 195 |
+| DeepSeek (API) | planned | A repeat of the four passes | Same: verified, then fixed by Claude |
+
+For counsel: sending the code to these services for review is a
+disclosure of confidential code to a third party; their terms on input
+data are part of data room item 4.
 
 ### The provider's terms on output (for counsel)
 
