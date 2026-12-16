@@ -10,6 +10,7 @@ import { Home } from "./Home";
 import { ICONS, icon } from "./icons";
 import { Login } from "./Login";
 import { screensFor } from "./screens";
+import { i18nProvider } from "./i18n";
 import { Layout } from "./Layout";
 import { darkTheme, lightTheme } from "./theme";
 import { lazyPage } from "./lazyPage";
@@ -83,6 +84,7 @@ export function App({ api, manager }: { api: Api; manager: UserManager }) {
         dashboard={Home}
         loginPage={Login}
         layout={Layout}
+        i18nProvider={i18nProvider}
         theme={lightTheme}
         darkTheme={darkTheme}
         requireAuth
