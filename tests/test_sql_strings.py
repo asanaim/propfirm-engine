@@ -39,6 +39,9 @@ ALLOWED = {
     "biggest": "max() over timestamp columns from the constant erasure.DATED",
     "wanted": "the notice choice condition of preferences.wanted_sql (checked schema, literal)",
     "quoted": "a channel literal from the constant preferences._QUOTED",
+    "source": "the journal schema, checked by release_check._checked (D-15.117)",
+    "target": "the scratch schema, checked by release_check._checked",
+    "cols": "column names read from information_schema, each checked by release_check._COLUMN",
 }
 
 

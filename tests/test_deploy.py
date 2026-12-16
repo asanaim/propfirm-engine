@@ -220,6 +220,7 @@ def test_the_sign_in_servers_administration_is_not_public() -> None:
         "monitoring/alertmanager/start.sh",
         "restore-offsite.sh",
         "postgres/archive.sh",
+        "release.sh",
     ],
 )
 def test_the_scripts_parse_and_stop_on_errors(name: str) -> None:
@@ -390,3 +391,18 @@ def test_the_anchor_bucket_reaches_the_engine_and_the_auditor_only(
         assert "PROPFIRM_ANCHOR_S3_KEY_SECRET" not in services[name]["environment"], name
     install = (ROOT / "deploy" / "install.sh").read_text("utf-8")
     assert "-m propfirm.journal.anchor_remote --check" in install
+
+
+def test_a_release_deploys_only_after_the_new_code_replays_the_journal() -> None:
+    """D-15.117: the release check runs from the new revision's own image,
+    before install.sh, and any refusal stops before the checkout changes."""
+    text = (ROOT / "deploy" / "release.sh").read_text("utf-8")
+    gate = text.index("-m propfirm.service.release_check")
+    assert text.index("deploy/backup.sh") < gate < text.index("git checkout --quiet --detach")
+    assert gate < text.rindex("deploy/install.sh")
+    assert "docker compose -p pipridge-release" in text  # its own image name
+    assert "[[ $status -eq 0 ]] || fail" in text
+    assert "local changes" in text and "--check-only" in text
+    assert ".release/" in (ROOT / ".gitignore").read_text("utf-8")
+    readme = (ROOT / "deploy" / "README.md").read_text("utf-8")
+    assert "deploy/release.sh" in readme

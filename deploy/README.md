@@ -88,11 +88,23 @@ the other settings (README, "Back office").
 ## 5. Update
 
 ```
-git pull && deploy/install.sh
+git fetch && deploy/release.sh origin/main
 ```
 
-It keeps `.env.prod`, rebuilds what changed and restarts it; the database
-migrations run at the API's start. Take a backup first.
+A release is deployed only after the new code replays the live journal
+identically (D-15.117). The script takes a backup, builds the new
+revision's engine under its own name, copies the journal into a scratch
+schema of the live database (the engine keeps running) and verifies it
+with the new code: hash chain, then a full replay. Identical: it checks
+the revision out and runs `deploy/install.sh`, which keeps `.env.prod`,
+rebuilds what changed and restarts it; the database migrations run at the
+API's start. Any difference, or a replay that is not possible (licensed
+prices purged), stops before anything changes. Each run is logged in
+`backups/releases.log`. `deploy/release.sh --check-only <revision>` runs
+the check alone.
+
+The copy needs free disk about the size of the journal for the minutes it
+exists. `git pull && deploy/install.sh` still works, without the check.
 
 ## 6. Backup
 
