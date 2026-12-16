@@ -30,13 +30,14 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import sys
 from typing import Any
 
 import asyncpg
 
 from propfirm.journal.machine import JournalIntegrityError
-from propfirm.journal.postgres import _ddl
+from propfirm.journal.postgres import _SCHEMA, _ddl
 from propfirm.service.verify import PURGED, verify
 
 SCRATCH = "release_check"
@@ -52,6 +53,15 @@ TABLES = (
 )
 
 
+_COLUMN = re.compile(r"[a-z_][a-z0-9_]*")
+
+
+def _checked(*schemas: str) -> None:
+    for name in schemas:
+        if not _SCHEMA.fullmatch(name):
+            raise ValueError(f"schema must match {_SCHEMA.pattern}, got {name!r}")
+
+
 async def _columns(conn: asyncpg.Connection, schema: str, table: str) -> list[str]:
     rows = await conn.fetch(
         "SELECT column_name FROM information_schema.columns "
@@ -59,11 +69,15 @@ async def _columns(conn: asyncpg.Connection, schema: str, table: str) -> list[st
         schema,
         table,
     )
-    return [r["column_name"] for r in rows]
+    names = [str(r["column_name"]) for r in rows]
+    if not all(_COLUMN.fullmatch(n) for n in names):
+        raise ValueError(f"unexpected column name in {schema}.{table}")
+    return names
 
 
 async def stage(dsn: str, source: str = "engine", target: str = SCRATCH) -> dict[str, int]:
     """Copy the journal of `source` into a new `target`; rows per table."""
+    _checked(source, target)
     conn = await asyncpg.connect(dsn)
     try:
         await conn.execute(f"DROP SCHEMA IF EXISTS {target} CASCADE")
@@ -87,6 +101,7 @@ async def stage(dsn: str, source: str = "engine", target: str = SCRATCH) -> dict
 
 
 async def drop(dsn: str, target: str = SCRATCH) -> None:
+    _checked(target)
     conn = await asyncpg.connect(dsn)
     try:
         await conn.execute(f"DROP SCHEMA IF EXISTS {target} CASCADE")
