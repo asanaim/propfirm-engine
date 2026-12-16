@@ -4113,3 +4113,33 @@ said to move it before scaling out; owner, D-14.7).
   the limit by the number of processes, and each deploy would give every
   account a fresh allowance. Cost: one small key per active account a
   day.
+
+D-15.116, request limits per client address (16 Dec 2026; build plan step
+7, "Rate limits at Caddy and an order throttle per account"; the throttle
+is D-14.31 and D-15.115; owner, D-14.7).
+- Caddy's standard image has no rate limiter; one needs a plugin and a
+  custom Caddy build to keep up to date. The limit is put in the API
+  instead, counted in Valkey (one key per address and minute, kept 2
+  minutes), so every API process shares it and no new image is needed.
+- Every request from one address: 900 a minute (15 a second). The
+  portal's most frequent poll is the live ticker, every 2 seconds (30 a
+  minute), so many tabs or a household behind one address stay well
+  inside it. Changes made without a sign-in
+  (newsletter, contact, captcha posts, any write whose token failed): 30 a
+  minute. Over either: 429 with Retry-After to the next minute. Both are
+  settings (`PROPFIRM_EDGE_PER_MIN`, `PROPFIRM_EDGE_WRITE_PER_MIN`; 0 off).
+- A write is counted after its answer, once it is known whether the
+  sign-in held: a made-up Authorization header does not escape the limit.
+- Not counted: payment and identity webhooks (signed, sent in bursts),
+  `/health`, staff routes (the Office is reachable only from its allowed
+  addresses, and an office shares one address), and calls without the
+  proxy's header, which come from inside the platform's network (the demo
+  seed, the load test).
+- Sign-in is Keycloak's, which already locks an account after 10 failed
+  attempts (`bruteForceProtected`).
+- If Valkey cannot be reached, requests pass: the limiter never takes the
+  API down. Valkey down already stops orders, and an alert fires.
+- Why these numbers: high enough that no real trader meets them, low
+  enough that one address cannot flood the API or fill the subscriber and
+  contact records. A CDN in front can add its own limits; this one holds
+  without it.

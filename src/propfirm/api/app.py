@@ -152,6 +152,41 @@ def create_app(
     app.state.deps = deps
 
     @app.middleware("http")
+    async def limited(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """Requests per client address (`propfirm.api.edge_limit`, D-15.116)."""
+        deps: Deps | None = request.app.state.deps
+        if deps is None or deps.edge is None:
+            return await call_next(request)
+        if deps.client_ip_header and deps.client_ip_header not in request.headers:
+            # behind the proxy, a request without its header did not come
+            # through it: a service on the platform's own network (the demo
+            # seed, the load test), which the limit does not count
+            return await call_next(request)
+        ip = client_ip(
+            request.headers.get(deps.client_ip_header) if deps.client_ip_header else None,
+            request.client.host if request.client else None,
+        )
+        path = request.url.path
+        verdict = await deps.edge.check(ip, request.method, path, deps.clock())
+        if not verdict.allowed:
+            return JSONResponse(
+                {
+                    "detail": {
+                        "code": "too_many_requests",
+                        "message": "too many requests; try again shortly",
+                    }
+                },
+                status_code=429,
+                headers={"Retry-After": str(verdict.retry_after_s)},
+            )
+        response = await call_next(request)
+        signed_in = getattr(request.state, "subject", None) is not None
+        await deps.edge.wrote(ip, request.method, path, signed_in, deps.clock())
+        return response
+
+    @app.middleware("http")
     async def masked_for_apprentices(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
