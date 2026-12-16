@@ -1913,6 +1913,15 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         """
         + GUARD_DELETES,
     ),
+    (
+        60,
+        """
+        -- D-15.114: two customers on one portal device are linked
+        ALTER TABLE {s}.cluster_links DROP CONSTRAINT cluster_links_reason_check;
+        ALTER TABLE {s}.cluster_links ADD CONSTRAINT cluster_links_reason_check
+            CHECK (reason IN ('identity', 'wallet', 'trades', 'device'));
+        """,
+    ),
 )
 
 

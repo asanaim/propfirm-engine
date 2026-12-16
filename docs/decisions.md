@@ -4057,7 +4057,8 @@ and sustainable option).
 - Detector `self_referral` (policy `[detectors] self_referral`, on): a
   commission accrued and not taken back whose partner and referred
   customer are in one identity cluster (same verified identity, same
-  payout wallet, or trades placed together; D-14.27) raises a medium
+  payout wallet, trades placed together, or one portal device; D-14.27,
+  D-15.114) raises a medium
   fraud alert on the partner, once per order, with the order, the
   referred customer, the amount and the cluster. The alert opens a case.
 - A case not closed now holds the partner's commission as it holds
@@ -4074,5 +4075,27 @@ and sustainable option).
   buying through one's own link and reject the commission on such
   orders; Prop Firm Match also excludes referrals the affiliate controls.
   It needs no new provider or record: the links exist.
-- Not built: device links (the platform keeps no device fingerprint) and
-  payer wallet links (hosted payment pages give none).
+- Not built: payer wallet links (hosted payment pages give none). Device
+  links: D-15.114.
+
+D-15.114, one portal device links two customers (16 Dec 2026; D-14.27
+left device links open; owner, D-14.7).
+- The sign in records of D-14.35 already hold each device as a hash.
+  A device hash now says what it came from: 32 hex digits for the
+  portal's own random device id, "ua" and 30 hex digits for a browser
+  agent. Only the first can link customers: one browser version's agent
+  is shared by millions.
+- Identity clusters gain the reason `device` (migration 60): each of the
+  two customers signed in on the same portal device in the last 30 days.
+  The evidence is the first 8 characters of each shared hash. A new
+  device link raises a medium fraud alert on both, as a wallet link does;
+  the case holds payouts and commission (D-15.113) until staff decide.
+- Why: one person running several customer records to pass more
+  evaluations, to beat the allocation cap or to refer themself is the
+  abuse the cluster exists to catch, and a shared device is the most
+  common trace it leaves. It needs no provider and no new personal data:
+  no IP address is kept.
+- Limits: the id lives in the browser, so clearing it or using another
+  browser avoids the link; two people sharing a home computer are linked
+  and cleared by staff on the case. Payer wallet links stay open (hosted
+  payment pages give none).

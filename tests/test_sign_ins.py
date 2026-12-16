@@ -12,6 +12,10 @@ def test_device_hash() -> None:
     assert device_hash(None, "Firefox") != device_hash(None, "Chrome")
     assert device_hash("abc", None) != device_hash(None, "abc")
     assert len(device_hash(None, None)) == 32
+    # an id hash is 32 hex digits; an agent hash starts "ua" and never links
+    assert all(c in "0123456789abcdef" for c in device_hash("abc", None))
+    assert device_hash(None, "Firefox").startswith("ua")
+    assert len(device_hash("abc", None)) == len(device_hash(None, "x")) == 32
 
 
 def test_tenths_round_half_away_from_zero() -> None:

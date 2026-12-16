@@ -34,7 +34,8 @@ Also built (D-15.113):
 - self-referral (medium fraud alert on the partner, one per order): a
   referral commission accrued and not taken back whose partner and
   referred customer are in one identity cluster (same verified identity,
-  same payout wallet, or trades placed together; D-14.27). The alert
+  same payout wallet, trades placed together, or one portal device;
+  D-14.27, D-15.114). The alert
   opens a case on the partner, which holds their commission (no spend, no
   cash out) as it holds payouts; staff take the commission back through
   the clawback (one proposes, another decides).

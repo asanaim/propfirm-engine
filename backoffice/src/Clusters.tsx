@@ -8,7 +8,7 @@ import { useGet } from "./useGet";
 interface ClusterLink {
   a_cif: string;
   b_cif: string;
-  reason: "identity" | "wallet" | "trades";
+  reason: "identity" | "wallet" | "trades" | "device";
   evidence: Record<string, unknown>;
   first_seen: number;
   last_seen: number;
@@ -24,12 +24,17 @@ const REASON: Record<ClusterLink["reason"], string> = {
   identity: "Same verified person",
   wallet: "Same payout wallet",
   trades: "Matching trades",
+  device: "Same device",
 };
 
 /** What a link rests on, in words. */
 export function evidenceText(link: ClusterLink): string {
   const e = link.evidence;
   if (link.reason === "wallet") return typeof e.address === "string" ? `address ${e.address}` : "a shared address";
+  if (link.reason === "device") {
+    const devices = Array.isArray(e.devices) ? e.devices.join(", ") : "";
+    return `signed in on the same portal device (${devices}), last 30 days`;
+  }
   if (link.reason === "trades") {
     const symbols = Array.isArray(e.symbols) ? e.symbols.join(", ") : "";
     const matches = typeof e.matches === "number" ? e.matches : 0;

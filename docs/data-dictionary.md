@@ -589,7 +589,7 @@ Constraints:
 - foreign key: `FOREIGN KEY (a_cif) REFERENCES customers.cif(cif)`
 - foreign key: `FOREIGN KEY (b_cif) REFERENCES customers.cif(cif)`
 - check: `CHECK ((a_cif < b_cif))`
-- check: `CHECK ((reason = ANY (ARRAY['identity'::text, 'wallet'::text, 'trades'::text])))`
+- check: `CHECK ((reason = ANY (ARRAY['identity'::text, 'wallet'::text, 'trades'::text, 'device'::text])))`
 
 Indexes:
 
