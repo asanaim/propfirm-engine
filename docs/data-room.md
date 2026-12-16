@@ -3,8 +3,8 @@
 The 26 items a buyer's diligence asks for (strategic review v3, section
 H1), each with its state on 6 Dec 2026, where the evidence is, what is
 missing and who supplies it. The review counted 3 done, 7 partial and 16
-open on 12 Nov 2026; this index counts **13 done, 6 partial, 7 open**
-(D-15.31; items 3, 11 and 14 done on 14 Dec 2026, D-15.94, D-15.91, D-15.92). Every path is in this repository unless marked otherwise.
+open on 12 Nov 2026; this index counts **13 done, 8 partial, 5 open**
+(D-15.31; items 3, 11 and 14 done on 14 Dec 2026, D-15.94, D-15.91, D-15.92; items 5 and 25 partial on 16 Dec 2026, D-15.109, D-15.112). Every path is in this repository unless marked otherwise.
 Review the index at each release and before any sale or licence, with
 `OWNERSHIP.md`. The working list of what remains, by who acts, is
 `docs/owner-todo.md`.
@@ -17,11 +17,11 @@ Supplier: who must act next (owner, counsel, a third party, or the code).
 
 | # | Item | State | Evidence | Missing, and who |
 | --- | --- | --- | --- | --- |
-| 1 | Written chain of title for code, designs and brand | Partial | `OWNERSHIP.md`: one human contributor (the owner), every commit counted and attributed, AI tools named; no other contributor, so no assignment is due | A signed statement of title by the owner, in the form counsel sets (owner, counsel) |
+| 1 | Written chain of title for code, designs and brand | Partial | `OWNERSHIP.md`: one human contributor (the owner), every commit counted and attributed, AI tools named; no other contributor, so no assignment is due. The statement for signature, `docs/sale/statement-of-title-draft.md` (D-15.108) | Counsel sets the form; the owner signs it (owner, counsel) |
 | 2 | Licence file or proprietary notice | Done | `LICENSE` (proprietary, all rights reserved) | |
 | 3 | Third party licence inventory with a scan | Done | Python: `docs/licences-python.md`, `scripts/licences.py`, CI fails on a licence not accepted, no copyleft (D-15.20, D-15.21). Browser apps: `portal/scripts/third-party-notices.mjs` and `backoffice/scripts/third-party-notices.mjs` fail the build on a licence not permissive and write `public/third-party-notices.txt`. Container images: `docs/licences-images.md` lists every pinned image with its program's licence, base system and who distributes it (a test fails on an image not listed); the weekly CI run lists every package inside each image with its licence (Syft, `scripts/image_licences.py`, artefact `image-licences`) (D-15.94) | Counsel confirms the reasons, and the source offer if the operator ever hands built images to others (counsel) |
-| 4 | Record of AI tools and the ownership terms of their output | Partial | `OWNERSHIP.md`, "AI tools": Claude models named per commit | The owner confirms whether any other tool (Gemini, ChatGPT, DeepSeek) produced material in the repository; counsel reads the provider's terms on output (owner, counsel) |
-| 5 | Trademark search and filing; domain on a transferable account | Open | `brand/` holds the marks only | Search and filing for "pipridge" in the target classes and countries; domain registered to an account that can be transferred (owner, trademark agent) |
+| 4 | Record of AI tools and the ownership terms of their output | Partial | `OWNERSHIP.md`, "AI tools": Claude models named per commit; the owner's statement that no other AI tool produced material (13 Nov 2026); Anthropic's consumer and commercial terms on output summarised for counsel (D-15.108) | The owner confirms it in the signed statement (item 1); counsel's view on copyright in AI-assisted work where the buyer is (owner, counsel) |
+| 5 | Trademark search and filing; domain on a transferable account | Partial | `brand/` holds the marks. `docs/sale/trademark-plan.md`: a knockout screen on 16 Dec 2026 found no "pipridge" mark; classes 9, 42 and 36; national filings (Bangladesh is not in the Madrid system); fees (D-15.109) | The official searches, the filings and the domain in the owner's registrar account (owner, trademark agent) |
 | 6 | Secret scan over the full history | Done | `scripts/history_secrets.py`, weekly in CI; reviewed findings in `security/history-accepted.json` (D-15.20) | |
 
 ## 2. Code
@@ -30,7 +30,7 @@ Supplier: who must act next (owner, counsel, a third party, or the code).
 | --- | --- | --- | --- | --- |
 | 7 | Build and deploy from an empty server by a third party | Partial | `deploy/install.sh` and runbook `deploy/README.md`; rehearsed from an empty Docker host in 148 s (D-15.30, section 10 of the runbook) | The same run by someone other than the developer, on a real server with public DNS (third party) |
 | 8 | Test report and coverage | Done | CI on every pull request: 1,889 Python tests on 6 Dec 2026, plus the two apps' suites; line and branch coverage 91.02%, floor 91% in `pyproject.toml` (D-15.29) | |
-| 9 | Independent code review and penetration test | Open | Before it, in CI on every pull request: an access sweep of every route (no token, a trader's token; D-15.104), static analysis and the scans in `README.md`, "Security scans" (dependencies, bandit, secrets, image) | Both, by an independent firm, with no high finding left open (third party) |
+| 9 | Independent code review and penetration test | Open | Before it, in CI on every pull request: an access sweep of every route (no token, a trader's token; D-15.104), static analysis and the scans in `README.md`, "Security scans" (dependencies, bandit, secrets, image). The scope to send for quotes: `docs/sale/pentest-scope.md` (D-15.110) | Both, by an independent firm, with no high finding left open (third party) |
 | 10 | Load test after the indexing fix | Partial | In process: `scripts/load_probe.py`, 6 Dec 2026 (1,600 accounts on one symbol, p99 19.17 ms; 5,000 accounts on 30 symbols, p99 27.00 ms). End to end, acceptance test 6's tool: `python -m propfirm.service.loadtest` (stream to journal commit, a second engine on its own schema; `deploy/README.md`, section 11). Development sandbox, 14 Dec 2026, 5,000 accounts on 30 symbols: median 8.0 ms, p99 65.6 ms, slowest 117.8 ms, after the live publishing fix that the tool found (p99 was 645 ms; D-15.95) | The run on the production server; it passes at a 99th percentile of 100 ms or less (D-15.97) (owner) |
 
 ## 3. Documents
@@ -65,9 +65,9 @@ Supplier: who must act next (owner, counsel, a third party, or the code).
 | --- | --- | --- | --- | --- |
 | 22 | Financial model the buyer can rerun | Done, not in this repository | `model_v3.py`, written for strategic review v3 | Place it in the data room; it is in neither this repository nor the project's documents (owner) |
 | 23 | Price and terms sheet for sale and for licence; handover scope and length; warranty limits | Partial | `docs/sale/terms-sheet-draft.md`: licence and sale, prices before and after the evidence run, handover, acceptance, warranty limits; confirmed by the owner (D-15.105, D-15.107) | Counsel writes it into the sale and licence contracts (counsel) |
-| 24 | Counsel's opinion on the seller's capacity to sell and on export of the software | Open | | Gate G0 (counsel) |
-| 25 | Sale agreement: IP assignment, title warranty, handover milestones, payment against milestones | Open | | (counsel) |
-| 26 | Tax treatment of the proceeds and receipt through a bank | Open | | (counsel, tax adviser) |
+| 24 | Counsel's opinion on the seller's capacity to sell and on export of the software | Open | Facts, questions and the Bangladesh Bank rules on service export proceeds, for counsel: `docs/sale/counsel-brief.md`, section 2 (D-15.111) | Gate G0 (counsel) |
+| 25 | Sale agreement: IP assignment, title warranty, handover milestones, payment against milestones | Partial | Heads of terms for a licence agreement and a sale agreement, from the confirmed terms sheet: `docs/sale/agreement-outlines-draft.md` (D-15.112) | The agreements written by counsel (counsel) |
+| 26 | Tax treatment of the proceeds and receipt through a bank | Open | Questions and the current ICT tax exemption (to 30 June 2027) for the tax adviser: `docs/sale/counsel-brief.md`, section 3 (D-15.111) | (counsel, tax adviser) |
 
 ## 7. The data room's folders
 
