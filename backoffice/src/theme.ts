@@ -22,9 +22,16 @@ function components(dark: boolean, base: object) {
     : "0 1px 2px rgb(15 43 51 / 6%), 0 8px 24px rgb(15 43 51 / 7%)";
   return {
     ...base,
+    // an empty list: a small, quiet note, as the custom screens show
+    // (react-admin's default is a 9em icon and a heading-size line)
     RaEmpty: {
       styleOverrides: {
-        root: { "& .RaEmpty-message": { color: dark ? "rgba(255, 255, 255, 0.7)" : "rgba(0, 0, 0, 0.6)" } },
+        root: {
+          paddingTop: 40,
+          "& .RaEmpty-message": { color: dark ? "rgba(255, 255, 255, 0.7)" : "rgba(0, 0, 0, 0.6)", margin: 0 },
+          "& .RaEmpty-icon": { width: 48, height: 48, opacity: 0.35 },
+          "& .RaEmpty-message .MuiTypography-root": { fontSize: "1rem", fontWeight: 600, margin: "4px 0" },
+        },
       },
     },
     RaAppBar: {
@@ -46,6 +53,11 @@ function components(dark: boolean, base: object) {
         root: {
           borderRadius: 10,
           margin: "2px 8px",
+          // a long name wraps to a second line rather than being cut short
+          // (react-admin draws the name in a no-wrap Typography)
+          whiteSpace: "normal" as const,
+          lineHeight: 1.25,
+          "& .MuiTypography-noWrap": { whiteSpace: "normal", overflow: "visible", textOverflow: "clip" },
           "&.RaMenuItemLink-active": {
             backgroundColor: dark ? "rgb(242 169 59 / 14%)" : "rgb(15 43 51 / 8%)",
             fontWeight: 600,
@@ -62,7 +74,9 @@ function components(dark: boolean, base: object) {
     MuiCard: { styleOverrides: { root: { borderRadius: 16 } } },
     MuiButton: {
       styleOverrides: {
-        root: { textTransform: "none" as const, borderRadius: 999, fontWeight: 600, letterSpacing: 0 },
+        // a pill never breaks its words over two lines ("Export CSV" did,
+        // squeezed into a circle beside the filters)
+        root: { textTransform: "none" as const, borderRadius: 999, fontWeight: 600, letterSpacing: 0, whiteSpace: "nowrap" as const, flexShrink: 0 },
       },
     },
     MuiChip: { styleOverrides: { root: { fontWeight: 600 } } },
@@ -76,6 +90,10 @@ function components(dark: boolean, base: object) {
   };
 }
 
+// wide enough for the longest menu entry ("Transactions and emails") in
+// full: at react-admin's 240 several were cut short with an ellipsis
+const sidebar = { width: 264, closedWidth: 55 };
+
 const typography = {
   fontFamily: FONT,
   h1: { fontWeight: 720, letterSpacing: "-0.03em" },
@@ -88,6 +106,7 @@ const typography = {
 export const lightTheme = {
   ...defaultLightTheme,
   typography,
+  sidebar,
   shape: { borderRadius: 12 },
   components: components(false, defaultLightTheme.components ?? {}),
   palette: {
@@ -102,6 +121,7 @@ export const lightTheme = {
 export const darkTheme = {
   ...defaultDarkTheme,
   typography,
+  sidebar,
   shape: { borderRadius: 12 },
   components: components(true, defaultDarkTheme.components ?? {}),
   palette: {
