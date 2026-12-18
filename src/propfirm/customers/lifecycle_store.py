@@ -33,6 +33,7 @@ from propfirm.customers.progression import (
     ProgressionEvent,
     progression_state,
 )
+from propfirm.customers.returned import order_returned
 from propfirm.customers.store import AccountRecord
 from propfirm.customers.terms import Terms, terms_from_json
 from propfirm.journal.machine import CODEC
@@ -312,6 +313,11 @@ class ProgressionStore:
                 ts,
                 {"acc": record.to_acc, "rsv_id": record.to_rsv_id, "journal_seq": journal_seq},
             )
+
+    async def returned(self, ord_id: str) -> str | None:
+        """Whether the order is refunded in full or charged back, so no
+        account of it may open (customers.returned, D-15.120)."""
+        return await order_returned(self._pool, self._s, ord_id)
 
     async def mark_failed(self, prg: str, reason: str, ts: int, journal_seq: int | None) -> None:
         async with self._pool.acquire() as conn, conn.transaction():

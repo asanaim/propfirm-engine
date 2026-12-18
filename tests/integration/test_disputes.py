@@ -11,7 +11,10 @@ from typing import Any
 import pytest
 
 from propfirm.customers.books import month_of
+from propfirm.service.feeder import now_ms
 from tests.integration.test_customers import ADULT, LITE_10K, eventually, platform
+from tests.integration.test_onboarding import INSTANT_5K, verify
+from tests.integration.test_progression import Market, quick_lite
 
 pytestmark = pytest.mark.integration
 
@@ -233,5 +236,132 @@ def test_refunds_and_chargebacks(database_url: str, valkey_url: str, pg_schema: 
             assert acc not in first_mail[1]["body"]  # a part refund ends nothing
             second_mail = await p.notifications.store.for_customer("CIF00000002")
             assert [n["kind"] for n in second_mail] == ["purchase_paid", "chargeback_recorded"]
+
+    asyncio.run(scenario())
+
+
+def test_a_refund_or_chargeback_ends_every_account_of_the_order(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """Audit H3 (D-14.22, D-15.120): a full refund ends the stage 2 account
+    opened on the order after a pass, not only the passed first one; a
+    chargeback holds a pass's next account until it is decided, and a lost
+    one stops it for good."""
+
+    async def scenario() -> None:
+        async with platform(database_url, valkey_url, pg_schema, quick_lite()) as p:
+
+            async def staff(method: str, path: str, who: str, body: Any = None) -> Any:
+                return await p.call(method, path, who, body, ADMIN)
+
+            async def status(acc: str) -> Any:
+                view = await p.live.account(acc)
+                return None if view is None else view.get("status")
+
+            market = Market(p)
+            await market.price(110_000)
+
+            # u1 passes stage 1; stage 2 opens on the same order; a full refund
+            await p.call("POST", "/me", "u1", ADULT)
+            first = (await p.call("POST", "/orders", "u1", LITE_10K)).json()
+            s1 = (await p.call("POST", first["pay_url"], "u1")).json()["acc"]
+            await market.pass_stage(s1)
+            assert await p.lifecycle.poll(now_ms()) == ["PRG00000001"]
+            assert await p.lifecycle.advance(now_ms()) == 1
+            s2 = "ACC00000002"
+            await eventually(lambda: p.live.account(s2))
+            assert await status(s2) == "active"
+            asked = await staff(
+                "POST",
+                f"/staff/orders/{first['ord']}/refunds",
+                "admin-1",
+                {"amount_cents": int(first["price_cents"]), "reason": "all"},
+            )
+            assert asked.status_code == 201, asked.text
+            ended = (
+                await staff(
+                    "POST",
+                    f"/staff/refunds/{asked.json()['rfd']}/decision",
+                    "admin-2",
+                    {"approve": True, "reason": "ok"},
+                )
+            ).json()
+            assert ended["ended_acc"] == s2
+            assert await status(s2) == "expired"  # was left active before
+
+            # u2 passes stage 1; a chargeback comes before stage 2 opens
+            await p.call("POST", "/me", "u2", {**ADULT, "full_name": "Second"})
+            second = (await p.call("POST", "/orders", "u2", LITE_10K)).json()
+            t1 = (await p.call("POST", second["pay_url"], "u2")).json()["acc"]
+            await market.pass_stage(t1, "u2")
+            assert await p.lifecycle.poll(now_ms()) == ["PRG00000002"]
+            body = {
+                "amount_cents": int(second["price_cents"]),
+                "fee_cents": 0,
+                "provider_case": "dispute-7",
+                "reason": "cardholder dispute",
+                "received_at": p.clock(),
+            }
+            made = await staff(
+                "POST", f"/staff/orders/{second['ord']}/chargebacks", "admin-1", body
+            )
+            assert made.status_code == 201, made.text
+            assert await p.lifecycle.advance(now_ms()) == 0  # held while open
+            held = await p.lifecycle.store.progression("PRG00000002")
+            assert held is not None and (held.status, held.to_acc) == ("provisioning", None)
+            lost = await staff(
+                "POST",
+                f"/staff/chargebacks/{made.json()['cbk']}/decision",
+                "admin-2",
+                {"outcome": "lost", "reason": "bank kept it"},
+            )
+            assert lost.json()["status"] == "lost", lost.text
+            assert await p.lifecycle.advance(now_ms()) == 0
+            failed = await p.lifecycle.store.progression("PRG00000002")
+            assert failed is not None and failed.status == "failed"
+            history = await p.lifecycle.store.history("PRG00000002")
+            assert history[-1].detail["reason"] == "order_charged_back"
+            assert await p.live.account("ACC00000004") is None  # never opened
+
+    asyncio.run(scenario())
+
+
+def test_an_instant_order_refunded_before_signing_never_opens(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """Audit H3 (D-15.120): the funded account of an Instant order refunded
+    in full before its agreement is signed is held, never opened."""
+
+    async def scenario() -> None:
+        async with platform(database_url, valkey_url, pg_schema, funded=True) as p:
+            await Market(p).price(110_000)
+            await p.call("POST", "/me", body=ADULT)
+            order = (await p.call("POST", "/orders", body=INSTANT_5K)).json()
+            await p.call("POST", order["pay_url"])
+            onb = (await verify(p, "ONB00000001"))["onb"]
+            asked = await p.call(
+                "POST",
+                f"/staff/orders/{order['ord']}/refunds",
+                "admin-1",
+                {"amount_cents": int(order["price_cents"]), "reason": "changed mind"},
+                ADMIN,
+            )
+            assert asked.status_code == 201, asked.text
+            decided = await p.call(
+                "POST",
+                f"/staff/refunds/{asked.json()['rfd']}/decision",
+                "admin-2",
+                {"approve": True, "reason": "ok"},
+                ADMIN,
+            )
+            assert (decided.json()["status"], decided.json()["ended_acc"]) == ("approved", None)
+            sha = (await p.call("GET", f"/me/onboardings/{onb}/contract")).json()["sha256"]
+            body = {"full_name": "Ada Trader", "sha256": sha}
+            await p.call("POST", f"/me/onboardings/{onb}/sign", body=body)
+            assert p.onboarding is not None
+            await p.onboarding.advance(p.clock())
+            stored = await p.store.order(order["ord"])
+            assert stored is not None and stored.status == "paid"  # held
+            assert await p.live.account("ACC00000001") is None
 
     asyncio.run(scenario())
