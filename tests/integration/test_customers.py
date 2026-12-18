@@ -174,6 +174,7 @@ class Platform:
     push: Pushes | None = None  # browser notifications (AC12, D-15.42)
     push_sender: SandboxPushSender | None = None  # what push would have sent
     staff_push: StaffPushes | None = None  # the Office's browser notifications (D-15.43)
+    disputes: Disputes | None = None  # refunds and chargebacks (D-14.22)
 
     async def call(
         self,
@@ -582,6 +583,7 @@ async def platform(
             push=deps.push,
             push_sender=push_sender,
             staff_push=deps.staff_push,
+            disputes=deps.disputes,
         )
     finally:
         await stop_engine()

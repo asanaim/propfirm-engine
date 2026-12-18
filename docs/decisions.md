@@ -4234,3 +4234,28 @@ D-14.22).
   the firm, since the commission is held while it waits. FTMO-consistent:
   the restriction on the trader is at once, the money decision has two
   people.
+
+D-15.124, a refund's or chargeback's effects are recorded with it and
+finished until done (18 Dec 2026; audit finding M2; changes D-14.22).
+- The effects of a full refund (every account of the order ended, the
+  commission taken back, the trader's email) and of a chargeback (the
+  fraud alert, the accounts ended, the clawback proposed, the email) ran
+  after the record was committed, with nothing to retry them. A timeout
+  or database error in between left a refunded or charged back order with
+  its account still trading, the commission kept or no alert.
+- Now: the record carries `effects_pending`, set in the same transaction
+  as the decision (every chargeback; a refund that returns the full
+  price). The effects run straight after, as before; when they are all
+  done the flag is cleared, and only then is the email written. A failure
+  leaves the decision standing and the flag set, and the API's background
+  round (every 10 seconds, with provisioning) finishes what is pending.
+- Each effect is safe to repeat: an account already ended is left; a
+  commission taken back or already proposed is not touched again; the
+  fraud alert is raised once (its case is kept on the chargeback); the
+  ended accounts are kept as soon as they end, so a later failure does
+  not lose them. Clearing the flag is conditional, so two rounds at once
+  write one email.
+- A part refund has no effects beyond its email, so it is not marked.
+- Why: a decision that is recorded but only half carried out is the worst
+  case for a prop firm (a refunded trader still able to pass and be paid).
+  Low cost: one column per table and one more step in an existing round.
