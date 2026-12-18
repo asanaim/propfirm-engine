@@ -4234,3 +4234,28 @@ D-14.22).
   the firm, since the commission is held while it waits. FTMO-consistent:
   the restriction on the trader is at once, the money decision has two
   people.
+
+D-15.136, anonymous refusals are summarised in the audit trail (18 Dec
+2026; audit finding M17).
+- Every 401 and 403 was its own audit record, appended under the chain's
+  one head row lock, and `/staff/` routes are not counted by the edge
+  limit (D-15.116). A client with no token could append records without
+  limit and make every audited request wait behind them.
+- Now: a refusal with no signed-in login is recorded in full the first time
+  in a minute for the same address, request (method and route) and status.
+  The rest of that minute are counted, and one record
+  `audit.anonymous_refusals` (target: the request, the count and the
+  minute's start) is written with the next audited request after the
+  minute ends. A signed-in login's refusals stay one record each, as
+  before.
+- Counts are kept in each API process (at most 10,000 keys a minute;
+  beyond that new addresses count under "*"), so the number of records a
+  minute is bounded whatever the traffic. A summary waits for the next
+  audited request; a process stopped before then loses that minute's
+  count, never a signed-in refusal.
+- Not changed here: `/staff/` stays out of the edge limit. That exemption
+  was for an office sharing one address; once M1 (the Office routes kept
+  off the public site, PR #283) is merged, dropping it is a one-line
+  follow-up.
+- Why: the audit trail keeps who was refused and from where, at a bounded
+  cost, with no new service.
