@@ -4251,3 +4251,7 @@ D-15.131, an unreadable anchor store is reported, not a lasting break
   that differs from its anchor and a rollback are still breaks.
 - Why: keeps the trail and the SIEM going through an outage at no cost,
   without trusting an unchecked log for new anchors.
+- Also audit L7: a failed anchor write is reported the same way. The
+  auditor caught only `OSError` on publish; the bucket store raises
+  `AnchorError`, which stopped the auditor and crash looped it. The next
+  pass writes the anchor again.

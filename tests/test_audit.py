@@ -24,7 +24,7 @@ from propfirm.audit.sinks import (
     syslog_frame,
 )
 from propfirm.audit.store import AuditStore, Status
-from propfirm.journal.anchor import Anchor, FileAnchorStore
+from propfirm.journal.anchor import Anchor, AnchorError, FileAnchorStore
 
 T0 = 1_794_000_000_000
 
@@ -353,6 +353,35 @@ def test_an_anchor_outage_is_not_a_lasting_break(tmp_path: Path) -> None:
     assert (status.verified_seq, status.anchored_seq) == (7, 7)
     assert [r.seq for r in sink.got] == [1, 2, 3, 4, 5, 6, 7]
     assert all(r.event.action != "audit.chain_broken" for r in sink.got)
+
+
+class _NoPublish:
+    """Reads like the file store; every write fails as a bucket does."""
+
+    def __init__(self, inner: FileAnchorStore) -> None:
+        self._inner = inner
+
+    async def anchors(self, chain_id: str) -> list[Anchor]:
+        return await self._inner.anchors(chain_id)
+
+    async def publish(self, anchor: Anchor) -> None:
+        raise AnchorError("bucket refused the write")
+
+
+def test_an_anchor_write_error_is_reported_not_a_crash(tmp_path: Path) -> None:
+    """Audit L7 (D-15.131): a bucket's AnchorError on publish stopped the
+    auditor; now the pass goes on, reports it and anchors on a later pass."""
+    store = FakeStore(chain(3))
+    good = FileAnchorStore(tmp_path / "anchors.jsonl")
+    now = [T0]
+    sink = ListSink()
+    failing = cast(FileAnchorStore, _NoPublish(good))
+    status = asyncio.run(auditor(store, failing, [sink], now).run_once())
+    assert status.broken_seq is None and "not written" in (status.anchor_error or "")
+    assert (status.verified_seq, status.anchored_seq) == (3, 0)
+    assert [r.seq for r in sink.got] == [1, 2, 3]  # shipping goes on
+    status = asyncio.run(auditor(store, good, [], now).run_once())
+    assert (status.anchored_seq, status.anchor_error) == (3, None)
 
 
 def test_stdout_sink(capsys: pytest.CaptureFixture[str]) -> None:

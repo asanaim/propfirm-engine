@@ -134,7 +134,10 @@ class Auditor:
             return
         try:
             await self._anchors.publish(Anchor(CHAIN_ID, p.seq, p.hash))
-        except OSError as exc:  # an anchor outage never stops the trail
+        except (OSError, AnchorError) as exc:  # an anchor outage never stops the trail
+            # a bucket error is an AnchorError, not an OSError: it crashed the
+            # auditor in a loop (audit L7, D-15.131)
+            p.anchor_error = f"the anchor was not written: {exc}"
             log.error("audit anchor not written: %s", exc)
             return
         p.anchored_seq, p.anchored_at = p.seq, now
