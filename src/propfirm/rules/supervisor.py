@@ -101,12 +101,18 @@ class _State:
     # the last payout's day and that day's realized P&L before it: the next
     # payout period counts only what came after (audit pass 3, D06)
     last_payout: tuple[int, int] | None = None
-    # fixed by the rule set and the size, so worked out once (review D3)
+    # fixed by the rule set and the starting balance: worked out when the
+    # state is made and again when a scaling step moves the starting balance
+    # (review D3; audit H1, D-15.118)
     daily_limit: int = field(init=False)
     max_loss: int = field(init=False)
     target: int | None = field(init=False)
 
     def __post_init__(self) -> None:
+        self.refresh_limits()
+
+    def refresh_limits(self) -> None:
+        """Work out the loss limits and the target from the starting balance."""
         rules, size = self.rules, self.initial_balance
         self.daily_limit = rules.amount(rules.daily_loss, size)
         self.max_loss = rules.amount(rules.max_loss, size)
@@ -471,6 +477,7 @@ class RuleSupervisor:
         events = self._roll(ts)
         self._engine.add_allocation(account_id, add_cents, scaling, ts)
         state.initial_balance += add_cents
+        state.refresh_limits()  # the limits follow the new size (D8; audit H1)
         state.day_base += add_cents
         state.high_water += add_cents
         events.append(
@@ -553,9 +560,7 @@ class RuleSupervisor:
     def limits(self, account_id: str) -> tuple[int, int]:
         """(daily loss limit, maximum loss limit) in cents."""
         state = self._state(account_id)
-        rules = state.rules
-        initial = state.initial_balance
-        return rules.amount(rules.daily_loss, initial), rules.amount(rules.max_loss, initial)
+        return state.daily_limit, state.max_loss
 
     def next_reset(self, account_id: str) -> tuple[int, int]:
         """(the next 17:00 New York reset, the daily floor from then) in ms
@@ -565,8 +570,7 @@ class RuleSupervisor:
         state = self._state(account_id)
         engine = self._engine
         base = max(engine.balance(account_id), engine.equity(account_id))
-        daily = state.rules.amount(state.rules.daily_loss, state.initial_balance)
-        return self._clock.next_boundary(engine.now), base - daily
+        return self._clock.next_boundary(engine.now), base - state.daily_limit
 
     def floors(self, account_id: str) -> tuple[int, int]:
         """(daily floor, max floor) in cents."""
