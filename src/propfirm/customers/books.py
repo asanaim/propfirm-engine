@@ -52,6 +52,7 @@ from typing import Any
 
 import asyncpg
 
+from propfirm.customers.history import paid_sql
 from propfirm.ledger import Entry, Posting
 from propfirm.pgschema import Conn
 from propfirm.policy import PolicySource
@@ -411,7 +412,7 @@ class Books:
         s = self._s
         orders = await self._pool.fetch(
             f"SELECT o.ord, o.product_id, o.list_price_cents, o.discount, o.price_cents, "
-            f"o.paid_at, o.provider FROM {s}.orders o WHERE o.status IN ('paid', 'provisioned') "
+            f"o.paid_at, o.provider FROM {s}.orders o WHERE {paid_sql('o')} "
             f"AND o.paid_at IS NOT NULL AND o.price_cents > 0 "
             f"AND NOT EXISTS (SELECT 1 FROM {s}.ops_entries e "
             f"WHERE e.entry_id = 'order:' || o.ord) ORDER BY o.paid_at, o.ord"
@@ -505,7 +506,7 @@ class Books:
         s = self._s
         orders = await self._pool.fetch(
             f"SELECT o.ord, o.product_id, o.price_cents, o.paid_at FROM {s}.orders o "
-            f"WHERE o.status IN ('paid', 'provisioned') AND o.paid_at IS NOT NULL "
+            f"WHERE {paid_sql('o')} AND o.paid_at IS NOT NULL "
             f"AND o.price_cents > 0 AND NOT EXISTS (SELECT 1 FROM {s}.ops_entries e "
             f"WHERE e.entry_id = 'reserve-sweep:' || o.ord) ORDER BY o.paid_at, o.ord"
         )

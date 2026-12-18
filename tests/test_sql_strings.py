@@ -43,7 +43,10 @@ ALLOWED = {
     "target": "the scratch schema, checked by release_check._checked",
     "cols": "column names read from information_schema, each checked by release_check._COLUMN",
     "proposed_sql(s)": "referrals.proposed_sql: constant EXISTS over the checked schema (D-15.121)",
+    "_sent_by(s)": "reconciliation._sent_by: constant subquery over the checked schema (D-15.127)",
     "_returned_sql(s)": "commission._returned_sql: constant sums over the checked schema (L5)",
+    "paid_sql('o')": "history.paid_sql: constant paid condition, alias is a literal (D-15.126)",
+    "paid_sql()": "history.paid_sql: constant paid condition, no alias (D-15.126)",
 }
 
 
