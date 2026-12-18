@@ -4339,21 +4339,25 @@ D-15.126, an order paid for whose account failed to open is a paid order
   customer must be able to get it back. FTMO refunds a purchase whose
   account it cannot deliver.
 
-D-15.128, every realized result is in the account's daily figures
-(18 Dec 2026; audit finding M6).
-- The daily figures (`day_pnl`: realized profit net of commission and
-  swaps, per trading day) feed the best day meter, the consistency check
-  at payout and the trader's daily results. Three close-outs skipped them:
-  the breach close-out, the news breach close-out and a close made before
-  a market break that falls inside a day reset. A breached account showed
-  no loss for its last day; an account reinstated after a bad price
-  showed more profit than it made, which favoured the trader at payout.
-- Now: those closes are recorded like every other close (void and expiry
-  already were), on the day they happen. The days sum to what the balance
-  moved.
-- Replay recomputes the figures from the journal, so an account replayed
-  from the start is corrected. A checkpoint stored before this change
-  keeps the old figures until the account is replayed past it.
-- Why: accuracy of the payout checks over a bug that favoured the trader;
-  no cost; FTMO-consistent (their consistency and best day rules count
-  every closed result).
+D-15.135, the Office reuses only its own tab's sign-in (18 Dec 2026; audit
+finding M14; tightens D-14.19).
+- D-14.19 says the Office always asks for the password and second factor
+  (prompt=login) so that no other Keycloak session is reused. But on each
+  page load the Office asked Keycloak silently (prompt=none) for tokens,
+  and any live session of the realm answered: an Office tab closed without
+  signing out gave the next person at that computer the Office for up to
+  Keycloak's 30 minute idle time, and a staff member's portal session
+  could do the same.
+- Now: when a sign-in made here with prompt=login (or a step-up, max_age=0)
+  comes back, the Office records its Keycloak session id and sign-in time
+  (`sid`, `auth_time`) in the tab's session storage. A silent result, or a
+  user the sign-in library renewed by itself, is kept only when it is that
+  same session and sign-in; anything else is dropped and the Office asks
+  for the password. A new tab has no record and always asks. Signing out
+  forgets the record. A sign-in without a session id is never reused.
+- A separate staff realm (D-14.19's other option) would also close this;
+  it is a Keycloak deployment change and stays the owner's choice. This
+  fix needs no deployment change.
+- Why: the second factor rule holds for every Office page load at no cost;
+  a trader's or a colleague's open session never opens the Office.
+  (Entry restored 18 Dec 2026: the merge of main into #288 dropped it.)
