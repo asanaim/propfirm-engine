@@ -4143,3 +4143,28 @@ is D-14.31 and D-15.115; owner, D-14.7).
   enough that one address cannot flood the API or fill the subscriber and
   contact records. A CDN in front can add its own limits; this one holds
   without it.
+
+D-15.120, a refund or chargeback reaches every account of the order (18 Dec
+2026; hard audit H3; D-14.22).
+- A full refund and a chargeback end every active account bought on the
+  order: the first, and a stage 2 or funded account opened on it after a
+  pass. Before, only the order's first account was looked at; once the
+  trader had passed it was no longer active, so the current account kept
+  trading and could be paid. The refund or chargeback record lists every
+  account ended.
+- No later account of the order opens while it is refunded in full or a
+  chargeback on it is open or lost:
+  - a pass's next stage: held while a chargeback is open, failed
+    (`order_refunded`, `order_charged_back`) once refunded in full or lost;
+  - a funded onboarding: the same;
+  - a first account or an Instant account not yet opened: held (the order
+    stays paid, so the books and reconciliation keep it); a chargeback won
+    releases it.
+  An account that opens while a refund or chargeback is being decided is
+  ended as soon as it opens.
+- Payouts: an ended account is not active, so the payout checks refuse
+  it and the engine refuses a debit already approved
+  (`account_not_active`).
+- Why: D-14.22 already says the order's account ends; FTMO ends the
+  account on a chargeback. Money given back must not leave an account of
+  the order able to earn a payout.

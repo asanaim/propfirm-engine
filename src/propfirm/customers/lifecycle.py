@@ -23,6 +23,7 @@ from propfirm.customers.lifecycle_store import (
     ProgressionStore,
 )
 from propfirm.customers.progression import next_stage
+from propfirm.customers.returned import DISPUTED, end_if_returned
 from propfirm.customers.store import AccountRecord
 from propfirm.customers.terms import Terms, under_terms
 from propfirm.journal.inputs import Input, OpenAccount
@@ -109,6 +110,12 @@ class Lifecycle:
             raise KeyError(f"unknown progression {prg!r}")
         if record.status != "provisioning":
             return record
+        why = await self._store.returned(record.ord)
+        if why == DISPUTED:
+            return record  # a chargeback open: held until it is decided
+        if why is not None:  # refunded in full or charged back: never opens (D-15.120)
+            await self._store.mark_failed(prg, f"order_{why}", ts, None)
+            return await self._progression(prg)
         assert record.to_rsv_id is not None
         acc = await self._store.assign_account(prg, ts)
         entry_id = await self._gateway.publish(
@@ -119,8 +126,14 @@ class Lifecycle:
         if outcome.seq is not None:
             if opened(outcome.events, acc):
                 await self._store.mark_provisioned(prg, ts, outcome.seq)
+                await end_if_returned(
+                    self._store.returned, self._gateway, record.ord, acc, ts, self._wait_s
+                )
             else:
                 await self._store.mark_failed(prg, refusal_reason(outcome.events), ts, outcome.seq)
+        return await self._progression(prg)
+
+    async def _progression(self, prg: str) -> ProgressionRecord:
         updated = await self._store.progression(prg)
         assert updated is not None
         return updated

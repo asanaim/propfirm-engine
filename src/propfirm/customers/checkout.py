@@ -56,6 +56,7 @@ from propfirm.customers.commission import CommissionRefused
 from propfirm.customers.notifications import usd
 from propfirm.customers.pricing import DiscountKind, PriceQuote, PricingError, price
 from propfirm.customers.providers import PaymentProvider, Screener
+from propfirm.customers.returned import end_if_returned
 from propfirm.customers.sources import Landing, OrderConsent, OrderSource, classify
 from propfirm.customers.store import (
     CifRecord,
@@ -570,6 +571,10 @@ class Checkout:
             raise CheckoutError("unknown_order", ord_id)
         if order.status != "paid":
             return order
+        if await self._store.returned(order.ord) is not None:
+            # refunded in full or charged back: held, never opened; a
+            # chargeback won releases it (D-15.120)
+            return order
         funded = self._funded is not None and stage_of(order.rsv_id) is Stage.FUNDED
         if funded and self._funded is not None and not await self._funded.order_ready(order.ord):
             await self._funded.for_order(order, ts)
@@ -581,6 +586,9 @@ class Checkout:
         if outcome.seq is not None:
             if opened(outcome.events, acc):
                 await self._store.mark_provisioned(order, acc, ts, outcome.seq)
+                await end_if_returned(
+                    self._store.returned, self._gateway, order.ord, acc, ts, self._wait_s
+                )
             else:
                 await self._store.mark_failed(
                     order.ord, refusal_reason(outcome.events), ts, outcome.seq

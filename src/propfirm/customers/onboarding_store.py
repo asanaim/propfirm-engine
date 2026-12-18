@@ -25,6 +25,7 @@ from propfirm.customers.onboarding import (
     OnboardingEvent,
     onboarding_state,
 )
+from propfirm.customers.returned import order_returned
 from propfirm.customers.store import OrderRecord
 from propfirm.customers.terms import Terms, terms_from_json
 from propfirm.pglock import ONBOARDING_KYC, exclusive
@@ -99,6 +100,11 @@ class OnboardingStore:
         """The customers schema must be migrated (CustomerStore.open)."""
         self._pool = pool
         self._s = check_schema(schema)
+
+    async def returned(self, ord_id: str) -> str | None:
+        """Whether the order is refunded in full or charged back, so no
+        account of it may open (customers.returned, D-15.120)."""
+        return await order_returned(self._pool, self._s, ord_id)
 
     def verifying(self, onb: str) -> AbstractAsyncContextManager[None]:
         """Held while an identity check is opened for `onb`, so two requests
