@@ -3,10 +3,11 @@
 Refund: money the firm returns on a paid order. One member of staff with
 the settings change right proposes it (an amount and a reason), a
 different one approves or rejects it. On approval the books post it
-(`refund:<RFD>`), and when the order is refunded in full its account, if
-still active, ends (the engine closes its positions and locks it,
-`ExpireAccount`: not a breach) and any referral commission on the order
-is taken back. A part refund (goodwill, an add-on) leaves the account
+(`refund:<RFD>`), and when the order is refunded in full every account
+of it still active ends (the engine closes its positions and locks it,
+`ExpireAccount`: not a breach; a stage 2 or funded account too, D-15.120)
+and any referral commission on the order is taken back; no later account
+of the order opens (customers.returned). A part refund (goodwill, an add-on) leaves the account
 alone.
 
 Chargeback: the customer's bank took a payment back through the
@@ -15,7 +16,8 @@ processor. Staff record it until the payment adapters report disputes
 restriction never waits:
 - raises a high-severity fraud alert on the customer's case, which holds
   every payout, funded review and contract while the case is open;
-- ends the order's account if active (positions closed, locked);
+- ends every active account of the order (positions closed, locked), and
+  no later account of it opens while the chargeback is open or lost;
 - takes back any referral commission on the order;
 - refuses new purchases by the customer while it is open or lost.
 A different member of staff records the outcome: won (the money came
@@ -42,6 +44,7 @@ from propfirm.customers.notifications import (
     refund_notice,
     wording,
 )
+from propfirm.customers.returned import order_returned
 from propfirm.journal.inputs import ExpireAccount
 from propfirm.pgschema import Conn
 from propfirm.service.gateway import Outcome
@@ -259,7 +262,7 @@ class Disputes:
         full = approve and room.refunded_cents >= room.price_cents
         ended = None
         if full:
-            ended = await self._end(order["acc"], now)
+            ended = await self._end_order(row["ord"], order["acc"], now)
             await self._claw_back(row["ord"], by, f"refunded ({rfd})", now)
             if ended is not None:
                 await self._pool.execute(
@@ -328,7 +331,7 @@ class Disputes:
                 {"key": cbk, "cbk": cbk, "ord": ord_id, "amount_cents": amount_cents},
                 now,
             )
-        ended = await self._end(order["acc"], now)
+        ended = await self._end_order(ord_id, order["acc"], now)
         await self._claw_back(ord_id, by, f"charged back ({cbk})", now)
         await self._pool.execute(
             f"UPDATE {s}.chargebacks SET cas = $2, ended_acc = $3 WHERE cbk = $1", cbk, cas, ended
@@ -372,6 +375,24 @@ class Disputes:
         return dict(found)
 
     # --- effects ---------------------------------------------------------------------
+
+    async def _end_order(self, ord_id: str, first: str | None, now: int) -> str | None:
+        """End every active account of the order: the first, and any stage 2
+        or funded account opened on it since (audit H3). The ids ended,
+        oldest first and comma separated, or None."""
+        rows = await self._pool.fetch(
+            f"SELECT acc FROM {self._s}.accounts WHERE ord = $1 ORDER BY created_at, acc", ord_id
+        )
+        accounts = [str(r["acc"]) for r in rows]
+        if first is not None and first not in accounts:
+            accounts.insert(0, first)
+        ended = [acc for acc in accounts if await self._end(acc, now) is not None]
+        return ", ".join(ended) or None
+
+    async def returned(self, ord_id: str) -> str | None:
+        """Whether the order is refunded in full or charged back
+        (customers.returned)."""
+        return await order_returned(self._pool, self._s, ord_id)
 
     async def _end(self, acc: str | None, now: int) -> str | None:
         """End the account if it is active; its id when the engine did."""
