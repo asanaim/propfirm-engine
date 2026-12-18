@@ -771,7 +771,11 @@ class OwnVenue:
                 del self._orders[order_id]
                 events.append(
                     OrderCancelled(
-                        self._now, order_id, request.account_id, RejectReason.SYMBOL_CLOSE_ONLY
+                        self._now,
+                        order_id,
+                        request.account_id,
+                        RejectReason.SYMBOL_CLOSE_ONLY,
+                        self._version,
                     )
                 )
         return events
@@ -879,7 +883,9 @@ class OwnVenue:
             if order_id in self._orders:
                 del self._orders[order_id]
                 events.append(
-                    OrderCancelled(self._now, order_id, account_id, RejectReason.ACCOUNT_LOCKED)
+                    OrderCancelled(
+                        self._now, order_id, account_id, RejectReason.ACCOUNT_LOCKED, self._version
+                    )
                 )
         self._locked.add(account_id)
         return events
@@ -1184,7 +1190,11 @@ class OwnVenue:
                 del self._orders[order_id]
                 events.append(
                     OrderCancelled(
-                        self._now, order_id, request.account_id, RejectReason.NEWS_WINDOW
+                        self._now,
+                        order_id,
+                        request.account_id,
+                        RejectReason.NEWS_WINDOW,
+                        self._version,
                     )
                 )
         return events
@@ -1266,7 +1276,9 @@ class OwnVenue:
             if pending.request.symbol == symbol and order_id in self._orders:
                 del self._orders[order_id]
                 events.append(
-                    OrderCancelled(self._now, order_id, account_id, RejectReason.MARKET_BREAK)
+                    OrderCancelled(
+                        self._now, order_id, account_id, RejectReason.MARKET_BREAK, self._version
+                    )
                 )
         quote = self._quotes.get(symbol)
         if quote is None:
@@ -1541,7 +1553,9 @@ class OwnVenue:
             del self._orders[order_id]
             opened = self._open_position(request, quote)
             if isinstance(opened, RejectReason):
-                events.append(OrderCancelled(self._now, order_id, request.account_id, opened))
+                events.append(
+                    OrderCancelled(self._now, order_id, request.account_id, opened, self._version)
+                )
             else:
                 events.extend(opened)
         return events
@@ -1567,7 +1581,7 @@ class OwnVenue:
             if not isinstance(opened, RejectReason):
                 return list(opened)
             reason = opened
-        return [OrderCancelled(self._now, order.order_id, order.account_id, reason)]
+        return [OrderCancelled(self._now, order.order_id, order.account_id, reason, self._version)]
 
     def _trailing_moved(self, order: TrailingOrder) -> TrailingMoved:
         return TrailingMoved(
@@ -1652,6 +1666,7 @@ class OwnVenue:
                         trailing.order_id,
                         position.account_id,
                         RejectReason.POSITION_CLOSED,
+                        self._version,
                     )
                 )
         else:

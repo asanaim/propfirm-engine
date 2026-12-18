@@ -4234,3 +4234,36 @@ D-14.22).
   the firm, since the commission is held while it waits. FTMO-consistent:
   the restriction on the trader is at once, the money decision has two
   people.
+
+D-15.139, engine and rule set checks from the audit's low findings L2, L3,
+L6, L24 and L27; L1 left as it is (18 Dec 2026).
+- L6: the policy refused one approver only with `pass_authorise`; with
+  `approval = "count"` it took 1. Now `approvals_required` is at least 2 in
+  every mode. The shipped policy already has 2. Why: the four-eyes rule on
+  payouts holds whatever the setting.
+- L2: the live view, statements and trader API read consistency over every
+  day; the payout check reads only the days since the last payout (the
+  payout day less what it made before it, D06). The supervisor's
+  `consistency_ok` now reads the same period. Display only; no rule
+  outcome changes.
+- L3: cancellations made by a rule (market break, news window, account
+  lock, close only, position closed, a pending order refused at its
+  trigger) now carry the trading settings version (`config_version`) that
+  made them, like rejections. The field is added after records existed, so
+  older records keep their text and hash and read as None; a trader's own
+  cancel keeps None.
+- L24: a risk cut above 0 percent that rounded a lot cap down to 0 refused
+  every opening order as `risk_limit`, a halt that read as a limit. Now a
+  cut keeps at least one step (0.01 lot); only 0 percent means close only.
+  Caps depend on the account size, so a cut cannot be checked at load.
+  Why: the desk's cut stays a limit, as configured; a full stop is the
+  explicit 0.
+- L27: a closure time, a daily break minute or a Sunday window minute that
+  New York skips when the clocks go forward in March became another
+  instant. The policy now refuses such a time (closures by a round trip
+  through UTC; schedules against the skipped minutes of the pinned
+  tzdata). The shipped hours are unaffected.
+- L1 (a decided balance correction not entering `day_pnl`) is not changed:
+  whether a correction belongs to the day's trading result is a reading of
+  D-14.4 for the owner, and the payout check uses the same figures, so the
+  two views agree today.

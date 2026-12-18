@@ -22,7 +22,14 @@ from propfirm.trading.events import (
     RejectReason,
     UpdateOutsideHours,
 )
-from propfirm.trading.hours import ALWAYS, TradingHours, day_minute, new_york_ms, week_minute
+from propfirm.trading.hours import (
+    ALWAYS,
+    TradingHours,
+    check_local_times,
+    day_minute,
+    new_york_ms,
+    week_minute,
+)
 from propfirm.trading.orders import OrderType, Side
 from tests.engine_rig import instruments
 from tests.rules_rig import RulesRig, ny
@@ -183,6 +190,12 @@ def test_a_policy_without_hours_is_always_open() -> None:
         lambda d: d["trading"]["hours"]["metal"].update(daily_break="17:00"),
         lambda d: d["trading"]["hours"]["closures"][0].update(classes=["stocks"]),
         lambda d: d["trading"]["hours"]["closures"][0].update(to="2026-12-24 16:00"),
+        # L27 (D-15.139): times New York skips when the clocks go forward
+        lambda d: d["trading"]["hours"]["closures"][0].update(
+            {"from": "2027-03-14 02:30", "to": "2027-03-14 06:00"}
+        ),
+        lambda d: d["trading"]["hours"]["metal"].update(daily_break="02:15-18:00"),
+        lambda d: d["trading"]["hours"]["forex"].update(open="Sun 02:30"),
     ],
 )
 def test_bad_hours_in_the_policy_are_refused(change: Any) -> None:
@@ -242,3 +255,14 @@ def test_the_next_change_and_the_schedule_text() -> None:
     }
     assert METAL.view()["break"] == "17:00-18:00"
     assert ALWAYS.view() == {"always": True, "open": None, "close": None, "break": None}
+
+
+def test_a_time_new_york_skips_is_refused_not_moved() -> None:
+    """Audit L27 (D-15.139): 02:30 on the day the clocks go forward would
+    become 03:30; the hour either side of it still reads as written."""
+    with pytest.raises(ValueError, match="does not exist"):
+        new_york_ms("2026-03-08 02:30")
+    assert new_york_ms("2026-03-08 03:00") - new_york_ms("2026-03-08 01:59") == 60_000
+    check_local_times(TradingHours(week_minute("Mon 02:30"), week_minute("Fri 17:00")))
+    with pytest.raises(ValueError, match="skips"):
+        check_local_times(TradingHours(0, 1, break_start=day_minute("02:00"), break_end=200))

@@ -14,7 +14,8 @@ do not compound):
 - every cut on (s, d) that lists the account's class.
 
 Percent 0 means close only. Caps scale down and round down to whole
-hundredths of a lot (`limited_cap`).
+hundredths of a lot, never below one hundredth for a percent above 0
+(`limited_cap`).
 """
 
 from dataclasses import dataclass
@@ -98,7 +99,11 @@ NO_LIMITS = RiskLimits(0, (), (), ())
 
 def limited_cap(cap: int, percent: int) -> int:
     """A lot cap scaled to `percent`, rounded down to whole hundredths of a
-    lot (never above the stated share)."""
+    lot (never above the stated share), but at least one step (0.01 lot)
+    when the percent is not 0: a cut is a limit, never a halt that reads as
+    one; only percent 0 means close only (audit L24, D-15.139)."""
     require_int("cap", cap, minimum=0)
     require_int("percent", percent, minimum=0)
-    return cap * percent // FULL
+    if cap == 0 or percent == 0:
+        return 0
+    return max(1, cap * percent // FULL)

@@ -70,6 +70,7 @@ def test_entries_on_affected_symbols_are_cancelled_when_the_window_opens() -> No
         ("o1", RejectReason.NEWS_WINDOW, INSIDE),
         ("t1", RejectReason.NEWS_WINDOW, INSIDE),
     ]
+    assert {c.config_version for c in cancelled} == {r.engine.config_version}  # L3 (D-15.139)
     assert [o.request.order_id for o in r.engine.pending_orders("A")] == ["o2"]  # EUR/GBP
 
 
