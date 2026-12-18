@@ -4294,9 +4294,8 @@ purge (18 Dec 2026; hard audit H4; CLAUDE.md data licensing; D-15.117).
   fills need a price, so the book must be flat. Sequence numbers restart,
   so the new source's first price (sequence 1) is taken, not dropped as a
   repeat.
-- Picked, as the low-cost option that keeps every record and replay
-  intact: refuse until flat, rather than close positions and cancel orders
-  by force at the boundary. Open for the owner: whether the boundary
-  should close every position at the last price and cancel every order
-  (a forced close-out, announced in advance), so the purge never waits
-  on traders.
+- Owner decision (Naim, 18 Dec 2026): wait until flat. The boundary is
+  refused until no account holds a position or a working order; there is
+  no forced close-out or cancel at the boundary. It keeps every record and
+  replay intact and never closes a trader's position on the firm's
+  initiative.
