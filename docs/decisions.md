@@ -4234,3 +4234,27 @@ D-14.22).
   the firm, since the commission is held while it waits. FTMO-consistent:
   the restriction on the trader is at once, the money decision has two
   people.
+
+D-15.123, the staff API is not passed on by the public site (18 Dec 2026;
+hard audit M1; changes D-15.116).
+- Before: the public site's web server passed every `/api/*` path to the
+  API, so `https://SITE_DOMAIN/api/staff/*` and `/api/admin/*` reached it
+  from any address, outside the Office's address list (`OFFICE_ALLOW`).
+  D-15.116 left staff routes out of the request limit on the ground that
+  only the Office's addresses reach them, so an unsigned flood of them had
+  no limit at all.
+- Now the public site's web server (`web/Caddyfile`, profile `portal`)
+  answers 404 for `/api/staff` and `/api/admin` and everything under them;
+  the Office's (profile `office`) passes them on as before. CI starts both
+  profiles and checks the answers.
+- The request limit leaves out staff routes only for staff signed in (a
+  whole office shares one address and polls). A staff request without a
+  sign-in, of any method, counts against the limit for changes without a
+  sign-in (30 a minute per address).
+- Left for the owner (deployment files are his): `compose.prod.yaml` lets
+  every address into the Office when `OFFICE_ALLOW` is not set
+  (`0.0.0.0/0 ::/0`); the audit's fix makes it required in production. With
+  it unset, the Office's address check does nothing, though staff still
+  need a staff sign-in.
+- Why: closes the route at no cost, with the change in the application's
+  own web server rather than the deployment's edge.

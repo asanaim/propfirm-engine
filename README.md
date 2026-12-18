@@ -573,8 +573,10 @@ operators included, can change it unnoticed (`src/propfirm/audit/`).
   client address, `PROPFIRM_EDGE_PER_MIN` a minute (900), and changes made
   without a sign-in, `PROPFIRM_EDGE_WRITE_PER_MIN` (30); 0 turns either
   off. Over it: 429 with Retry-After. Counted in Valkey, shared by every
-  API process. Not counted: webhooks, `/health`, staff routes, and calls
-  from inside the platform's network (no proxy header).
+  API process. Not counted: webhooks, `/health`, staff routes when signed
+  in, and calls from inside the platform's network (no proxy header). A
+  staff request without a sign-in counts against the second limit
+  (D-15.123); the public site does not pass the staff API on at all.
 - **Open for production (step 7c):** anchors on storage the database's
   operators cannot write (object storage with a retention lock); separate
   database roles (the API may only insert, the auditor only read); the SIEM

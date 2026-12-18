@@ -30,6 +30,17 @@
 :{$PORT} {
 	encode zstd gzip
 
+	# audit M1 (D-15.123): the staff and admin API belongs to the Office. The
+	# public site (CSP_PROFILE portal) does not pass it on, so it is reached
+	# only through the Office's address, which the edge limits (OFFICE_ALLOW)
+	@staffapi {
+		path /api/staff /api/staff/* /api/admin /api/admin/*
+		expression `"{$CSP_PROFILE:portal}" == "portal"`
+	}
+	handle @staffapi {
+		respond 404
+	}
+
 	handle_path /api/* {
 		reverse_proxy {$API_UPSTREAM} {
 			# the visitor's address, alone: the API takes the last entry
