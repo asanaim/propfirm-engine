@@ -10,14 +10,18 @@ Tables, in one schema per engine:
                      keyed by the record (update) that carried it
     price_keys       the secrets of the price digests
     snapshots        engine state at checkpoint records
+    boundaries       engine state at purge boundary records (D-15.122): it
+                     holds nothing taken from a price, so it is never purged
 
 The record tables are append-only: triggers reject UPDATE, DELETE and
 TRUNCATE. The licensed tables (`prices`, `price_keys`, `snapshots`, which
 holds quotes) reject UPDATE but allow DELETE, so `purge_licensed` can remove
-them together (CLAUDE.md); a purged journal still verifies its chain but can
-no longer be replayed. The triggers stop mistakes, not a superuser, who can
-disable them; the hash chain and the external anchor detect what they let
-through.
+them together (CLAUDE.md); a purged journal still verifies its chain and
+replays from its last purge boundary, whose state (`boundaries`, append-only)
+holds no price. The purge is refused unless such a boundary follows the last
+stored price: without it the engine could never start again. The triggers
+stop mistakes, not a superuser, who can disable them; the hash chain and the
+external anchor detect what they let through.
 
 One writer per schema: the store takes a session advisory lock on connect
 and holds it for the life of the connection. A second writer fails at once.
@@ -109,6 +113,12 @@ CREATE TABLE IF NOT EXISTS {s}.snapshots (
     state text NOT NULL
 );
 
+-- licence-free resume points (18 Dec 2026, audit H4, D-15.122)
+CREATE TABLE IF NOT EXISTS {s}.boundaries (
+    seq bigint PRIMARY KEY REFERENCES {s}.journal (seq),
+    state text NOT NULL
+);
+
 CREATE OR REPLACE FUNCTION {s}.reject_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -118,7 +128,7 @@ END
 $$;
 """
 
-_APPEND_ONLY = ("setup", "journal", "ledger_entries", "ledger_postings")
+_APPEND_ONLY = ("setup", "journal", "ledger_entries", "ledger_postings", "boundaries")
 _PURGEABLE = ("prices", "price_keys", "snapshots")
 
 _TRIGGERS = """
@@ -131,6 +141,10 @@ CREATE OR REPLACE TRIGGER {t}_no_truncate BEFORE TRUNCATE ON {s}.{t}
 
 class JournalLockedError(RuntimeError):
     """Another writer holds this journal."""
+
+
+class PurgeRefusedError(RuntimeError):
+    """A purge now would leave the engine unable to start (D-15.122)."""
 
 
 def _ddl(schema: str) -> str:
@@ -211,10 +225,21 @@ class PostgresJournal:
         return [e for s in sorted(grouped) for e in grouped[s]]
 
     async def latest_snapshot(self) -> Snapshot | None:
+        """The latest checkpoint or purge boundary state."""
+        s = self._s
         row = await self._conn.fetchrow(
-            f"SELECT seq, state FROM {self._s}.snapshots ORDER BY seq DESC LIMIT 1"
+            f"SELECT seq, state, boundary FROM ("
+            f"SELECT seq, state, false AS boundary FROM {s}.snapshots "
+            f"UNION ALL SELECT seq, state, true FROM {s}.boundaries"
+            f") AS both_kinds ORDER BY seq DESC LIMIT 1"
         )
-        return None if row is None else Snapshot(row["seq"], row["state"])
+        return None if row is None else Snapshot(row["seq"], row["state"], row["boundary"])
+
+    async def latest_boundary(self) -> Snapshot | None:
+        row = await self._conn.fetchrow(
+            f"SELECT seq, state FROM {self._s}.boundaries ORDER BY seq DESC LIMIT 1"
+        )
+        return None if row is None else Snapshot(row["seq"], row["state"], True)
 
     async def price_keys(self) -> dict[int, bytes]:
         rows = await self._conn.fetch(f"SELECT key_id, secret FROM {self._s}.price_keys")
@@ -319,18 +344,39 @@ class PostgresJournal:
                     f"price, bid, ask) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
                     prices,
                 )
-            if snapshots:
-                await self._conn.executemany(
-                    f"INSERT INTO {s}.snapshots (seq, state) VALUES ($1, $2)",
-                    [(snap.seq, snap.state) for snap in snapshots],
-                )
+            for table, boundary in (("snapshots", False), ("boundaries", True)):
+                rows = [(snap.seq, snap.state) for snap in snapshots if snap.boundary is boundary]
+                if rows:
+                    await self._conn.executemany(
+                        f"INSERT INTO {s}.{table} (seq, state) VALUES ($1, $2)", rows
+                    )
+
+    async def check_purgeable(self) -> None:
+        """Raise PurgeRefusedError unless a purge boundary follows the last
+        stored price (or no price is stored): the state the engine resumes
+        from after a purge (D-15.122)."""
+        s = self._s
+        last_price = await self._conn.fetchval(f"SELECT max(journal_seq) FROM {s}.prices")
+        boundary = await self._conn.fetchval(f"SELECT max(seq) FROM {s}.boundaries")
+        if last_price is not None and (boundary is None or boundary < last_price):
+            raise PurgeRefusedError(
+                f"journal {s}: no purge boundary after the last stored price "
+                f"(record {last_price}); journal one first "
+                "(python -m propfirm.service.purge --boundary), or the engine "
+                "could never start again"
+            )
 
     async def purge_licensed(self) -> dict[str, int]:
         """Delete every stored price, price key and snapshot in one
         transaction (licence ended); return the rows deleted per table. Run
-        with the engine stopped: this store holds the writer lock."""
+        with the engine stopped: this store holds the writer lock.
+
+        Refused (PurgeRefusedError, nothing deleted) unless a purge boundary
+        was journaled after the last stored price: the engine resumes from
+        it. A journal with no stored price needs none (D-15.122)."""
         counts: dict[str, int] = {}
         async with self._conn.transaction():
+            await self.check_purgeable()
             for table in _PURGEABLE:
                 result: str = await self._conn.execute(f"DELETE FROM {self._s}.{table}")
                 counts[table] = int(result.split()[-1])

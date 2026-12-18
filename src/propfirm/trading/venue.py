@@ -240,6 +240,11 @@ class Venue(Protocol):
 
     def restore(self, state: EngineState) -> None: ...
 
+    def forget_prices(self) -> list[EngineEvent]:
+        """Drop every value taken from a price; only with no position or
+        working order (purge boundary, D-15.122)."""
+        ...
+
 
 if TYPE_CHECKING:  # the type checker proves OwnVenue keeps the interface
 

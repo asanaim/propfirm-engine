@@ -64,3 +64,31 @@ def test_a_journal_that_does_not_replay_refuses_the_release(
         assert await _schemas(database_url, target) == 0  # dropped all the same
 
     asyncio.run(scenario())
+
+
+def test_after_a_purge_the_copy_replays_from_the_purge_boundary(
+    database_url: str, pg_schema: str
+) -> None:
+    """Audit H4 (D-15.122): after the licensed prices are purged the gate
+    copies the purge boundary and replays from it, so releases go on."""
+    from propfirm.service.verify import FROM_BOUNDARY
+    from tests.journal_rig import MemoryStream, boundary_session, start
+
+    async def scenario() -> None:
+        stream = MemoryStream()
+        stream.publish(boundary_session())
+        store = await PostgresJournal.connect(database_url, pg_schema)
+        try:
+            runner = await start(store, stream.reader())
+            await runner.drain(200)
+            boundary = await store.latest_boundary()
+            assert boundary is not None
+            await store.purge_licensed()
+        finally:
+            await store.close()
+        result = await check(database_url, pg_schema, f"{pg_schema}_rc")
+        assert result["chain"] == "intact"
+        assert result["replay"] == f"{FROM_BOUNDARY} {boundary.seq}"
+        assert result["copied"]["boundaries"] == 1 and result["copied"]["prices"] == 0
+
+    asyncio.run(scenario())
