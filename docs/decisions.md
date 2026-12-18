@@ -4339,6 +4339,29 @@ D-15.126, an order paid for whose account failed to open is a paid order
   customer must be able to get it back. FTMO refunds a purchase whose
   account it cannot deliver.
 
+D-15.135, the Office reuses only its own tab's sign-in (18 Dec 2026; audit
+finding M14; tightens D-14.19).
+- D-14.19 says the Office always asks for the password and second factor
+  (prompt=login) so that no other Keycloak session is reused. But on each
+  page load the Office asked Keycloak silently (prompt=none) for tokens,
+  and any live session of the realm answered: an Office tab closed without
+  signing out gave the next person at that computer the Office for up to
+  Keycloak's 30 minute idle time, and a staff member's portal session
+  could do the same.
+- Now: when a sign-in made here with prompt=login (or a step-up, max_age=0)
+  comes back, the Office records its Keycloak session id and sign-in time
+  (`sid`, `auth_time`) in the tab's session storage. A silent result, or a
+  user the sign-in library renewed by itself, is kept only when it is that
+  same session and sign-in; anything else is dropped and the Office asks
+  for the password. A new tab has no record and always asks. Signing out
+  forgets the record. A sign-in without a session id is never reused.
+- A separate staff realm (D-14.19's other option) would also close this;
+  it is a Keycloak deployment change and stays the owner's choice. This
+  fix needs no deployment change.
+- Why: the second factor rule holds for every Office page load at no cost;
+  a trader's or a colleague's open session never opens the Office.
+  (Entry restored 18 Dec 2026: the merge of main into #288 dropped it.)
+
 D-15.137, sign-in keys and staff roles (18 Dec 2026; audit findings L14,
 L21, L22).
 - L14: the API kept the realm's signing keys until it restarted, so a key
