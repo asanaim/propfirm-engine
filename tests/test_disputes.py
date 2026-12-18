@@ -91,3 +91,12 @@ def test_what_may_still_be_returned() -> None:
     room = Room(price_cents=10_900, refunded_cents=1_000, proposed_cents=900, charged_back_cents=0)
     assert room.left_cents == 9_000
     assert Room(5_500, 0, 0, 5_500).left_cents == 0
+
+
+def test_a_fee_refunded_with_a_payout_counts_against_what_is_left() -> None:
+    """Audit M3 (D-15.125): the fee is given back once, by a refund or by
+    the payout that refunds it, not by both."""
+    room = Room(10_900, refunded_cents=1_000, proposed_cents=0, charged_back_cents=0)
+    assert room.left_cents == 9_900
+    paid_back = Room(10_900, 1_000, 0, 0, fee_refunded_cents=9_900)
+    assert paid_back.left_cents == 0
