@@ -4349,3 +4349,13 @@ recorded, not changed).
   sandbox before the first live payment.
 - Why: each closes a confirmed gap at no cost; L5 keeps the cash out rule
   Naim chose (D-15.59) without taking the refund from the trader.
+- Calls under Naim's rule of 18 Dec 2026 (where earlier decisions conflict,
+  take the most sustainable and profitable path that follows market
+  practice), listed for him to overrule:
+  - L5: D-14.22 (the fee goes back with the 3rd payout) against D-15.59
+    (commission cash out off). Taken: the refund goes back in the form the
+    fee was paid, so the trader still gets it and no commission leaves as
+    cash. No cash cost to the firm.
+  - L25: no decision said which product the site's first stage figures
+    come from. Taken: the cheapest product with an evaluation stage, so the
+    figures come from one plan a visitor can buy, never mixed.
