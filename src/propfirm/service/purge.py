@@ -15,7 +15,9 @@ in order:
    chain still verifies, replay is no longer possible;
 3. the projections: bars and account histories, the cursor moved to the
    journal's head;
-4. the live state in Valkey (quotes, accounts, head).
+4. the live state in Valkey (quotes, accounts, head);
+5. the release check's scratch copy of the journal, if a killed check left
+   one (audit M11, D-15.132).
 
 Prints the rows and keys deleted per store. Keep the output as the record
 of the purge.
@@ -31,6 +33,7 @@ import valkey
 import valkey.asyncio as avalkey
 
 from propfirm.journal.postgres import PostgresJournal
+from propfirm.service import release_check
 from propfirm.service.config import ServiceConfig
 from propfirm.service.live import LivePublisher
 from propfirm.service.projector import Projector
@@ -84,6 +87,7 @@ async def purge(config: ServiceConfig) -> dict[str, Any]:
                 out["journal"] = await journal.purge_licensed()
                 out["projections"] = await projector.purge_licensed()
                 out["live"] = await LivePublisher(client, config.live_prefix).flush()
+                out["release_check_copy"] = await release_check.drop(config.database_url)
                 return out
             finally:
                 await projector.close()

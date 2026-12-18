@@ -4234,3 +4234,19 @@ D-14.22).
   the firm, since the commission is held while it waits. FTMO-consistent:
   the restriction on the trader is at once, the money decision has two
   people.
+
+D-15.132, the purge also drops a release check's leftover copy (18 Dec
+2026; audit finding M11, the code part; CLAUDE.md data licensing).
+- The release check (D-15.117) copies the journal, licensed prices
+  included, into a scratch schema and drops it when done. A check that was
+  killed left the copy, and the purge did not look at it: licensed prices
+  outlived the purge.
+- Now: the purge drops that copy as its last step and reports whether one
+  was there (`release_check_copy`).
+- Left to the owner (deployment files, not changed here; the audit's
+  numbers): local dumps are deleted after 30 days of age (live 31 to 32
+  days), and pgBackRest keeps prices until the purge day plus 28 days of
+  WAL. Either bound retention below the licence limit less the purge
+  delay, or after the purge take a new full backup and expire the older
+  ones, and delete local dumps older than the purge.
+- Why: no cost; the one copy the code made is now covered by the purge.
