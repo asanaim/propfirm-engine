@@ -81,11 +81,28 @@ def test_changes_without_a_sign_in_have_their_own_smaller_limit() -> None:
         run(other.wrote(ip, "POST", "/orders", True, now))
 
 
-def test_webhooks_health_and_staff_routes_are_not_counted() -> None:
+def test_webhooks_and_health_are_not_counted() -> None:
     edge = EdgeLimit(FakeStore(), "t", per_min=1, write_per_min=1)
-    for path in ("/webhooks/payments/nowpayments", "/health", "/staff/payouts"):
+    for path in ("/webhooks/payments/nowpayments", "/health"):
         for _ in range(3):
             assert run(edge.check("1.2.3.4", "POST", path, 0)).allowed
+
+
+def test_signed_in_staff_are_not_counted_but_unsigned_staff_requests_are() -> None:
+    """Audit M1 (D-15.123): before, every /staff/ request was exempt, so an
+    unsigned flood of the staff API, reachable from the public site, had no
+    limit at all."""
+    edge = EdgeLimit(FakeStore(), "t", per_min=1, write_per_min=2)
+    office, now = "1.2.3.4", 0
+    for _ in range(5):  # a whole office polling, signed in
+        assert run(edge.check(office, "GET", "/staff/payouts", now)).allowed
+        run(edge.wrote(office, "GET", "/staff/payouts", True, now))
+    flood = "203.0.113.9"
+    for _ in range(2):  # reads too: a staff request without a sign-in
+        assert run(edge.check(flood, "GET", "/staff/payouts", now)).allowed
+        run(edge.wrote(flood, "GET", "/staff/payouts", False, now))
+    refused = run(edge.check(flood, "GET", "/staff/payouts", now))
+    assert (refused.allowed, refused.kind) == (False, "write")
 
 
 def test_valkey_down_lets_requests_through() -> None:
@@ -144,5 +161,15 @@ def test_a_made_up_token_does_not_escape_the_write_limit() -> None:
             real = {"X-Forwarded-For": "203.0.113.20", **bearer("u1", ("trader",), azp="portal")}
             for _ in range(3):
                 assert (await c.post("/me", headers=real, json={})).status_code != 429
+
+    asyncio.run(go())
+
+
+def test_an_unsigned_flood_of_the_staff_api_is_refused() -> None:
+    async def go() -> None:
+        async with _client(EdgeLimit(FakeStore(), "t", per_min=100, write_per_min=2)) as c:
+            outside = {"X-Forwarded-For": "203.0.113.9"}
+            codes = [(await c.get("/staff/payouts", headers=outside)).status_code for _ in range(3)]
+            assert codes[:2] == [401, 401] and codes[2] == 429
 
     asyncio.run(go())
