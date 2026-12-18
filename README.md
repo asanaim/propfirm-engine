@@ -575,6 +575,10 @@ operators included, can change it unnoticed (`src/propfirm/audit/`).
   off. Over it: 429 with Retry-After. Counted in Valkey, shared by every
   API process. Not counted: webhooks, `/health`, staff routes, and calls
   from inside the platform's network (no proxy header).
+- **Open account streams per sign-in (D-15.134):** at most
+  `PROPFIRM_STREAMS_PER_LOGIN` (5) `/accounts/{id}/stream` at once per
+  login; the next is answered 429. Slots live in Valkey and lapse by
+  themselves; 0 turns the cap off.
 - **Open for production (step 7c):** anchors on storage the database's
   operators cannot write (object storage with a retention lock); separate
   database roles (the API may only insert, the auditor only read); the SIEM

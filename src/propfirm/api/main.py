@@ -44,6 +44,7 @@ from fastapi import FastAPI
 from propfirm.api.app import Deps, create_app
 from propfirm.api.auth import AppClients, JwksKeys, TokenVerifier
 from propfirm.api.edge_limit import EdgeLimit
+from propfirm.api.stream_slots import StreamSlots
 from propfirm.api.system import SystemProbe
 from propfirm.audit.store import AuditStore
 from propfirm.audit.store import migrate as migrate_audit
@@ -797,6 +798,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             edge=EdgeLimit(
                 client, config.customer_schema, config.edge_per_min, config.edge_write_per_min
             ),
+            streams=StreamSlots(client, config.customer_schema, config.streams_per_login),
             price_source=config.price_source,
             images=SiteImages(pool, config.settings_schema),
         )
