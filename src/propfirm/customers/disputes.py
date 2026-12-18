@@ -109,12 +109,17 @@ class Room:
     refunded_cents: int  # approved
     proposed_cents: int  # proposed, not decided
     charged_back_cents: int  # open or lost
+    fee_refunded_cents: int = 0  # the fee refunded with a payout (audit M3, D-15.125)
 
     @property
     def left_cents(self) -> int:
         """What may still be returned on the order."""
         return (
-            self.price_cents - self.refunded_cents - self.proposed_cents - self.charged_back_cents
+            self.price_cents
+            - self.refunded_cents
+            - self.proposed_cents
+            - self.charged_back_cents
+            - self.fee_refunded_cents
         )
 
 
@@ -173,11 +178,23 @@ class Disputes:
             f"(SELECT coalesce(sum(amount_cents), 0) FROM {s}.refunds "
             f"WHERE ord = $1 AND status = 'proposed') AS proposed, "
             f"(SELECT coalesce(sum(amount_cents), 0) FROM {s}.chargebacks "
-            f"WHERE ord = $1 AND status IN ('open', 'lost')) AS charged",
+            f"WHERE ord = $1 AND status IN ('open', 'lost')) AS charged, "
+            # a payout that refunds the fee, from its request on (a payout
+            # denied, cancelled or failed refunds nothing): audit M3
+            f"(SELECT coalesce(sum((e.detail -> 'eligibility' ->> 'fee_refund_cents')::bigint), 0) "
+            f"FROM {s}.payout_events e JOIN {s}.payouts p USING (po) WHERE p.ord = $1 "
+            f"AND p.status NOT IN ('denied', 'cancelled', 'failed') AND e.kind = 'requested') "
+            f"AS fee_refunded",
             ord_id,
         )
         assert row is not None
-        return Room(price_cents, int(row["refunded"]), int(row["proposed"]), int(row["charged"]))
+        return Room(
+            price_cents,
+            int(row["refunded"]),
+            int(row["proposed"]),
+            int(row["charged"]),
+            int(row["fee_refunded"]),
+        )
 
     async def blocks_purchase(self, cif: str) -> bool:
         """Whether the customer has a chargeback open or lost."""
