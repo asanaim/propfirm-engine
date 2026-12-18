@@ -6,6 +6,7 @@ step needs a second person; the books post each once, and the transaction
 log shows every movement with the cash view's totals."""
 
 import asyncio
+from datetime import UTC, datetime
 from typing import Any
 
 import asyncpg
@@ -366,6 +367,65 @@ def test_an_instant_order_refunded_before_signing_never_opens(
             assert await p.live.account("ACC00000001") is None
 
     asyncio.run(scenario())
+
+
+def test_a_paid_order_whose_account_failed_to_open_was_still_paid(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """Audit M4 (D-15.126): an order paid for whose account then failed to
+    open can be refunded, is in the books and matches the provider's
+    statement."""
+
+    async def scenario() -> None:
+        async with platform(database_url, valkey_url, pg_schema, start_engine=False) as p:
+            assert p.books is not None
+            await p.call("POST", "/me", "u1", ADULT)
+            order = (await p.call("POST", "/orders", "u1", LITE_10K)).json()
+            await p.call("POST", order["pay_url"], "u1")
+            ord_id, price = order["ord"], int(order["price_cents"])
+            await p.store.mark_failed(ord_id, "engine refused", p.clock(), None)
+            stored = await p.store.order(ord_id)
+            assert stored is not None and stored.status == "failed" and stored.paid_at
+
+            # the books post the payment
+            await p.books.sync(p.clock(), every_ms=0)
+            entries = (await p.call("GET", "/staff/books/entries", "admin-1", None, ADMIN)).json()
+            assert [e["kind"] for e in entries if e["kind"] == "order_paid"] == ["order_paid"]
+
+            # the provider's statement matches it
+            now = p.clock()
+            when = datetime.fromtimestamp(now / 1000, UTC).isoformat()
+            dollars = f"{price // 100}.{price % 100:02d}"
+            body = {
+                "provider": "sandbox",
+                "covers": "in",
+                "period_from": now - 86_400_000,
+                "period_to": now + 86_400_000,
+                "filename": "failed.csv",
+                "csv": "date,reference,direction,amount,currency,fee\n"
+                f"{when},sandbox-{ord_id},in,{dollars},USD,0\n",
+            }
+            run = await p.call("POST", "/staff/reconciliations", "admin-1", body, ADMIN)
+            assert run.status_code == 201, run.text
+            assert run.json()["counts"]["matched"] == 1
+
+            # and the trader can be given the money back
+            asked = await p.call(
+                "POST",
+                f"/staff/orders/{ord_id}/refunds",
+                "admin-1",
+                {"amount_cents": price, "reason": "account never opened"},
+                ADMIN,
+            )
+            assert asked.status_code == 201, asked.text
+            decided = await p.call(
+                "POST",
+                f"/staff/refunds/{asked.json()['rfd']}/decision",
+                "admin-2",
+                {"approve": True, "reason": "ok"},
+                ADMIN,
+            )
+            assert decided.json()["status"] == "approved", decided.text
 
 
 class FailsOnce:

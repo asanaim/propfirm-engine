@@ -4320,3 +4320,21 @@ M3; changes D-14.22 and the fee refund with a payout).
 - Why: the fee is the firm's revenue; paying it back twice is a straight
   loss and an abuse path (refund, then payout). FTMO refunds the fee once,
   with the payout.
+
+D-15.126, an order paid for whose account failed to open is a paid order
+(18 Dec 2026; audit finding M4; changes D-14.16, D-14.21 and D-14.22).
+- An order reaches failed only from paid: the customer paid, then the
+  engine did not open the account. Such an order could not be refunded
+  (refused as not paid), was never posted to the books and showed as not
+  settled on the provider's statement.
+- Now: an order with status failed and a payment time counts as paid for
+  refunds and chargebacks, for the books (the sale and the reserve sweep)
+  and for reconciliation (matched, and listed as missing when the
+  statement leaves it out). One SQL predicate, `history.paid_sql`, is used
+  by all three.
+- Unchanged: partner commission and the sales reports still count only
+  orders whose account opened or is still to open; staff refund a failed
+  order in full in the usual way (two people).
+- Why: the money was received; the books and the bank must agree, and the
+  customer must be able to get it back. FTMO refunds a purchase whose
+  account it cannot deliver.
