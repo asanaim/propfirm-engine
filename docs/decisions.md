@@ -4144,6 +4144,26 @@ is D-14.31 and D-15.115; owner, D-14.7).
   contact records. A CDN in front can add its own limits; this one holds
   without it.
 
+D-15.118, a scaling step moves the enforced loss limits (18 Dec 2026; hard
+audit H1; D-14.8, D8).
+- The daily loss limit, the maximum loss and the target are worked out
+  from the starting balance when an account's rule state is made, and now
+  again when a scaling step raises that balance. A Lite funded account
+  (3 % daily, 6 % static maximum) of $100,000 scaled to $120,000 now has
+  $3,600 of daily room and a floor of $112,800, as the portal, the trader
+  API and the loss warnings already showed, not $3,000 and $114,000.
+- The live view's limits and the next-reset floor read the same stored
+  amounts, so what is shown and what is enforced cannot differ again.
+- Why: before, a snapshot taken after a step rebuilt the limits from the
+  new size while the running engine kept the old ones. The first day
+  start after a restart then replayed differently and the engine stopped
+  (fail-stop on replay divergence). D-14.8 already said the step adds to
+  "the starting balance the loss limits use".
+- Journals: nothing is live, so no journal holds a scaling step. A journal
+  recorded before this change with a step in it would replay differently
+  from its start; the release gate (replay of the live journal before a
+  deploy) stops such a release instead of deploying it.
+
 D-15.121, a chargeback's commission clawback needs a second person (18 Dec
 2026; audit finding M18; owner, "Two people for clawback"; changes
 D-14.22).
