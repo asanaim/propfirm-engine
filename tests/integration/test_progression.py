@@ -62,17 +62,17 @@ class Market:
         for _ in range(steps):
             await self.price(self.mid + points // steps)
 
-    async def pass_stage(self, acc: str) -> None:
+    async def pass_stage(self, acc: str, user: str = "u1") -> None:
         """Buy 1 lot, raise EUR/USD 300 points in 20 steps, close: about
         +$280 on $10,000, above the 1 % target."""
         await eventually(lambda: self.p.live.account(acc))
         trade = {"symbol": "EUR/USD", "side": "buy", "type": "market", "volume": 100}
-        opened = (await self.p.call("POST", f"/accounts/{acc}/orders", body=trade)).json()
+        opened = (await self.p.call("POST", f"/accounts/{acc}/orders", user, trade)).json()
         assert opened["status"] == "done", opened
         (position,) = [e["position_id"] for e in opened["events"] if e["type"] == "PositionOpened"]
         await self.ramp(300)
         closed = (
-            await self.p.call("POST", f"/accounts/{acc}/positions/{position}/close", body={})
+            await self.p.call("POST", f"/accounts/{acc}/positions/{position}/close", user, {})
         ).json()
         kinds = [e["type"] for e in closed["events"]]
         assert "StagePassed" in kinds, [(e["type"], e.get("reason")) for e in closed["events"]]

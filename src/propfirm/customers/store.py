@@ -44,6 +44,7 @@ from propfirm.customers.notifications import (
     purchase_notice,
     wording,
 )
+from propfirm.customers.returned import order_returned
 from propfirm.customers.sources import OrderConsent, OrderSource, SourceLine, sorted_lines
 from propfirm.customers.terms import Terms, terms_from_json, terms_json, terms_of
 from propfirm.pgschema import GUARD_DELETES, Conn, check_schema
@@ -2688,6 +2689,11 @@ class CustomerStore:
             await self._append(
                 conn, order.ord, "provisioned", ts, {"acc": acc, "journal_seq": journal_seq}
             )
+
+    async def returned(self, ord_id: str) -> str | None:
+        """Whether the order is refunded in full or charged back, so no
+        account of it may open (customers.returned, D-15.120)."""
+        return await order_returned(self._pool, self._s, ord_id)
 
     async def mark_failed(
         self, ord_id: str, failure: str, ts: int, journal_seq: int | None

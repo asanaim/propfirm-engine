@@ -31,6 +31,7 @@ from propfirm.customers.onboarding_store import (
     OnboardingStore,
 )
 from propfirm.customers.providers import Screener
+from propfirm.customers.returned import DISPUTED, end_if_returned
 from propfirm.customers.store import CifRecord, CustomerStore
 from propfirm.customers.terms import Terms, under_terms
 from propfirm.journal.inputs import Input, OpenAccount
@@ -388,6 +389,14 @@ class Onboarding:
         record = await self._get(onb)
         if record.status != "signed" or record.acc is None:
             return record
+        if record.source != "order":  # an order's account: Checkout holds it
+            why = await self._store.returned(record.ord)
+            if why == DISPUTED:
+                return record  # a chargeback open: held until it is decided
+            if why is not None:  # refunded in full or charged back (D-15.120)
+                detail = {"reason": f"order_{why}", "journal_seq": None}
+                await self._store.append(onb, "failed", ts, detail, when=("signed",))
+                return await self._get(onb)
         if record.source != "order" and self._held is not None and await self._held():
             return record  # D-14.23: new funded accounts queue in red; retried each round
         if record.source == "order":
@@ -414,6 +423,9 @@ class Onboarding:
         if outcome.seq is not None:
             if opened(outcome.events, record.acc):
                 await self._store.mark_provisioned(onb, ts, outcome.seq)
+                await end_if_returned(
+                    self._store.returned, self._gateway, record.ord, record.acc, ts, self._wait_s
+                )
             else:
                 failed: dict[str, Any] = {
                     "reason": refusal_reason(outcome.events),

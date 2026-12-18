@@ -4181,31 +4181,27 @@ audit H2; D-14.8, outline M18).
   works the same way: a scaled balance is the new base; only profit above
   it is paid.
 
-D-15.121, a chargeback's commission clawback needs a second person (18 Dec
-2026; audit finding M18; owner, "Two people for clawback"; changes
-D-14.22).
-- D-14.22 took back the partner's commission at once when one admin
-  recorded a chargeback. One admin could then enter a made-up chargeback
-  and take a partner's commission with nobody else looking. Every other
-  clawback already needs a second person (audit pass 3, D03).
-- Now: recording the chargeback stays at once with one admin, with all its
-  restrictions (the fraud case that holds payouts, the account ended,
-  purchases refused). The commission clawback is proposed instead, by the
-  admin who recorded it, and goes to the clawback queue
-  (`/staff/referrals/clawbacks`). A different member of staff approves it
-  (the commission is taken back) or rejects it.
-- While a clawback of it is proposed and not decided, the commission is
-  held: the partner's statement shows it as held, and it cannot be spent
-  on a challenge or cashed out. This holds for clawbacks staff propose
-  too. Rejected, it is available again (if past its holdback).
-- A proposal already open (staff asked first) is kept as the one to decide;
-  the chargeback adds no second one.
-- A full refund still takes the commission back at once: the refund itself
-  was approved by two people.
-- A chargeback later won does not reject the proposal by itself; the
-  second person rejects it. Lifting a restriction is never automatic
-  (D-14.22).
-- Why: the four-eyes rule on money moves (D03) with no gap, at no cost to
-  the firm, since the commission is held while it waits. FTMO-consistent:
-  the restriction on the trader is at once, the money decision has two
-  people.
+D-15.120, a refund or chargeback reaches every account of the order (18 Dec
+2026; hard audit H3; D-14.22).
+- A full refund and a chargeback end every active account bought on the
+  order: the first, and a stage 2 or funded account opened on it after a
+  pass. Before, only the order's first account was looked at; once the
+  trader had passed it was no longer active, so the current account kept
+  trading and could be paid. The refund or chargeback record lists every
+  account ended.
+- No later account of the order opens while it is refunded in full or a
+  chargeback on it is open or lost:
+  - a pass's next stage: held while a chargeback is open, failed
+    (`order_refunded`, `order_charged_back`) once refunded in full or lost;
+  - a funded onboarding: the same;
+  - a first account or an Instant account not yet opened: held (the order
+    stays paid, so the books and reconciliation keep it); a chargeback won
+    releases it.
+  An account that opens while a refund or chargeback is being decided is
+  ended as soon as it opens.
+- Payouts: an ended account is not active, so the payout checks refuse
+  it and the engine refuses a debit already approved
+  (`account_not_active`).
+- Why: D-14.22 already says the order's account ends; FTMO ends the
+  account on a chargeback. Money given back must not leave an account of
+  the order able to earn a payout.
