@@ -4339,20 +4339,25 @@ D-15.126, an order paid for whose account failed to open is a paid order
   customer must be able to get it back. FTMO refunds a purchase whose
   account it cannot deliver.
 
-D-15.129, a journal with no anchors of its own is refused while the anchor
-store holds another journal's (18 Dec 2026; audit finding M8; changes
-D-15.100).
-- Anchors are found by the journal's fingerprint, the hash of the setup
-  stored in the same database they check. Whoever could replace the
-  journal could also change the setup by one byte: the new journal then
-  matched no anchor, and the start-up check (and `service.verify`) passed.
-  The write-once bucket of D-15.100 did not help.
-- Now: when the journal has no anchors, the check lists the journals the
-  store holds anchors for (the file, and the bucket under its prefix). If
-  any other journal is there, the start is refused. A new journal still
-  starts with an empty store.
-- Starting a new journal on purpose (a new setup, not a policy change,
-  which arrives as an input) takes a new anchor file and bucket prefix:
-  an operator step, outside the database.
-- The anchor format and the audit chain's anchors (a constant chain id)
-  are unchanged. Why: closes the gap at no cost and with no migration.
+D-15.135, the Office reuses only its own tab's sign-in (18 Dec 2026; audit
+finding M14; tightens D-14.19).
+- D-14.19 says the Office always asks for the password and second factor
+  (prompt=login) so that no other Keycloak session is reused. But on each
+  page load the Office asked Keycloak silently (prompt=none) for tokens,
+  and any live session of the realm answered: an Office tab closed without
+  signing out gave the next person at that computer the Office for up to
+  Keycloak's 30 minute idle time, and a staff member's portal session
+  could do the same.
+- Now: when a sign-in made here with prompt=login (or a step-up, max_age=0)
+  comes back, the Office records its Keycloak session id and sign-in time
+  (`sid`, `auth_time`) in the tab's session storage. A silent result, or a
+  user the sign-in library renewed by itself, is kept only when it is that
+  same session and sign-in; anything else is dropped and the Office asks
+  for the password. A new tab has no record and always asks. Signing out
+  forgets the record. A sign-in without a session id is never reused.
+- A separate staff realm (D-14.19's other option) would also close this;
+  it is a Keycloak deployment change and stays the owner's choice. This
+  fix needs no deployment change.
+- Why: the second factor rule holds for every Office page load at no cost;
+  a trader's or a colleague's open session never opens the Office.
+  (Entry restored 18 Dec 2026: the merge of main into #288 dropped it.)
