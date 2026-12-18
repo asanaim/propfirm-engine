@@ -396,6 +396,20 @@ class Checkpoint:
         _ts(self.ts)
 
 
+@dataclass(frozen=True, slots=True)
+class PurgeBoundary:
+    """Forget every value taken from a price and checkpoint the result as a
+    licence-free resume point, so the licensed prices before it can be
+    purged and the engine still starts (audit H4, D-15.122). Refused while
+    any account holds a position or a working order, which need a price.
+    Sent by `python -m propfirm.service.purge --boundary`."""
+
+    ts: int
+
+    def __post_init__(self) -> None:
+        _ts(self.ts)
+
+
 type Input = (
     PriceUpdate
     | OpenAccount
@@ -420,6 +434,7 @@ type Input = (
     | ScaleAccount
     | ExpireAccount
     | SetRiskLimits
+    | PurgeBoundary
 )
 
 INPUT_TYPES = (
@@ -446,6 +461,7 @@ INPUT_TYPES = (
     ScaleAccount,
     ExpireAccount,
     SetRiskLimits,
+    PurgeBoundary,
 )
 
 
@@ -471,6 +487,7 @@ class InputRejectReason(StrEnum):
     ACCOUNT_NOT_BREACHED = "account_not_breached"
     STILL_BREACHED = "still_breached"  # correct the balance first
     DUPLICATE_SCALING = "duplicate_scaling"
+    ORDERS_WORKING = "orders_working"  # a purge boundary needs no working order
 
 
 @dataclass(frozen=True, slots=True)
@@ -644,7 +661,7 @@ def apply(
             return list(sup.expire_account(item.account_id, item.ts))
         case SetRiskLimits():
             return list(sup.set_risk_limits(item.limits, item.ts))
-        case Checkpoint():
-            raise TypeError("Checkpoint is applied by the journal machine")
+        case Checkpoint() | PurgeBoundary():
+            raise TypeError(f"{type(item).__name__} is applied by the journal machine")
         case Malformed():
             return reject("", InputRejectReason.MALFORMED)
