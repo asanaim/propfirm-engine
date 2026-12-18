@@ -4300,6 +4300,27 @@ purge (18 Dec 2026; hard audit H4; CLAUDE.md data licensing; D-15.117).
   replay intact and never closes a trader's position on the firm's
   initiative.
 
+D-15.125, the challenge fee is given back once (18 Dec 2026; audit finding
+M3; changes D-14.22 and the fee refund with a payout).
+- A product that refunds the fee with its n-th payout (1-Step, the 3rd)
+  refunded the order's full price, whatever staff had refunded or a
+  chargeback had taken back. A staff refund, in turn, did not count a fee
+  already refunded with a payout. With D-15.120 (a full refund ends every
+  account of the order) closing one path, a part refund followed by the
+  payout, or the payout followed by a refund, still gave the fee back
+  twice.
+- Now: the fee refund with a payout is the price less approved refunds and
+  chargebacks open or lost, never below 0.
+- A staff refund counts every fee refund of the order's payouts from the
+  payout's request on (one denied, cancelled or failed refunds nothing),
+  so it can give back only what is left.
+- A refund approved while a payout waits changes the payout's amount; the
+  check before the debit then fails it, as for any change, and the trader
+  asks again.
+- Why: the fee is the firm's revenue; paying it back twice is a straight
+  loss and an abuse path (refund, then payout). FTMO refunds the fee once,
+  with the payout.
+
 D-15.140, journal checks from the audit's low findings L9, L12 and L26
 (18 Dec 2026).
 - L9: a stream entry with an id at or before the journal head was taken

@@ -144,7 +144,9 @@ class Payouts:
             # B is the engine's starting balance: the first size plus every
             # scaling step applied (D-14.8; audit H2, D-15.119)
             baseline_cents=int(live["initial_balance_cents"]),
-            fee_paid_cents=order.price_cents,
+            # the fee refund gives back only what was not given back
+            # already: a refund or a chargeback (audit M3, D-15.125)
+            fee_paid_cents=max(0, order.price_cents - await self._store.returned(record.ord)),
             payouts_paid=await self._store.made(record.ord),
             last_payout_at=await self._store.last_debited(acc),
             status=live["status"],
