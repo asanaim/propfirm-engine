@@ -23,10 +23,20 @@ import asyncpg
 import pytest
 import valkey.asyncio as avalkey
 
-from propfirm.journal.machine import JournalIntegrityError, PricesUnavailableError, StoredRecord
-from propfirm.journal.postgres import JournalLockedError, PostgresJournal
+from propfirm.journal.machine import (
+    JournalIntegrityError,
+    PricesUnavailableError,
+    StoredRecord,
+    source_key,
+)
+from propfirm.journal.postgres import (
+    SCHEMA_VERSION,
+    JournalLockedError,
+    JournalSchemaError,
+    PostgresJournal,
+)
 from propfirm.journal.runner import rebuild, verify_chain
-from propfirm.journal.stream import InputStreamReader
+from propfirm.journal.stream import InputStreamReader, InputStreamWriter
 from tests.journal_rig import (
     CONSUMER,
     Crash,
@@ -34,6 +44,7 @@ from tests.journal_rig import (
     FaultySource,
     FaultyStore,
     MemoryStream,
+    Raw,
     observe,
     publish_valkey,
     run_memory,
@@ -455,3 +466,61 @@ def test_the_restore_check_command(
     assert '"FAILED"' in capsys.readouterr().out
     monkeypatch.delenv("DATABASE_URL")
     assert verify.main() == 2
+
+
+def test_the_stream_id_moves_past_the_journal_head_on_start(
+    valkey_url: str, database_url: str, pg_schema: str
+) -> None:
+    """Audit L9 (D-15.140): a stream that lost its state gets its last id
+    moved up to the journal head, so new entries come after it; the store
+    finds journaled entry ids."""
+
+    async def scenario() -> None:
+        client = avalkey.Valkey.from_url(valkey_url)
+        stream = f"test:inputs:{uuid.uuid4().hex}"
+        try:
+            reader = InputStreamReader(client, stream, GROUP, CONSUMER)
+            await reader.ensure_group()
+            head = "99999999999999-7"  # a head far ahead of Valkey's clock
+            await reader.start_after(head)
+            await reader.start_after("1-0")  # never moves it back
+            first = ITEMS[0]
+            assert not isinstance(first, Raw)
+            entry = await InputStreamWriter(client, stream).publish(first)
+            assert source_key(entry) > source_key(head)
+            store = await PostgresJournal.connect(database_url, pg_schema)
+            try:
+                runner = await start(store, InputStreamReader(client, stream, GROUP, CONSUMER))
+                await runner.drain(10)
+                assert await store.has_source(entry) and not await store.has_source("1-0")
+            finally:
+                await store.close()
+        finally:
+            await client.delete(stream)
+            await client.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_an_engine_refuses_a_journal_schema_newer_than_it_knows(
+    database_url: str, pg_schema: str
+) -> None:
+    """Audit L26 (D-15.140): the schema keeps the version it was brought to;
+    an older engine does not write to a schema a newer one changed."""
+
+    async def scenario() -> None:
+        store = await PostgresJournal.connect(database_url, pg_schema)
+        await store.close()
+        conn = await asyncpg.connect(database_url)
+        try:
+            stored = await conn.fetchval(f"SELECT version FROM {pg_schema}.schema_version")
+            assert stored == SCHEMA_VERSION
+            await conn.execute(
+                f"UPDATE {pg_schema}.schema_version SET version = $1", SCHEMA_VERSION + 1
+            )
+        finally:
+            await conn.close()
+        with pytest.raises(JournalSchemaError, match="schema version"):
+            await PostgresJournal.connect(database_url, pg_schema)
+
+    asyncio.run(scenario())

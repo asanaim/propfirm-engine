@@ -83,6 +83,10 @@ class JournalStore(Protocol):
 
     async def record(self, seq: int) -> Record | None: ...
 
+    async def has_source(self, source_id: str) -> bool:
+        """Whether a record was journaled from this stream entry id."""
+        ...
+
     async def entries_until(self, seq: int) -> list[Entry]:
         """Every ledger entry of records 1..seq, in journal order."""
         ...
@@ -234,7 +238,17 @@ class Runner:
             applied: list[tuple[str, str]] = []
             for m in messages:
                 if self._machine.is_journaled(m.entry_id):
-                    continue
+                    if not await self._store.has_source(m.entry_id):
+                        # an entry at or before the head that was never
+                        # journaled: the stream lost its state (a Valkey
+                        # restart with its clock behind). Acking it would
+                        # drop an input silently (audit L9, D-15.140).
+                        raise JournalIntegrityError(
+                            f"stream entry {m.entry_id} is at or before the journal head "
+                            f"{self._machine.source_id} but was never journaled: the input "
+                            "stream lost its state"
+                        )
+                    continue  # journaled before a restart, not yet acked
                 batch.append(self._machine.apply(m.entry_id, m.item))
                 applied.append((m.entry_id, type(m.item).__name__))
                 snapshot = self._machine.take_snapshot()

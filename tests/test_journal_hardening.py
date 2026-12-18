@@ -37,12 +37,14 @@ from propfirm.rules.news import EventScope, RestrictedEvent
 from propfirm.trading.events import NewsCancelled, NewsScheduled, OrderRejected, PositionOpened
 from propfirm.trading.orders import OrderRequest, OrderType, Side
 from tests.journal_rig import (
+    CONSUMER,
     LITE_V2,
     T0,
     TEST_KEY,
     MemoryJournal,
     MemoryStream,
     engine_setup,
+    fields_of,
     observe,
     rechain,
     run_memory,
@@ -460,3 +462,42 @@ def test_anchor_values_are_validated() -> None:
         Anchor(FP, 0, "b" * 64)
     with pytest.raises(ValueError):
         PriceRef("X", 1, 0, "0" * 64)  # key ids start at 1
+
+
+def test_an_entry_at_or_before_the_head_that_was_never_journaled_stops_the_runner() -> None:
+    """Audit L9 (D-15.140): after a Valkey loss with its clock behind, a new
+    entry got an id at or before the journal head and was acked and dropped
+    in silence. Now the runner stops, and the entry stays pending; a restart
+    stops again rather than dropping it."""
+
+    async def scenario() -> None:
+        store, stream = MemoryJournal(), MemoryStream()
+        stream.publish(ITEMS[:3])
+        runner = await start(store, stream.reader())
+        await runner.drain()
+        head = len(store.rows)
+        stream.entries.append(("2-5", fields_of(ITEMS[3])))  # a lost-state id
+        with pytest.raises(JournalIntegrityError, match="never journaled"):
+            await runner.poll(10)
+        assert len(store.rows) == head and "2-5" in stream.pending[CONSUMER]  # not acked
+        again = await start(store, stream.reader())  # redelivered as pending
+        with pytest.raises(JournalIntegrityError, match="never journaled"):
+            await again.poll(10)
+
+    asyncio.run(scenario())
+
+
+def test_a_journaled_entry_redelivered_after_a_restart_is_still_acked() -> None:
+    async def scenario() -> None:
+        store, stream = MemoryJournal(), MemoryStream()
+        stream.publish(ITEMS[:3])
+        reader = stream.reader()
+        runner = await start(store, reader)
+        messages = await reader.read(3)  # read, journaled, then a crash before the ack
+        stream.pending[CONSUMER] = {m.entry_id: None for m in messages}
+        for m in messages:
+            await store.append([runner.machine.apply(m.entry_id, m.item)])
+        again = await start(store, stream.reader())
+        assert await again.poll(10) == 3 and not stream.pending[CONSUMER]
+
+    asyncio.run(scenario())

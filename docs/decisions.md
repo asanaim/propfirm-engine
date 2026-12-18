@@ -4234,3 +4234,30 @@ D-14.22).
   the firm, since the commission is held while it waits. FTMO-consistent:
   the restriction on the trader is at once, the money decision has two
   people.
+
+D-15.140, journal checks from the audit's low findings L9, L12 and L26
+(18 Dec 2026).
+- L9: a stream entry with an id at or before the journal head was taken
+  as already journaled, acked and dropped. After Valkey lost its stream
+  and came back with its clock behind, a new input could be dropped in
+  silence, and the gateway could find an older record by the same id.
+  Now an entry at or before the head is acked only when the journal holds
+  a record from it (a redelivery after a restart); any other stops the
+  engine, with the entry left pending. On every start the engine moves the
+  stream's last id up to the journal head, so new entries come after it.
+  An entry reusing the exact id of a journaled one before the engine
+  restarts is still read as journaled: Valkey ids carry no content.
+- L12: nothing re-read the journal while the engine ran. Now the engine
+  re-reads its hash chain and anchors every `PROPFIRM_VERIFY_HOURS` (24;
+  0 turns it off) on a read-only connection beside the writer, logs a
+  failure and sets the gauge `propfirm_engine_chain_ok` (1 passed, 0
+  failed) and `propfirm_engine_chain_checked_timestamp_seconds`. Trading
+  goes on. An alert rule on the gauge belongs in the monitoring files,
+  which this change does not touch (deployment, the owner's).
+- L26: the journal store's note promised versioned migrations with the
+  first change, but columns were added with `ADD COLUMN IF NOT EXISTS`.
+  The note now says how the schema changes (idempotent additions), and a
+  `schema_version` row holds the version it was brought to
+  (`SCHEMA_VERSION` = 1). An engine older than the stored version refuses
+  to start. Why: no migration tool for a schema that only grows, and an
+  old engine can no longer write to a newer schema.

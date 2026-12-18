@@ -95,6 +95,9 @@ class ServiceConfig:
     batch: int = 200  # inputs per transaction, at most
     block_ms: int = 1_000  # how long one stream read waits for input
     publish_ms: int = 250  # live state is published at most this often
+    # the engine re-reads its journal's hash chain this often while it runs
+    # (and checks it against its anchors); 0: never (audit L12, D-15.140)
+    verify_hours: int = 24
 
     def __post_init__(self) -> None:
         for name in ("database_url", "valkey_url"):
@@ -143,6 +146,12 @@ class ServiceConfig:
         for subject, name in self.staff_owners:
             if not _OWNER_ID.fullmatch(subject) or not 1 <= len(name.strip()) <= 200:
                 raise ConfigError("STAFF_OWNERS: each entry is <keycloak id>=<name>")
+        if (
+            not isinstance(self.verify_hours, int)
+            or isinstance(self.verify_hours, bool)
+            or self.verify_hours < 0
+        ):
+            raise ConfigError("PROPFIRM_VERIFY_HOURS must be a whole number of hours (0: never)")
         if not self.collector_agent.strip() or len(self.collector_agent) > 200:
             raise ConfigError("PROPFIRM_COLLECTOR_AGENT must be 1 to 200 characters")
         for name in (
@@ -248,6 +257,7 @@ class ServiceConfig:
             batch=number("PROPFIRM_BATCH", 200),
             block_ms=number("PROPFIRM_BLOCK_MS", 1_000),
             publish_ms=number("PROPFIRM_PUBLISH_MS", 250),
+            verify_hours=number("PROPFIRM_VERIFY_HOURS", 24),
         )
 
 

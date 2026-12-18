@@ -25,8 +25,12 @@ and holds it for the life of the connection. A second writer fails at once.
 One batch is one transaction: records, ledger rows, prices and snapshots
 commit together or not at all.
 
-Limit [DEFAULT]: the schema is created idempotently on connect; versioned
-migrations come with the first change to it.
+Schema changes: the schema is created on connect by idempotent statements,
+and a change to it is an added column, index or table written the same way
+(`ADD COLUMN IF NOT EXISTS`), so an older journal is brought up to date by
+the next start. `schema_version` holds the version the schema was last
+brought to; an engine whose own `SCHEMA_VERSION` is older refuses to start,
+since it does not know what a newer one changed (audit L26, D-15.140).
 """
 
 import re
@@ -44,6 +48,8 @@ from propfirm.pgschema import check_schema
 _SCHEMA = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 _LOCK_CLASS = 0x70726F70  # "prop": first key of the two-key advisory lock
 _PAGE = 1_000
+# 1: the schema as of 18 Dec 2026 (prices with bid and ask, prices_symbol_seq)
+SCHEMA_VERSION = 1
 
 _DDL = """
 CREATE SCHEMA IF NOT EXISTS {s};
@@ -109,6 +115,11 @@ CREATE TABLE IF NOT EXISTS {s}.snapshots (
     state text NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS {s}.schema_version (
+    id smallint PRIMARY KEY CHECK (id = 1),
+    version integer NOT NULL CHECK (version >= 1)
+);
+
 CREATE OR REPLACE FUNCTION {s}.reject_change() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -131,6 +142,20 @@ CREATE OR REPLACE TRIGGER {t}_no_truncate BEFORE TRUNCATE ON {s}.{t}
 
 class JournalLockedError(RuntimeError):
     """Another writer holds this journal."""
+
+
+class JournalSchemaError(RuntimeError):
+    """The journal's schema is newer than this engine knows."""
+
+
+async def _stored_version(conn: asyncpg.Connection, s: str) -> int | None:
+    """The schema version last stored, or None (a new journal, or one from
+    before versions were kept)."""
+    exists = await conn.fetchval("SELECT to_regclass($1) IS NOT NULL", f"{s}.schema_version")
+    if not exists:
+        return None
+    found = await conn.fetchval(f"SELECT version FROM {s}.schema_version WHERE id = 1")
+    return None if found is None else int(found)
 
 
 def _ddl(schema: str) -> str:
@@ -158,10 +183,32 @@ class PostgresJournal:
             )
             if not locked:
                 raise JournalLockedError(f"journal {schema} has another writer")
+            stored = await _stored_version(conn, schema)
+            if stored is not None and stored > SCHEMA_VERSION:
+                raise JournalSchemaError(
+                    f"journal {schema} has schema version {stored}; this engine knows "
+                    f"up to {SCHEMA_VERSION}"
+                )
             await conn.execute(_ddl(schema))
+            s = schema
+            await conn.execute(
+                f"INSERT INTO {s}.schema_version (id, version) VALUES (1, $1) "
+                "ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version",
+                SCHEMA_VERSION,
+            )
         except BaseException:
             await conn.close()
             raise
+        return cls(conn, schema)
+
+    @classmethod
+    async def reader(cls, dsn: str, schema: str) -> Self:
+        """A read-only view of the journal beside its running writer: no
+        writer lock, no schema change, every transaction read only (the
+        periodic chain check, audit L12)."""
+        if not _SCHEMA.fullmatch(schema):
+            raise ValueError(f"schema must match {_SCHEMA.pattern}, got {schema!r}")
+        conn = await asyncpg.connect(dsn, server_settings={"default_transaction_read_only": "on"})
         return cls(conn, schema)
 
     async def close(self) -> None:
@@ -205,6 +252,12 @@ class PostgresJournal:
         if row is None:
             return None
         return _record(row, (await self._entries(seq, seq)).get(seq, []))
+
+    async def has_source(self, source_id: str) -> bool:
+        found = await self._conn.fetchval(
+            f"SELECT EXISTS (SELECT 1 FROM {self._s}.journal WHERE source_id = $1)", source_id
+        )
+        return bool(found)
 
     async def entries_until(self, seq: int) -> list[Entry]:
         grouped = await self._entries(1, seq)
