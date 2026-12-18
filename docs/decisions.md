@@ -4234,3 +4234,20 @@ D-14.22).
   the firm, since the commission is held while it waits. FTMO-consistent:
   the restriction on the trader is at once, the money decision has two
   people.
+
+D-15.131, an unreadable anchor store is reported, not a lasting break
+(18 Dec 2026; audit finding M10; changes D-15.100 as built).
+- One read error from the audit anchor store (a bucket timeout) was
+  stored as a chain break, and nothing cleared it: until a restart the
+  auditor checked no new record, anchored nothing, shipped nothing new to
+  the SIEM and reported the chain broken every pass. D-15.100 says an
+  anchor outage never stops the trail.
+- Now: an unreadable store is reported for that pass only, in a new
+  `anchor_error` field of the auditor's status (shown in the Office's
+  audit page as a warning). The chain-checked records are still trusted
+  and shipped; nothing is anchored in a pass whose anchors were not read;
+  the next pass that reads the store checks the latest anchor again.
+- Unchanged: a corrupt store (content no anchor writer writes), a record
+  that differs from its anchor and a rollback are still breaks.
+- Why: keeps the trail and the SIEM going through an outage at no cost,
+  without trusting an unchecked log for new anchors.

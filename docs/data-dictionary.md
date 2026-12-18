@@ -3251,6 +3251,7 @@ Triggers: `audit_log_append_only`, `audit_log_continues`, `audit_log_no_truncate
 | `anchored_seq` | bigint | no |  |
 | `broken_seq` | bigint | yes |  |
 | `broken_reason` | text | yes |  |
+| `anchor_error` | text | yes |  |
 
 Constraints:
 

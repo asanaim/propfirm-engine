@@ -326,6 +326,35 @@ def test_auditor_catches_tampering_while_running(tmp_path: Path) -> None:
     assert asyncio.run(b.run_once()).broken_seq == 3
 
 
+def test_an_anchor_outage_is_not_a_lasting_break(tmp_path: Path) -> None:
+    """One unreadable pass of the anchor store stopped verification,
+    anchoring and shipping until a restart (audit M10, D-15.131)."""
+    store = FakeStore(chain(3))
+    path = tmp_path / "anchors.jsonl"
+    anchors = FileAnchorStore(path)
+    sink = ListSink()
+    now = [T0]
+    a = auditor(store, anchors, [sink], now)
+    asyncio.run(a.run_once())  # verified, anchored and shipped to 3
+    moved = tmp_path / "moved.jsonl"
+    path.rename(moved)
+    path.mkdir()  # the store cannot be read: an outage
+    store.rows = chain(5)
+    now[0] += 300_000
+    status = asyncio.run(a.run_once())
+    assert status.broken_seq is None and status.anchor_error is not None
+    assert status.verified_seq == 5 and status.anchored_seq == 3  # nothing anchored unchecked
+    path.rmdir()
+    moved.rename(path)  # readable again
+    store.rows = chain(7)
+    now[0] += 300_000
+    status = asyncio.run(a.run_once())
+    assert (status.broken_seq, status.anchor_error) == (None, None)
+    assert (status.verified_seq, status.anchored_seq) == (7, 7)
+    assert [r.seq for r in sink.got] == [1, 2, 3, 4, 5, 6, 7]
+    assert all(r.event.action != "audit.chain_broken" for r in sink.got)
+
+
 def test_stdout_sink(capsys: pytest.CaptureFixture[str]) -> None:
     asyncio.run(StdoutSink().send(chain(1)))
     assert json.loads(capsys.readouterr().out)["event"]["sequence"] == 1

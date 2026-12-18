@@ -13,7 +13,10 @@ Each pass:
    fails is retried next pass, the others go on.
 
 A break is reported to every sink as an `audit.chain_broken` alert on
-every pass, and stored in `audit_status` for the back office.
+every pass, and stored in `audit_status` for the back office. An anchor
+store that cannot be read is not a break: it is reported for that pass
+only (`anchor_error`), and the next pass that reads it checks the anchors
+again (audit M10, D-15.131).
 """
 
 import logging
@@ -37,6 +40,7 @@ class _Progress:
     anchored_seq: int = 0
     anchored_at: int | None = None
     broken: Break | None = None
+    anchor_error: str | None = None  # this pass's; cleared on every pass
 
 
 class Auditor:
@@ -61,6 +65,7 @@ class Auditor:
 
     async def _check(self) -> None:
         p = self._p
+        p.anchor_error = None
         if p.broken is None and p.seq > 0:  # still there, unchanged, since the last pass
             seen = await self._store.record(p.seq)
             if seen is None:
@@ -89,9 +94,9 @@ class Auditor:
     async def _check_anchor(self, seq: int) -> tuple[Break | None, bool]:
         """The anchor check of the log up to `seq`: (break, whether the
         records up to `seq` may be trusted). An anchor store that cannot be
-        read is a break but leaves the chain-checked records trusted (an
-        outage never stops the trail); a corrupt one, a mismatch or a
-        rollback does not."""
+        read is no break: the chain-checked records stay trusted (an outage
+        never stops the trail) and the error is reported for this pass; a
+        corrupt store, a mismatch or a rollback is a break."""
         assert self._anchors is not None
         try:
             anchored = await self._anchors.anchors(CHAIN_ID)
@@ -100,7 +105,10 @@ class Auditor:
             # trusted (audit pass 3, D02)
             return Break(0, f"the anchor store is corrupt: {exc}"), False
         except AnchorError as exc:
-            return Break(0, f"the anchor store is unreadable: {exc}"), True
+            # an outage (a timeout, permissions): not sticky (audit M10)
+            self._p.anchor_error = f"the anchor store is unreadable: {exc}"
+            log.error("audit anchors not checked this pass: %s", exc)
+            return None, True
         found = await self._anchor_break(seq, anchored)
         return found, found is None
 
@@ -119,6 +127,8 @@ class Auditor:
     async def _anchor(self, now: int) -> None:
         p = self._p
         if self._anchors is None or p.broken is not None or p.seq <= p.anchored_seq:
+            return
+        if p.anchor_error is not None:  # anchors unchecked this pass: add none
             return
         if p.anchored_at is not None and now - p.anchored_at < self._anchor_ms:
             return
@@ -166,6 +176,7 @@ class Auditor:
             p.anchored_seq,
             None if p.broken is None else p.broken.seq,
             None if p.broken is None else p.broken.reason,
+            p.anchor_error,
         )
         await self._store.set_status(status)
         return status
