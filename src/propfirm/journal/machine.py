@@ -31,6 +31,12 @@ chain; the state itself is stored as a snapshot beside the record. Start-up
 can resume from the latest snapshot (`Machine.resume`) and replay only the
 records after it. Snapshots hold quotes, which come from licensed prices, so
 they are purged with the prices.
+
+A PurgeBoundary input (D-15.122) drops every value taken from a price
+(quotes, spread history, held updates, sequence numbers) and checkpoints
+the result. Its snapshot holds nothing licensed and outlives the purge, so
+after a purge start-up resumes from the latest boundary and replays only
+the records after it, which hold no price.
 """
 
 import hashlib
@@ -61,6 +67,7 @@ from propfirm.journal.inputs import (
     Outage,
     PlaceOrder,
     PlaceTrailingEntry,
+    PurgeBoundary,
     ReinstateAccount,
     RuleSetAdded,
     ScaleAccount,
@@ -144,7 +151,7 @@ from propfirm.trading.risk import RiskCut, RiskLimits
 from propfirm.trading.swaps import SwapTerms
 
 # inputs after which any account's live view may differ (D-15.95)
-EVERY_ACCOUNT = (UpdateTrading, AddRuleSet, ScheduleNews, CancelNews, Outage)
+EVERY_ACCOUNT = (UpdateTrading, AddRuleSet, ScheduleNews, CancelNews, Outage, PurgeBoundary)
 
 CHAIN_VERSION = "propfirm-journal-v2"  # v2: keyed price digests, checkpoints
 PRICE_KEY_BYTES = 32
@@ -311,6 +318,8 @@ CODEC = Codec(
         RiskLimits,
         RiskCut,
         RiskLimitsSet,
+        # purge boundary (18 Dec 2026, audit H4, D-15.122)
+        PurgeBoundary,
     )
 )
 
@@ -352,10 +361,14 @@ class StoredRecord:
 
 @dataclass(frozen=True, slots=True)
 class Snapshot:
-    """Canonical MachineState text after record `seq` (a Checkpoint)."""
+    """Canonical MachineState text after record `seq` (a Checkpoint, or a
+    PurgeBoundary: `boundary`). A boundary's state holds nothing taken from
+    a price, so it is kept when the licensed prices are purged and start-up
+    can resume from it (D-15.122)."""
 
     seq: int
     state: str
+    boundary: bool = False
 
 
 def record_hash(record: Record) -> str:
@@ -431,6 +444,8 @@ def checkpoint_digest(record: Record) -> str:
         raise JournalIntegrityError(f"record {record.seq}: {exc}") from exc
     match events:
         case (StateCheckpointed(state_digest=found),) if record.kind == "Checkpoint":
+            return found
+        case (*_, StateCheckpointed(state_digest=found)) if record.kind == "PurgeBoundary":
             return found
     raise JournalIntegrityError(f"record {record.seq} is not a checkpoint")
 
@@ -584,11 +599,15 @@ class Machine:
         if price is not None:
             self._touched |= self._supervisor.engine.accounts_priced_by(price.symbol)
         snapshot_text: str | None = None
+        boundary = False
         if isinstance(item, Checkpoint):
             snapshot_text = CODEC.encode(self.state())
             events: list[object] = [
                 StateCheckpointed(self._supervisor.engine.now, digest(snapshot_text))
             ]
+        elif isinstance(item, PurgeBoundary):
+            events, snapshot_text = self._purge_boundary()
+            boundary = snapshot_text is not None
         else:
             events = list(apply(self._supervisor, self._rule_sets, item))
         record = Record(
@@ -606,8 +625,28 @@ class Machine:
         self._seq, self._head, self._source_id = sealed.seq, sealed.hash, source_id
         self._note_touched(item, price, events)
         if snapshot_text is not None:
-            self._snapshot = Snapshot(sealed.seq, snapshot_text)
+            self._snapshot = Snapshot(sealed.seq, snapshot_text, boundary)
         return StoredRecord(sealed, price)
+
+    def _purge_boundary(self) -> tuple[list[object], str | None]:
+        """The events of a PurgeBoundary and, when accepted, its snapshot:
+        refused while a position is open or an order works (their values
+        and triggers need a price); otherwise every price-derived value is
+        dropped, the symbols freeze until their next price, and the state is
+        checkpointed (D-15.122)."""
+        engine = self._supervisor.engine
+        state = engine.state()
+        if state.positions or state.orders:
+            reason = (
+                InputRejectReason.POSITIONS_OPEN
+                if state.positions
+                else InputRejectReason.ORDERS_WORKING
+            )
+            return [InputRejected(engine.now, "PurgeBoundary", "", reason)], None
+        events: list[object] = list(engine.forget_prices())
+        text = CODEC.encode(self.state())
+        events.append(StateCheckpointed(engine.now, digest(text)))
+        return events, text
 
     def _note_touched(
         self, item: Input, price: PriceUpdate | None, events: Sequence[object]
