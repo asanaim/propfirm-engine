@@ -30,7 +30,7 @@ readers mean as 75.50, is refused rather than read as $7,550 (audit L19). */
 export function dollarsToCents(text: string): number | null {
   const found = /^\$?\s*(\d{1,3}(?:,\d{3}){1,2}|\d{1,9})(?:\.(\d{1,2}))?$/.exec(text.trim());
   if (found === null) return null;
-  const whole = Number(found[1].replace(/,/g, ""));
+  const whole = Number((found[1] ?? "").replace(/,/g, ""));
   const part = found[2] === undefined ? 0 : Number(found[2].padEnd(2, "0"));
   return whole * 100 + part;
 }
