@@ -4234,3 +4234,22 @@ D-14.22).
   the firm, since the commission is held while it waits. FTMO-consistent:
   the restriction on the trader is at once, the money decision has two
   people.
+
+D-15.137, sign-in keys and staff roles (18 Dec 2026; audit findings L14,
+L21, L22).
+- L14: the API kept the realm's signing keys until it restarted, so a key
+  removed from Keycloak (a leaked key withdrawn) kept working. Now the key
+  cache is fetched again once it is 5 minutes old; a key no longer
+  published is refused from then on. If that fetch fails, the cached keys
+  stand, so an outage of the sign-in server signs nobody out.
+- L21: one 30 second throttle covered every unknown key id, so tokens with
+  made-up key ids could hold back a newly rotated real key for up to 30 s.
+  Now each unknown key id has its own 30 s backoff, and fetches as a whole
+  are at most one a second, which still bounds the load on Keycloak.
+- L22: `STAFF_LEGACY_ROLES` (Keycloak `staff` and `admin` roles count as
+  staff access when a login has no directory record) defaulted to on;
+  only compose.prod.yaml turned it off. Now it is off unless set, and on
+  by default only with `PROPFIRM_SANDBOX=1`, so the development logins
+  still open the Office before the demo seed. Production already set it
+  off; nothing changes there.
+- Why: closes the gaps at no running cost and with no deployment change.
