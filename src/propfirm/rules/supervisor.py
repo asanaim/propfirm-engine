@@ -640,7 +640,11 @@ class RuleSupervisor:
         events: list[Event] = []
         boundary = self._clock.next_boundary(self._day)
         while boundary <= now:
-            events += self._engine.advance(boundary)
+            # closes before a market break belong to the day that closes
+            # (audit M6, D-15.128)
+            moved = self._engine.advance(boundary)
+            self._record(moved)
+            events += moved
             # swaps first: they belong to the day that closes, and the new
             # day's base and floors are set from the balance after them
             swaps = self._engine.rollover(boundary, self._clock.weekday(boundary))
@@ -724,7 +728,9 @@ class RuleSupervisor:
                 state.rules.rsv_id,
             )
         ]
-        events += self._engine.close_all(state.account_id, now, CloseReason.BREACH)
+        closed = self._engine.close_all(state.account_id, now, CloseReason.BREACH)
+        self._record(closed)  # the close-out is the day's result too (audit M6)
+        events += closed
         events += self._engine.lock_account(state.account_id, now)
         state.status = AccountStatus.BREACHED
         return events
@@ -775,7 +781,9 @@ class RuleSupervisor:
                 state.rules.rsv_id,
             )
         ]
-        events += self._engine.close_all(state.account_id, now, CloseReason.BREACH)
+        closed = self._engine.close_all(state.account_id, now, CloseReason.BREACH)
+        self._record(closed)  # the close-out is the day's result too (audit M6)
+        events += closed
         events += self._engine.lock_account(state.account_id, now)
         state.status = AccountStatus.BREACHED
         return events
