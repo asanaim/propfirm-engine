@@ -226,6 +226,19 @@ class PayoutStore:
         )
         return count
 
+    async def returned(self, ord_id: str) -> int:
+        """What of the order's price was given back other than with a payout:
+        refunds approved, chargebacks open or lost (audit M3, D-15.125)."""
+        s = self._s
+        found: int = await self._pool.fetchval(
+            f"SELECT (SELECT coalesce(sum(amount_cents), 0) FROM {s}.refunds "
+            f"WHERE ord = $1 AND status = 'approved') + "
+            f"(SELECT coalesce(sum(amount_cents), 0) FROM {s}.chargebacks "
+            f"WHERE ord = $1 AND status IN ('open', 'lost'))",
+            ord_id,
+        )
+        return int(found)
+
     async def violations_taken(self, acc: str) -> int:
         """Profit removed for violations that payouts of the account already
         took out (each payout takes the V of its request's eligibility)."""
