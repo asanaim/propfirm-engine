@@ -10,8 +10,11 @@ running engine stops the check before it starts). Two checks, in order:
    replaying (works after a licensed-price purge);
 2. a full replay from the setup, every record: the engine's decisions are
    computed again and must equal the recorded ones; any difference stops
-   with an error. Not possible after a purge of licensed prices, which is
-   reported as such, not as a failure.
+   with an error. After a purge of licensed prices the records before the
+   last purge boundary can no longer be replayed: the replay then runs from
+   that boundary, every record after it (D-15.122), and says so. With no
+   boundary it is not possible, which is reported as such, not as a
+   failure.
 
 Prints one JSON line (records, head hash, replay result); exits 1 on any
 discrepancy. Environment: DATABASE_URL; PROPFIRM_SCHEMA (default `engine`).
@@ -32,6 +35,7 @@ from propfirm.journal.postgres import PostgresJournal
 from propfirm.journal.runner import check_anchors, rebuild, verify_chain
 
 PURGED = "not possible: licensed prices purged"
+FROM_BOUNDARY = "identical from purge boundary"
 
 
 async def verify(database_url: str, schema: str, anchor_path: Path | None = None) -> dict[str, Any]:
@@ -58,7 +62,12 @@ async def verify(database_url: str, schema: str, anchor_path: Path | None = None
             await rebuild(store, full=True)
             replay = "identical"
         except PricesUnavailableError:
-            replay = PURGED
+            boundary = await store.latest_boundary()
+            if boundary is None:
+                replay = PURGED
+            else:
+                await rebuild(store, from_boundary=True)
+                replay = f"{FROM_BOUNDARY} {boundary.seq}"
         return {
             "records": records,
             "head": head,
