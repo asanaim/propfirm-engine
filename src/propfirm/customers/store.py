@@ -1923,6 +1923,18 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
             CHECK (reason IN ('identity', 'wallet', 'trades', 'device'));
         """,
     ),
+    (
+        61,
+        """
+        -- audit M2, D-15.124: a refund's or chargeback's effects (accounts
+        -- ended, commission, alert, email) are recorded as pending with it,
+        -- in the same transaction, and finished, idempotently, after it
+        ALTER TABLE {s}.refunds ADD COLUMN effects_pending boolean NOT NULL DEFAULT false;
+        ALTER TABLE {s}.chargebacks ADD COLUMN effects_pending boolean NOT NULL DEFAULT false;
+        CREATE INDEX refunds_effects_pending ON {s}.refunds (rfd) WHERE effects_pending;
+        CREATE INDEX chargebacks_effects_pending ON {s}.chargebacks (cbk) WHERE effects_pending;
+        """,
+    ),
 )
 
 

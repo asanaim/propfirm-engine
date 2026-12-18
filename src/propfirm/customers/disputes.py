@@ -26,12 +26,22 @@ A different member of staff records the outcome: won (the money came
 back; purchases allowed again) or lost. The case is decided on its own
 four-eyes path; lifting a case is never automatic.
 
+The effects (ending the accounts, the commission clawback or its proposal,
+the fraud alert, then the trader's email) run after the record is
+committed, so they can fail on their own: an engine timeout, a database
+error. The record therefore carries `effects_pending`, set in the same
+transaction; the effects are finished, and the flag cleared, right after,
+and any left pending are finished again by the API's background round
+(`finish_pending`) until they are done. Each effect is safe to repeat
+(audit M2, D-15.124).
+
 What may be returned is bounded: approved and proposed refunds plus open
 and lost chargebacks never exceed the price paid. A refund is refused
 while a chargeback on the order is open (the money is with the bank).
 """
 
 import logging
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -99,12 +109,17 @@ class Room:
     refunded_cents: int  # approved
     proposed_cents: int  # proposed, not decided
     charged_back_cents: int  # open or lost
+    fee_refunded_cents: int = 0  # the fee refunded with a payout (audit M3, D-15.125)
 
     @property
     def left_cents(self) -> int:
         """What may still be returned on the order."""
         return (
-            self.price_cents - self.refunded_cents - self.proposed_cents - self.charged_back_cents
+            self.price_cents
+            - self.refunded_cents
+            - self.proposed_cents
+            - self.charged_back_cents
+            - self.fee_refunded_cents
         )
 
 
@@ -163,11 +178,23 @@ class Disputes:
             f"(SELECT coalesce(sum(amount_cents), 0) FROM {s}.refunds "
             f"WHERE ord = $1 AND status = 'proposed') AS proposed, "
             f"(SELECT coalesce(sum(amount_cents), 0) FROM {s}.chargebacks "
-            f"WHERE ord = $1 AND status IN ('open', 'lost')) AS charged",
+            f"WHERE ord = $1 AND status IN ('open', 'lost')) AS charged, "
+            # a payout that refunds the fee, from its request on (a payout
+            # denied, cancelled or failed refunds nothing): audit M3
+            f"(SELECT coalesce(sum((e.detail -> 'eligibility' ->> 'fee_refund_cents')::bigint), 0) "
+            f"FROM {s}.payout_events e JOIN {s}.payouts p USING (po) WHERE p.ord = $1 "
+            f"AND p.status NOT IN ('denied', 'cancelled', 'failed') AND e.kind = 'requested') "
+            f"AS fee_refunded",
             ord_id,
         )
         assert row is not None
-        return Room(price_cents, int(row["refunded"]), int(row["proposed"]), int(row["charged"]))
+        return Room(
+            price_cents,
+            int(row["refunded"]),
+            int(row["proposed"]),
+            int(row["charged"]),
+            int(row["fee_refunded"]),
+        )
 
     async def blocks_purchase(self, cif: str) -> bool:
         """Whether the customer has a chargeback open or lost."""
@@ -255,35 +282,34 @@ class Disputes:
                     raise DisputeRefused(
                         "too_much", "approving it would return more than the price paid"
                     )
+            status = "approved" if approve else "rejected"
             await conn.execute(
                 f"UPDATE {s}.refunds SET status = $2, decided_by = $3, decided_at = $4, "
                 f"decision_reason = $5 WHERE rfd = $1",
                 rfd,
-                "approved" if approve else "rejected",
+                status,
                 by,
                 now,
                 reason,
             )
             room = await self.room(conn, row["ord"], int(order["price_cents"]))
-        full = approve and room.refunded_cents >= room.price_cents
-        ended = None
-        if full:
-            ended = await self._end_order(row["ord"], order["acc"], now)
-            await self._claw_back(row["ord"], by, f"refunded ({rfd})", now)
-            if ended is not None:
-                await self._pool.execute(
-                    f"UPDATE {s}.refunds SET ended_acc = $2 WHERE rfd = $1", rfd, ended
+            full = approve and room.refunded_cents >= room.price_cents
+            if full:  # the effects, recorded with the decision (audit M2)
+                await conn.execute(
+                    f"UPDATE {s}.refunds SET effects_pending = true WHERE rfd = $1", rfd
                 )
-        found = await self._pool.fetchrow(f"SELECT * FROM {s}.refunds WHERE rfd = $1", rfd)
-        assert found is not None
-        if approve:
-            amount = int(found["amount_cents"])
+        if full:
+            await self._finish_now(self.finish_refund(rfd, now), rfd)
+        elif approve:
+            amount = int(row["amount_cents"])
             await self._email(
                 str(order["cif"]),
-                lambda email, name, n: refund_notice(email, name, row["ord"], amount, ended, n),
+                lambda email, name, n: refund_notice(email, name, row["ord"], amount, None, n),
                 {"rfd": rfd, "ord": row["ord"]},
                 now,
             )
+        found = await self._pool.fetchrow(f"SELECT * FROM {s}.refunds WHERE rfd = $1", rfd)
+        assert found is not None
         return dict(found)
 
     # --- chargebacks -----------------------------------------------------------------
@@ -313,8 +339,8 @@ class Disputes:
             cbk = f"CBK{int(number):08d}"
             await conn.execute(
                 f"INSERT INTO {s}.chargebacks (cbk, ord, cif, amount_cents, fee_cents, "
-                f"provider_case, reason, received_at, recorded_by, recorded_at, status) "
-                f"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'open')",
+                f"provider_case, reason, received_at, recorded_by, recorded_at, status, "
+                f"effects_pending) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'open', true)",
                 cbk,
                 ord_id,
                 order["cif"],
@@ -326,33 +352,9 @@ class Disputes:
                 by,
                 now,
             )
-        cas = None
-        if self._alerts is not None:
-            cas, _ = await self._alerts.alert(
-                order["cif"],
-                order["acc"],
-                "chargeback",
-                "fraud",
-                "high",
-                {"key": cbk, "cbk": cbk, "ord": ord_id, "amount_cents": amount_cents},
-                now,
-            )
-        ended = await self._end_order(ord_id, order["acc"], now)
-        # the commission is not taken back by the one admin who recorded the
-        # chargeback: it is proposed, held, and a second person decides
-        # (audit M18, D-15.121)
-        await self._propose_claw_back(ord_id, by, f"charged back ({cbk})", now)
-        await self._pool.execute(
-            f"UPDATE {s}.chargebacks SET cas = $2, ended_acc = $3 WHERE cbk = $1", cbk, cas, ended
-        )
+        await self._finish_now(self.finish_chargeback(cbk, now), cbk)
         found = await self._pool.fetchrow(f"SELECT * FROM {s}.chargebacks WHERE cbk = $1", cbk)
         assert found is not None
-        await self._email(
-            str(order["cif"]),
-            lambda email, name, n: chargeback_notice(email, name, ord_id, amount_cents, n),
-            {"cbk": cbk, "ord": ord_id},
-            now,
-        )
         return dict(found)
 
     async def decide_chargeback(
@@ -384,6 +386,125 @@ class Disputes:
         return dict(found)
 
     # --- effects ---------------------------------------------------------------------
+
+    async def _finish_now(self, effects: Awaitable[bool], ref: str) -> None:
+        """The effects straight after the record. A failure leaves them
+        pending for the background round: the record stands."""
+        try:
+            await effects
+        except Exception:
+            log.exception("disputes: effects of %s left pending; retried", ref)
+
+    async def finish_pending(self, now: int) -> list[str]:
+        """Finish the effects of every refund and chargeback left pending
+        (the API's background round). The ids finished; one that fails stays
+        pending for the next round and does not stop the others."""
+        s = self._s
+        rows = await self._pool.fetch(
+            f"SELECT 'refund' AS kind, rfd AS ref FROM {s}.refunds WHERE effects_pending "
+            f"UNION ALL SELECT 'chargeback', cbk FROM {s}.chargebacks WHERE effects_pending "
+            f"ORDER BY ref"
+        )
+        done: list[str] = []
+        for row in rows:
+            ref = str(row["ref"])
+            finish = self.finish_refund if row["kind"] == "refund" else self.finish_chargeback
+            try:
+                if await finish(ref, now):
+                    done.append(ref)
+            except Exception:
+                log.exception("disputes: effects of %s still pending", ref)
+        return done
+
+    async def finish_refund(self, rfd: str, now: int) -> bool:
+        """A full refund's effects: every active account of the order ended,
+        the commission taken back, then the trader's email. Safe to repeat;
+        True when this call finished them."""
+        s = self._s
+        row = await self._pool.fetchrow(
+            f"SELECT r.*, o.acc, o.cif FROM {s}.refunds r JOIN {s}.orders o ON o.ord = r.ord "
+            f"WHERE r.rfd = $1",
+            rfd,
+        )
+        if row is None or not row["effects_pending"]:
+            return False
+        ended = await self._end_order(row["ord"], row["acc"], now)
+        if ended is not None:  # kept at once: a later failure must not lose it
+            await self._pool.execute(
+                f"UPDATE {s}.refunds SET ended_acc = $2 WHERE rfd = $1",
+                rfd,
+                _joined(row["ended_acc"], ended),
+            )
+        await self._claw_back(row["ord"], str(row["decided_by"]), f"refunded ({rfd})", now)
+        done = await self._pool.fetchrow(
+            f"UPDATE {s}.refunds SET effects_pending = false "
+            f"WHERE rfd = $1 AND effects_pending RETURNING ended_acc, amount_cents",
+            rfd,
+        )
+        if done is None:  # another round finished it meanwhile
+            return False
+        amount, ord_id = int(done["amount_cents"]), str(row["ord"])
+        ended_acc = done["ended_acc"]
+        await self._email(
+            str(row["cif"]),
+            lambda email, name, n: refund_notice(email, name, ord_id, amount, ended_acc, n),
+            {"rfd": rfd, "ord": ord_id},
+            now,
+        )
+        return True
+
+    async def finish_chargeback(self, cbk: str, now: int) -> bool:
+        """A chargeback's effects: the fraud alert (once: its case is kept on
+        the record), every active account of the order ended, the clawback
+        proposed, then the trader's email. Safe to repeat; True when this
+        call finished them."""
+        s = self._s
+        row = await self._pool.fetchrow(
+            f"SELECT c.*, o.acc FROM {s}.chargebacks c JOIN {s}.orders o ON o.ord = c.ord "
+            f"WHERE c.cbk = $1",
+            cbk,
+        )
+        if row is None or not row["effects_pending"]:
+            return False
+        ord_id, amount = str(row["ord"]), int(row["amount_cents"])
+        if row["cas"] is None and self._alerts is not None:
+            cas, _ = await self._alerts.alert(
+                row["cif"],
+                row["acc"],
+                "chargeback",
+                "fraud",
+                "high",
+                {"key": cbk, "cbk": cbk, "ord": ord_id, "amount_cents": amount},
+                now,
+            )
+            await self._pool.execute(
+                f"UPDATE {s}.chargebacks SET cas = $2 WHERE cbk = $1", cbk, cas
+            )
+        ended = await self._end_order(ord_id, row["acc"], now)
+        if ended is not None:  # kept at once: a later failure must not lose it
+            await self._pool.execute(
+                f"UPDATE {s}.chargebacks SET ended_acc = $2 WHERE cbk = $1",
+                cbk,
+                _joined(row["ended_acc"], ended),
+            )
+        # the commission is not taken back by the one admin who recorded the
+        # chargeback: it is proposed, held, and a second person decides
+        # (audit M18, D-15.121)
+        await self._propose_claw_back(ord_id, str(row["recorded_by"]), f"charged back ({cbk})", now)
+        done = await self._pool.fetchval(
+            f"UPDATE {s}.chargebacks SET effects_pending = false "
+            f"WHERE cbk = $1 AND effects_pending RETURNING cbk",
+            cbk,
+        )
+        if done is None:
+            return False
+        await self._email(
+            str(row["cif"]),
+            lambda email, name, n: chargeback_notice(email, name, ord_id, amount, n),
+            {"cbk": cbk, "ord": ord_id},
+            now,
+        )
+        return True
 
     async def _end_order(self, ord_id: str, first: str | None, now: int) -> str | None:
         """End every active account of the order: the first, and any stage 2
@@ -434,3 +555,10 @@ class Disputes:
         except Exception as exc:  # none accrued, taken, or a proposal is open already
             if getattr(exc, "code", None) not in ("unknown", "taken", "proposed"):
                 raise
+
+
+def _joined(before: str | None, now_ended: str | None) -> str | None:
+    """The accounts ended so far: an earlier, partly failed round's and
+    this one's, without repeats."""
+    ids = [a for part in (before, now_ended) if part for a in part.split(", ")]
+    return ", ".join(dict.fromkeys(ids)) or None
