@@ -9,7 +9,9 @@ function user(sid: string, at: number, token = "t"): User {
 }
 
 // this tab signed in to session s1 with its own password (prompt=login)
-beforeEach(() => noteSignIn(user("s1", 100)));
+beforeEach(() => {
+  noteSignIn(user("s1", 100));
+});
 
 function manager() {
   return {
