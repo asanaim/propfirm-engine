@@ -524,6 +524,7 @@ Triggers: `certificate_names_append_only`, `certificate_names_no_truncate`.
 | `decision_reason` | text | yes |  |
 | `cas` | text | yes |  |
 | `ended_acc` | text | yes |  |
+| `effects_pending` | boolean | no | `false` |
 
 Constraints:
 
@@ -538,6 +539,7 @@ Constraints:
 Indexes:
 
 - `INDEX ON customers.chargebacks USING btree (cif)`
+- `INDEX ON customers.chargebacks USING btree (cbk) WHERE effects_pending`
 - `INDEX ON customers.chargebacks USING btree (ord)`
 
 Triggers: `chargebacks_no_delete`, `chargebacks_no_truncate`.
@@ -1939,6 +1941,7 @@ Triggers: `referrals_no_delete`, `referrals_no_truncate`.
 | `decided_at` | bigint | yes |  |
 | `decision_reason` | text | yes |  |
 | `ended_acc` | text | yes |  |
+| `effects_pending` | boolean | no | `false` |
 
 Constraints:
 
@@ -1950,6 +1953,7 @@ Constraints:
 
 Indexes:
 
+- `INDEX ON customers.refunds USING btree (rfd) WHERE effects_pending`
 - `INDEX ON customers.refunds USING btree (ord)`
 
 Triggers: `refunds_no_delete`, `refunds_no_truncate`.
