@@ -4362,6 +4362,8 @@ finding M14; tightens D-14.19).
   a trader's or a colleague's open session never opens the Office.
   (Entry restored 18 Dec 2026: the merge of main into #288 dropped it.)
 
+
+
 D-15.129, a journal with no anchors of its own is refused while the anchor
 store holds another journal's (18 Dec 2026; audit finding M8; changes
 D-15.100).
