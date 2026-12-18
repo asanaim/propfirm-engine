@@ -154,6 +154,34 @@ jobs:
             (cd "$app" && npm audit --omit=dev --json || true) \
               | python3 scripts/security_gate.py npm "$app"
           done
+      - name: Web server config, and the staff API off the public site (audit M1)
+        env:
+          CADDY: caddy:2.11.6-alpine@sha256:d44355d3c2149dc580ce2cac735955d1c08d3d00882c30489c241aa51a5c10d9
+        run: |
+          web() {  # $1 profile, then the caddy command
+            local profile="$1"; shift
+            docker run --rm -d --name "web-$profile" -p "127.0.0.1:${PORTS[$profile]}:8080" \
+              -e PORT=8080 -e API_UPSTREAM=127.0.0.1:9 -e OIDC_ORIGIN=https://auth.invalid \
+              -e CSP_PROFILE="$profile" -v "$PWD/web/Caddyfile:/etc/caddy/Caddyfile:ro" \
+              "$CADDY" caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+          }
+          declare -A PORTS=([portal]=18080 [office]=18081)
+          for p in portal office; do
+            docker run --rm -e PORT=8080 -e API_UPSTREAM=127.0.0.1:9 -e CSP_PROFILE="$p" \
+              -v "$PWD/web/Caddyfile:/etc/caddy/Caddyfile:ro" "$CADDY" \
+              caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+            web "$p"
+          done
+          sleep 3
+          code() { curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$1$2"; }
+          # the public site refuses the staff and admin API; the API itself
+          # is not running here, so a path passed on answers 502
+          for path in /api/staff/payouts /api/staff /api/admin/x; do
+            test "$(code 18080 "$path")" = 404
+            test "$(code 18081 "$path")" = 502
+          done
+          test "$(code 18080 /api/catalogue)" = 502
+          docker rm -f web-portal web-office
       - name: Runtime image (Grype; fixable High or Critical fails)
         run: |
           docker build --target runtime -t pipridge-runtime:ci .

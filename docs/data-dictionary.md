@@ -20,6 +20,20 @@ migrations, recorded in its `schema_migrations` table, are in its
 
 The engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only.
 
+### `engine.boundaries`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `seq` | bigint | no |  |
+| `state` | text | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (seq)`
+- foreign key: `FOREIGN KEY (seq) REFERENCES engine.journal(seq)`
+
+Triggers: `boundaries_append_only`, `boundaries_no_truncate`.
+
 ### `engine.journal`
 
 | Column | Type | Null | Default |

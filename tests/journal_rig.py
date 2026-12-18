@@ -1,6 +1,8 @@
 """Shared rig for the journal tests.
 
 - `engine_setup()`: four symbols, every product rule set, a US news block.
+- `boundary_session()`: a purge boundary refused under a position, then
+  under a working order, then accepted on a flat book (D-15.122).
 - `session(seed)`: a seeded list of inputs that crosses the 17:00 New York
   reset and the news blocks, with stale prices, a silence, an outage, feed
   duplicates, refused inputs, malformed messages, a rule-set version and
@@ -36,6 +38,7 @@ from propfirm.journal.inputs import (
     Outage,
     PlaceOrder,
     PlaceTrailingEntry,
+    PurgeBoundary,
     ScheduleNews,
     SetTrailingStop,
     apply,
@@ -205,6 +208,34 @@ def command(sup: RuleSupervisor, rng: random.Random, n: int, now: int) -> Input:
     return PlaceOrder(request, ts)
 
 
+def boundary_price(seq: int, ts: int, symbol: str = "EUR/USD") -> PriceUpdate:
+    return PriceUpdate(symbol, seq, ts, ts, 108_000 + seq)
+
+
+def boundary_order(order_id: str, ts: int, order_type: OrderType = OrderType.MARKET) -> PlaceOrder:
+    level = 100_000 if order_type is OrderType.LIMIT else None
+    request = OrderRequest(order_id, "A", "EUR/USD", Side.BUY, order_type, 10, level)
+    return PlaceOrder(request, ts)
+
+
+def boundary_session() -> list[Item]:
+    """Every account opens and A trades EUR/USD; the purge boundary is
+    refused under A's position, then under its working limit order, then
+    accepted on a flat book; the clock then crosses the 17:00 New York reset
+    and a checkpoint follows, with no further price."""
+    t = T0 - 60_000
+    items: list[Item] = [AddRuleSet(LITE_V2, t)]
+    items += [OpenAccount(a, rsv, size, t) for a, (rsv, size) in ACCOUNTS.items()]
+    items += [boundary_price(n, t + n * 1_000) for n in range(1, 4)]
+    items += [boundary_order("o1", t + 3_100), PurgeBoundary(t + 3_200)]  # positions open
+    items += [boundary_price(4, t + 4_000), ClosePosition("A", "o1", t + 4_100)]
+    items += [boundary_order("o2", t + 4_200, OrderType.LIMIT), PurgeBoundary(t + 4_300)]
+    items += [CancelOrder("A", "o2", t + 4_400), boundary_price(5, t + 5_000)]
+    items += [PurgeBoundary(t + 5_100)]  # accepted
+    items += [Advance(T0 + 200_000), Checkpoint(T0 + 200_000), Advance(T0 + 260_000)]
+    return items
+
+
 # --- in-memory stream and journal -----------------------------------------------------
 
 
@@ -288,9 +319,16 @@ class MemoryJournal:
         other._next_key = self._next_key
         return other
 
-    def purge_licensed(self) -> None:
+    def purge_licensed(self, *, check: bool = False) -> None:
+        """Like PostgresJournal.purge_licensed; boundaries stay. With `check`,
+        refused as it is there without a boundary after the last price."""
+        if check:
+            priced = [r.record.seq for r in self.rows if r.price is not None]
+            bounds = [s.seq for s in self.snapshots if s.boundary]
+            if priced and (not bounds or max(bounds) < max(priced)):
+                raise RuntimeError("no purge boundary after the last stored price")
         self.rows = [replace(r, price=None) for r in self.rows]
-        self.snapshots = []
+        self.snapshots = [s for s in self.snapshots if s.boundary]
         self.keys = {}
 
     async def setup(self) -> str | None:
@@ -317,6 +355,9 @@ class MemoryJournal:
 
     async def latest_snapshot(self) -> Snapshot | None:
         return max(self.snapshots, key=lambda s: s.seq, default=None)
+
+    async def latest_boundary(self) -> Snapshot | None:
+        return max((s for s in self.snapshots if s.boundary), key=lambda s: s.seq, default=None)
 
     async def price_keys(self) -> dict[int, bytes]:
         return dict(self.keys)
@@ -391,6 +432,9 @@ class FaultyStore:
 
     async def latest_snapshot(self) -> Snapshot | None:
         return await self._inner.latest_snapshot()
+
+    async def latest_boundary(self) -> Snapshot | None:
+        return await self._inner.latest_boundary()
 
     async def price_keys(self) -> dict[int, bytes]:
         return await self._inner.price_keys()
