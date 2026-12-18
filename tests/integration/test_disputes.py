@@ -9,6 +9,7 @@ import asyncio
 from datetime import UTC, datetime
 from typing import Any
 
+import asyncpg
 import pytest
 
 from propfirm.customers.books import month_of
@@ -425,5 +426,142 @@ def test_a_paid_order_whose_account_failed_to_open_was_still_paid(
                 ADMIN,
             )
             assert decided.json()["status"] == "approved", decided.text
+
+
+class FailsOnce:
+    """The commission ledger, failing on its first call: an effect that
+    breaks after the record is committed (audit M2)."""
+
+    def __init__(self, inner: Any) -> None:
+        self.inner = inner
+        self.failed = False
+
+    async def _once(self) -> None:
+        if not self.failed:
+            self.failed = True
+            raise RuntimeError("database went away")
+
+    async def claw_back(self, ord_id: str, by: str, reason: str, now: int) -> Any:
+        await self._once()
+        return await self.inner.claw_back(ord_id, by, reason, now)
+
+    async def propose_clawback(self, ord_id: str, by: str, reason: str, now: int) -> Any:
+        await self._once()
+        return await self.inner.propose_clawback(ord_id, by, reason, now)
+
+
+def test_effects_that_fail_after_the_record_are_finished_once_later(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """Audit M2 (D-15.124): a refund's or chargeback's effects run after
+    the record commits. One that fails leaves the record standing with its
+    effects pending, and the background round finishes them: the account
+    ended once, the clawback taken or proposed once, one fraud alert, one
+    email. A second round does nothing."""
+
+    async def scenario() -> None:
+        async with platform(database_url, valkey_url, pg_schema) as p:
+            assert p.referrals is not None and p.disputes is not None
+            disputes = p.disputes
+            s = p.config.customer_schema
+            conn = await asyncpg.connect(database_url)
+
+            async def staff(method: str, path: str, who: str, body: Any = None) -> Any:
+                return await p.call(method, path, who, body, ADMIN)
+
+            async def status(acc: str) -> Any:
+                view = await p.live.account(acc)
+                return None if view is None else view.get("status")
+
+            async def emails(key: str, ref: str) -> int:
+                return int(
+                    await conn.fetchval(
+                        f"SELECT count(*) FROM {s}.notifications WHERE detail->>'{key}' = $1",
+                        ref,
+                    )
+                )
+
+            try:
+                # u1 refers u2 and u3: each order earns u1 a commission
+                await p.call("POST", "/me", "u1", ADULT)
+                code = (await p.call("GET", "/me/referrals", "u1")).json()["code"]
+                orders: dict[str, Any] = {}
+                for n, user in enumerate(("u2", "u3"), start=1):
+                    who = {**ADULT, "full_name": f"Referred {n}", "ref": code}
+                    await p.call("POST", "/me", user, who)
+                    made = (await p.call("POST", "/orders", user, LITE_10K)).json()
+                    await p.call("POST", made["pay_url"], user)
+                    orders[user] = made
+                    opened = f"ACC{n:08d}"
+                    await eventually(lambda: p.live.account(opened))  # noqa: B023
+                assert await p.referrals.accrue(p.clock(), every_ms=0) == 2
+                price = int(orders["u2"]["price_cents"])
+
+                # a full refund whose clawback fails once
+                disputes._clawbacks = FailsOnce(p.referrals)
+                url = f"/staff/orders/{orders['u2']['ord']}/refunds"
+                asked = (
+                    await staff("POST", url, "admin-1", {"amount_cents": price, "reason": "all"})
+                ).json()
+                rfd = asked["rfd"]
+                decided = await staff(
+                    "POST",
+                    f"/staff/refunds/{rfd}/decision",
+                    "admin-2",
+                    {"approve": True, "reason": "ok"},
+                )
+                assert decided.status_code == 200, decided.text  # the decision stands
+                left = decided.json()
+                assert (left["status"], left["effects_pending"]) == ("approved", True)
+                assert left["ended_acc"] == "ACC00000001"  # ended before the failure
+                assert await status("ACC00000001") == "expired"
+                assert [e["kind"] for e in await p.referrals.entries()] == ["accrued"] * 2
+                assert await emails("rfd", rfd) == 0
+
+                # a chargeback whose clawback proposal fails once
+                disputes._clawbacks = FailsOnce(p.referrals)
+                body = {
+                    "amount_cents": price,
+                    "fee_cents": 0,
+                    "provider_case": "dispute-7",
+                    "reason": "cardholder dispute",
+                    "received_at": p.clock(),
+                }
+                made = await staff(
+                    "POST", f"/staff/orders/{orders['u3']['ord']}/chargebacks", "admin-1", body
+                )
+                assert made.status_code == 201, made.text
+                cbk = made.json()
+                assert (cbk["effects_pending"], cbk["ended_acc"]) == (True, "ACC00000002")
+                assert cbk["cas"] is not None
+                waiting = (await staff("GET", "/staff/referrals/clawbacks", "admin-2")).json()
+                assert waiting == []
+                assert await emails("cbk", cbk["cbk"]) == 0
+
+                # the background round finishes both, once
+                done = await disputes.finish_pending(p.clock())
+                assert sorted(done) == sorted([rfd, cbk["cbk"]])
+                assert await disputes.finish_pending(p.clock()) == []
+                kinds = sorted(e["kind"] for e in await p.referrals.entries())
+                assert kinds == ["accrued", "accrued", "clawback"]
+                waiting = (await staff("GET", "/staff/referrals/clawbacks", "admin-2")).json()
+                assert [c["ord"] for c in waiting] == [orders["u3"]["ord"]]
+                assert await emails("rfd", rfd) == 1
+                assert await emails("cbk", cbk["cbk"]) == 1
+                alerts = await conn.fetchval(
+                    f"SELECT count(*) FROM {s}.alerts WHERE source = 'chargeback'"
+                )
+                assert alerts == 1
+                refunds = {r["rfd"]: r for r in (await staff("GET", "/staff/refunds", "a")).json()}
+                assert (refunds[rfd]["effects_pending"], refunds[rfd]["ended_acc"]) == (
+                    False,
+                    "ACC00000001",
+                )
+                cbks = (await staff("GET", "/staff/chargebacks", "admin-1")).json()
+                assert [(c["effects_pending"], c["ended_acc"]) for c in cbks] == [
+                    (False, "ACC00000002")
+                ]
+            finally:
+                await conn.close()
 
     asyncio.run(scenario())
