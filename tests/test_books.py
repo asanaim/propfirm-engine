@@ -104,6 +104,21 @@ def test_a_payout_is_an_expense_when_debited_and_cash_when_paid() -> None:
     assert postings(paid) == {PAYOUTS_PAYABLE: 85_500, CASH: -85_500}
     no_refund = payout_debited_entry({**row, "fee_refund_cents": 0})
     assert postings(no_refund) == {PAYOUTS_PAYABLE: -85_500, PAYOUT_EXPENSE: 85_500}
+    # the fee of a commission-paid order comes back as commission (audit L5)
+    credited = payout_debited_entry(
+        {
+            **row,
+            "trader_amount_cents": 80_000,
+            "fee_refund_cents": 0,
+            "commission_refund_cents": 5_500,
+        }
+    )
+    assert postings(credited) == {
+        PAYOUTS_PAYABLE: -80_000,
+        PAYOUT_EXPENSE: 80_000,
+        fee_refunds("lite"): 5_500,
+        COMMISSIONS_PAYABLE: -5_500,
+    }
 
 
 def test_commission_and_its_clawback_cancel() -> None:

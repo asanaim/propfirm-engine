@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from propfirm.customers.payouts import FAIL, PASS, FundedAccount, eligibility
+from propfirm.customers.payouts import FAIL, PASS, FundedAccount, eligibility, eligibility_json
 from propfirm.money import share_floor
 from propfirm.policy import DEFAULT_POLICY, AccessPolicy, PolicyError, load_policy, parse_policy
 from propfirm.rules.clock import NEW_YORK_17
@@ -108,6 +108,21 @@ def test_the_fee_refund_comes_with_the_payout_the_product_names() -> None:
     third = eligibility(POLICY, funded(product=one_step, payouts_paid=2), NOW)
     assert second.fee_refund_cents == 0
     assert (third.fee_refund_cents, third.trader_amount_cents) == (4_400, 48_000 + 4_400)
+
+
+def test_a_fee_paid_with_commission_comes_back_as_commission() -> None:
+    # audit L5: never as USDT in the trader amount while cash out is off
+    one_step = POLICY.product("one-step")
+    third = eligibility(
+        POLICY, funded(product=one_step, payouts_paid=2, fee_paid_with_commission=True), NOW
+    )
+    assert (third.fee_refund_cents, third.commission_refund_cents) == (0, 4_400)
+    assert third.trader_amount_cents == 48_000
+    assert eligibility_json(third)["commission_refund_cents"] == 4_400
+    second = eligibility(
+        POLICY, funded(product=one_step, payouts_paid=1, fee_paid_with_commission=True), NOW
+    )
+    assert second.commission_refund_cents == 0
 
 
 def test_a_maximum_caps_the_trader_amount() -> None:

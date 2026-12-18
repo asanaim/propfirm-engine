@@ -109,6 +109,35 @@ def didit_webhook_valid(
     return hmac.compare_digest(expected, signature.strip().lower())
 
 
+class SeenNotices:
+    """Signatures of webhook notices already acted on, each kept for the
+    signature window: a valid notice sent again within it is dropped, not
+    read from Didit again (audit L30, D-15.141). One per API process;
+    oldest first, so expired ones leave from the front."""
+
+    def __init__(self, window_s: int = SIGNATURE_WINDOW_S, most: int = 10_000) -> None:
+        self._window_s = window_s
+        self._most = most
+        self._until: dict[str, int] = {}
+
+    def claim(self, signature: str, now_s: int) -> bool:
+        """True the first time `signature` is seen within the window; it is
+        then held until `release` or the window ends."""
+        for key, until in list(self._until.items()):
+            if until > now_s and len(self._until) < self._most:
+                break
+            del self._until[key]
+        key = signature.strip().lower()
+        if self._until.get(key, 0) > now_s:
+            return False
+        self._until[key] = now_s + self._window_s
+        return True
+
+    def release(self, signature: str) -> None:
+        """Forget `signature`: it was not acted on (Didit retries it)."""
+        self._until.pop(signature.strip().lower(), None)
+
+
 def didit_decision(data: dict[str, Any]) -> KycDecision:
     """A Didit decision body as a KycDecision."""
     status = data.get("status")

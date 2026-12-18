@@ -43,6 +43,7 @@ ALLOWED = {
     "target": "the scratch schema, checked by release_check._checked",
     "cols": "column names read from information_schema, each checked by release_check._COLUMN",
     "proposed_sql(s)": "referrals.proposed_sql: constant EXISTS over the checked schema (D-15.121)",
+    "_returned_sql(s)": "commission._returned_sql: constant sums over the checked schema (L5)",
 }
 
 

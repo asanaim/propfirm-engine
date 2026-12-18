@@ -146,6 +146,9 @@ class FundedAccount:
     # the last payout's day and that day's realized P&L before it: not this
     # period's (audit pass 3, D06); None before the first payout
     payout_day_pnl: tuple[int, int] | None = None
+    # the order was paid with partner commission: its fee refund goes back as
+    # commission, never as USDT with the payout (audit L5, D-15.141)
+    fee_paid_with_commission: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,6 +170,8 @@ class Eligibility:
     trading_days: int  # in the period
     opens_at: int | None  # ms UTC: the end of the waiting period; None: no trade yet
     checks: tuple[Check, ...]
+    # a fee refund credited back as commission, not in the trader amount (L5)
+    commission_refund_cents: int = 0
 
     @property
     def eligible(self) -> bool:
@@ -224,6 +229,11 @@ def eligibility(policy: Policy, account: FundedAccount, now: int) -> Eligibility
     payout_number = account.payouts_paid + 1
     refund_due = account.product.fee_refund_with_payout == payout_number
     refund = account.fee_paid_cents if refund_due else 0
+    commission_refund = 0
+    if account.fee_paid_with_commission:
+        # commission cannot leave as USDT this way while cash out is off
+        # (D-15.59): it is credited back to the partner's commission
+        commission_refund, refund = refund, 0
     share_paid = trader_share
     if payouts.maximum_cents:
         share_paid = max(0, min(trader_share, payouts.maximum_cents - refund))
@@ -353,6 +363,7 @@ def eligibility(policy: Policy, account: FundedAccount, now: int) -> Eligibility
         trading_days=len(days),
         opens_at=opens,
         checks=tuple(checks),
+        commission_refund_cents=commission_refund,
     )
 
 
@@ -372,6 +383,7 @@ def eligibility_json(e: Eligibility) -> dict[str, Any]:
         "trader_share_cents": e.trader_share_cents,
         "firm_share_cents": e.firm_share_cents,
         "fee_refund_cents": e.fee_refund_cents,
+        "commission_refund_cents": e.commission_refund_cents,
         "trader_amount_cents": e.trader_amount_cents,
         "debit_cents": e.debit_cents,
         "period_start": e.period_start,

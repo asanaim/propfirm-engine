@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from propfirm.analysis import ShortHold, short_hold, trades_from
 from propfirm.customers.casework import Casework, Submitter
+from propfirm.customers.commission import PROVIDER as COMMISSION
 from propfirm.customers.detectors import legs_from, reentries
 from propfirm.customers.networks import NETWORKS
 from propfirm.customers.notifications import wallet_notice
@@ -145,6 +146,7 @@ class Payouts:
             # scaling step applied (D-14.8; audit H2, D-15.119)
             baseline_cents=int(live["initial_balance_cents"]),
             fee_paid_cents=order.price_cents,
+            fee_paid_with_commission=order.provider == COMMISSION,
             payouts_paid=await self._store.made(record.ord),
             last_payout_at=await self._store.last_debited(acc),
             status=live["status"],

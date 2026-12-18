@@ -80,11 +80,32 @@ def test_config_defaults_and_overrides() -> None:
         {**ENV, "STAFF_OWNERS": "kc-a=Owner A;kc-a=Owner B"},  # one login twice
         {**ENV, "STAFF_OWNERS": "kc a=Owner A"},
         {**ENV, "STAFF_LEGACY_ROLES": "yes"},
+        # the sandbox never beside a live site or sign in (audit L28)
+        {**ENV, "PROPFIRM_SANDBOX": "1", "PROPFIRM_PUBLIC_URL": "https://pipridge.com"},
+        {**ENV, "PROPFIRM_SANDBOX": "1", "OIDC_ISSUER": "https://auth.pipridge.com/realms/x"},
     ],
 )
 def test_bad_settings_are_refused(env: dict[str, str]) -> None:
     with pytest.raises(ConfigError):
         ServiceConfig.from_env(env)
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://localhost:8080/realms/propfirm",
+        "http://keycloak:8080/realms/propfirm",
+        "https://site.example.test",
+        "http://127.0.0.1:5173",
+        "https://example.com",
+    ],
+)
+def test_the_sandbox_runs_beside_development_addresses(url: str) -> None:
+    sandbox = {**ENV, "PROPFIRM_SANDBOX": "1"}
+    assert ServiceConfig.from_env({**sandbox, "PROPFIRM_PUBLIC_URL": url}).sandbox
+    assert ServiceConfig.from_env({**sandbox, "OIDC_ISSUER": url}).sandbox
+    live = {**ENV, "PROPFIRM_PUBLIC_URL": "https://pipridge.com"}
+    assert ServiceConfig.from_env(live).sandbox is False
 
 
 def test_development_setup_has_every_symbol_and_product() -> None:

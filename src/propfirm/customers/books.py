@@ -277,13 +277,16 @@ def payout_debited_entry(row: dict[str, Any]) -> Entry:
     """The trader's amount becomes payable: their profit share as payout
     expense, a fee refund as contra income."""
     amount, refund = int(row["trader_amount_cents"]), int(row["fee_refund_cents"])
+    credited = int(row.get("commission_refund_cents", 0))
     share = amount - refund
     product = str(row["product_id"])
     postings = [Posting(PAYOUTS_PAYABLE, -amount)]
     if share:
         postings.append(Posting(PAYOUT_EXPENSE, share))
-    if refund:
-        postings.append(Posting(fee_refunds(product), refund))
+    if refund or credited:
+        postings.append(Posting(fee_refunds(product), refund + credited))
+    if credited:  # the fee of a commission-paid order, back as commission (L5)
+        postings.append(Posting(COMMISSIONS_PAYABLE, -credited))
     return Entry(
         f"payout-debited:{row['po']}",
         int(row["debited_at"]),
@@ -450,7 +453,9 @@ class Books:
             row = dict(r)
             detail = row.pop("requested")
             facts = json.loads(detail) if isinstance(detail, str) else (detail or {})
-            row["fee_refund_cents"] = int(facts.get("eligibility", {}).get("fee_refund_cents", 0))
+            got = facts.get("eligibility", {})
+            row["fee_refund_cents"] = int(got.get("fee_refund_cents", 0))
+            row["commission_refund_cents"] = int(got.get("commission_refund_cents", 0))
             entries.append(payout_debited_entry(row))
             if row["status"] == "paid" and row["paid_at"] is not None:
                 entries.append(payout_paid_entry(row))

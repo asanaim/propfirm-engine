@@ -79,6 +79,12 @@ def test_the_next_long_break() -> None:
     short = (new_york_ms("2026-11-26 14:30"), new_york_ms("2026-11-26 16:00"))
     assert replace(ALWAYS, closures=(short,)).next_long_break(wednesday) is None
 
+    # the edge (audit L34): exactly 2 hours is long; a minute less is not
+    edge = (new_york_ms("2026-11-26 14:00"), new_york_ms("2026-11-26 16:00"))
+    assert replace(ALWAYS, closures=(edge,)).next_long_break(wednesday) == edge
+    under = (new_york_ms("2026-11-26 14:01"), new_york_ms("2026-11-26 16:00"))
+    assert replace(ALWAYS, closures=(under,)).next_long_break(wednesday) is None
+
 
 # --- the engine ---------------------------------------------------------------------
 

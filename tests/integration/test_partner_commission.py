@@ -5,6 +5,7 @@ USDT cash out (off by policy, identity and wallet first, two members of
 staff, sent and confirmed, in the books)."""
 
 import asyncio
+import json
 from dataclasses import replace
 
 import asyncpg
@@ -63,6 +64,43 @@ async def earn(
             second["ord"],
             extra_cents,
             now,
+        )
+    finally:
+        await conn.close()
+
+
+async def credit_fee_refund(
+    database_url: str, p: Platform, cif: str, ord_id: str, cents: int
+) -> None:
+    """A debited payout on `ord_id` whose eligibility credited `cents` of
+    fee refund back as commission (written directly: the engine's payout
+    flow is tested elsewhere)."""
+    s = p.config.customer_schema
+    now = p.clock()
+    conn = await asyncpg.connect(database_url)
+    try:
+        acc = await conn.fetchval(f"SELECT acc FROM {s}.accounts WHERE ord = $1", ord_id)
+        await conn.execute(
+            f"INSERT INTO {s}.wallets (wal, cif, network, address, added_at, added_by, detail) "
+            f"VALUES ('WAL-L5', $1, 'TRC20', $2, $3, 'test', '{{}}')",
+            cif,
+            USDT,
+            now,
+        )
+        await conn.execute(
+            f"INSERT INTO {s}.payouts (po, acc, cif, ord, wal, requested_at, "
+            f"trader_amount_cents, debit_cents, status, debited_at) "
+            f"VALUES ('PO-L5', $1, $2, $3, 'WAL-L5', $4, 100, 100, 'debited', $4)",
+            acc,
+            cif,
+            ord_id,
+            now,
+        )
+        await conn.execute(
+            f"INSERT INTO {s}.payout_events (po, kind, ts, detail) VALUES "
+            f"('PO-L5', 'requested', $1, $2::jsonb)",
+            now,
+            json.dumps({"eligibility": {"fee_refund_cents": 0, "commission_refund_cents": cents}}),
         )
     finally:
         await conn.close()
@@ -128,10 +166,38 @@ def test_a_partner_pays_a_challenge_with_commission(
                 5_500,
                 0,
             )
+            # a fee refund paid with a payout of this order comes back as
+            # commission, never as USDT (audit L5): stand-in payout, debited
+            ref_cif = await p.store.cif_by_subject("ref")
+            assert ref_cif is not None
+            await credit_fee_refund(database_url, p, ref_cif.cif, order["ord"], 700)
+            mine = (await p.call("GET", "/me/referrals", "ref")).json()
+            assert (mine["spent_cents"], mine["usable_cents"]) == (4_800, 750)
+            assert mine["spends"][0]["returned_cents"] == 700
+
             # no commission on an order paid with commission (top earns nothing)
             assert await p.referrals.accrue(p.clock(), every_ms=0) == 0
             assert (await p.call("GET", "/me/referrals", "top")).json()["referred"] == 1
             assert (await p.call("GET", "/me/referrals", "top")).json()["earned_cents"] == 0
+
+            # no card or processor paid it: a chargeback is refused (audit L23)
+            charged = await p.call(
+                "POST",
+                f"/staff/orders/{order['ord']}/chargebacks",
+                "admin-1",
+                {
+                    "amount_cents": 1_000,
+                    "fee_cents": 0,
+                    "provider_case": "case-1",
+                    "reason": "not mine",
+                    "received_at": p.clock(),
+                },
+                ADMIN,
+            )
+            assert (charged.status_code, charged.json()["detail"]["code"]) == (
+                409,
+                "commission_paid",
+            ), charged.text
 
             # a refund of it comes back as commission, not cash
             url = f"/staff/orders/{order['ord']}/refunds"
@@ -148,8 +214,9 @@ def test_a_partner_pays_a_challenge_with_commission(
             )
             assert decided.json()["status"] == "approved", decided.text
             mine = (await p.call("GET", "/me/referrals", "ref")).json()
-            assert (mine["spent_cents"], mine["usable_cents"]) == (4_500, 1_050)
-            assert mine["spends"][0]["returned_cents"] == 1_000
+            # 1,000 refunded and the 700 fee refund credited above
+            assert (mine["spent_cents"], mine["usable_cents"]) == (3_800, 1_750)
+            assert mine["spends"][0]["returned_cents"] == 1_700
 
             # the books: the order settles commissions payable, not cash
             await p.books.sync(p.clock(), every_ms=0)
@@ -165,6 +232,10 @@ def test_a_partner_pays_a_challenge_with_commission(
             }
             assert refunded["liability:commissions_payable"] == -1_000
             assert "asset:cash" not in refunded
+            credited = {
+                x["account"]: x["amount_cents"] for x in entries["payout-debited:PO-L5"]["postings"]
+            }
+            assert credited["liability:commissions_payable"] == -700
 
     asyncio.run(scenario())
 

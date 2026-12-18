@@ -43,4 +43,19 @@ def test_a_part_that_does_not_answer_is_reported_not_raised() -> None:
         {"name": "PostgreSQL", "status": "ok", "version": "PostgreSQL 18.6"},
         {"name": "Valkey", "status": "unavailable", "version": "ConnectionRefusedError"},
     ]
-    assert info["journal"] == {"seq": 42, "engine_ts": 7}
+    assert info["journal"] == {"seq": 42, "engine_ts": 7, "status": "ok", "error": None}
+
+
+def test_a_journal_head_that_fails_is_reported_not_raised() -> None:
+    # audit L34: the admin system page stays up when the head cannot be read
+    async def head() -> dict[str, Any] | None:
+        raise TimeoutError("journal")
+
+    probe = SystemProbe(_Pool(), _DownValkey(), 1_000, "abc", head)  # type: ignore[arg-type]
+    info = asyncio.run(probe.info())
+    assert info["journal"] == {
+        "seq": None,
+        "engine_ts": None,
+        "status": "unavailable",
+        "error": "TimeoutError",
+    }

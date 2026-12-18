@@ -9,6 +9,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from propfirm.policy import DEFAULT_POLICY
 from propfirm.rules.calendar import DEFAULT_NEWS_DIR
@@ -17,6 +18,21 @@ _EMAIL = re.compile(r"[^@\s,]+@[^@\s,]+\.[^@\s,]+")
 _NAME = re.compile(r"[a-z_][a-z0-9_]{0,62}")
 _KEY = re.compile(r"[A-Za-z0-9:_.-]{1,200}")
 _OWNER_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")  # a Keycloak user id
+# development hosts: loopback, a one label name (a compose service) and the
+# names reserved for testing (RFC 2606, RFC 6761)
+_DEV_SUFFIXES = (".localhost", ".test", ".example", ".invalid", ".internal")
+_DEV_NAMES = frozenset({"localhost", "127.0.0.1", "::1", "example.com", "example.net",
+                        "example.org"})  # fmt: skip
+
+
+def development_url(url: str) -> bool:
+    """Whether `url` points at a development host, never a live one."""
+    host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    if not host:
+        return False
+    if host in _DEV_NAMES or host.endswith(_DEV_SUFFIXES) or host.startswith("127."):
+        return True
+    return "." not in host and ":" not in host
 
 
 def _owners(raw: str) -> tuple[tuple[str, str], ...]:
@@ -30,6 +46,11 @@ def _owners(raw: str) -> tuple[tuple[str, str], ...]:
             raise ConfigError("STAFF_OWNERS: each entry is <keycloak id>=<name>")
         out.append((subject.strip(), name.strip()))
     return tuple(out)
+
+
+def parse_owners(raw: str) -> tuple[tuple[str, str], ...]:
+    """STAFF_OWNERS read for a tool outside the service (the re-key command)."""
+    return _owners(raw)
 
 
 class ConfigError(ValueError):
@@ -121,6 +142,15 @@ class ServiceConfig:
             raise ConfigError(
                 "DIDIT_API_KEY, DIDIT_WORKFLOW_ID and DIDIT_WEBHOOK_SECRET go together"
             )
+        if self.sandbox:
+            # the sandbox pays and screens without a provider: never next to
+            # a live site or sign in (audit L28, D-15.141)
+            for name in ("public_url", "oidc_issuer", "oidc_jwks_url", "staff_idp_url"):
+                url = getattr(self, name) or ""
+                if url and not development_url(url):
+                    raise ConfigError(
+                        f"PROPFIRM_SANDBOX=1 runs only on development addresses; {name} is {url!r}"
+                    )
         if self.price_source not in ("synthetic", "twelve_data"):
             raise ConfigError("PROPFIRM_PRICE_SOURCE must be synthetic or twelve_data")
         if self.smtp_host and not self.mail_from:

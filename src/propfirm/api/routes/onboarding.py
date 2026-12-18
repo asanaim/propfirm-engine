@@ -43,7 +43,13 @@ from propfirm.customers.countries import alpha2
 from propfirm.customers.documents import kind_of, printed_name, public_name
 from propfirm.customers.four_eyes import open_proposal, proposal_json
 from propfirm.customers.funding import Signature
-from propfirm.customers.kyc import KycDecision, KycError, SandboxKyc, didit_webhook_valid
+from propfirm.customers.kyc import (
+    KycDecision,
+    KycError,
+    SandboxKyc,
+    SeenNotices,
+    didit_webhook_valid,
+)
 from propfirm.customers.lifecycle_store import DecisionError
 from propfirm.customers.onboarding_store import OnboardingRecord, OnboardingStateError
 from propfirm.customers.preferences import PreferenceError
@@ -278,6 +284,8 @@ def register(app: FastAPI) -> None:
             raise _onboarding_refused(exc) from exc
         return onboarding_view(record)
 
+    seen = SeenNotices()
+
     @app.post("/webhooks/didit")
     async def didit_webhook(deps: D, request: Request) -> dict[str, Any]:
         """Didit's notice that a session changed: checked, then the outcome is
@@ -299,10 +307,17 @@ def register(app: FastAPI) -> None:
         session_id = (await request.json()).get("session_id")
         if not isinstance(session_id, str):
             return {"ok": True}
+        signature = request.headers.get("x-signature-v2") or ""
+        if not seen.claim(signature, deps.clock() // 1000):
+            return {"ok": True}  # the same notice again: already acted on
         try:
             await onboarding.kyc_update("didit", session_id, deps.clock())
         except KycError as exc:  # Didit retries; the poll catches up too
+            seen.release(signature)
             raise HTTPException(status_code=503, detail="decision not readable yet") from exc
+        except BaseException:
+            seen.release(signature)
+            raise
         return {"ok": True}
 
     @app.post("/dev/kyc/{session_id}/complete")

@@ -322,13 +322,25 @@ def _percent(text: str | None) -> str:
 
 
 def token_values(policy: Policy) -> dict[str, str]:
-    """Each token's value from the products and policy in force."""
+    """Each token's value from the products and policy in force.
+
+    `min_price`, `min_size` and `max_size` are catalogue figures (the lowest
+    or highest of any product). The first stage figures (`first_target`,
+    `first_daily_loss`, `first_max_loss`) all come from one product, named
+    by `entry_product`: the cheapest that has an evaluation stage, the first
+    listed on a tie, so a figure never mixes products or depends on the
+    listing order alone (audit L25)."""
     products = policy.products
     splits = [p.profit_split for p in products]
     prices = [c for p in products for _, c in p.prices_cents]
     sizes = [s for p in products for s, _ in p.prices_cents]
-    evaluation = [r for p in products for r in p.rule_sets if r.profit_target is not None]
-    first = evaluation[0] if evaluation else None
+    assessed = [
+        (min(c for _, c in p.prices_cents), i, p)
+        for i, p in enumerate(products)
+        if p.prices_cents and any(r.profit_target is not None for r in p.rule_sets)
+    ]
+    entry = min(assessed, key=lambda t: (t[0], t[1]))[2] if assessed else None
+    first = next(r for r in entry.rule_sets if r.profit_target is not None) if entry else None
     return {
         "max_split": _percent(percent_text(max(splits))) if splits else "",
         "scaled_split": _percent(percent_text(policy.scaling.split_after)),
@@ -343,6 +355,7 @@ def token_values(policy: Policy) -> dict[str, str]:
         "first_payout_days": str(policy.payouts.first_after_days),
         "payout_interval_days": str(policy.payouts.interval_days),
         "product_count": str(len(products)),
+        "entry_product": entry.name if entry else "",
     }
 
 
@@ -361,6 +374,7 @@ TOKENS = frozenset(
         "first_payout_days",
         "payout_interval_days",
         "product_count",
+        "entry_product",
     }
 )
 
