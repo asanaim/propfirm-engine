@@ -10,7 +10,7 @@ import pytest
 
 from propfirm.customers.proof import PaidPayout, Proof, payout_list
 from propfirm.customers.providers import PayoutOrder, PayoutStatus
-from propfirm.journal.inputs import VoidAccount
+from propfirm.journal.inputs import ScaleAccount, VoidAccount
 from propfirm.policy import Policy, load_policy
 from propfirm.rules.products import Stage
 from propfirm.service.feeder import now_ms
@@ -823,5 +823,64 @@ def test_a_wallet_says_when_payouts_may_first_go_to_it(
             assert added["usable_at"] == added["added_at"] + 24 * 3_600_000
             shown = (await p.call("GET", "/me/wallet")).json()
             assert shown["usable_at"] == added["usable_at"]
+
+    asyncio.run(scenario())
+
+
+def test_a_scaled_account_is_paid_its_profit_not_the_added_capital(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """Audit H2: the payout baseline is the engine's starting balance, which a
+    scaling step raises (D-14.8). Before, the added capital counted as profit
+    and the engine refused the debit after both approvals."""
+    offset = {"ms": 0}
+
+    def clock() -> int:
+        return now_ms() + offset["ms"]
+
+    async def scenario() -> None:
+        async with platform(
+            database_url,
+            valkey_url,
+            pg_schema,
+            instant_without_consistency(),
+            funded=True,
+            clock=clock,
+        ) as p:
+            assert p.payouts is not None
+            acc = await funded_instant(p)
+            await eventually(lambda: _payable(p, acc))
+            before = (await p.call("GET", f"/accounts/{acc}/payout")).json()
+            assert before["baseline_cents"] == 500_000
+
+            await p.writer.publish(ScaleAccount(acc, 100_000, "SCL00000001", clock()))
+
+            async def scaled() -> Any:
+                live = await p.live.account(acc)
+                return live if live and live["initial_balance_cents"] == 600_000 else None
+
+            await eventually(scaled)
+            after = (await p.call("GET", f"/accounts/{acc}/payout")).json()
+            assert after["baseline_cents"] == 600_000
+            assert after["payable_cents"] == before["payable_cents"]  # the step is no profit
+
+            await p.call("POST", "/me/wallet", body={"address": USDT})
+            offset["ms"] = 15 * DAY
+            created = await p.call("POST", f"/accounts/{acc}/payouts")
+            assert created.status_code == 201, created.text
+            po = created.json()["po"]
+            assert created.json()["debit_cents"] == before["payable_cents"]
+            for who, roles in (("staff-1", STAFF), ("admin-1", ("admin",))):
+                await p.call("POST", f"/staff/payouts/{po}/approve", who, {"reason": "ok"}, roles)
+            await p.payouts.advance(clock() + 1)
+            record = await p.payouts.store.payout(po)
+            assert record is not None and record.failure is None, record
+            assert record.status in ("debited", "sent", "paid") and record.debited_at
+
+            async def debited() -> Any:  # the profit leaves; the capital stays
+                live = await p.live.account(acc)
+                return live if live and live["balance_cents"] == 600_000 else None
+
+            await eventually(debited)
 
     asyncio.run(scenario())

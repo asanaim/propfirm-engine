@@ -141,7 +141,9 @@ class Payouts:
             stage=rules["stage"],
             consistency=parse_percent(rules["consistency_percent"] or "", "consistency", True),
             funded_at=record.created_at,
-            baseline_cents=record.size_cents,
+            # B is the engine's starting balance: the first size plus every
+            # scaling step applied (D-14.8; audit H2, D-15.119)
+            baseline_cents=int(live["initial_balance_cents"]),
             fee_paid_cents=order.price_cents,
             payouts_paid=await self._store.made(record.ord),
             last_payout_at=await self._store.last_debited(acc),

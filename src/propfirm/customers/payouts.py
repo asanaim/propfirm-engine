@@ -3,8 +3,9 @@
 Payable profit:
     X  the closed balance, or the equity, at the time asked (`payouts.basis`,
        D22/D23);
-    B  the payout baseline: the account's initial capital. A payout never
-       moves it; only scaling (later) sets a new one. A payout returns a
+    B  the payout baseline: the account's starting balance in the engine,
+       its first size plus every scaling step applied (D-14.8, D-15.119).
+       A payout never moves it; only scaling does. A payout returns a
        closed-balance account to B, so losses after a payout must be made
        back above B before the next one (high-water mark, I8);
     V  profit removed for violations: the remove_profit actions of confirmed
