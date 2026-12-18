@@ -3,10 +3,11 @@
 Start-up:
 1. Store the setup if the journal is new; otherwise require the configured
    setup to equal the stored one.
-2. Rebuild. From the latest snapshot when there is one: check it against the
-   digest its checkpoint record holds, reload the ledger entries up to it,
-   then replay the records after it. Otherwise (or with `full_replay`)
-   replay the whole journal. Every replayed record must come out identical
+2. Rebuild. From the latest snapshot when there is one (a checkpoint, or a
+   purge boundary, which is all that is left after the licensed prices are
+   purged: D-15.122): check it against the digest its record holds, reload
+   the ledger entries up to it, then replay the records after it. Otherwise
+   (or with `full_replay`) replay the whole journal. Every replayed record must come out identical
    (acceptance test 1).
 3. Use the newest price key, creating one for a new journal or after a purge.
 4. With an anchor store: require the journal to contain every anchored
@@ -87,7 +88,13 @@ class JournalStore(Protocol):
         """Every ledger entry of records 1..seq, in journal order."""
         ...
 
-    async def latest_snapshot(self) -> Snapshot | None: ...
+    async def latest_snapshot(self) -> Snapshot | None:
+        """The latest checkpoint or purge boundary state."""
+        ...
+
+    async def latest_boundary(self) -> Snapshot | None:
+        """The latest purge boundary state (never purged; D-15.122)."""
+        ...
 
     async def price_keys(self) -> dict[int, bytes]: ...
 
@@ -106,13 +113,25 @@ class RunnerStoppedError(RuntimeError):
     """The runner failed earlier; restart the process to rebuild."""
 
 
-async def rebuild(store: JournalStore, *, full: bool = False) -> Machine:
-    """The engine at the journal head; raise on any discrepancy."""
+async def rebuild(
+    store: JournalStore, *, full: bool = False, from_boundary: bool = False
+) -> Machine:
+    """The engine at the journal head; raise on any discrepancy. From the
+    latest snapshot; with `full`, from the setup; with `from_boundary`, from
+    the latest purge boundary (the longest replay still possible after a
+    purge of the licensed prices; D-15.122)."""
     text = await store.setup()
     if text is None:
         raise SetupError("the journal has no setup")
     keys = await store.price_keys()
-    snapshot = None if full else await store.latest_snapshot()
+    if full:
+        snapshot = None
+    elif from_boundary:
+        snapshot = await store.latest_boundary()
+        if snapshot is None:
+            raise JournalIntegrityError("the journal has no purge boundary")
+    else:
+        snapshot = await store.latest_snapshot()
     if snapshot is None:
         machine = Machine(text, keys)
     else:

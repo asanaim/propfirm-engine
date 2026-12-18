@@ -165,6 +165,20 @@ class FeedGuards:
         self._reason = dict(state.reasons)
         self._last_fresh = fresh
 
+    def forget_prices(self, ts: int) -> list[GuardChange]:
+        """Back to the state before any price (purge boundary, D-15.122):
+        every symbol frozen with no price until its next update, no fresh
+        update time kept. Returns a change for each symbol not already
+        frozen for want of a price."""
+        require_int("ts", ts, minimum=0)
+        changes = [
+            self._set(symbol, ts, FreezeReason.NO_PRICE)
+            for symbol, reason in self._reason.items()
+            if reason is not FreezeReason.NO_PRICE
+        ]
+        self._last_fresh = {}
+        return changes
+
     def reason(self, symbol: str) -> FreezeReason | None:
         return self._reason[symbol]
 
