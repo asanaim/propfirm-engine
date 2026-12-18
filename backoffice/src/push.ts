@@ -105,3 +105,23 @@ export const browserPush: PushBrowser = {
     }
   },
 };
+
+/** Sign out stops this browser's notifications for the account that is
+leaving (audit L20): the browser's subscription is dropped and the API told
+to forget its address, so a shared computer shows nothing of the account
+after sign out. The "Not now" choice is left alone, so signing in again
+turns them back on as before. Never holds up sign out: a failure, or an
+answer slower than `waitMs`, is left behind. */
+export async function stopPushHere(browser: PushBrowser, forget: (endpoint: string) => Promise<unknown>, waitMs = 2_000): Promise<void> {
+  if (!browser.supported()) return;
+  const stop = (async () => {
+    const endpoint = await browser.unsubscribe();
+    if (endpoint !== null) await forget(endpoint);
+  })().catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, waitMs);
+  });
+  await Promise.race([stop, late]);
+  clearTimeout(timer);
+}

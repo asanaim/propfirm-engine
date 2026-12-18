@@ -24,11 +24,13 @@ const CASHOUT_STATUS: Record<CommissionCashout["status"], string> = {
 };
 
 /** Whole dollars and cents typed by the partner, in cents; null when the
-text is not an amount (no rounding: at most two decimals). */
+text is not an amount (no rounding: at most two decimals). A comma is taken
+only as a thousands separator in groups of three, so "75,50", which some
+readers mean as 75.50, is refused rather than read as $7,550 (audit L19). */
 export function dollarsToCents(text: string): number | null {
-  const found = /^\$?\s*(\d{1,9})(?:\.(\d{1,2}))?$/.exec(text.trim().replace(/,/g, ""));
+  const found = /^\$?\s*(\d{1,3}(?:,\d{3}){1,2}|\d{1,9})(?:\.(\d{1,2}))?$/.exec(text.trim());
   if (found === null) return null;
-  const whole = Number(found[1]);
+  const whole = Number(found[1].replace(/,/g, ""));
   const part = found[2] === undefined ? 0 : Number(found[2].padEnd(2, "0"));
   return whole * 100 + part;
 }

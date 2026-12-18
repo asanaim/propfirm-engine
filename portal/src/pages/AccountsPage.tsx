@@ -119,7 +119,7 @@ export function AccountsPage() {
       </div>
     );
   }
-  if (me.status === "error") return <Notice tone="error">{me.error}</Notice>;
+  if (me.status === "error") return <Notice tone="error">{t(me.error)}</Notice>;
   const { accounts, orders } = me.me;
   const sorted = [...accounts].sort((a, b) => b.created_at - a.created_at);
   const counts = new Map<Tab, number>();

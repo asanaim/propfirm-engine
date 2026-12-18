@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { useAuth } from "../auth/AuthProvider";
 import { ApiError, createApi, type Api } from "./client";
 import type { Me } from "./types";
+import { tk } from "../lib/i18n";
 
 const ApiContext = createContext<Api | null>(null);
 
@@ -24,17 +25,19 @@ export type MeState =
   | { status: "ready"; me: Me }
   | { status: "error"; error: string };
 
-/** What a failed GET /me says to the trader. A staff login is refused
-here (staff do not trade; D-14.19): it is told where to go. */
+/** What a failed GET /me says to the trader, as a text to show through
+`t()`. A staff login is refused here (staff do not trade; D-14.19): it is
+told where to go. Any other failure gets one translated sentence, never the
+raw error text (audit L31). */
 export function meError(error: unknown): string {
   if (error instanceof ApiError && error.status === 403 && (error.code === "staff_trading_banned" || error.code === "wrong_app")) {
-    return "This is a staff login. Staff do not hold accounts here: sign out and use the Office.";
+    return tk("This is a staff login. Staff do not hold accounts here: sign out and use the Office.");
   }
   if (error instanceof ApiError && error.status === 403 && error.code === "sign_in_method_off") {
     // rule AC26 (D-15.44): the admins switched this way of signing in off
-    return "This way of signing in is switched off. Sign out and sign in another way.";
+    return tk("This way of signing in is switched off. Sign out and sign in another way.");
   }
-  return error instanceof Error ? error.message : "failed";
+  return tk("Your account could not be loaded. Try again in a moment.");
 }
 
 /** The signed-in customer: GET /me (404: not registered yet). */

@@ -60,6 +60,9 @@ describe("D05: one API client while sign-in settles or renews", () => {
       </AuthProvider>,
     );
     await act(() => new Promise((r) => setTimeout(r, 120)));
+    expect(fetcher).not.toHaveBeenCalled(); // L20: sent only on the button
+    fireEvent.click(screen.getByRole("button", { name: "Confirm my subscription" }));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/You are subscribed/)).toBeInTheDocument();
   });

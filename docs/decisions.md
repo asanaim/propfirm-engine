@@ -4234,3 +4234,39 @@ D-14.22).
   the firm, since the commission is held while it waits. FTMO-consistent:
   the restriction on the trader is at once, the money decision has two
   people.
+
+D-15.142, portal and Office page Lows: landing records, partner amounts,
+newsletter links, push on sign out, translated rules text, downloads,
+status colours (18 Dec 2026; audit findings L18, L19, L20, L31, L32, L33).
+- L18: a page with no link tags and no outside referrer kept an empty
+  landing record, and the first landing of a session wins, so a tagged
+  page later in the same session lost its campaign. Now an empty landing
+  is never kept.
+- L19: the partner cash out field dropped every comma, so "75,50" read as
+  $7,550. Now a comma is taken only as a thousands separator in groups of
+  three; anything else is refused as not an amount.
+- L20: the newsletter's confirm and unsubscribe pages acted on opening,
+  so a mail scanner that opens links confirmed or unsubscribed for the
+  reader. Now each page sends nothing until the reader presses its button.
+  Sign out, in the portal and the Office, now drops this browser's push
+  subscription and tells the API to forget its address, so a shared
+  computer shows nothing of the account after sign out; the browser's
+  "Not now" choice is left alone, so signing in again turns alerts back
+  on as before (D-15.43). Sign out never waits more than 2 seconds for it.
+- L31: the loss kind, the maximum loss floor sentence, the consistency
+  line, the two trading day paragraphs on the Rules page and the sign in
+  error messages were outside t(). Now each is a whole translatable text
+  (one per loss kind and floor setting, so a translator sees the sentence
+  as the trader reads it), and a failed account load shows one translated
+  sentence instead of the raw error.
+- L32: the four Office downloads (ticket files, transactions, income
+  statement, subscribers) now share one helper that puts the link in the
+  page, clicks it, takes it out and lets the file go a minute later. A
+  fourth ticket attachment is no longer dropped silently: the page names
+  the files left out. The weekly browser test stays on Chromium (adding
+  browsers is a CI cost choice, not made here).
+- L33: the status colour test (AC29) now reads every .ts and .tsx file of
+  the Office whole, sub folders included, and finds each Chip element
+  however it is wrapped. No screen breaks the rule today.
+- Why: each closes a confirmed gap at no cost; none changes a rule a
+  trader is measured by.

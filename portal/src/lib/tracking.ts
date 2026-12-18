@@ -85,9 +85,12 @@ interface Pending {
 
 let pending: Pending | null = null;
 
+/** Keep what this page found. A page with no tags and no outside referrer
+keeps nothing: the session's first landing wins, so an empty one would hold
+the place of a later tagged page (audit L18). */
 function keep(p: Pending): void {
   if (p.ref !== null) keepRef(p.ref);
-  keepLanding(p.landing);
+  if (Object.keys(p.landing).length > 0) keepLanding(p.landing);
 }
 
 /** Read this page's tags, referring site and referral code. Kept at once

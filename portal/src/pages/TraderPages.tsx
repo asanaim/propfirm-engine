@@ -59,7 +59,7 @@ export function Gate({ title, back, me, children }: { title: string; back: strin
       </div>
     );
   }
-  if (me.status === "error") return <Notice tone="error">{me.error}</Notice>;
+  if (me.status === "error") return <Notice tone="error">{t(me.error)}</Notice>;
   return <>{children(me.me)}</>;
 }
 

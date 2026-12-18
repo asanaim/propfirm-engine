@@ -62,10 +62,24 @@ describe("the newsletter (rule AC25)", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("confirms by the emailed link", async () => {
+  it("confirms by the emailed link once the reader presses the button", async () => {
     const fetcher = fakeFetch([["POST", "/subscribers/confirm", 200, { confirmed: true }]]);
     renderWith(<SubscriptionLinkPage action="confirm" token="tok-0123456789" />, fakeAuth({ status: "anonymous" }), fetcher);
+    const button = await screen.findByRole("button", { name: "Confirm my subscription" });
+    expect(fetcher).not.toHaveBeenCalled(); // L20: opening the link confirms nothing
+    fireEvent.click(button);
     expect(await screen.findByText("You are subscribed. Thank you.")).toBeInTheDocument();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it("unsubscribes only on the button, never on opening the link (L20)", async () => {
+    const fetcher = fakeFetch([["POST", "/subscribers/unsubscribe", 200, { unsubscribed: true }]]);
+    renderWith(<SubscriptionLinkPage action="unsubscribe" token="tok-0123456789" />, fakeAuth({ status: "anonymous" }), fetcher);
+    const button = await screen.findByRole("button", { name: "Unsubscribe me" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(fetcher).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(await screen.findByText("You are unsubscribed. No more news will be sent.")).toBeInTheDocument();
   });
 
   it("reads only a well formed token", () => {
