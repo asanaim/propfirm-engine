@@ -109,7 +109,7 @@ class FundedAccount:
     consistency: Fraction | None  # of the account's own rule set
     funded_at: int  # ms UTC: when the account opened
     baseline_cents: int  # B
-    fee_paid_cents: int  # the order's price (for a fee refund)
+    fee_paid_cents: int  # the order's price less refunds and chargebacks (the fee refund)
     payouts_paid: int  # payouts made on this order's accounts so far
     last_payout_at: int | None  # ms UTC: the last payout debited from this account
     # live engine state

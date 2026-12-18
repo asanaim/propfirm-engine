@@ -886,6 +886,79 @@ def test_a_scaled_account_is_paid_its_profit_not_the_added_capital(
     asyncio.run(scenario())
 
 
+def test_the_fee_is_refunded_once_net_of_refunds_and_chargebacks(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """Audit M3 (D-15.125): the fee refund that comes with a payout gives
+    back only what a staff refund or a chargeback has not, and a fee refunded
+    with a payout counts against what staff may still refund."""
+    offset = {"ms": 0}
+
+    def clock() -> int:
+        return now_ms() + offset["ms"]
+
+    policy = instant_without_consistency()
+    products = tuple(
+        replace(x, fee_refund_with_payout=1) if x.id == "instant" else x for x in policy.products
+    )
+
+    async def scenario() -> None:
+        async with platform(
+            database_url,
+            valkey_url,
+            pg_schema,
+            replace(policy, products=products),
+            funded=True,
+            clock=clock,
+        ) as p:
+            acc = await funded_instant(p)
+            await eventually(lambda: _payable(p, acc))
+            record = await p.store.account(acc)
+            assert record is not None
+            order = await p.store.order(record.ord)
+            assert order is not None
+            price = order.price_cents
+            admin = ("admin",)
+
+            # a part refund, approved by a second admin
+            asked = await p.call(
+                "POST",
+                f"/staff/orders/{order.ord}/refunds",
+                "admin-1",
+                {"amount_cents": 1_000, "reason": "goodwill"},
+                admin,
+            )
+            assert asked.status_code == 201, asked.text
+            decided = await p.call(
+                "POST",
+                f"/staff/refunds/{asked.json()['rfd']}/decision",
+                "admin-2",
+                {"approve": True, "reason": "ok"},
+                admin,
+            )
+            assert decided.json()["status"] == "approved", decided.text
+
+            # the payout refunds the fee less what was refunded already
+            await p.call("POST", "/me/wallet", body={"address": USDT})
+            offset["ms"] = 15 * DAY
+            view = (await p.call("GET", f"/accounts/{acc}/payout")).json()
+            assert view["fee_refund_cents"] == price - 1_000
+            created = await p.call("POST", f"/accounts/{acc}/payouts")
+            assert created.status_code == 201, created.text
+
+            # with the fee refunded, nothing is left to refund on the order
+            more = await p.call(
+                "POST",
+                f"/staff/orders/{order.ord}/refunds",
+                "admin-1",
+                {"amount_cents": 1, "reason": "again"},
+                admin,
+            )
+            assert (more.status_code, more.json()["detail"]["code"]) == (409, "too_much")
+
+    asyncio.run(scenario())
+
+
 def test_two_payout_requests_at_once_make_one_payout(
     database_url: str, valkey_url: str, pg_schema: str
 ) -> None:
