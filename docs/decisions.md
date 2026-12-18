@@ -4431,3 +4431,23 @@ D-15.127, payouts are reconciled per provider, at what was sent (18 Dec
   at no cost; the transaction id is what every wallet and exchange
   statement carries.
   (Entry restored 18 Dec 2026: the merge of main into #287 dropped it.)
+
+D-15.128, every realized result is in the account's daily figures
+(18 Dec 2026; audit finding M6).
+- The daily figures (`day_pnl`: realized profit net of commission and
+  swaps, per trading day) feed the best day meter, the consistency check
+  at payout and the trader's daily results. Three close-outs skipped them:
+  the breach close-out, the news breach close-out and a close made before
+  a market break that falls inside a day reset. A breached account showed
+  no loss for its last day; an account reinstated after a bad price
+  showed more profit than it made, which favoured the trader at payout.
+- Now: those closes are recorded like every other close (void and expiry
+  already were), on the day they happen. The days sum to what the balance
+  moved.
+- Replay recomputes the figures from the journal, so an account replayed
+  from the start is corrected. A checkpoint stored before this change
+  keeps the old figures until the account is replayed past it.
+- Why: accuracy of the payout checks over a bug that favoured the trader;
+  no cost; FTMO-consistent (their consistency and best day rules count
+  every closed result).
+  (Entry restored 18 Dec 2026: the merge of main into #289 dropped it.)
