@@ -101,16 +101,67 @@ export function problemText(error: unknown): string {
   return `The sign-in did not complete: ${error instanceof Error ? error.message : "unknown error"}.`;
 }
 
-/** The access token, renewed silently when it has expired. */
+/** The Keycloak session this tab signed in to with its own password and
+second factor (prompt=login): its `sid` and `auth_time`, kept in the tab's
+session storage (D-15.135). A silent sign-in (prompt=none) is answered by
+any live session of the realm, such as one a closed Office tab or the
+trader portal left open, so its result is kept only when it is that same
+session. A new tab has no record and always asks for the password. */
+const SIGN_IN_KEY = "pipridge.office.signIn";
+
+function sessionOf(user: User | null): string | null {
+  const sid = user?.profile.sid;
+  const at = user?.profile.auth_time;
+  if (typeof sid !== "string" || sid === "" || typeof at !== "number") return null;
+  return `${sid}:${at}`;
+}
+
+/** Record the session of a sign-in made here with prompt=login. */
+export function noteSignIn(user: User): void {
+  try {
+    const session = sessionOf(user);
+    if (session === null) sessionStorage.removeItem(SIGN_IN_KEY);
+    else sessionStorage.setItem(SIGN_IN_KEY, session);
+  } catch {
+    // storage unavailable: no silent sign-in is accepted in this tab
+  }
+}
+
+function forgetSignIn(): void {
+  try {
+    sessionStorage.removeItem(SIGN_IN_KEY);
+  } catch {
+    // nothing kept
+  }
+}
+
+/** Whether a user the manager holds or a silent sign-in returned belongs to
+this tab's own sign-in. */
+export function ownSignIn(user: User | null): boolean {
+  const session = sessionOf(user);
+  if (session === null) return false;
+  try {
+    return sessionStorage.getItem(SIGN_IN_KEY) === session;
+  } catch {
+    return false;
+  }
+}
+
+/** The access token, renewed silently when it has expired; a user of
+another session than this tab's own sign-in is dropped (D-15.135). */
 export function tokenSource(manager: UserManager): () => Promise<string | null> {
   return async () => {
-    if (current === null || current.expired === true) {
+    if (current === null || current.expired === true || !ownSignIn(current)) {
       current = await manager.getUser();
-      if (current === null || current.expired === true) {
+      if (current === null || current.expired === true || !ownSignIn(current)) {
         try {
           current = await manager.signinSilent();
         } catch {
           current = null;
+        }
+        if (current !== null && !ownSignIn(current)) {
+          current = null;
+          await manager.removeUser();
         }
       }
     }
@@ -165,6 +216,7 @@ export function authProvider(manager: UserManager, api: Api): AuthProvider {
       const user = await manager.getUser();
       current = null;
       staffMe.drop();
+      forgetSignIn();
       await manager.removeUser();
       // end the Keycloak session too, or the next sign-in skips the second factor
       if (user?.id_token !== undefined) await manager.signoutRedirect({ id_token_hint: user.id_token });
@@ -217,6 +269,7 @@ export function authProvider(manager: UserManager, api: Api): AuthProvider {
 /** After Keycloak's redirect: redeem the code, go back where we were. */
 export async function completeSignIn(manager: UserManager): Promise<void> {
   const user = await manager.signinRedirectCallback();
+  noteSignIn(user);
   current = user;
   const state = user.state as { returnTo?: unknown } | undefined;
   const back = typeof state?.returnTo === "string" ? state.returnTo : "";
