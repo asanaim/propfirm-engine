@@ -42,6 +42,7 @@ ALLOWED = {
     "source": "the journal schema, checked by release_check._checked (D-15.117)",
     "target": "the scratch schema, checked by release_check._checked",
     "cols": "column names read from information_schema, each checked by release_check._COLUMN",
+    "proposed_sql(s)": "referrals.proposed_sql: constant EXISTS over the checked schema (D-15.121)",
 }
 
 

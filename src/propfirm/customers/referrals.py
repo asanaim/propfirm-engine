@@ -113,12 +113,12 @@ def statement_of(entries: Iterable[Mapping[str, Any]], now: int) -> Statement:
     return Statement(bought, earned, taken, held, available, tuple(lines))
 
 
-def proposed_sql(schema: str) -> str:
+def proposed_sql(s: str) -> str:
     """The `proposed` column of `statement_of`: a referral_entries row `e`
     whose clawback is proposed and not decided (held meanwhile, D-15.121)."""
     return (
-        f"EXISTS (SELECT 1 FROM {schema}.referral_clawbacks c WHERE c.ord = e.ord "
-        f"AND NOT EXISTS (SELECT 1 FROM {schema}.referral_clawback_decisions d "
+        f"EXISTS (SELECT 1 FROM {s}.referral_clawbacks c WHERE c.ord = e.ord "
+        f"AND NOT EXISTS (SELECT 1 FROM {s}.referral_clawback_decisions d "
         f"WHERE d.id = c.id)) AS proposed"
     )
 
