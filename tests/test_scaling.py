@@ -1,16 +1,19 @@
 """Scaling (build plan step 2, line 4; D-14.8): the check and the engine step."""
 
 from dataclasses import replace
+from typing import cast
 
 import pytest
 
 from propfirm.customers.scaling import DAY_MS, Period, check, step_size
-from propfirm.journal.inputs import ScaleAccount
-from propfirm.journal.machine import CODEC
+from propfirm.journal.inputs import Advance, Checkpoint, OpenAccount, ScaleAccount
+from propfirm.journal.machine import CODEC, Machine, StoredRecord
 from propfirm.policy import load_policy
-from propfirm.rules.events import AccountScaled
+from propfirm.rules.events import AccountScaled, DayStarted
 from propfirm.rules.products import PRODUCTS
+from propfirm.rules.supervisor import RuleSupervisor
 from tests.engine_rig import USD_100K, one
+from tests.journal_rig import TEST_KEY, engine_setup
 from tests.rules_rig import RulesRig, ny
 
 SCALING = load_policy().scaling
@@ -86,3 +89,61 @@ def test_the_engine_adds_the_allocation_and_moves_the_floors() -> None:
     assert CODEC.decode(CODEC.encode(item)) == item
     with pytest.raises(ValueError):
         ScaleAccount("A", 0, "SCL00000003", 1)
+
+
+def test_a_step_moves_the_enforced_loss_limits_to_the_new_size() -> None:
+    """Audit H1: the limits the engine enforces after a step are those of the
+    new starting balance, the same the live view shows (D-14.8, D8)."""
+    funded = PRODUCTS["lite"][-1]
+    r = RulesRig(funded, USD_100K, T0)
+    r.price(110_000, T0)
+    r.sup.scale("A", 2_000_000, "SCL00000001", T0 + 1)
+    size = USD_100K + 2_000_000
+    daily = funded.amount(funded.daily_loss, size)
+    loss = funded.amount(funded.max_loss, size)
+    assert r.sup.limits("A") == (daily, loss)
+    state = r.sup._state("A")
+    assert (state.daily_limit, state.max_loss) == (daily, loss)
+    assert r.sup.floors("A")[0] == state.day_base - daily
+    _, reset_floor = r.sup.next_reset("A")
+    assert reset_floor == max(r.engine.balance("A"), r.engine.equity("A")) - daily
+
+
+def test_a_restored_scaled_account_keeps_the_same_floors() -> None:
+    """Audit H1: a state taken after a step and restored decides as the live
+    one does, so a snapshot taken after scaling replays."""
+    funded = PRODUCTS["lite"][-1]
+    r = RulesRig(funded, USD_100K, T0)
+    r.price(110_000, T0)
+    r.sup.scale("A", 2_000_000, "SCL00000001", T0 + 1)
+    fresh = RuleSupervisor(r.engine)
+    fresh.restore(r.sup.state())
+    assert fresh.floors("A") == r.sup.floors("A")
+    assert fresh.limits("A") == r.sup.limits("A")
+
+
+def test_a_checkpoint_after_a_step_replays_across_the_reset() -> None:
+    """Audit H1, end to end: scale, checkpoint, cross the 17:00 New York
+    reset; resuming from the checkpoint replays the live record."""
+    funded = PRODUCTS["lite"][-1]
+    setup_text = CODEC.encode(engine_setup())
+    live = Machine(setup_text, {1: TEST_KEY})
+    t = ny(2026, 10, 28, 10, 0)
+    rows: list[StoredRecord] = []
+    for item in (
+        OpenAccount("A", funded.rsv_id, USD_100K, t),
+        ScaleAccount("A", 2_000_000, "SCL00000001", t + 1_000),
+        Checkpoint(t + 2_000),
+        Advance(ny(2026, 10, 28, 17, 1)),
+    ):
+        rows.append(live.apply(f"{len(rows) + 1}-0", item))
+    checkpoint = rows[2].record
+    snapshot = live._snapshot
+    assert snapshot is not None
+    entries = [e for row in rows[:3] for e in row.record.entries]
+    resumed = Machine.resume(setup_text, {1: TEST_KEY}, snapshot, checkpoint, entries)
+    resumed.replay(rows[3])  # raised ReplayDivergenceError before the fix
+    (started,) = cast(tuple[DayStarted, ...], CODEC.decode(rows[3].record.events))
+    assert isinstance(started, DayStarted)
+    size = USD_100K + 2_000_000
+    assert started.max_floor_cents == size - funded.amount(funded.max_loss, size)
