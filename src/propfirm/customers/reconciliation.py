@@ -10,7 +10,8 @@ CSV for one provider and one period, saying whether it covers money in
 - date: ISO 8601 with a time zone (`2026-11-20T09:30:00Z`); never a local
   time without one.
 - reference: the provider's id; for money in the order's provider
-  reference, for money out the payout's.
+  reference, for money out the payout's, or, for a payout sent by hand,
+  the transaction recorded for it (audit M5, D-15.127).
 - direction: `in` or `out`.
 - amount, fee: dollars with at most two decimals (`55.00`); never rounded
   here, so a third decimal is refused. The fee defaults to 0.
@@ -32,9 +33,13 @@ Each line gets one status:
 - repeated: the reference appeared on an earlier line in the same
   direction.
 
+A payout belongs to the provider that sent it (a method sent by hand is
+its own provider) and is compared at what was sent: the trader's amount
+less the method's charge (audit M5, D-15.127).
+
 Missing: records the statement should list and does not, read when the
 run is shown: paid orders of this provider in the period (money in), and
-payouts paid in the period (money out). Runs are append-only; to match
+payouts this provider sent and paid in the period (money out). Runs are append-only; to match
 again, upload again.
 """
 
@@ -51,6 +56,16 @@ import asyncpg
 HEADER = ("date", "reference", "direction", "amount", "currency")
 MAX_BYTES = 1_000_000
 MAX_LINES = 5_000
+
+
+def _sent_by(s: str) -> str:
+    """SQL: the provider that sent payout `p`, as its rail named itself."""
+    return (
+        f"(SELECT e.detail ->> 'provider' FROM {s}.payout_events e "
+        f"WHERE e.po = p.po AND e.kind = 'sent' ORDER BY e.id DESC LIMIT 1)"
+    )
+
+
 STATUSES = ("matched", "amount_differs", "not_settled", "unmatched", "repeated")
 COVERS = ("in", "out", "both")
 _MONEY = re.compile(r"[0-9]{1,12}(?:\.[0-9]{1,2})?")
@@ -245,14 +260,20 @@ class Reconciliations:
                     refs_in,
                 )
             }
-            payouts = {
-                r["provider_ref"]: (r["po"], r["status"], int(r["trader_amount_cents"]))
-                for r in await conn.fetch(
-                    f"SELECT po, status, trader_amount_cents, provider_ref FROM {s}.payouts "
-                    f"WHERE provider_ref = ANY($1::text[])",
-                    refs_out,
-                )
-            }
+            payouts: dict[str, tuple[str, str, int]] = {}
+            for r in await conn.fetch(
+                f"SELECT p.po, p.status, p.trader_amount_cents - p.charge_cents AS sent, "
+                f"p.provider_ref, t.tx_ref FROM {s}.payouts p "
+                f"LEFT JOIN {s}.payout_transfers t ON t.po = p.po "
+                f"WHERE {_sent_by(s)} = $1 "
+                f"AND (p.provider_ref = ANY($2::text[]) OR t.tx_ref = ANY($2::text[]))",
+                provider,
+                refs_out,
+            ):
+                record = (str(r["po"]), str(r["status"]), int(r["sent"]))
+                for ref in (r["provider_ref"], r["tx_ref"]):
+                    if ref is not None:
+                        payouts[ref] = record
             seen: set[tuple[str, str]] = set()
             rows = []
             for x in lines:
@@ -369,17 +390,20 @@ class Reconciliations:
                 {
                     "kind": "payout",
                     "record": r["po"],
-                    "reference": r["provider_ref"],
-                    "amount_cents": int(r["trader_amount_cents"]),
+                    "reference": r["tx_ref"] or r["provider_ref"],
+                    "amount_cents": int(r["sent"]),
                     "at": r["paid_at"],
                 }
                 for r in await self._pool.fetch(
-                    f"SELECT p.po, p.provider_ref, p.trader_amount_cents, p.paid_at "
-                    f"FROM {s}.payouts p WHERE p.status = 'paid' "
-                    f"AND p.paid_at >= $1 AND p.paid_at < $2 "
-                    f"AND NOT EXISTS (SELECT 1 FROM {s}.recon_lines l WHERE l.run = $3 "
-                    f"AND l.direction = 'out' AND l.reference = p.provider_ref) "
+                    f"SELECT p.po, p.provider_ref, t.tx_ref, p.paid_at, "
+                    f"p.trader_amount_cents - p.charge_cents AS sent "
+                    f"FROM {s}.payouts p LEFT JOIN {s}.payout_transfers t ON t.po = p.po "
+                    f"WHERE p.status = 'paid' AND {_sent_by(s)} = $1 "
+                    f"AND p.paid_at >= $2 AND p.paid_at < $3 "
+                    f"AND NOT EXISTS (SELECT 1 FROM {s}.recon_lines l WHERE l.run = $4 "
+                    f"AND l.direction = 'out' AND l.reference IN (p.provider_ref, t.tx_ref)) "
                     f"ORDER BY p.paid_at, p.po",
+                    head["provider"],
                     head["period_from"],
                     head["period_to"],
                     run,

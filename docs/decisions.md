@@ -4234,3 +4234,21 @@ D-14.22).
   the firm, since the commission is held while it waits. FTMO-consistent:
   the restriction on the trader is at once, the money decision has two
   people.
+
+D-15.127, payouts are reconciled per provider, at what was sent (18 Dec
+2026; audit finding M5; changes D-14.21).
+- Payout lines were compared with the trader's amount, not what was sent
+  (the trader's amount less the method's charge), so every payout with a
+  charge showed amount_differs. A payout sent by hand was looked up by its
+  internal reference (`<method>-<PO>`), which no wallet or exchange
+  statement shows. Payouts were not filtered by provider, so one
+  provider's statement listed every other provider's payouts as missing.
+- Now: a payout belongs to the provider that sent it, as its rail named
+  itself when sending (a method sent by hand is its own provider, named by
+  its method id). Its line is matched by its provider reference or, for a
+  payout sent by hand, by the transaction recorded for it, and compared at
+  what was sent. Missing payouts are those this provider sent and paid in
+  the period, shown with the transaction recorded and the amount sent.
+- Why: the money out check of D-14.21 has to work on the first statement,
+  at no cost; the transaction id is what every wallet and exchange
+  statement carries.
