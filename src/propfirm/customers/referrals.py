@@ -75,7 +75,8 @@ def statement_of(entries: Iterable[Mapping[str, Any]], now: int) -> Statement:
     """The statement of one referrer's ledger entries (any order) at `now`.
 
     An accrual is `taken_back` once a clawback on its order exists, else
-    `held` until its `available_at`, then `available`. A clawback is always
+    `held` while a clawback of it is proposed and not decided (`proposed`,
+    audit M18, D-15.121) or until its `available_at`, then `available`. A clawback is always
     `taken_back`. A clawback takes back the whole accrual, whether or not
     its holdback had ended, so nothing taken back is ever counted as
     available (the earlier balance did, while the accrual was held)."""
@@ -93,7 +94,7 @@ def statement_of(entries: Iterable[Mapping[str, Any]], now: int) -> Statement:
             bought += 1
             if e["ord"] in clawed:
                 status = "taken_back"
-            elif e["available_at"] > now:
+            elif e.get("proposed") or e["available_at"] > now:
                 held += amount
                 status = "held"
             else:
@@ -110,6 +111,16 @@ def statement_of(entries: Iterable[Mapping[str, Any]], now: int) -> Statement:
             }
         )
     return Statement(bought, earned, taken, held, available, tuple(lines))
+
+
+def proposed_sql(schema: str) -> str:
+    """The `proposed` column of `statement_of`: a referral_entries row `e`
+    whose clawback is proposed and not decided (held meanwhile, D-15.121)."""
+    return (
+        f"EXISTS (SELECT 1 FROM {schema}.referral_clawbacks c WHERE c.ord = e.ord "
+        f"AND NOT EXISTS (SELECT 1 FROM {schema}.referral_clawback_decisions d "
+        f"WHERE d.id = c.id)) AS proposed"
+    )
 
 
 class Referrals:
@@ -254,9 +265,9 @@ class Referrals:
 
     async def claw_back(self, ord_id: str, by: str, reason: str, now: int) -> dict[str, Any]:
         """Take back the commission on `ord_id` at once: only as the effect of
-        an approved full refund (two people) or a recorded chargeback (the
-        processor's, not ours to refuse). A clawback a member of staff asks
-        for is proposed instead (`propose_clawback`). ReferralRefused if there
+        an approved full refund (two people). A recorded chargeback, or a
+        clawback a member of staff asks for, is proposed instead
+        (`propose_clawback`, audit M18, D-15.121). ReferralRefused if there
         is none or it was taken; an open proposal is then decided as taken."""
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
@@ -286,10 +297,11 @@ class Referrals:
             return dict(row)
 
     async def propose_clawback(self, ord_id: str, by: str, reason: str, now: int) -> dict[str, Any]:
-        """Propose taking back the commission on `ord_id` (fraud, a staff
-        finding); nothing is taken until a second person approves (`decide`,
-        audit pass 3, D03). ReferralRefused if there is none, it was taken, or
-        a proposal is open."""
+        """Propose taking back the commission on `ord_id` (a chargeback, fraud,
+        a staff finding); the commission is held meanwhile, and nothing is
+        taken until a second person approves (`decide`, audit pass 3, D03).
+        ReferralRefused if there is none, it was taken, or a proposal is
+        open."""
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
             await self._clawable(conn, ord_id)
@@ -386,8 +398,8 @@ class Referrals:
             return {**decided, "entry": dict(row)}
 
     async def proposals(self) -> list[dict[str, Any]]:
-        """Clawbacks proposed, not yet decided and not taken since (a refund or
-        chargeback takes at once), oldest first."""
+        """Clawbacks proposed, not yet decided and not taken since (an approved full
+        refund takes at once), oldest first."""
         s = self._s
         rows = await self._pool.fetch(
             f"SELECT c.*, e.amount_cents, e.referrer_cif FROM {s}.referral_clawbacks c "
@@ -456,8 +468,8 @@ class Referrals:
         clawback per referred customer, so the list stays short."""
         s = self._s
         rows = await self._pool.fetch(
-            f"SELECT ord, kind, amount_cents, available_at, ts FROM {s}.referral_entries "
-            f"WHERE referrer_cif = $1",
+            f"SELECT ord, kind, amount_cents, available_at, ts, {proposed_sql(s)} "
+            f"FROM {s}.referral_entries e WHERE referrer_cif = $1",
             cif,
         )
         return [dict(r) for r in rows]

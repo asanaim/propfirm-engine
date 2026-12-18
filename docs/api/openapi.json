@@ -18090,7 +18090,7 @@
   },
   "/staff/orders/{ord_id}/chargebacks": {
    "post": {
-    "description": "Record a chargeback: the account ends, payouts are held by a case\nand the customer cannot buy, at once.",
+    "description": "Record a chargeback: the account ends, payouts are held by a case\nand the customer cannot buy, at once. Any referral commission on the\norder is held and its clawback proposed; a second person decides it\n(D-15.121).",
     "operationId": "record_chargeback_staff_orders__ord_id__chargebacks_post",
     "parameters": [
      {

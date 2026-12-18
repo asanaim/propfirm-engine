@@ -95,12 +95,13 @@ def test_the_instant_cap_holds_a_place_for_unpaid_orders(
     asyncio.run(scenario())
 
 
-def test_a_chargeback_takes_the_commission_at_once(
+def test_a_chargeback_leaves_the_clawback_to_a_second_person(
     database_url: str, valkey_url: str, pg_schema: str
 ) -> None:
-    """A clawback staff ask for waits for a second person (D03); a chargeback
-    is the processor's, so its clawback is made at once and the open proposal
-    leaves the list."""
+    """A clawback staff ask for waits for a second person (D03). Since audit
+    M18 (D-15.121) a chargeback's clawback waits too: with a proposal open
+    already, recording the chargeback takes nothing and adds no second
+    proposal; the open one is decided by someone else."""
 
     async def scenario() -> None:
         async with platform(database_url, valkey_url, pg_schema) as p:
@@ -131,14 +132,18 @@ def test_a_chargeback_takes_the_commission_at_once(
             made = await staff("POST", f"/staff/orders/{ord_id}/chargebacks", "admin-1", body)
             assert made.status_code == 201, made.text
             kinds = sorted(e["kind"] for e in await p.referrals.entries())
-            assert kinds == ["accrued", "clawback"]
-            assert await p.referrals.proposals() == []
-            late = await staff(
+            assert kinds == ["accrued"]
+            waiting = await p.referrals.proposals()
+            assert [(c["ord"], c["reason"]) for c in waiting] == [(ord_id, "fraud")]
+            decided = await staff(
                 "POST",
                 f"/staff/referrals/{ord_id}/clawback/decision",
                 "admin-2",
                 {"approve": True, "reason": "ok"},
             )
-            assert (late.status_code, late.json()["detail"]["code"]) == (409, "taken")
+            assert decided.json()["status"] == "approved", decided.text
+            kinds = sorted(e["kind"] for e in await p.referrals.entries())
+            assert kinds == ["accrued", "clawback"]
+            assert await p.referrals.proposals() == []
 
     asyncio.run(scenario())

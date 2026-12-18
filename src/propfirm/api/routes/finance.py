@@ -314,7 +314,9 @@ def register(app: FastAPI) -> None:
         deps: D, me: SettingsChanger, ord_id: OrdPath, body: ChargebackBody
     ) -> dict[str, Any]:
         """Record a chargeback: the account ends, payouts are held by a case
-        and the customer cannot buy, at once."""
+        and the customer cannot buy, at once. Any referral commission on the
+        order is held and its clawback proposed; a second person decides it
+        (D-15.121)."""
         try:
             return await _disputes(deps).record_chargeback(
                 ord_id,

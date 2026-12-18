@@ -65,6 +65,17 @@ def test_a_clawback_takes_back_the_whole_accrual_held_or_available() -> None:
     assert (got.available_cents, got.net_cents) == (0, 0)
 
 
+def test_an_accrual_with_a_clawback_proposed_is_held_until_decided() -> None:
+    """A chargeback's clawback waits for a second person (audit M18,
+    D-15.121); meanwhile the commission cannot be spent or cashed out."""
+    entry = {**accrued("ORD00000001", 550, NOW - 40 * DAY, NOW - 10 * DAY), "proposed": True}
+    got = statement_of([entry], NOW)
+    assert (got.held_cents, got.available_cents, got.net_cents) == (550, 0, 550)
+    assert got.lines[0]["status"] == "held"
+    rejected = statement_of([{**entry, "proposed": False}], NOW)
+    assert (rejected.held_cents, rejected.available_cents) == (0, 550)
+
+
 def test_totals_add_up_and_lines_are_newest_first() -> None:
     entries = [
         accrued("ORD00000001", 550, 10 * DAY, 40 * DAY),  # available

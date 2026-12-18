@@ -16,7 +16,9 @@ restriction never waits:
 - raises a high-severity fraud alert on the customer's case, which holds
   every payout, funded review and contract while the case is open;
 - ends the order's account if active (positions closed, locked);
-- takes back any referral commission on the order;
+- proposes taking back any referral commission on the order: the
+  commission is held until a second person approves or rejects the
+  clawback (audit M18, D-15.121);
 - refuses new purchases by the customer while it is open or lost.
 A different member of staff records the outcome: won (the money came
 back; purchases allowed again) or lost. The case is decided on its own
@@ -82,6 +84,10 @@ class Alerts(Protocol):
 
 class Clawbacks(Protocol):
     async def claw_back(self, ord_id: str, by: str, reason: str, now: int) -> dict[str, Any]: ...
+
+    async def propose_clawback(
+        self, ord_id: str, by: str, reason: str, now: int
+    ) -> dict[str, Any]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -329,7 +335,10 @@ class Disputes:
                 now,
             )
         ended = await self._end(order["acc"], now)
-        await self._claw_back(ord_id, by, f"charged back ({cbk})", now)
+        # the commission is not taken back by the one admin who recorded the
+        # chargeback: it is proposed, held, and a second person decides
+        # (audit M18, D-15.121)
+        await self._propose_claw_back(ord_id, by, f"charged back ({cbk})", now)
         await self._pool.execute(
             f"UPDATE {s}.chargebacks SET cas = $2, ended_acc = $3 WHERE cbk = $1", cbk, cas, ended
         )
@@ -394,4 +403,13 @@ class Disputes:
             await self._clawbacks.claw_back(ord_id, by, reason, now)
         except Exception as exc:  # none accrued, or taken already: nothing to do
             if getattr(exc, "code", None) not in ("unknown", "taken"):
+                raise
+
+    async def _propose_claw_back(self, ord_id: str, by: str, reason: str, now: int) -> None:
+        if self._clawbacks is None:
+            return
+        try:
+            await self._clawbacks.propose_clawback(ord_id, by, reason, now)
+        except Exception as exc:  # none accrued, taken, or a proposal is open already
+            if getattr(exc, "code", None) not in ("unknown", "taken", "proposed"):
                 raise
