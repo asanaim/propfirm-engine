@@ -144,13 +144,16 @@ class Disputes:
     async def _paid_order(self, conn: Conn, ord_id: str) -> asyncpg.Record:
         s = self._s
         order = await conn.fetchrow(
-            f"SELECT ord, cif, acc, product_id, price_cents, status FROM {s}.orders "
+            f"SELECT ord, cif, acc, product_id, price_cents, status, paid_at FROM {s}.orders "
             f"WHERE ord = $1 FOR UPDATE",
             ord_id,
         )
         if order is None:
             raise DisputeRefused("unknown", f"no order {ord_id}")
-        if order["status"] not in PAID or order["price_cents"] <= 0:
+        paid = order["status"] in PAID or (
+            order["status"] == "failed" and order["paid_at"] is not None  # audit M4
+        )
+        if not paid or order["price_cents"] <= 0:
             raise DisputeRefused("not_paid", "only a paid order can be refunded or charged back")
         return order
 

@@ -48,6 +48,8 @@ from typing import Any
 
 import asyncpg
 
+from propfirm.customers.history import paid_sql
+
 HEADER = ("date", "reference", "direction", "amount", "currency")
 MAX_BYTES = 1_000_000
 MAX_LINES = 5_000
@@ -239,7 +241,9 @@ class Reconciliations:
             orders = {
                 r["provider_ref"]: (r["ord"], r["status"], int(r["price_cents"]))
                 for r in await conn.fetch(
-                    f"SELECT ord, status, price_cents, provider_ref FROM {s}.orders "
+                    # a paid order whose account failed to open was paid (M4)
+                    f"SELECT ord, CASE WHEN {paid_sql()} THEN 'paid' ELSE status END "
+                    f"AS status, price_cents, provider_ref FROM {s}.orders "
                     f"WHERE provider = $1 AND provider_ref = ANY($2::text[])",
                     provider,
                     refs_in,
@@ -353,7 +357,7 @@ class Reconciliations:
                 }
                 for r in await self._pool.fetch(
                     f"SELECT o.ord, o.provider_ref, o.price_cents, o.paid_at FROM {s}.orders o "
-                    f"WHERE o.provider = $1 AND o.status IN ('paid', 'provisioned') "
+                    f"WHERE o.provider = $1 AND {paid_sql('o')} "
                     f"AND o.price_cents > 0 AND o.paid_at >= $2 AND o.paid_at < $3 "
                     f"AND NOT EXISTS (SELECT 1 FROM {s}.recon_lines l WHERE l.run = $4 "
                     f"AND l.direction = 'in' AND l.reference = o.provider_ref) "
