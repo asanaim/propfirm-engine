@@ -4234,3 +4234,18 @@ D-14.22).
   the firm, since the commission is held while it waits. FTMO-consistent:
   the restriction on the trader is at once, the money decision has two
   people.
+
+D-15.130, the engine's input stream keeps only what is not yet journaled
+(18 Dec 2026; audit finding M9).
+- Every input (prices, orders, the clock) is appended to one Valkey
+  stream. Only the licensed-price purge trimmed it, so it grew without
+  bound (the audit estimates 0.4 GB a day on a 4 GB host) and held a
+  second copy of licensed prices.
+- Now: after each acknowledgement the engine's reader trims the stream
+  below the oldest entry any consumer group still needs (its oldest
+  pending entry, else the first it has not read). Pending entries are
+  kept, so a restart still receives them; the journal stays the record.
+- Left to the owner (deployment files, not changed here): `maxmemory` with
+  `noeviction` for Valkey and an alert on its memory use.
+- Why: no cost, no data loss, and the licensed copy in Valkey now lasts
+  only until the engine has journaled it.
