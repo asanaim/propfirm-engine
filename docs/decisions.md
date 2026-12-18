@@ -4143,3 +4143,20 @@ is D-14.31 and D-15.115; owner, D-14.7).
   enough that one address cannot flood the API or fill the subscriber and
   contact records. A CDN in front can add its own limits; this one holds
   without it.
+
+D-15.119, the payout baseline of a scaled account (18 Dec 2026; hard
+audit H2; D-14.8, outline M18).
+- The payout baseline B is the engine's starting balance: the first size
+  plus every scaling step applied. It was the order's first size, which
+  never changes, so on a scaled account the firm's added capital counted
+  as profit.
+- The trader is shown, staff approve and the engine debits the profit
+  above the scaled balance only. Example: $5,000 scaled by $1,000 with
+  $200 of profit shows $200 payable, not $1,200. The liability desk and
+  the exposure check read the same figure, so they no longer count the
+  added capital as owed.
+- Why: before, every payout of a scaled account was refused by the
+  engine after both approvals (the engine already measures profit above
+  its starting balance), and the screens overstated what was owed. FTMO
+  works the same way: a scaled balance is the new base; only profit above
+  it is paid.
