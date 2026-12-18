@@ -488,21 +488,39 @@ confirmed), the crypto exchange Twelve Data picks when none is named,
 whether the delay threshold (2 s) and gap thresholds fit the real feed.
 
 **Purge (licence).** Twelve Data prices are kept only while subscribed and
-purged within 30 days of cancelling (CLAUDE.md). Stop the engine, projector,
-router and connectors, then:
+purged within 30 days of cancelling (CLAUDE.md). Two steps (D-15.122).
 
-```sh
-docker compose -f compose.yaml -f compose.live.yaml run --rm --no-deps twelvedata \
-  /opt/venv/bin/python -m propfirm.service.purge --licensed --confirm "purge licensed prices"
-```
+1. Stop the router and the connectors, keep the engine running, and send a
+   purge boundary:
 
-It takes the journal's and the projector's writer locks first (a running
-one stops it before anything is deleted), refuses while the engine has
-unread or unacknowledged inputs, then empties the input stream, the
-journal's licensed tables (prices, price keys, snapshots: the chain still
-verifies, replay is no longer possible), the projections (bars, account
-histories; cursor moved to the head) and the live state. It prints the
-rows and keys deleted: keep that output as the record of the purge.
+   ```sh
+   docker compose -f compose.yaml -f compose.live.yaml run --rm --no-deps twelvedata \
+     /opt/venv/bin/python -m propfirm.service.purge --boundary
+   ```
+
+   The engine drops every value taken from a price, freezes every symbol
+   until its next price and journals that state as the point it resumes
+   from after the purge. It refuses while any account holds a position or a
+   working order (`positions_open`, `orders_working` in the journal): send
+   it again once the book is flat.
+2. Stop the engine and the projector too, then purge:
+
+   ```sh
+   docker compose -f compose.yaml -f compose.live.yaml run --rm --no-deps twelvedata \
+     /opt/venv/bin/python -m propfirm.service.purge --licensed --confirm "purge licensed prices"
+   ```
+
+It refuses before deleting anything unless a purge boundary follows the
+last stored price (without one the engine could never start again). It
+takes the journal's and the projector's writer locks first (a running one
+stops it), refuses while the engine has unread or unacknowledged inputs,
+then empties the input stream, the journal's licensed tables (prices, price
+keys, checkpoint snapshots; the chain still verifies and the journal
+replays from the boundary), the projections (bars, account histories;
+cursor moved to the head) and the live state. It prints the rows and keys
+deleted: keep that output as the record of the purge. The engine then
+starts from the boundary, and each symbol trades again from the new
+source's first price.
 
 ## Security scans (P2 step 7a)
 
@@ -573,8 +591,10 @@ operators included, can change it unnoticed (`src/propfirm/audit/`).
   client address, `PROPFIRM_EDGE_PER_MIN` a minute (900), and changes made
   without a sign-in, `PROPFIRM_EDGE_WRITE_PER_MIN` (30); 0 turns either
   off. Over it: 429 with Retry-After. Counted in Valkey, shared by every
-  API process. Not counted: webhooks, `/health`, staff routes, and calls
-  from inside the platform's network (no proxy header).
+  API process. Not counted: webhooks, `/health`, staff routes when signed
+  in, and calls from inside the platform's network (no proxy header). A
+  staff request without a sign-in counts against the second limit
+  (D-15.123); the public site does not pass the staff API on at all.
 - **Open account streams per sign-in (D-15.134):** at most
   `PROPFIRM_STREAMS_PER_LOGIN` (5) `/accounts/{id}/stream` at once per
   login; the next is answered 429. Slots live in Valkey and lapse by
