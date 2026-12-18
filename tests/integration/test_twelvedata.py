@@ -11,15 +11,17 @@ import pytest
 import valkey.asyncio as avalkey
 from websockets.asyncio.server import ServerConnection, serve
 
-from propfirm.journal.postgres import JournalLockedError, PostgresJournal
+from propfirm.journal.inputs import PurgeBoundary
+from propfirm.journal.postgres import JournalLockedError, PostgresJournal, PurgeRefusedError
 from propfirm.journal.stream import InputStreamWriter, decode_input
 from propfirm.market.twelvedata import SymbolMap
 from propfirm.market.types import PriceUpdate
 from propfirm.service.config import ServiceConfig
 from propfirm.service.projector import Projector
-from propfirm.service.purge import PurgeRefused, purge
+from propfirm.service.purge import PurgeRefused, purge, send_boundary
 from propfirm.service.router import candidates_key
 from propfirm.service.twelvedata import Connector, connector_url, websocket
+from tests.journal_rig import MemoryStream, boundary_session, start
 
 pytestmark = pytest.mark.integration
 
@@ -143,6 +145,56 @@ def test_the_purge_waits_for_the_engine_then_removes_licensed_prices(
             finally:
                 await running.close()
             assert await client.xlen(stream) == 1  # untouched
+        finally:
+            await client.delete(stream)
+            await client.aclose()
+            conn = await asyncpg.connect(database_url)
+            try:
+                await conn.execute(f"DROP SCHEMA IF EXISTS {read} CASCADE")
+            finally:
+                await conn.close()
+
+    asyncio.run(scenario())
+
+
+def test_the_purge_needs_a_journaled_boundary_and_the_boundary_step_sends_one(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """Audit H4 (D-15.122): with prices journaled and no purge boundary after
+    them, the purge stops before deleting anything, the stream included;
+    `--boundary` puts a PurgeBoundary on the engine's input stream."""
+    read = f"{pg_schema}_read"
+    stream = f"test:inputs:{uuid.uuid4().hex}"
+    config = ServiceConfig(database_url=database_url, valkey_url=valkey_url, schema=pg_schema,
+                           read_schema=read, stream=stream, group="engine")  # fmt: skip
+    no_boundary = [i for i in boundary_session() if not isinstance(i, PurgeBoundary)]
+
+    async def scenario() -> None:
+        source = MemoryStream()
+        source.publish(no_boundary)
+        journal = await PostgresJournal.connect(database_url, pg_schema)
+        try:
+            runner = await start(journal, source.reader())
+            await runner.drain(200)
+        finally:
+            await journal.close()
+        projector = await Projector.connect(database_url, pg_schema, read)
+        await projector.close()
+        client = avalkey.Valkey.from_url(valkey_url)
+        try:
+            await InputStreamWriter(client, stream).publish(
+                PriceUpdate("EUR/USD", 9, T * 1000, T * 1000, 108215)
+            )
+            await client.xgroup_create(stream, "engine", id="0")
+            [[_, entries]] = await client.xreadgroup("engine", "e1", {stream: ">"})
+            await client.xack(stream, "engine", entries[0][0])
+            with pytest.raises(PurgeRefusedError, match="no purge boundary"):
+                await purge(config)
+            assert await client.xlen(stream) == 1  # untouched
+
+            sent = await send_boundary(config, T * 1000)
+            [(_, fields)] = await client.xrange(stream, min=sent, max=sent)
+            assert decode_input(fields) == PurgeBoundary(T * 1000)
         finally:
             await client.delete(stream)
             await client.aclose()

@@ -24,7 +24,7 @@ import pytest
 import valkey.asyncio as avalkey
 
 from propfirm.journal.machine import JournalIntegrityError, PricesUnavailableError, StoredRecord
-from propfirm.journal.postgres import JournalLockedError, PostgresJournal
+from propfirm.journal.postgres import JournalLockedError, PostgresJournal, PurgeRefusedError
 from propfirm.journal.runner import rebuild, verify_chain
 from propfirm.journal.stream import InputStreamReader
 from tests.journal_rig import (
@@ -34,6 +34,7 @@ from tests.journal_rig import (
     FaultySource,
     FaultyStore,
     MemoryStream,
+    boundary_session,
     observe,
     publish_valkey,
     run_memory,
@@ -217,26 +218,61 @@ def test_start_resumes_from_the_postgres_snapshot(database_url: str, pg_schema: 
     asyncio.run(scenario())
 
 
-def test_purging_licensed_data_keeps_the_journal_but_stops_replay(
+def test_the_purge_is_refused_without_a_boundary_after_the_last_price(
     database_url: str, pg_schema: str
 ) -> None:
+    """Purging every price and snapshot with no boundary would leave an
+    engine that can never start again (audit H4): refused, nothing deleted."""
+
     async def scenario() -> None:
-        await journal_live(database_url, pg_schema)
+        live = await journal_live(database_url, pg_schema)
         store = await PostgresJournal.connect(database_url, pg_schema)
         try:
+            with pytest.raises(PurgeRefusedError, match="no purge boundary"):
+                await store.purge_licensed()
+            assert [r async for r in store.records()] == REFERENCE.rows  # prices kept
+            assert observe(await rebuild(store)) == live
+        finally:
+            await store.close()
+
+    asyncio.run(scenario())
+
+
+def test_purging_licensed_data_keeps_the_journal_and_the_engine_starts(
+    database_url: str, pg_schema: str
+) -> None:
+    """After a purge boundary the purge deletes every price, price key and
+    checkpoint snapshot; the boundary stays, and the engine starts from it
+    (D-15.122). A full replay still stops at the first purged price."""
+    items = boundary_session()
+
+    async def scenario() -> None:
+        stream = MemoryStream()
+        stream.publish(items)
+        store = await PostgresJournal.connect(database_url, pg_schema)
+        try:
+            runner = await start(store, stream.reader())
+            await runner.drain(200)
+            live = observe(runner.machine)
+            boundary = await store.latest_boundary()
+            assert boundary is not None and boundary.boundary
             purged = await store.purge_licensed()
-            assert purged == {
-                "prices": sum(1 for r in REFERENCE.rows if r.price is not None),
-                "price_keys": 1,
-                "snapshots": len(REFERENCE.snapshots),
-            }
+            assert purged == {"prices": 5, "price_keys": 1, "snapshots": 1}
+            assert await store.latest_snapshot() == boundary
             with pytest.raises(PricesUnavailableError):
-                await rebuild(store)
+                await rebuild(store, full=True)
+            assert observe(await rebuild(store)) == live
             rows = [r async for r in store.records()]
-            assert [r.record for r in rows] == [r.record for r in REFERENCE.rows]
+            assert all(r.price is None for r in rows)
             assert await verify_chain(store) == (len(rows), rows[-1].record.hash)
         finally:
             await store.close()
+        restarted = await PostgresJournal.connect(database_url, pg_schema)
+        try:
+            runner = await start(restarted, stream.reader())  # before: PricesUnavailableError
+            assert observe(runner.machine) == live
+        finally:
+            await restarted.close()
 
     asyncio.run(scenario())
 
@@ -397,29 +433,32 @@ def test_the_restore_check_reports_an_intact_chain_and_an_identical_replay(
     database_url: str, pg_schema: str
 ) -> None:
     """`python -m propfirm.service.verify`, the last step of a restore
-    (D-15.31): the chain and a full replay; after a purge, the chain only."""
+    (D-15.31): the chain and a full replay; after a purge, the chain and a
+    replay from the purge boundary (D-15.122)."""
     from propfirm.service import verify
 
-    async def scenario() -> tuple[dict[str, object], dict[str, object]]:
-        await journal_live(database_url, pg_schema)
+    async def scenario() -> tuple[dict[str, object], dict[str, object], int]:
+        stream = MemoryStream()
+        stream.publish(boundary_session())
+        store = await PostgresJournal.connect(database_url, pg_schema)
+        try:
+            runner = await start(store, stream.reader())
+            await runner.drain(200)
+        finally:
+            await store.close()
         before = await verify.verify(database_url, pg_schema)
         store = await PostgresJournal.connect(database_url, pg_schema)
         try:
+            boundary = await store.latest_boundary()
+            assert boundary is not None
             await store.purge_licensed()
         finally:
             await store.close()
-        return before, await verify.verify(database_url, pg_schema)
+        return before, await verify.verify(database_url, pg_schema), boundary.seq
 
-    before, after = asyncio.run(scenario())
-    last = REFERENCE.rows[-1].record
-    assert before == {
-        "records": last.seq,
-        "head": last.hash,
-        "chain": "intact",
-        "anchors": "not checked (no anchor file)",
-        "replay": "identical",
-    }
-    assert after == {**before, "replay": verify.PURGED}
+    before, after, boundary = asyncio.run(scenario())
+    assert before["chain"] == "intact" and before["replay"] == "identical"
+    assert after == {**before, "replay": f"{verify.FROM_BOUNDARY} {boundary}"}
 
 
 def test_the_restore_check_fails_on_a_broken_chain(database_url: str, pg_schema: str) -> None:

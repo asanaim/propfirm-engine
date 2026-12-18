@@ -15,14 +15,15 @@ production database, with production still running. It:
    first;
 2. verifies the copy with the candidate's code (`propfirm.service.verify`):
    hash chain intact, and a full replay from the setup whose every decision
-   equals the recorded one;
+   equals the recorded one; after a purge of the licensed prices, a replay
+   from the last purge boundary, every record after it (D-15.122);
 3. drops the scratch schema, whatever the outcome (it holds licensed prices:
    CLAUDE.md, data licensing).
 
 Prints one JSON line; exits 1 when the chain or the replay differs, or when
-the replay is not possible (licensed prices purged): a release is then not
-proven and `deploy/release.sh` stops. Environment: DATABASE_URL,
-PROPFIRM_SCHEMA.
+the replay is not possible (licensed prices purged with no purge boundary
+after them): a release is then not proven and `deploy/release.sh` stops.
+Environment: DATABASE_URL, PROPFIRM_SCHEMA.
 """
 
 from __future__ import annotations
@@ -50,6 +51,7 @@ TABLES = (
     "prices",
     "price_keys",
     "snapshots",
+    "boundaries",
 )
 
 
