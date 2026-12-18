@@ -5,6 +5,7 @@ the books carry what was sent and the charge kept."""
 
 import asyncio
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -142,6 +143,41 @@ def test_withdrawal_methods_and_manual_payouts(
             }
             tb = (await p.call("GET", "/staff/books/trial-balance", "admin-1", None, ADMIN)).json()
             assert tb["total_cents"] == 0
+
+            # reconciliation (audit M5, D-15.127): the method's statement
+            # lists the transaction recorded for it, at what was sent
+            net = amount - charge
+            when = datetime.fromtimestamp(clock() / 1000, UTC).isoformat()
+
+            async def reconcile(provider: str, csv: str) -> Any:
+                body = {
+                    "provider": provider,
+                    "covers": "out",
+                    "period_from": clock() - DAY,
+                    "period_to": clock() + DAY,
+                    "filename": f"{provider}.csv",
+                    "csv": "date,reference,direction,amount,currency\n" + csv,
+                }
+                made = await p.call("POST", "/staff/reconciliations", "admin-1", body, ADMIN)
+                assert made.status_code == 201, made.text
+                run = made.json()["run"]
+                return (
+                    await p.call("GET", f"/staff/reconciliations/{run}", "admin-1", None, ADMIN)
+                ).json()
+
+            dollars = f"{net // 100}.{net % 100:02d}"
+            ours = await reconcile("usdt-hand", f"{when},a1b2c3,out,{dollars},USDT\n")
+            assert [(i["status"], i["record"]) for i in ours["items"]] == [("matched", po)]
+            assert ours["missing"] == []
+            # another provider's statement does not list this payout as missing
+            other = await reconcile("sandbox", f"{when},elsewhere-1,out,5.00,USDT\n")
+            assert [i["status"] for i in other["items"]] == ["unmatched"]
+            assert other["missing"] == []
+            # and the method's statement without it does
+            empty = await reconcile("usdt-hand", f"{when},elsewhere-2,out,5.00,USDT\n")
+            assert [(m["record"], m["reference"], m["amount_cents"]) for m in empty["missing"]] == [
+                (po, "a1b2c3", net)
+            ]
 
     asyncio.run(scenario())
 

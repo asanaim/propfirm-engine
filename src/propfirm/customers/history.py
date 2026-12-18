@@ -115,6 +115,18 @@ def order_state(ord_id: str, events: Iterable[OrderEvent]) -> OrderState:
     return OrderState(status, provider_ref, acc, failure, paid_at, provisioned_at)
 
 
+def paid_sql(alias: str = "") -> str:
+    """SQL: the order was paid for. A paid order whose account failed to
+    open (failed, reached only from paid) was still paid: it can be
+    refunded, is in the books and is expected on the provider's statement
+    (audit M4, D-15.126)."""
+    a = f"{alias}." if alias else ""
+    return (
+        f"({a}status IN ('paid', 'provisioned') "
+        f"OR ({a}status = 'failed' AND {a}paid_at IS NOT NULL))"
+    )
+
+
 def cif_status(cif: str, kinds: Iterable[str]) -> str:
     """The status after a customer's events (oldest first)."""
     status: str | None = None
