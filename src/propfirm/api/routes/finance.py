@@ -72,7 +72,7 @@ def _receipts(deps: Deps) -> Receipts:
 
 
 def _receipt_refused(exc: ReceiptRefused) -> HTTPException:
-    status = {"unknown": 404, "same_person": 403}.get(exc.code, 409)
+    status = {"unknown": 404, "same_person": 403, "own_order": 403}.get(exc.code, 409)
     return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
 
 

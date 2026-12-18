@@ -286,6 +286,9 @@ def test_a_payout_from_request_to_paid(database_url: str, valkey_url: str, pg_sc
             own = await p.call("POST", approve, "u1", reason, ("trader", "staff"))
             assert (own.status_code, own.json()["detail"]["code"]) == (403, "own_payout")
             assert (await p.call("POST", approve, "u1", reason)).status_code == 403  # a trader
+            # L15 (D-15.138): a trader learns nothing of which ids exist
+            unknown = "/staff/payouts/PO99999999/approve"
+            assert (await p.call("POST", unknown, "u1", reason)).status_code == 403
             early = await p.call("POST", approve, "admin-1", reason, ("admin",), mfa=False)
             assert (early.status_code, early.json()["detail"]["code"]) == (401, "mfa_required")
 
