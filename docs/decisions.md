@@ -4144,6 +4144,40 @@ is D-14.31 and D-15.115; owner, D-14.7).
   contact records. A CDN in front can add its own limits; this one holds
   without it.
 
+D-15.117, the release gate: a new revision replays the live journal first
+(16 Dec 2026; build plan step 7, "Staging as a second compose profile; a
+release is deployed only after staging replays the journal identically";
+owner, D-14.7).
+- `deploy/release.sh <revision>` replaces `git pull && deploy/install.sh`:
+  a backup with the running code; the revision's engine image built under
+  its own name (`pipridge-release`), so the running images stay as they
+  are; its `python -m propfirm.service.release_check` against the live
+  database; then, only when identical, the checkout and `install.sh`.
+- The check copies the engine's journal (setup, records, ledger, stored
+  prices and keys) into a scratch schema of the same database in one
+  consistent snapshot, verifies the copy with the new code (hash chain and
+  a full replay; `propfirm.service.verify`) and drops it, whatever the
+  outcome (it holds licensed prices). The live journal is only read and
+  the live engine keeps running. The copy takes the new code's table
+  layout, so a journal migration in the release runs on the copy first.
+- Refused, and nothing changes: a broken chain, a replay that differs, or
+  a replay that is not possible after a licensed-price purge. Every run is
+  logged in `backups/releases.log`.
+- Read of "staging" taken, by cost: not a second full stack (a second
+  database, sign-in server, feed and edge on the same server, or a second
+  server's rent) but the part that proves what the line asks, a replay of
+  the live journal by the code about to run it. The development profile
+  (`docker compose --profile platform`) remains the place to try a
+  release by hand. A buyer who wants a staging server can run
+  `deploy/install.sh` on a second one; the gate needs nothing from it.
+- Measured: the demo journal (318,535 records, 315,619 stored prices) was
+  copied, verified and dropped in 85 s on a 2 vCPU sandbox: replay
+  identical.
+- Limits: the copy needs free disk about the journal's size for the minutes
+  it exists; the check does not exercise the Office or the portal (their
+  tests and the browser pass do, D-15.63).
+  (Entry restored 18 Dec 2026: the merge of #277 dropped it.)
+
 D-15.118, a scaling step moves the enforced loss limits (18 Dec 2026; hard
 audit H1; D-14.8, D8).
 - The daily loss limit, the maximum loss and the target are worked out
@@ -4234,6 +4268,37 @@ D-14.22).
   the firm, since the commission is held while it waits. FTMO-consistent:
   the restriction on the trader is at once, the money decision has two
   people.
+
+D-15.122, a purge boundary lets the engine start after the licensed-price
+purge (18 Dec 2026; hard audit H4; CLAUDE.md data licensing; D-15.117).
+- Before: the purge deleted every stored price and every snapshot. Start-up
+  then replayed from the first record and stopped at the first price
+  (prices unavailable): after cancelling Twelve Data the engine could
+  never start again, and the release gate refused every release.
+- Now the purge has two steps. First a `PurgeBoundary` input
+  (`python -m propfirm.service.purge --boundary`, router and connectors
+  stopped). The engine drops every value taken from a price (quotes,
+  spread history, held updates, sequence numbers, last fresh times),
+  freezes every symbol (`no_price`) until its next price, and journals
+  that state with its digest. The state is kept in its own append-only
+  table (`boundaries`), which the purge never deletes. Then `--licensed`:
+  refused before anything is deleted unless a boundary follows the last
+  stored price.
+- Start-up resumes from the latest snapshot, checkpoint or boundary,
+  checked against the digest in the hash chain. After a purge that is the
+  boundary; a full replay from the setup still stops at the first purged
+  price. The restore check and the release gate replay from the boundary
+  (`identical from purge boundary <record>`).
+- The boundary is refused while any account holds a position or a working
+  order (`positions_open`, `orders_working`): their equity, stops and
+  fills need a price, so the book must be flat. Sequence numbers restart,
+  so the new source's first price (sequence 1) is taken, not dropped as a
+  repeat.
+- Owner decision (Naim, 18 Dec 2026): wait until flat. The boundary is
+  refused until no account holds a position or a working order; there is
+  no forced close-out or cancel at the boundary. It keeps every record and
+  replay intact and never closes a trader's position on the firm's
+  initiative.
 
 D-15.132, the purge also drops a release check's leftover copy (18 Dec
 2026; audit finding M11, the code part; CLAUDE.md data licensing).

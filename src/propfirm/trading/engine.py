@@ -997,6 +997,25 @@ class OwnVenue:
     def quote(self, symbol: str) -> Quote | None:
         return self._quotes.get(symbol)
 
+    def forget_prices(self) -> list[EngineEvent]:
+        """Drop every value taken from a price: quotes, spread history,
+        updates held by the sanity filter, last fresh update times and the
+        sequence numbers seen (purge boundary, D-15.122). Every symbol is
+        frozen with no price until its next update, as at the first start;
+        a new feed may start again at sequence 1. Only with no open position
+        and no working order, whose values and triggers need a price."""
+        if self._positions or self._orders:
+            raise RuntimeError("prices can be forgotten only with no position or order")
+        events: list[EngineEvent] = [
+            _guard_event(change) for change in self._guards.forget_prices(self._now)
+        ]
+        for model in self._spreads.values():
+            model.restore(SpreadState((), None))
+        self._sequences = SequenceTracker()
+        self._quotes = {}
+        self._held = {}
+        return events
+
     def is_frozen(self, symbol: str) -> bool:
         return self._guards.is_frozen(symbol)
 
