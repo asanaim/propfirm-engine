@@ -130,7 +130,7 @@ export function DisputesPage() {
           </Button>
         </Box>
       </FormDialog>
-      <FormDialog open={adding === "chargeback"} title="Record a chargeback" subheader="At once: the account ends, a case holds payouts and the customer cannot buy until it is won." onClose={() => { setAdding(null); }}>
+      <FormDialog open={adding === "chargeback"} title="Record a chargeback" subheader="At once: the account ends, a case holds payouts and the customer cannot buy until it is won. Any referral commission is held, and someone else decides whether it is taken back." onClose={() => { setAdding(null); }}>
         {adding !== null && message ? <Alert severity={message.ok ? "success" : "error"}>{message.text}</Alert> : null}
         <Box sx={{ display: "grid", gap: 1.5, gridTemplateColumns: "1fr 1fr" }}>
           <TextField label="Order" size="small" placeholder="ORD00000001" value={charge.ord} onChange={(e) => { setCharge({ ...charge, ord: e.target.value }); }} />

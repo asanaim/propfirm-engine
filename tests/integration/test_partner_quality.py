@@ -87,6 +87,16 @@ def test_the_report_and_the_stop_switch(database_url: str, valkey_url: str, pg_s
                 {"outcome": "lost", "reason": "no evidence"},
             )
             assert lost.json()["status"] == "lost", lost.text
+            # the chargeback's commission clawback, decided by a second person
+            # (audit M18, D-15.121)
+            taken = await staff(
+                p,
+                "POST",
+                f"/staff/referrals/{second['ord']}/clawback/decision",
+                "admin-2",
+                {"approve": True, "reason": "charged back"},
+            )
+            assert taken.status_code == 200, taken.text
 
             # a detector hit and a paid payout on u1, as the records hold them
             u1 = await p.store.cif_by_subject("u1")
@@ -133,7 +143,7 @@ def test_the_report_and_the_stop_switch(database_url: str, valkey_url: str, pg_s
             net = 2 * price - 1_000 - price
             assert row["net_sales_cents"] == net
             assert row["payout_ratio_bp"] == 3_000 * 10_000 // net
-            # a chargeback takes the commission back at once (D03)
+            # the chargeback's clawback, once a second person approved it
             assert (row["earned_cents"], row["taken_back_cents"]) == (2 * 550, 550)
             assert row["cohort_alarm"] is False
             assert row["stop"]["stopped"] is False

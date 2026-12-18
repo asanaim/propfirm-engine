@@ -1,8 +1,9 @@
 """Refunds and chargebacks (D-14.22) through real records: a part refund
 leaves the account, a full one ends it; a chargeback ends the account,
-opens a case, takes back the commission and holds purchases until it is
-won; every step needs a second person; the books post each once, and the
-transaction log shows every movement with the cash view's totals."""
+opens a case, proposes taking back the commission (held until a second
+person decides, D-15.121) and holds purchases until it is won; every
+step needs a second person; the books post each once, and the transaction
+log shows every movement with the cash view's totals."""
 
 import asyncio
 from typing import Any
@@ -109,6 +110,24 @@ def test_refunds_and_chargebacks(database_url: str, valkey_url: str, pg_schema: 
             assert (cbk["status"], cbk["ended_acc"]) == ("open", acc2)
             assert cbk["cas"] is not None and cbk["cas"].startswith("CAS")
             assert await status(acc2) == "expired"
+            # the commission is not taken back by the admin who recorded the
+            # chargeback: it is proposed, held, and a second person decides
+            # (audit M18, D-15.121)
+            kinds = [e["kind"] for e in await p.referrals.entries()]
+            assert kinds == ["accrued"]
+            waiting = (await staff("GET", "/staff/referrals/clawbacks", "admin-2")).json()
+            assert [(c["ord"], c["proposed_by"]) for c in waiting] == [(order["ord"], "admin-1")]
+            statement = await p.referrals.statement("CIF00000001", p.clock() + 365 * 86_400_000)
+            assert (statement.available_cents, statement.taken_back_cents) == (0, 0)
+            assert statement.held_cents == statement.earned_cents > 0
+            assert p.commission is not None  # nothing to spend or cash out meanwhile
+            usable = await p.commission.usable("CIF00000001", p.clock() + 365 * 86_400_000)
+            assert usable.usable_cents == 0
+            decision = f"/staff/referrals/{order['ord']}/clawback/decision"
+            own = await staff("POST", decision, "admin-1", {"approve": True, "reason": "cbk"})
+            assert (own.status_code, own.json()["detail"]["code"]) == (403, "same_person")
+            taken = await staff("POST", decision, "admin-2", {"approve": True, "reason": "cbk"})
+            assert taken.status_code == 200, taken.text
             kinds = [e["kind"] for e in await p.referrals.entries()]
             assert sorted(kinds) == ["accrued", "clawback"]
             held = await p.call("POST", "/orders", "u2", LITE_10K)

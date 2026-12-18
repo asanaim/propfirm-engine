@@ -59,7 +59,7 @@ from propfirm.customers.four_eyes import Proposal, SameProposer, open_proposal
 from propfirm.customers.notifications import usd
 from propfirm.customers.partners import is_stopped
 from propfirm.customers.providers import PayoutOrder, PayoutProvider, Screener
-from propfirm.customers.referrals import statement_of
+from propfirm.customers.referrals import proposed_sql, statement_of
 from propfirm.pgschema import Conn
 from propfirm.policy import PolicySource
 
@@ -210,8 +210,8 @@ class Commission:
     async def _usable(self, conn: Conn, cif: str, now: int) -> Usable:
         s = self._s
         entries = await conn.fetch(
-            f"SELECT ord, kind, amount_cents, available_at, ts FROM {s}.referral_entries "
-            f"WHERE referrer_cif = $1",
+            f"SELECT ord, kind, amount_cents, available_at, ts, {proposed_sql(s)} "
+            f"FROM {s}.referral_entries e WHERE referrer_cif = $1",
             cif,
         )
         available = statement_of([dict(e) for e in entries], now).available_cents
