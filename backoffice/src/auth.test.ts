@@ -1,11 +1,21 @@
-import type { UserManager } from "oidc-client-ts";
-import { describe, expect, it, vi } from "vitest";
+import type { User, UserManager } from "oidc-client-ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, createApi, StepUpRequired, type Api } from "./api";
-import { authProvider, CALLBACK_MAX_AGE_S, callbackProblemText, createManager, noteCallbackProblem, problemText, refusedSignIn, signInProblem } from "./auth";
+import { authProvider, CALLBACK_MAX_AGE_S, callbackProblemText, createManager, noteCallbackProblem, noteSignIn, ownSignIn, problemText, refusedSignIn, signInProblem, tokenSource } from "./auth";
+
+/** A user of Keycloak session `sid`, signed in with a password at `at`. */
+function user(sid: string, at: number, token = "t"): User {
+  return { access_token: token, expired: false, profile: { sub: "u1", sid, auth_time: at } } as unknown as User;
+}
+
+// this tab signed in to session s1 with its own password (prompt=login)
+beforeEach(() => {
+  noteSignIn(user("s1", 100));
+});
 
 function manager() {
   return {
-    getUser: vi.fn(() => Promise.resolve({ access_token: "t", expired: false, profile: { sub: "u1" } })),
+    getUser: vi.fn(() => Promise.resolve(user("s1", 100))),
     removeUser: vi.fn(() => Promise.resolve()),
     signinRedirect: vi.fn(() => Promise.resolve()),
     signinSilent: vi.fn(() => Promise.resolve(null)),
@@ -100,5 +110,37 @@ describe("a sign-in answer that cannot be redeemed", () => {
     expect(CALLBACK_MAX_AGE_S).toBe(1800);
     const settings = createManager("http://kc/realms/propfirm", "backoffice", "http://office").settings;
     expect(settings.staleStateAgeInSeconds).toBe(1800);
+  });
+});
+
+describe("M14 (D-15.135): the Office reuses only its own tab's sign-in", () => {
+  it("refuses a silent sign-in answered by another live session, in a new tab or after one", async () => {
+    sessionStorage.clear(); // a new tab: no sign-in made here
+    const m = { ...manager(), getUser: vi.fn(() => Promise.resolve(null)), signinSilent: vi.fn(() => Promise.resolve(user("s9", 50, "other"))) };
+    expect(await tokenSource(m as unknown as UserManager)()).toBeNull();
+    expect(m.removeUser).toHaveBeenCalled();
+    await expect(authProvider(m as unknown as UserManager, api(() => Promise.resolve({}))).checkAuth({})).rejects.toThrow("not signed in");
+    noteSignIn(user("s1", 100)); // this tab signed in to s1; s9 is still not it
+    expect(await tokenSource(m as unknown as UserManager)()).toBeNull();
+    expect(ownSignIn(user("s1", 200))).toBe(false); // the same session, signed in again elsewhere
+  });
+
+  it("keeps renewing its own session silently", async () => {
+    sessionStorage.clear(); // drop any token kept from before
+    const none = { ...manager(), getUser: vi.fn(() => Promise.resolve(null)) };
+    expect(await tokenSource(none as unknown as UserManager)()).toBeNull();
+    noteSignIn(user("s1", 100));
+    const m = { ...manager(), getUser: vi.fn(() => Promise.resolve(null)), signinSilent: vi.fn(() => Promise.resolve(user("s1", 100, "renewed"))) };
+    expect(await tokenSource(m as unknown as UserManager)()).toBe("renewed");
+    expect(m.removeUser).not.toHaveBeenCalled();
+  });
+
+  it("keeps no record of a sign-in without a session id, and forgets it at sign-out", async () => {
+    noteSignIn({ access_token: "t", expired: false, profile: { sub: "u1" } } as unknown as User);
+    expect(ownSignIn(user("s1", 100))).toBe(false);
+    noteSignIn(user("s1", 100));
+    const m = { ...manager(), getUser: vi.fn(() => Promise.resolve(user("s1", 100))) };
+    await authProvider(m as unknown as UserManager, api(() => Promise.resolve({}))).logout({});
+    expect(ownSignIn(user("s1", 100))).toBe(false);
   });
 });
