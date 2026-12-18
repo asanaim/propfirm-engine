@@ -4235,8 +4235,8 @@ D-14.22).
   the restriction on the trader is at once, the money decision has two
   people.
 
-D-15.139, engine and rule set checks from the audit's low findings L2, L3,
-L6, L24 and L27; L1 left as it is (18 Dec 2026).
+D-15.139, engine and rule set checks from the audit's low findings L1, L2,
+L3, L6, L24 and L27 (18 Dec 2026).
 - L6: the policy refused one approver only with `pass_authorise`; with
   `approval = "count"` it took 1. Now `approvals_required` is at least 2 in
   every mode. The shipped policy already has 2. Why: the four-eyes rule on
@@ -4263,7 +4263,9 @@ L6, L24 and L27; L1 left as it is (18 Dec 2026).
   instant. The policy now refuses such a time (closures by a round trip
   through UTC; schedules against the skipped minutes of the pinned
   tzdata). The shipped hours are unaffected.
-- L1 (a decided balance correction not entering `day_pnl`) is not changed:
-  whether a correction belongs to the day's trading result is a reading of
-  D-14.4 for the owner, and the payout check uses the same figures, so the
-  two views agree today.
+- L1: a bad-price correction did not enter the day results (`day_pnl`),
+  so a loss it reversed still counted in the best day rule and the payout
+  check. Owner decision (18 Dec 2026, "Count it in that day"): the
+  correction now counts in the result of the bad price's own trading day,
+  for a price of today and of an earlier day alike (D-14.4: it undoes that
+  day's result). The day's base and the trailing floor work as before.
