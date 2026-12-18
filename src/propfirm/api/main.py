@@ -146,7 +146,9 @@ LIFECYCLE_S = 1.0
 log = logging.getLogger(__name__)
 
 
-async def _reconcile_forever(checkout: Checkout | None, settings: Settings) -> None:
+async def _reconcile_forever(
+    checkout: Checkout | None, settings: Settings, disputes: Disputes
+) -> None:
     while True:
         await asyncio.sleep(RECONCILE_S)
         API_METRICS.round_started("reconcile", now_ms())
@@ -154,6 +156,10 @@ async def _reconcile_forever(checkout: Checkout | None, settings: Settings) -> N
             await settings.publish_pending(now_ms())
         except Exception:  # retried next round; the previous limits stay in force
             log.exception("setting publication retry failed")
+        try:  # a refund's or chargeback's effects left pending (audit M2)
+            await disputes.finish_pending(now_ms())
+        except Exception:  # retried next round; the record stands
+            log.exception("dispute effects retry failed")
         if checkout is None:
             continue
         try:
@@ -641,7 +647,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
                 desk,
             )
         )
-        tasks.append(asyncio.create_task(_reconcile_forever(checkout, settings)))
+        disputes = Disputes(
+            pool, config.customer_schema, gateway, live, cases, referrals, notices=settings
+        )
+        tasks.append(asyncio.create_task(_reconcile_forever(checkout, settings, disputes)))
         tasks.append(asyncio.create_task(_publish_calendars(news, live)))
         if config.news_collector:
             agent = config.collector_agent
@@ -734,9 +743,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             vault=vault,
             seal=seal,  # D-15.26
             reconciliations=Reconciliations(pool, config.customer_schema),
-            disputes=Disputes(
-                pool, config.customer_schema, gateway, live, cases, referrals, notices=settings
-            ),
+            disputes=disputes,
             classes=customers,
             scaling=scaling,
             corrections=Corrections(
