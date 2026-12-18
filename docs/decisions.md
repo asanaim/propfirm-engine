@@ -4234,3 +4234,21 @@ D-14.22).
   the firm, since the commission is held while it waits. FTMO-consistent:
   the restriction on the trader is at once, the money decision has two
   people.
+
+D-15.129, a journal with no anchors of its own is refused while the anchor
+store holds another journal's (18 Dec 2026; audit finding M8; changes
+D-15.100).
+- Anchors are found by the journal's fingerprint, the hash of the setup
+  stored in the same database they check. Whoever could replace the
+  journal could also change the setup by one byte: the new journal then
+  matched no anchor, and the start-up check (and `service.verify`) passed.
+  The write-once bucket of D-15.100 did not help.
+- Now: when the journal has no anchors, the check lists the journals the
+  store holds anchors for (the file, and the bucket under its prefix). If
+  any other journal is there, the start is refused. A new journal still
+  starts with an empty store.
+- Starting a new journal on purpose (a new setup, not a policy change,
+  which arrives as an input) takes a new anchor file and bucket prefix:
+  an operator step, outside the database.
+- The anchor format and the audit chain's anchors (a constant chain id)
+  are unchanged. Why: closes the gap at no cost and with no migration.

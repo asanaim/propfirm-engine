@@ -146,8 +146,20 @@ async def verify_chain(store: JournalStore) -> tuple[int, str]:
 async def check_anchors(
     store: JournalStore, journal: str, head_seq: int, anchors: AnchorStore
 ) -> None:
-    """Raise unless the journal holds every anchored record unchanged."""
-    for anchor in await anchors.anchors(journal):
+    """Raise unless the journal holds every anchored record unchanged. A
+    journal with no anchors of its own is refused while the store holds
+    another journal's: the fingerprint is read from the database being
+    checked, so a journal replaced under a changed setup would otherwise
+    match nothing and pass (audit M8, D-15.129)."""
+    mine = await anchors.anchors(journal)
+    if not mine:
+        others = await anchors.journals() - {journal}
+        if others:
+            raise JournalIntegrityError(
+                f"journal {journal[:12]} has no anchors; the anchor store holds"
+                f" {len(others)} other journal(s): replaced, or a new anchor store is needed"
+            )
+    for anchor in mine:
         if anchor.seq > head_seq:
             raise JournalIntegrityError(
                 f"journal ends at record {head_seq}, anchored at {anchor.seq}: rolled back"
