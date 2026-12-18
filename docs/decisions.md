@@ -4163,3 +4163,20 @@ audit H1; D-14.8, D8).
   recorded before this change with a step in it would replay differently
   from its start; the release gate (replay of the live journal before a
   deploy) stops such a release instead of deploying it.
+
+D-15.119, the payout baseline of a scaled account (18 Dec 2026; hard
+audit H2; D-14.8, outline M18).
+- The payout baseline B is the engine's starting balance: the first size
+  plus every scaling step applied. It was the order's first size, which
+  never changes, so on a scaled account the firm's added capital counted
+  as profit.
+- The trader is shown, staff approve and the engine debits the profit
+  above the scaled balance only. Example: $5,000 scaled by $1,000 with
+  $200 of profit shows $200 payable, not $1,200. The liability desk and
+  the exposure check read the same figure, so they no longer count the
+  added capital as owed.
+- Why: before, every payout of a scaled account was refused by the
+  engine after both approvals (the engine already measures profit above
+  its starting balance), and the screens overstated what was owed. FTMO
+  works the same way: a scaled balance is the new base; only profit above
+  it is paid.
