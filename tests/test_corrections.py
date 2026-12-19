@@ -77,6 +77,19 @@ def test_a_breach_from_a_bad_price_is_corrected_then_reinstated() -> None:
     assert r.sup.reinstatement_refusal("A") == "account_not_breached"
 
 
+def test_a_correction_counts_in_its_price_day_s_result() -> None:
+    """Owner decision 18 Dec 2026 (audit L1): a correction belongs to the bad
+    price's own trading day in the day results the best day rule and the
+    payout check read."""
+    r = RulesRig(LITE, USD_100K, T0)
+    r.price(110_000, T0)
+    assert r.sup.day_pnl("A") == ()
+    r.sup.correct_balance("A", 25_000, "COR00000001", T0 + 1, T0 + 2)  # today's price
+    r.sup.correct_balance("A", -10_000, "COR00000002", T0 - 86_400_000, T0 + 3)  # yesterday's
+    today = r.sup._clock.day_start(T0)
+    assert r.sup.day_pnl("A") == ((today - 86_400_000, -10_000), (today, 25_000))
+
+
 def test_the_inputs_validate_and_encode() -> None:
     with pytest.raises(ValueError):
         CorrectBalance("A", 0, "COR00000001", 1, 1)
