@@ -410,3 +410,8 @@ def test_changed_settings_survive_a_snapshot() -> None:
     engine.restore(d.machine.state().engine)
     assert engine.config_version == "trading-v9"
     assert engine.instruments["XAU/USD"].leverage == 25 and engine.guard_config == GuardConfig(500)
+
+
+def test_the_shipped_policy_keeps_staff_screening_on() -> None:
+    # audit L34: the integration rig turns it off; production must not
+    assert load_policy().staff.screening_required is True

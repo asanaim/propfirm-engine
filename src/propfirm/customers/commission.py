@@ -177,6 +177,18 @@ class Customers(Protocol):
     async def block(self, cif: str, subject: str, ts: int, detail: dict[str, Any]) -> None: ...
 
 
+def _returned_sql(s: str) -> str:
+    """What came back to the commission of spend `p`: approved refunds of the
+    order, and fee refunds credited with a debited payout (audit L5)."""
+    return (
+        f"coalesce((SELECT sum(r.amount_cents) FROM {s}.refunds r "
+        f"WHERE r.ord = p.ord AND r.status = 'approved'), 0) + "
+        f"coalesce((SELECT sum((e.detail -> 'eligibility' ->> 'commission_refund_cents')::bigint) "
+        f"FROM {s}.payouts q JOIN {s}.payout_events e ON e.po = q.po AND e.kind = 'requested' "
+        f"WHERE q.ord = p.ord AND q.debited_at IS NOT NULL), 0)"
+    )
+
+
 class Commission:
     def __init__(
         self,
@@ -217,8 +229,7 @@ class Commission:
         available = statement_of([dict(e) for e in entries], now).available_cents
         spent = int(
             await conn.fetchval(
-                f"SELECT coalesce(sum(p.amount_cents - coalesce((SELECT sum(r.amount_cents) "
-                f"FROM {s}.refunds r WHERE r.ord = p.ord AND r.status = 'approved'), 0)), 0) "
+                f"SELECT coalesce(sum(p.amount_cents - ({_returned_sql(s)})), 0) "
                 f"FROM {s}.commission_spends p WHERE p.cif = $1",
                 cif,
             )
@@ -285,8 +296,7 @@ class Commission:
         what an approved refund returned."""
         s = self._s
         rows = await self._pool.fetch(
-            f"SELECT p.ord, p.amount_cents, p.ts, coalesce((SELECT sum(r.amount_cents) "
-            f"FROM {s}.refunds r WHERE r.ord = p.ord AND r.status = 'approved'), 0)::bigint "
+            f"SELECT p.ord, p.amount_cents, p.ts, ({_returned_sql(s)})::bigint "
             f"AS returned_cents FROM {s}.commission_spends p WHERE p.cif = $1 "
             f"ORDER BY p.ts DESC, p.ord DESC",
             cif,

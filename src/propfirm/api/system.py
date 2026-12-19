@@ -62,7 +62,11 @@ class SystemProbe:
         async def vk() -> str:
             return valkey_version(await self._valkey.info("server"))
 
-        head = await self._head()
+        journal = "ok"
+        try:
+            head = await self._head()
+        except Exception as exc:  # the page reports it, not fails (audit L34)
+            head, journal = None, type(exc).__name__
         return {
             "application": {
                 "name": "pipridge engine",
@@ -75,5 +79,7 @@ class SystemProbe:
             "journal": {
                 "seq": head.get("seq") if head else None,
                 "engine_ts": head.get("engine_ts") if head else None,
+                "status": "ok" if journal == "ok" else "unavailable",
+                "error": None if journal == "ok" else journal,
             },
         }

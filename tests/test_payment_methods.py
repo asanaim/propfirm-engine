@@ -201,4 +201,20 @@ def test_the_rekey_command_refuses_without_a_name_or_a_database(
 
     assert asyncio.run(_main(["--by", " ", "--reason", "x"])) == 2
     monkeypatch.delenv("DATABASE_URL", raising=False)
-    assert asyncio.run(_main(["--by", "Ops", "--reason", "x"])) == 2
+    monkeypatch.setenv("STAFF_OWNERS", "kc-owner=Owner One")
+    assert asyncio.run(_main(["--by", "kc-owner", "--reason", "x"])) == 2
+
+
+def test_the_rekey_command_takes_only_an_owner_login(monkeypatch: pytest.MonkeyPatch) -> None:
+    # audit L29: not a free text name; an owner's Office login id
+    import asyncio
+
+    from propfirm.settings.rekey import _main, owner_ids
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://unused")
+    monkeypatch.setenv("STAFF_OWNERS", "kc-owner=Owner One")
+    assert asyncio.run(_main(["--by", "Owner One", "--reason", "x"])) == 2
+    monkeypatch.delenv("STAFF_OWNERS")
+    assert asyncio.run(_main(["--by", "kc-owner", "--reason", "x"])) == 2
+    assert owner_ids("kc-a=A; kc-b = B") == {"kc-a", "kc-b"}
+    assert owner_ids("broken") == frozenset()

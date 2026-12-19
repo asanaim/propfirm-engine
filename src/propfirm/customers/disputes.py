@@ -47,6 +47,7 @@ from typing import Any, Protocol
 
 import asyncpg
 
+from propfirm.customers.commission import PROVIDER as COMMISSION
 from propfirm.customers.notifications import (
     Notice,
     NoticeSource,
@@ -159,8 +160,8 @@ class Disputes:
     async def _paid_order(self, conn: Conn, ord_id: str) -> asyncpg.Record:
         s = self._s
         order = await conn.fetchrow(
-            f"SELECT ord, cif, acc, product_id, price_cents, status, paid_at FROM {s}.orders "
-            f"WHERE ord = $1 FOR UPDATE",
+            "SELECT ord, cif, acc, product_id, price_cents, status, provider, paid_at "
+            f"FROM {s}.orders WHERE ord = $1 FOR UPDATE",
             ord_id,
         )
         if order is None:
@@ -333,6 +334,12 @@ class Disputes:
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
             order = await self._paid_order(conn, ord_id)
+            if order["provider"] == COMMISSION:
+                # no card or processor paid it, so nothing can be charged
+                # back; the books would take cash that never came in (L23)
+                raise DisputeRefused(
+                    "commission_paid", "this order was paid with commission: no chargeback"
+                )
             room = await self.room(conn, ord_id, int(order["price_cents"]))
             # a chargeback is not ours to refuse: only what is left after
             # approved refunds and other chargebacks bounds it

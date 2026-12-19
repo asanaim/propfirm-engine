@@ -4689,6 +4689,66 @@ D-15.140, journal checks from the audit's low findings L9, L12 and L26
   to start. Why: no migration tool for a schema that only grows, and an
   old engine can no longer write to a newer schema.
 
+D-15.141, customer side Lows: commission fee refunds, chargebacks, site
+figures, sandbox, re-key, Didit repeats, JPEG walk, test gaps
+(18 Dec 2026; audit findings L5, L23, L25, L28, L29, L30, L34, L35; L17
+recorded, not changed).
+- L5: the 1-Step fee refund of an order paid with partner commission was
+  paid as USDT with the payout, a way round D-15.59 (cash out off). Now
+  the payout eligibility carries it as `commission_refund_cents`, not in
+  the trader amount; once the payout is debited it counts as returned to
+  the partner's commission (as an approved refund does), and the books
+  post it from fee refunds to commissions payable. Cash-paid orders are
+  unchanged.
+- L23: a chargeback on an order paid with commission is refused
+  (`commission_paid`): no card or processor paid it, and the books posted
+  it against cash that never came in.
+- L25: the website's first stage figures (`first_target`,
+  `first_daily_loss`, `first_max_loss`) come from one product, the
+  cheapest with an evaluation stage (first listed on a tie), named by the
+  new `{entry_product}` token; before, from whichever product was listed
+  first. `min_price`, `min_size` and `max_size` stay catalogue figures.
+  With the shipped products the figures now read Classic's (10 %, 4 %,
+  8 %) instead of Lite's 6 % target.
+- L28: PROPFIRM_SANDBOX=1 is refused at start when the public URL, OIDC
+  issuer, JWKS URL or staff sign-in URL is not a development host
+  (loopback, a one label compose name, or a reserved test name). The demo
+  seed reads the same check.
+- L29: the re-key command takes `--by` as an owner's Office login id
+  listed in STAFF_OWNERS, records the change under it, and marks the
+  reason "owner named at the host shell, not signed in". A real sign-in
+  from the host is not built: the host shell already holds the keys.
+- L30: a valid Didit notice seen again within the 5 minute window is
+  answered 200 and dropped, not read from Didit again. A notice whose read
+  failed (503) may come again. Kept per API process.
+- L35: website JPEGs are walked to the end: anything after the end of the
+  image, a second frame header or a marker other than tables, restart
+  interval or the next scan between scans is refused; EXIF and comments
+  between scans are dropped.
+- L34: tests added for the shipped staff screening switch, four payout
+  requests at once (one payout), the market break's exact 2 hour edge,
+  the feed alert's urgency and close reason, the shipped site figures as
+  literals; the admin system page now reports a journal head it cannot
+  read as unavailable instead of failing. The engine's duplicate payout
+  refusal was already tested (tests/test_payout_flow.py).
+- L17 (NOWPayments: the check compares the echoed price, not
+  `actually_paid` or `pay_currency`) is recorded, not changed: what the
+  provider sends for partial and over payments is not confirmed, and a
+  wrong guess would refuse valid payments. To settle with the provider's
+  sandbox before the first live payment.
+- Why: each closes a confirmed gap at no cost; L5 keeps the cash out rule
+  Naim chose (D-15.59) without taking the refund from the trader.
+- Calls under Naim's rule of 18 Dec 2026 (where earlier decisions conflict,
+  take the most sustainable and profitable path that follows market
+  practice), listed for him to overrule:
+  - L5: D-14.22 (the fee goes back with the 3rd payout) against D-15.59
+    (commission cash out off). Taken: the refund goes back in the form the
+    fee was paid, so the trader still gets it and no commission leaves as
+    cash. No cash cost to the firm.
+  - L25: no decision said which product the site's first stage figures
+    come from. Taken: the cheapest product with an evaluation stage, so the
+    figures come from one plan a visitor can buy, never mixed.
+
 D-15.142, portal and Office page Lows: landing records, partner amounts,
 newsletter links, push on sign out, translated rules text, downloads,
 status colours (18 Dec 2026; audit findings L18, L19, L20, L31, L32, L33).

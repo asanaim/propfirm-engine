@@ -23,6 +23,11 @@ describe("system information (rule AC23)", () => {
     expect(screen.getByText("not answering")).toBeInTheDocument();
   });
 
+  it("says when the journal head cannot be read (audit L34)", () => {
+    render(<SystemView info={{ ...INFO, journal: { seq: null, engine_ts: null, status: "unavailable", error: "TimeoutError" } }} />);
+    expect(screen.getByText("unavailable (TimeoutError)")).toBeInTheDocument();
+  });
+
   it("is offered only to logins that change settings", () => {
     expect(screensFor(["settings.view", "settings.change"]).has("system")).toBe(true);
     expect(screensFor(["staff.view", "settings.view"]).has("system")).toBe(false);

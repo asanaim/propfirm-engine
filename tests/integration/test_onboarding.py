@@ -339,11 +339,13 @@ class FakeDidit:
 
     def __init__(self) -> None:
         self.approved: set[str] = set()
+        self.reads = 0
 
     async def start(self, reference: str, callback_url: str | None) -> KycSession:
         return KycSession("didit", f"didit-{reference}", "https://verify.test/x")
 
     async def decision(self, session_id: str) -> KycDecision:
+        self.reads += 1
         if session_id not in self.approved:
             return KycDecision(None)
         return KycDecision("approved", "Ada Trader", date(1990, 5, 17), "DE")
@@ -369,11 +371,14 @@ def test_the_didit_webhook_is_checked_then_read_from_didit(
             started = await p.call("POST", "/me/onboardings/ONB00000001/verification")
             assert started.json()["verification_url"] == "https://verify.test/x"
 
-            body = json.dumps({"session_id": "didit-ONB00000001", "status": "Approved"}).encode()
+            def notice(status: str) -> bytes:
+                return json.dumps({"session_id": "didit-ONB00000001", "status": status}).encode()
 
-            async def notify(signature: str, ts: int) -> int:
+            body = notice("Approved")
+
+            async def notify(signature: str, ts: int, sent: bytes = body) -> int:
                 headers = {"x-signature-v2": signature, "x-timestamp": str(ts)}
-                answer = await p.api.post("/webhooks/didit", content=body, headers=headers)
+                answer = await p.api.post("/webhooks/didit", content=sent, headers=headers)
                 return answer.status_code
 
             now = now_ms() // 1000
@@ -383,8 +388,15 @@ def test_the_didit_webhook_is_checked_then_read_from_didit(
             assert await notify(good, now) == 200  # valid, but Didit says not final yet
             mine = (await p.call("GET", "/me/onboardings/ONB00000001")).json()
             assert mine["status"] == "verification"  # the body's "Approved" is not trusted
-            didit.approved.add("didit-ONB00000001")
+            # the same notice again within the window is dropped: Didit is
+            # not asked again (audit L30)
+            reads = didit.reads
             assert await notify(good, now) == 200
+            assert didit.reads == reads
+            didit.approved.add("didit-ONB00000001")
+            later = notice("Approved after review")
+            assert await notify(didit_signature(later, "whsec"), now, later) == 200
+            assert didit.reads == reads + 1
             mine = (await p.call("GET", "/me/onboardings/ONB00000001")).json()
             assert mine["status"] == "signature"
             sandbox = await p.call(

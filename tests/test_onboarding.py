@@ -15,6 +15,7 @@ from propfirm.customers.kyc import (
     DiditKyc,
     KycDecision,
     KycError,
+    SeenNotices,
     didit_decision,
     didit_signature,
     didit_webhook_valid,
@@ -362,3 +363,17 @@ def test_the_didit_client() -> None:
         "callback": "https://portal.test",
     }
     assert str(decision.url) == "https://didit.test/v3/session/abc/decision/"
+
+
+def test_a_didit_notice_is_acted_on_once_within_the_window() -> None:
+    # audit L30: a repeat is dropped; a notice not acted on may come again
+    seen = SeenNotices(window_s=300)
+    assert seen.claim("ABC", 1_000)
+    assert not seen.claim("abc", 1_100)  # the same signature, any case
+    assert seen.claim("abc", 1_300)  # the window is over
+    assert seen.claim("def", 1_300)
+    seen.release("def")
+    assert seen.claim("def", 1_301)
+    small = SeenNotices(window_s=300, most=2)
+    assert small.claim("a", 1) and small.claim("b", 1) and small.claim("c", 1)
+    assert small.claim("a", 2)  # the oldest left to keep the store small
