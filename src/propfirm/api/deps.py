@@ -39,6 +39,7 @@ from propfirm.customers.liability import Liabilities
 from propfirm.customers.lifecycle import Lifecycle
 from propfirm.customers.marketing import Marketing
 from propfirm.customers.newsletter import Newsletter
+from propfirm.customers.partner_identity import PartnerIdentity
 from propfirm.customers.partners import Partners
 from propfirm.customers.payout_service import Payouts
 from propfirm.customers.preferences import Preferences
@@ -280,6 +281,7 @@ class Deps:
     codes: CodeStore | None = None  # the coupons screen (D-14.14)
     referrals: Referrals | None = None  # the referral ledger (D-14.15)
     commission: Commission | None = None  # partner commission cash out and spend (D-15.59)
+    partner_identity: PartnerIdentity | None = None  # a partner's own identity check (D-15.145)
     books: Books | None = None  # the operator ledger (D-14.16)
     app_clients: AppClients | None = None  # token-to-app binding (D-14.19); None: off
     liabilities: Liabilities | None = None  # the liability desk (D-14.18)

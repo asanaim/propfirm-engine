@@ -113,6 +113,13 @@ class Onboarding:
         self._wait_s = wait_s
         self._cases = cases
         self._held = held  # whether new funded accounts wait (reserve red)
+        # told of every new final result, after it is stored: partner
+        # identity checks (D-15.145) have no onboarding waiting on them
+        self._listeners: list[Callable[[str, KycDecision, int], Awaitable[None]]] = []
+
+    def on_result(self, listener: Callable[[str, KycDecision, int], Awaitable[None]]) -> None:
+        """Call `listener(kyc, decision, ts)` for each new final result."""
+        self._listeners.append(listener)
 
     @property
     def store(self) -> OnboardingStore:
@@ -213,6 +220,9 @@ class Onboarding:
             else:
                 detail = {"kyc": kyc, "provider": dict(decision.detail)}
                 await self._store.append(onb, "kyc_declined", ts, detail, when=("verification",))
+        if new:
+            for listener in self._listeners:
+                await listener(kyc, decision, ts)
         return new
 
     # --- checks -------------------------------------------------------------------------

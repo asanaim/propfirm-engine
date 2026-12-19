@@ -3106,6 +3106,104 @@
     "summary": "My Documents"
    }
   },
+  "/me/identity": {
+   "get": {
+    "description": "Where the partner's identity check for cash out stands (D-15.145).",
+    "operationId": "my_identity_me_identity_get",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response My Identity Me Identity Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "My Identity"
+   }
+  },
+  "/me/identity/verification": {
+   "post": {
+    "description": "Open (or return) the partner's identity check for cash out, with\nthe identity provider; answers where to complete it (D-15.145).",
+    "operationId": "start_identity_check_me_identity_verification_post",
+    "parameters": [
+     {
+      "in": "header",
+      "name": "authorization",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Authorization"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Start Identity Check Me Identity Verification Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Start Identity Check"
+   }
+  },
   "/me/leaderboard": {
    "get": {
     "description": "Whether I appear on the public leaderboard (I can hide myself in my profile).",

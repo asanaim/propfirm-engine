@@ -38,6 +38,12 @@ from propfirm.api.views import (
     _staff_cashout_view,
 )
 from propfirm.customers.commission import Commission, CommissionRefused
+from propfirm.customers.kyc import KycError
+from propfirm.customers.partner_identity import (
+    PartnerIdentity,
+    PartnerIdentityRefused,
+    PartnerIdentityState,
+)
 from propfirm.customers.partners import PartnerRefused, Partners
 from propfirm.customers.payout_store import PayoutRefused
 from propfirm.customers.referrals import ReferralRefused, Referrals
@@ -96,6 +102,21 @@ def _commission_refused(exc: CommissionRefused) -> HTTPException:
         "below_minimum": 422,
     }.get(exc.code, 409)
     return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
+
+
+def _partner_identity(deps: Deps) -> PartnerIdentity:
+    if deps.partner_identity is None:
+        raise HTTPException(status_code=503, detail="identity checks are not configured")
+    return deps.partner_identity
+
+
+def _identity_view(state: PartnerIdentityState) -> dict[str, Any]:
+    return {
+        "status": state.status,
+        "verification_url": state.url,
+        "attempts_left": state.attempts_left,
+        "reasons": list(state.reasons),
+    }
 
 
 def _partners(deps: Deps) -> Partners:
@@ -198,6 +219,28 @@ def register(app: FastAPI) -> None:
         except CommissionRefused as exc:
             raise _commission_refused(exc) from exc
         return _cashout_view(found)
+
+    @app.get("/me/identity")
+    async def my_identity(deps: D, me: Trader) -> dict[str, Any]:
+        """Where the partner's identity check for cash out stands (D-15.145)."""
+        cif = await _cif(deps, me)
+        return _identity_view(await _partner_identity(deps).state(cif.cif))
+
+    @app.post("/me/identity/verification")
+    async def start_identity_check(deps: D, me: Trader) -> dict[str, Any]:
+        """Open (or return) the partner's identity check for cash out, with
+        the identity provider; answers where to complete it (D-15.145)."""
+        cif = await _cif(deps, me)
+        try:
+            state = await _partner_identity(deps).start(cif.cif, deps.clock())
+        except PartnerIdentityRefused as exc:
+            status = {"blocked": 403, "partner_off": 403, "unavailable": 503}.get(exc.code, 409)
+            raise HTTPException(
+                status_code=status, detail={"code": exc.code, "message": exc.message}
+            ) from exc
+        except KycError as exc:
+            raise HTTPException(status_code=502, detail="identity provider unavailable") from exc
+        return _identity_view(state)
 
     @app.post("/me/commission/cashouts/{cco}/cancel")
     async def cancel_cashout(deps: D, me: Trader, cco: CcoId) -> dict[str, Any]:

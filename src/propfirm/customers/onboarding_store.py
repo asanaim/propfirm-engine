@@ -28,7 +28,7 @@ from propfirm.customers.onboarding import (
 from propfirm.customers.returned import order_returned
 from propfirm.customers.store import OrderRecord
 from propfirm.customers.terms import Terms, terms_from_json
-from propfirm.pglock import ONBOARDING_KYC, exclusive
+from propfirm.pglock import ONBOARDING_KYC, PARTNER_KYC, exclusive
 from propfirm.pgschema import Conn, check_schema
 from propfirm.rules.addons import addons_of, with_addons
 
@@ -328,6 +328,73 @@ class OnboardingStore:
             cif,
         )
         return None if row is None else KycResult(**dict(row))
+
+    # --- partner identity checks (D-15.145) ------------------------------------------
+
+    def partner_verifying(self, cif: str) -> AbstractAsyncContextManager[None]:
+        """Held while a partner's identity check is opened, so two requests
+        at once open one provider session and use one attempt."""
+        return exclusive(self._pool, PARTNER_KYC, f"{self._s}:{cif}")
+
+    async def new_partner_case(
+        self, cif: str, provider: str, session_id: str, url: str, ts: int
+    ) -> KycCase:
+        """Record a provider session a partner opened (no onboarding)."""
+        s = self._s
+        async with self._pool.acquire() as conn, conn.transaction():
+            number = await conn.fetchval(f"SELECT nextval('{s}.kyc_seq')")
+            kyc = f"KYC{number:08d}"
+            await conn.execute(
+                f"INSERT INTO {s}.kyc_cases (kyc, cif, provider, session_id, url, created_at) "
+                f"VALUES ($1, $2, $3, $4, $5, $6)",
+                kyc,
+                cif,
+                provider,
+                session_id,
+                url,
+                ts,
+            )
+            await conn.execute(
+                f"INSERT INTO {s}.partner_kyc (kyc, cif, created_at) VALUES ($1, $2, $3)",
+                kyc,
+                cif,
+                ts,
+            )
+        return KycCase(kyc, cif, provider, session_id, url, ts)
+
+    async def partner_cases(self, cif: str) -> list[tuple[KycCase, KycResult | None]]:
+        """The partner checks of `cif`, newest first, each with its result."""
+        s = self._s
+        rows = await self._pool.fetch(
+            f"SELECT c.*, r.result, r.full_name, r.date_of_birth, r.document_country, "
+            f"r.ts AS result_ts FROM {s}.partner_kyc p JOIN {s}.kyc_cases c ON c.kyc = p.kyc "
+            f"LEFT JOIN {s}.kyc_results r ON r.kyc = c.kyc WHERE p.cif = $1 "
+            f"ORDER BY c.created_at DESC, c.kyc DESC",
+            cif,
+        )
+        out: list[tuple[KycCase, KycResult | None]] = []
+        for r in rows:
+            case = KycCase(
+                r["kyc"], r["cif"], r["provider"], r["session_id"], r["url"], r["created_at"]
+            )
+            result = None
+            if r["result"] is not None:
+                result = KycResult(
+                    r["kyc"],
+                    r["result"],
+                    r["full_name"],
+                    r["date_of_birth"],
+                    r["document_country"],
+                    r["result_ts"],
+                )
+            out.append((case, result))
+        return out
+
+    async def is_partner_case(self, kyc: str) -> bool:
+        found = await self._pool.fetchval(
+            f"SELECT 1 FROM {self._s}.partner_kyc WHERE kyc = $1", kyc
+        )
+        return found is not None
 
     async def verified_elsewhere(self, cif: str, date_of_birth: date) -> list[tuple[str, str]]:
         """(CIF, verified name) of other customers verified with this date of birth."""

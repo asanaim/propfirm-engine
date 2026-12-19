@@ -48,6 +48,7 @@ from propfirm.customers.marketing import Marketing
 from propfirm.customers.newsletter import Newsletter, SiteContact
 from propfirm.customers.notifications import Notifications, NotificationStore, SandboxMailer
 from propfirm.customers.onboarding_store import OnboardingStore
+from propfirm.customers.partner_identity import PartnerIdentity
 from propfirm.customers.partners import Partners
 from propfirm.customers.payout_service import Payouts
 from propfirm.customers.payout_store import PayoutStore
@@ -326,6 +327,12 @@ async def platform(
         withdrawals=WithdrawalRails(settings, pool, config.customer_schema, sandbox=sandbox),
         wait_s=wait_s,
     )
+    # D-15.145: as the API process builds it
+    partner_identity = PartnerIdentity(
+        onboardings, store, settings, onboarding.kyc if onboarding else None, cases=cases
+    )
+    if onboarding is not None:
+        onboarding.on_result(partner_identity.result)
     commission = Commission(
         pool,
         config.customer_schema,
@@ -334,7 +341,7 @@ async def platform(
         payout_store,
         payout_provider or SandboxPayouts(),
         SandboxScreener(),
-        identity=onboardings if commission_identity is None else commission_identity,
+        identity=partner_identity if commission_identity is None else commission_identity,
     )
     staff = Directory(
         await StaffStore.open(pool, config.staff_schema),
@@ -419,6 +426,7 @@ async def platform(
         codes=store,
         referrals=referrals,
         commission=commission,
+        partner_identity=partner_identity,
         books=books,
         liabilities=liabilities,
         evaluations=evaluations,
@@ -788,7 +796,7 @@ def test_migrations_run_once(database_url: str, pg_schema: str) -> None:
         schema = f"{pg_schema}_m"
         conn = await asyncpg.connect(database_url)
         try:
-            assert await migrate(conn, schema) == list(range(1, 62))
+            assert await migrate(conn, schema) == list(range(1, 63))
             assert await migrate(conn, schema) == []
         finally:
             await conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

@@ -1,10 +1,11 @@
 import { type SyntheticEvent, useCallback, useEffect, useState } from "react";
 import { useApi, useMe } from "../api/ApiProvider";
-import type { CommissionCashout, ReferredTrader, ReferralLine, Referrals } from "../api/types";
+import type { CommissionCashout, PartnerIdentity, ReferredTrader, ReferralLine, Referrals } from "../api/types";
 import { Problem } from "../components/Problem";
 import { Button, Card, Loading, Notice } from "../components/ui";
 import { useT } from "../components/Language";
 import { tk } from "../lib/i18n";
+import { outsideLink, SANDBOX_KYC } from "../lib/links";
 import { formatCents, formatDate } from "../lib/money";
 import { Gate } from "./TraderPages";
 
@@ -261,6 +262,80 @@ function Partner({ r, onChange }: { r: Referrals; onChange: () => void }) {
   );
 }
 
+/** The partner's own identity check (D-15.145): needed once before the first
+cash out, run at the identity provider; only a check of the person on the
+profile counts. */
+export function IdentityCheck() {
+  const t = useT();
+  const api = useApi();
+  const [state, setState] = useState<PartnerIdentity | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  useEffect(() => {
+    let live = true;
+    api.get<PartnerIdentity>("/me/identity").then(
+      (got) => {
+        if (live) setState(got);
+      },
+      (e: unknown) => {
+        if (live) setError(e);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  const run = async (work: () => Promise<PartnerIdentity>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setState(await work());
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const start = () => run(() => api.post<PartnerIdentity>("/me/identity/verification"));
+  const completeSandbox = (url: string) =>
+    run(async () => {
+      await api.post(url, { result: "approved" });
+      return api.get<PartnerIdentity>("/me/identity");
+    });
+  if (state === null) return error !== null ? <Problem error={error} /> : null;
+  if (state.status === "verified") return <p className="muted">{t("Your identity is verified for cash out.")}</p>;
+  const url = state.verification_url;
+  return (
+    <section aria-label={t("Identity check")}>
+      {state.status === "declined" && <Notice tone="error">{t("The identity check was declined. Use a valid passport, ID card or driving licence in your own name.")}</Notice>}
+      {state.status === "not_matching" && <Notice tone="error">{t("The document checked was not of the person on your profile, so it does not count. Use your own document, or contact support if your profile needs a correction.")}</Notice>}
+      {state.status === "attempts_used" ? (
+        <Notice tone="error">{t("No identity check attempts are left. Please contact support.")}</Notice>
+      ) : (
+        <>
+          <p>{t("Before your first cash out we check your identity document and a selfie once. The name and date of birth must match your profile. Attempts left: {left}.", { left: state.attempts_left })}</p>
+          {error !== null && <Problem error={error} />}
+          {state.status !== "pending" || url === null ? (
+            <Button busy={busy} onClick={() => void start()}>
+              {state.status === "none" ? t("Start identity check") : t("Try again")}
+            </Button>
+          ) : SANDBOX_KYC.test(url) ? (
+            <Button busy={busy} onClick={() => void completeSandbox(url)}>
+              {t("Complete identity check (sandbox)")}
+            </Button>
+          ) : outsideLink(url) === null ? (
+            <Notice tone="error">{t("The identity check link could not be used. Please contact support.")}</Notice>
+          ) : (
+            <a className="button button-primary" href={url} target="_blank" rel="noopener noreferrer">
+              {t("Continue identity check")}
+            </a>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 /** Cash out in USDT to the payout wallet (D-15.59): off until it opens; at
 least the minimum; an identity check and two members of staff first. */
 function CashOut({ r, onChange }: { r: Referrals; onChange: () => void }) {
@@ -302,6 +377,8 @@ function CashOut({ r, onChange }: { r: Referrals; onChange: () => void }) {
       ) : open !== undefined ? (
         <p>{t("Your cash out of {amount} is in progress.", { amount: formatCents(open.amount_cents) })}</p>
       ) : (
+        <>
+        <IdentityCheck />
         <form className="form" onSubmit={(e) => void submit(e)}>
           <label className="field">
             <span>{t("Amount in US dollars")}</span>
@@ -321,6 +398,7 @@ function CashOut({ r, onChange }: { r: Referrals; onChange: () => void }) {
             {t("Cash out")}
           </Button>
         </form>
+        </>
       )}
       {error !== null && <Problem error={error} />}
       {r.cashouts.length > 0 ? (
