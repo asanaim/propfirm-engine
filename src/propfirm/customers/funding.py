@@ -124,7 +124,7 @@ class Onboarding:
     async def contract_ready(self) -> bool:
         """Whether a contract can be issued: the firm name and governing law
         are set (`[contract]` in the policy), or this is the sandbox, where a
-        contract is issued marked DRAFT (gap G2, D-15.152)."""
+        contract is issued marked DRAFT (gap G2, D-15.153)."""
         return self._sandbox or (await self._policy.current()).contract.complete
 
     @property

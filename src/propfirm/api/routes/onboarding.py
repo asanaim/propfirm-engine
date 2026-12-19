@@ -433,7 +433,7 @@ def register(app: FastAPI) -> None:
                 }
         waiting = proposal_json(open_proposal(await store.history(onb)))
         # a contract not issued for want of the firm name and governing law
-        # (gap G2, D-15.152): said on the record, not only in the log
+        # (gap G2, D-15.153): said on the record, not only in the log
         terms_missing = record.status == "contract" and not await _onboarding(deps).contract_ready()
         return {
             **onboarding_view(record),

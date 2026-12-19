@@ -96,7 +96,7 @@ export function OnboardingList() {
 }
 
 /** A contract not issued because the firm name or governing law is not
-set (gap G2, D-15.152): the onboarding waits until an admin sets both. */
+set (gap G2, D-15.153): the onboarding waits until an admin sets both. */
 export function ContractTermsWarning() {
   const record = useRecordContext();
   if (record?.waiting_for !== "contract_terms") return null;

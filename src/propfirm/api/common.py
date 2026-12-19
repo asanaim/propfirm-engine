@@ -562,7 +562,7 @@ async def build_todo(deps: Deps, me: Principal, access: Access) -> list[dict[str
         and not await deps.onboarding.contract_ready()
     ):
         # the funded contract's firm name and governing law (gap G2,
-        # D-15.152): no funded contract is issued until both are set
+        # D-15.153): no funded contract is issued until both are set
         stalled = await deps.onboarding.store.with_status("contract", 1_000)
         title = "Set the funded contract's firm name and governing law ([contract] in policy)"
         if stalled:

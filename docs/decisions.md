@@ -5033,7 +5033,7 @@ D-15.151, the training gate's Office screen and the Graduate button (19 Dec
 - Why: the staff forms from #309 could not finish without it, so no one
   could be given access in a section through the Office.
 
-D-15.152, funded contracts that wait for the firm name and governing law say
+D-15.153, funded contracts that wait for the firm name and governing law say
 so (19 Dec 2026; gap G2 of the 19 Dec gap hunt, a launch blocker).
 - Before: `[contract] firm_name` and `governing_law` ship empty, and
   outside the sandbox no funded contract is issued until both are set

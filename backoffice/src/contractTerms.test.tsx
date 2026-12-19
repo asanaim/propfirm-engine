@@ -6,7 +6,7 @@ import { ContractTermsWarning } from "./resources/reviews";
 import { areaOf } from "./work";
 
 /** Funded contracts without a firm name and governing law (gap G2,
-D-15.152): the onboarding says why it waits, and an admin's work list
+D-15.153): the onboarding says why it waits, and an admin's work list
 carries the item to set both. */
 
 function show(record: Record<string, unknown>) {

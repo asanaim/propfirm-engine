@@ -279,7 +279,7 @@ def test_a_different_identity_goes_to_an_employee(
             await production.decide("ONB00000001", True, "staff-2", None, "ok", now_ms())
             held = await production.decide("ONB00000001", True, "staff-1", None, "ok", now_ms())
             assert (held.status, held.contract) == ("contract", None)
-            # ... and says so: on the record and on an admin's work list (G2, D-15.152)
+            # ... and says so: on the record and on an admin's work list (G2, D-15.153)
             p.onboarding._sandbox = False  # the API's own onboarding, as in production
             told = (await p.call("GET", url, "staff-1", roles=STAFF)).json()
             assert told["waiting_for"] == "contract_terms"
