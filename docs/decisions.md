@@ -4526,6 +4526,22 @@ D-15.132, the purge also drops a release check's leftover copy (18 Dec
   ones, and delete local dumps older than the purge.
 - Why: no cost; the one copy the code made is now covered by the purge.
 
+D-15.133, request bodies are capped in the API (18 Dec 2026; audit
+finding M12, the code part).
+- Nothing limited a request's size, and the payment and identity webhooks
+  read the whole body before checking its signature; they are also exempt
+  from the address limit. One unauthenticated request of several gigabytes
+  could exhaust the single API process, which also takes orders.
+- Now: the API's outermost middleware refuses with 413 a body over its
+  cap, at once when Content-Length says so, otherwise as soon as the bytes
+  received pass it. Caps: 1 MiB on `/webhooks/` (providers send small JSON
+  documents), 25 MB elsewhere (the largest body is a support ticket with
+  three 4 MiB files in base64, about 17 MB).
+- Left to the owner (deployment file, not changed here): the same caps in
+  the edge proxy (`request_body max_size` in deploy/Caddyfile), so such a
+  request never reaches the API.
+- Why: no cost; no legitimate body comes near either cap.
+
 D-15.139, engine and rule set checks from the audit's low findings L1, L2,
 L3, L6, L24 and L27 (18 Dec 2026).
 - L6: the policy refused one approver only with `pass_authorise`; with
