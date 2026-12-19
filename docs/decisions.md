@@ -4785,7 +4785,7 @@ status colours (18 Dec 2026; audit findings L18, L19, L20, L31, L32, L33).
 - Why: each closes a confirmed gap at no cost; none changes a rule a
   trader is measured by.
 
-D-15.144, PNG app icons and a favicon for the portal and the Office (19
+D-15.147, PNG app icons and a favicon for the portal and the Office (19
 Dec 2026; the gap D-15.50 left open).
 - Before: both apps offered only the SVG app icon (D-15.42), so browsers
   without SVG icons, tools that ask for `/favicon.ico`, and the home

@@ -1,4 +1,4 @@
-"""Make the PNG app icons and the favicon from the SVG app icon (D-15.144).
+"""Make the PNG app icons and the favicon from the SVG app icon (D-15.147).
 
     uv run --no-project --with resvg-py python scripts/png_icons.py
 

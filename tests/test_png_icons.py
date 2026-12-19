@@ -1,4 +1,4 @@
-"""PNG app icons and the favicon (D-15.144): browsers that take no SVG icon
+"""PNG app icons and the favicon (D-15.147): browsers that take no SVG icon
 and Apple home screens get PNG copies of the SVG app icon, made by
 `scripts/png_icons.py`, in the portal and the Office alike."""
 
