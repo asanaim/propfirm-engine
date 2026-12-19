@@ -389,3 +389,25 @@ def test_run_forever_stops_when_told(database_url: str, pg_schema: str) -> None:
             await pool.close()
 
     run(scenario())
+
+
+def test_the_service_migrates_then_stops_when_told(database_url: str, pg_schema: str) -> None:
+    from propfirm.seo_engine.__main__ import run as serve
+    from propfirm.seo_engine.__main__ import wall_ms
+    from propfirm.seo_engine.config import SeoConfig
+
+    async def scenario() -> None:
+        stop = asyncio.Event()
+        stop.set()
+        config = SeoConfig.from_env({"DATABASE_URL": database_url, "SEO_SCHEMA": pg_schema})
+        await serve(config, stop)
+        conn = await asyncpg.connect(database_url)
+        try:
+            assert (
+                await conn.fetchval(f"SELECT max(version) FROM {pg_schema}.schema_migrations") == 1
+            )
+        finally:
+            await conn.close()
+
+    run(scenario())
+    assert wall_ms() > T0
