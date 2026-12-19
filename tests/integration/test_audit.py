@@ -130,3 +130,34 @@ def test_api_records_requests_and_auditor_catches_an_edit(
             assert shown.json()["status"]["broken_seq"] == 2
 
     asyncio.run(scenario())
+
+
+def test_an_anonymous_flood_writes_one_record_and_one_summary_a_minute(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """M17 (D-15.136): 40 refusals without a token from one address in a
+    minute are two records, not 40; a signed-in refusal is still its own."""
+    clock = [1_766_000_000_000]
+
+    async def scenario() -> None:
+        async with platform(database_url, valkey_url, pg_schema, start_engine=False,
+                            owners=OWNERS, audit=True, clock=lambda: clock[0]) as p:  # fmt: skip
+            assert p.audit is not None
+            for _ in range(40):
+                assert (await p.api.get("/staff/members")).status_code == 401
+            refused = await p.call("GET", "/staff/members", "kc-trader", None, ("trader",))
+            assert refused.status_code == 403
+            assert (await p.audit.head())[0] == 2
+            clock[0] += 60_000
+            assert (await p.api.get("/staff/members")).status_code == 401
+            records = await p.audit.records(limit=50)
+            seen = [(r.event.actor, r.event.action, r.event.status) for r in records]
+            assert seen == [
+                ("anonymous", "GET /staff/members", 401),
+                ("kc-trader", "GET /staff/members", 403),
+                ("anonymous", "audit.anonymous_refusals", 401),
+                ("anonymous", "GET /staff/members", 401),
+            ]
+            assert "count=39" in records[2].event.target
+
+    asyncio.run(scenario())
