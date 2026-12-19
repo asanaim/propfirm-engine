@@ -21,6 +21,10 @@
 - `audit_events` (M2): every finding of the page audit opened, changed
   (its severity or detail), resolved or reopened, append-only;
   `audit_findings` is each finding as it stands (`propfirm.seo_engine.audit`).
+- `perf_samples` (M3): page speed measures, append-only: per weekly run,
+  page (or the whole origin) and form factor, the Lighthouse lab values or
+  Chrome's field values, or the error Lighthouse gave
+  (`propfirm.seo_engine.perf`).
 
 Every table refuses DELETE and TRUNCATE (rule AC27). Times are UTC
 milliseconds given by the caller.
@@ -194,6 +198,35 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         CREATE INDEX audit_events_finding ON {s}.audit_events (url, rule, id);
         CREATE TRIGGER audit_events_append_only BEFORE UPDATE ON {s}.audit_events
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
+    (
+        5,
+        """
+        CREATE TABLE {s}.perf_samples (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            run_key text NOT NULL,
+            scope text NOT NULL CHECK (scope IN ('url', 'origin')),
+            url text NOT NULL,
+            page_type text NOT NULL,
+            form_factor text NOT NULL CHECK (form_factor IN ('phone', 'desktop')),
+            source text NOT NULL CHECK (source IN ('lab', 'field')),
+            lcp_ms integer CHECK (lcp_ms >= 0),
+            inp_ms integer CHECK (inp_ms >= 0),
+            cls_milli integer CHECK (cls_milli >= 0),
+            tbt_ms integer CHECK (tbt_ms >= 0),
+            score integer CHECK (score BETWEEN 0 AND 100),
+            error text,
+            sampled_ms bigint NOT NULL,
+            UNIQUE (run_key, scope, url, form_factor, source)
+        );
+        COMMENT ON TABLE {s}.perf_samples IS
+            'page speed: Lighthouse lab and Chrome field values per run, page and form factor';
+        CREATE INDEX perf_samples_url ON {s}.perf_samples (scope, url, form_factor, source,
+            sampled_ms);
+        CREATE TRIGGER perf_samples_append_only BEFORE UPDATE ON {s}.perf_samples
             FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
         """
         + GUARD_DELETES,

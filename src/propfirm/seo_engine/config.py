@@ -19,6 +19,15 @@
     SEO_BING_SITE               the site as verified in Bing Webmaster Tools, default
                                 SEO_SITE_URL with a closing slash; with the API key
                                 (secret SEO_BING_API_KEY) it turns on `bing_daily`
+    SEO_PERF_URLS_PER_TYPE      M3: pages measured per page type, default 5
+    SEO_PERF_MAX_URLS           M3: pages measured in all, default 60 (two
+                                PageSpeed calls each: phone and desktop)
+    SEO_PERF_BUDGET_SECONDS     M3: no new measurement starts after this long,
+                                default 600 (two thirds of the lease when
+                                that is shorter); under SEO_LEASE_SECONDS
+    SEO_PERF_PARALLEL           M3: PageSpeed calls at once, default 4
+                                (with SEO_SITE_URL and the secret
+                                SEO_GOOGLE_API_KEY it turns on `perf_weekly`)
     PROPFIRM_METRICS_PORT       Prometheus port, as for every other process
 
 Caps and quotas default to the blueprint's figures (section 12 and the
@@ -89,6 +98,14 @@ class SeoConfig:
     crawl_delay_ms: int = 1_000
     gsc_property: str | None = None
     bing_site: str | None = None
+    perf_urls_per_type: int = 5
+    perf_max_urls: int = 60
+    perf_budget_ms: int = 600_000
+    perf_parallel: int = 4
+
+    def __post_init__(self) -> None:
+        if self.perf_budget_ms >= self.lease_ms:
+            raise ValueError("SEO_PERF_BUDGET_SECONDS must be under SEO_LEASE_SECONDS")
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> SeoConfig:
@@ -104,12 +121,14 @@ class SeoConfig:
             p: _int(env, f"SEO_QUOTA_{p.upper()}_DAILY", q, low=0)
             for p, q in DEFAULT_QUOTAS.items()
         }
+        lease_s = _int(env, "SEO_LEASE_SECONDS", 900)
+        budget_s = min(600, max(1, lease_s * 2 // 3))
         return cls(
             database_url=url,
             schema=check_schema(env.get("SEO_SCHEMA", "").strip() or "seo"),
             worker=env.get("SEO_WORKER", "").strip() or f"{socket.gethostname()}:{os.getpid()}",
             tick_ms=_int(env, "SEO_TICK_SECONDS", 30) * 1000,
-            lease_ms=_int(env, "SEO_LEASE_SECONDS", 900) * 1000,
+            lease_ms=lease_s * 1000,
             caps_cents=caps,
             quotas=quotas,
             site_url=site_url(env.get("SEO_SITE_URL", "")),
@@ -117,4 +136,8 @@ class SeoConfig:
             gsc_property=gsc_property(env.get("SEO_GSC_PROPERTY", "")),
             bing_site=env.get("SEO_BING_SITE", "").strip()
             or (f"{site}/" if (site := site_url(env.get("SEO_SITE_URL", ""))) else None),
+            perf_urls_per_type=_int(env, "SEO_PERF_URLS_PER_TYPE", 5),
+            perf_max_urls=_int(env, "SEO_PERF_MAX_URLS", 60),
+            perf_budget_ms=_int(env, "SEO_PERF_BUDGET_SECONDS", budget_s) * 1000,
+            perf_parallel=_int(env, "SEO_PERF_PARALLEL", 4),
         )

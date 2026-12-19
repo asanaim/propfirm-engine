@@ -90,6 +90,16 @@ class SearchStore:
             )
         return len(values)
 
+    async def clicks_since(self, since: date) -> dict[str, int]:
+        """Search Console clicks per page from `since` on (M3 picks the
+        most visited pages of each type with it)."""
+        rows = await self._pool.fetch(
+            f"SELECT page, sum(clicks)::bigint AS clicks FROM {self._s}.gsc_daily "
+            "WHERE date >= $1 GROUP BY page",
+            since,
+        )
+        return {r["page"]: int(r["clicks"]) for r in rows}
+
     async def oldest_gsc(self) -> date | None:
         value = await self._pool.fetchval(f"SELECT min(date) FROM {self._s}.gsc_daily")
         return value if isinstance(value, date) else None

@@ -1,4 +1,5 @@
-"""Vendor cost units (M0; D-15.143) and search positions (M5; D-15.150).
+"""Vendor cost units (M0; D-15.143), search positions (M5; D-15.150) and
+page speed measures (M3; D-15.154).
 
 A vendor call can cost less than a cent (a SERP check is $0.0006), so the
 engine meters vendor spend in whole micro dollars (1 USD = 1,000,000):
@@ -8,7 +9,7 @@ set in cents and converted exactly. Showing spend in cents rounds up (a
 part cent spent counts as a cent), by the one named function below.
 """
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 MICRO_PER_CENT = 10_000
 
@@ -28,3 +29,21 @@ def position_milli(position: float) -> int:
     the decimal the source wrote, rounded half up to 0.001. Positions are
     stored as integers so sums and comparisons are exact."""
     return int((Decimal(repr(position)) * 1000).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def scaled_half_up(value: float | int | str, scale: int) -> int:
+    """`value` times `scale` as a whole number, rounded half up from the
+    decimal the source wrote (a float by its shortest repr, a string as
+    given). Page speed (M3) stores milliseconds with scale 1 (2512.5 ->
+    2513), layout shift in thousandths with scale 1,000 ("0.05" -> 50) and
+    the 0..1 Lighthouse score as a percentage with scale 100."""
+    if isinstance(value, bool) or scale < 1:
+        raise ValueError("a number and a scale of at least 1 are needed")
+    text = value if isinstance(value, str) else repr(value)
+    try:
+        exact = Decimal(text.strip()) * scale
+    except InvalidOperation:
+        raise ValueError(f"not a number: {value!r}") from None
+    if not exact.is_finite():
+        raise ValueError(f"not a finite number: {value!r}")
+    return int(exact.quantize(Decimal(1), rounding=ROUND_HALF_UP))

@@ -40,7 +40,7 @@ async def _setup(
 ) -> tuple[asyncpg.Pool, JobStore, QuotaLedger, Runner, Clock]:
     pool = await asyncpg.create_pool(database_url, min_size=1, max_size=4)
     async with pool.acquire() as conn:
-        assert await migrate(conn, schema) == [1, 2, 3, 4]
+        assert await migrate(conn, schema) == [1, 2, 3, 4, 5]
         assert await migrate(conn, schema) == []  # a second start applies nothing
     store = JobStore(pool, schema)
     quota = QuotaLedger(pool, schema, quotas or {}, caps or {})
@@ -404,7 +404,7 @@ def test_the_service_migrates_then_stops_when_told(database_url: str, pg_schema:
         conn = await asyncpg.connect(database_url)
         try:
             assert (
-                await conn.fetchval(f"SELECT max(version) FROM {pg_schema}.schema_migrations") == 4
+                await conn.fetchval(f"SELECT max(version) FROM {pg_schema}.schema_migrations") == 5
             )
         finally:
             await conn.close()
