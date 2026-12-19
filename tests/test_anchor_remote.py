@@ -283,3 +283,22 @@ def test_the_command_line_check(
     assert anchor_remote.main() == 1
     monkeypatch.setattr("sys.argv", ["x"])
     assert anchor_remote.main() == 2
+
+
+def test_the_bucket_and_the_mirror_list_their_journals(tmp_path: Path) -> None:
+    """What the start-up check needs to refuse a journal with no anchors of
+    its own (audit M8, D-15.129)."""
+    fake = FakeBucket()
+    other = "9" * 64
+    local = FileAnchorStore(tmp_path / "anchors.jsonl")
+
+    async def run() -> tuple[set[str], set[str]]:
+        s = store(fake)
+        await s.publish(A1)
+        await local.publish(Anchor(other, 1, "f" * 64))
+        return await s.journals(), await MirroredAnchorStore(local, s).journals()
+
+    assert asyncio.run(run()) == ({J}, {J, other})
+    fake.versions.append(("journal/notes.txt", {}, b""))
+    with pytest.raises(AnchorCorrupt, match="unknown object"):
+        asyncio.run(store(fake).journals())
