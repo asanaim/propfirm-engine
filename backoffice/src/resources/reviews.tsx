@@ -1,4 +1,4 @@
-import { Stack } from "@mui/material";
+import { Alert, Stack } from "@mui/material";
 import { Datagrid, List, SelectInput, Show, SimpleShowLayout, TextField, useRecordContext } from "react-admin";
 import { ActionButton } from "../ActionButton";
 import { JsonField, MoneyField, TimeField } from "../fields";
@@ -95,10 +95,23 @@ export function OnboardingList() {
   );
 }
 
+/** A contract not issued because the firm name or governing law is not
+set (gap G2, D-15.153): the onboarding waits until an admin sets both. */
+export function ContractTermsWarning() {
+  const record = useRecordContext();
+  if (record?.waiting_for !== "contract_terms") return null;
+  return (
+    <Alert severity="warning" role="alert">
+      No contract can be issued: the funded contract&apos;s firm name and governing law are not set ([contract] in config/policy.toml, after counsel). This onboarding continues by itself once both are set and released.
+    </Alert>
+  );
+}
+
 export function OnboardingShow() {
   return (
     <Show>
       <SimpleShowLayout>
+        <ContractTermsWarning />
         <Decide path="/staff/onboardings" status="review" />
         <TextField source="onb" />
         <TextField source="cif" />

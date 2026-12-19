@@ -12,7 +12,7 @@ export function areaOf(kind: string): string {
   if (kind === "case" || kind === "case_decision") return "Cases";
   if (kind === "identity_review" || kind === "funded_review") return "Reviews";
   if (kind === "news_gap") return "News";
-  if (kind === "settings_proposal") return "Settings";
+  if (kind === "settings_proposal" || kind === "contract_terms") return "Settings";
   if (kind === "training") return "Training";
   if (kind === "duties") return "Duties";
   if (kind === "note") return "My notes";

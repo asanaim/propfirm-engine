@@ -279,6 +279,21 @@ def test_a_different_identity_goes_to_an_employee(
             await production.decide("ONB00000001", True, "staff-2", None, "ok", now_ms())
             held = await production.decide("ONB00000001", True, "staff-1", None, "ok", now_ms())
             assert (held.status, held.contract) == ("contract", None)
+            # ... and says so: on the record and on an admin's work list (G2, D-15.153)
+            p.onboarding._sandbox = False  # the API's own onboarding, as in production
+            told = (await p.call("GET", url, "staff-1", roles=STAFF)).json()
+            assert told["waiting_for"] == "contract_terms"
+            todo = (await p.call("GET", "/staff/me/todo", "admin-1", roles=("admin",))).json()
+            terms = [t for t in todo if t["kind"] == "contract_terms"]
+            assert [t["title"] for t in terms] == [
+                "Set the funded contract's firm name and governing law ([contract] in policy)"
+                ": 1 funded onboarding(s) wait"
+            ]
+            staff_todo = (await p.call("GET", "/staff/me/todo", "staff-1", roles=STAFF)).json()
+            assert "contract_terms" not in {t["kind"] for t in staff_todo}  # admins only
+            p.onboarding._sandbox = True
+            told = (await p.call("GET", url, "staff-1", roles=STAFF)).json()
+            assert told["waiting_for"] is None  # the sandbox issues a draft
             await p.onboarding.advance(now_ms())  # the sandbox issues it, as a draft
             issued = (await p.call("GET", "/me/onboardings/ONB00000001")).json()
             assert (issued["status"], issued["contract"]) == ("signature", "CTR00000001")
