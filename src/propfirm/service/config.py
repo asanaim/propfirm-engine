@@ -59,7 +59,7 @@ class ServiceConfig:
     audit_schema: str = "audit"  # the security audit trail (7b)
     # the owners, recorded once as T5 (STAFF_OWNERS="<keycloak id>=<name>;...")
     staff_owners: tuple[tuple[str, str], ...] = ()
-    staff_legacy_roles: bool = True  # Keycloak staff/admin count until the directory is complete
+    staff_legacy_roles: bool = False  # Keycloak staff/admin roles count as access (D-15.137)
     # leavers' logins disabled at Keycloak (service account with manage-users only)
     staff_idp_url: str = ""  # Keycloak base URL reachable from the API, e.g. http://keycloak:8080
     staff_idp_realm: str = "propfirm"
@@ -218,7 +218,8 @@ class ServiceConfig:
             staff_schema=text("PROPFIRM_STAFF_SCHEMA", "staff"),
             audit_schema=text("PROPFIRM_AUDIT_SCHEMA", "audit"),
             staff_owners=_owners(env.get("STAFF_OWNERS", "")),
-            staff_legacy_roles=flag("STAFF_LEGACY_ROLES", True),
+            # D-15.137: on by default only in a sandbox (development logins)
+            staff_legacy_roles=flag("STAFF_LEGACY_ROLES", sandbox == "1"),
             staff_idp_url=env.get("STAFF_IDP_URL", ""),
             staff_idp_realm=env.get("STAFF_IDP_REALM", "propfirm"),
             staff_idp_client_id=env.get("STAFF_IDP_CLIENT_ID", ""),
