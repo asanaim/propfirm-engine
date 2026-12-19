@@ -777,6 +777,7 @@ def register(app: FastAPI) -> None:
                 "anchored_seq": status.anchored_seq,
                 "broken_seq": status.broken_seq,
                 "broken_reason": status.broken_reason,
+                "anchor_error": status.anchor_error,
             },
             "records": [
                 {
