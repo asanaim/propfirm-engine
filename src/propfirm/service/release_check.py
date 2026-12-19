@@ -102,11 +102,16 @@ async def stage(dsn: str, source: str = "engine", target: str = SCRATCH) -> dict
         await conn.close()
 
 
-async def drop(dsn: str, target: str = SCRATCH) -> None:
+async def drop(dsn: str, target: str = SCRATCH) -> bool:
+    """Drop the scratch copy; True when there was one. The purge calls it
+    too: a release check that was killed leaves its copy, prices and all
+    (audit M11, D-15.132)."""
     _checked(target)
     conn = await asyncpg.connect(dsn)
     try:
+        found = await conn.fetchval("SELECT count(*) FROM pg_namespace WHERE nspname = $1", target)
         await conn.execute(f"DROP SCHEMA IF EXISTS {target} CASCADE")
+        return bool(found)
     finally:
         await conn.close()
 
