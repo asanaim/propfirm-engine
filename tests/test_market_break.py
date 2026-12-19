@@ -91,6 +91,7 @@ def test_a_funded_account_is_made_flat_at_the_flat_by_time() -> None:
     (cancelled,) = of(OrderCancelled, events)
     assert (closed.reason, closed.ts) == (CloseReason.MARKET_BREAK, FLAT_BY)
     assert (cancelled.reason, cancelled.ts) == (RejectReason.MARKET_BREAK, FLAT_BY)
+    assert cancelled.config_version == rig.engine.config_version  # L3 (D-15.139)
     assert not rig.engine.positions("A") and not rig.engine.pending_orders("A")
     assert rig.engine.next_break("EUR/USD") == (FLAT_BY, ny(2026, 11, 20, 17), ny(2026, 11, 22, 17))
 

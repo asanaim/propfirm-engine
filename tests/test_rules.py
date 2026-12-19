@@ -312,3 +312,17 @@ def test_the_next_reset_floor_shows_a_breach_at_the_reset_coming() -> None:
     events = rig.sup.advance(reset)
     assert one(events, AccountBreached).reasons == (BreachReason.DAILY_LOSS,)
     assert rig.sup.next_reset("A")[0] == ny(2026, 10, 20, 17)
+
+
+def test_live_consistency_reads_the_period_since_the_last_payout() -> None:
+    """Audit L2 (D-15.139): the live view and statements read the same
+    days as the payout check, not every day since the account opened."""
+    days = [ny(2026, 11, d, 10) for d in (16, 17, 18, 19)]
+    rig = RulesRig(RULESETS["instant-funded-v4"], 2_500_000, days[0])
+    rig.round_trip(130, days[0])  # +$1,300, the big day
+    rig.sup.debit_payout("A", 50_000, "po-1", days[0] + 5_000)
+    for day in days[1:]:
+        rig.round_trip(30, day)  # +$300 a day since the payout
+    every = dict(rig.sup.day_pnl("A"))
+    assert max(every.values()) > sum(every.values()) / 2  # over half on all days
+    assert rig.sup.consistency_ok("A")  # since the payout: 300 of 900

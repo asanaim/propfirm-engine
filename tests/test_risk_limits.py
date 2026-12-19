@@ -47,6 +47,8 @@ def test_percent_is_the_smallest_that_applies() -> None:
     assert r.percent("ACC_D", "EUR/USD", Side.SELL) == 0
     assert NO_LIMITS.percent("X", "EUR/USD", Side.BUY) == 100
     assert limited_cap(5_000, 50) == 2_500 and limited_cap(501, 50) == 250  # rounds down
+    # L24 (D-15.139): a cut above 0 keeps one step; only 0 is close only
+    assert limited_cap(50, 1) == 1 and limited_cap(50, 0) == 0 and limited_cap(0, 50) == 0
 
 
 def test_limits_are_validated() -> None:
