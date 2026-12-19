@@ -236,7 +236,7 @@ def test_jobs_register_the_inventory_only_with_a_site(database_url: str, pg_sche
             assert jobs(off, pool, http) == ()
             on = SeoConfig.from_env({"DATABASE_URL": database_url, "SEO_SCHEMA": pg_schema,
                                      "SEO_SITE_URL": SITE})  # fmt: skip
-            [spec] = jobs(on, pool, http)
+            spec = jobs(on, pool, http)[0]
             assert (spec.name, spec.schedule) == ("inventory", Schedule("hourly", minute=5))
         finally:
             await http.aclose()

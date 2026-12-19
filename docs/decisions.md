@@ -5032,3 +5032,27 @@ D-15.151, the training gate's Office screen and the Graduate button (19 Dec
   admins; a T2 can still record one through the API.
 - Why: the staff forms from #309 could not finish without it, so no one
   could be given access in a section through the Office.
+
+D-15.152, SEO engine M2: the page audit and the 15 minute watch (19 Dec
+2026; blueprint v1, module M2).
+- The fourth module of the blueprint Naim asked to build, after M0, M1 and
+  M5 (D-15.143, D-15.144, D-15.150). A daily audit reads robots.txt, the
+  sitemap, every page of the inventory and the internal links they point
+  to, as a search engine does without scripts, and keeps findings by rule
+  and severity as append-only events. A watch every 15 minutes checks
+  robots.txt, the sitemap and the home page for the failures that take the
+  site out of search. Spec and the 24 rules: `docs/modules/M2.md`.
+- Calls under Naim's rule of 18 Dec 2026, listed for him to overrule:
+  - The blueprint wants Critical alerts within 15 minutes but schedules
+    the crawl daily. Taken: a separate light watch every 15 minutes (three
+    requests), the full crawl daily.
+  - Pages are read with the standard library's HTML parser, not advertools
+    (Scrapy) as the blueprint suggests: at this site's size one parser and
+    no new dependency do the same job, and nothing on the page is run.
+  - robots.txt: a 5xx answer counts as every page blocked, as Google treats
+    it; a 404 as everything allowed.
+  - Alerts go to the log and a Prometheus counter and gauge for now; the
+    engine imports no Office code (its isolation rule), so delivery to the
+    Office and a staff channel comes with a later module.
+- Off until `SEO_SITE_URL` is set. Free: only the own site is fetched.
+

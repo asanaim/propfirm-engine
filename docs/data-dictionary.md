@@ -15,7 +15,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
-| `seo` | 8 | the SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), and Search Console and Bing search data (D-15.150). No trader data |
+| `seo` | 10 | the SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), and the page audit's findings (D-15.152). No trader data |
 
 ## Schema `engine`
 
@@ -3327,7 +3327,53 @@ Triggers: `schema_migrations_no_delete`, `schema_migrations_no_truncate`.
 
 ## Schema `seo`
 
-The SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), and Search Console and Bing search data (D-15.150). No trader data.
+The SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), and the page audit's findings (D-15.152). No trader data.
+
+### `seo.audit_events`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `url` | text | no |  |
+| `rule` | text | no |  |
+| `kind` | text | no |  |
+| `severity` | text | no |  |
+| `detail` | text | no | `''::text` |
+| `at_ms` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- check: `CHECK ((kind = ANY (ARRAY['opened'::text, 'changed'::text, 'resolved'::text, 'reopened'::text])))`
+
+Indexes:
+
+- `INDEX ON seo.audit_events USING btree (url, rule, id)`
+
+Triggers: `audit_events_append_only`, `audit_events_no_delete`, `audit_events_no_truncate`.
+
+### `seo.audit_findings`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `url` | text | no |  |
+| `rule` | text | no |  |
+| `severity` | text | no |  |
+| `detail` | text | no | `''::text` |
+| `first_seen_ms` | bigint | no |  |
+| `last_seen_ms` | bigint | no |  |
+| `resolved_ms` | bigint | yes |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (url, rule)`
+- check: `CHECK ((severity = ANY (ARRAY['critical'::text, 'high'::text, 'medium'::text, 'low'::text])))`
+
+Indexes:
+
+- `INDEX ON seo.audit_findings USING btree (severity) WHERE (resolved_ms IS NULL)`
+
+Triggers: `audit_findings_no_delete`, `audit_findings_no_truncate`.
 
 ### `seo.bing_stats`
 

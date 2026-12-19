@@ -7,6 +7,7 @@ like every other process (`__main__`); read in tests from `REGISTRY`.
     propfirm_seo_provider_units_total{provider}     settled units
     propfirm_seo_breaker_open{provider}             1 while a breaker is open
     propfirm_seo_alerts_total{severity,kind}        alerts raised
+    propfirm_seo_findings_open{severity}            open page audit findings (M2)
 
 No trader data, no URLs with ids: job names, providers and outcomes only.
 """
@@ -21,3 +22,4 @@ VENDOR_COST = Counter(
 PROVIDER_UNITS = Counter("propfirm_seo_provider_units_total", "Settled units", ["provider"])
 BREAKER_OPEN = Gauge("propfirm_seo_breaker_open", "Provider breaker open", ["provider"])
 ALERTS = Counter("propfirm_seo_alerts_total", "SEO engine alerts", ["severity", "kind"])
+FINDINGS_OPEN = Gauge("propfirm_seo_findings_open", "Open SEO audit findings", ["severity"])

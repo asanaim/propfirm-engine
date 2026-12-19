@@ -1,6 +1,8 @@
 """The jobs the engine runs. Each module adds its `JobSpec` here.
 
 inventory   M1  hourly at :05      when SEO_SITE_URL is set
+audit       M2  daily at 02:00     when SEO_SITE_URL is set
+watch       M2  every 15 minutes   when SEO_SITE_URL is set
 gsc_daily   M5  daily at 06:00     when SEO_GSC_PROPERTY and the
                                    SEO_GSC_SERVICE_ACCOUNT key are set
 bing_daily  M5  daily at 06:30     when the SEO_BING_API_KEY key and a
@@ -15,6 +17,7 @@ from collections.abc import Awaitable, Callable, Mapping
 import asyncpg
 import httpx
 
+from propfirm.seo_engine.audit import Audit, FindingStore, Watch
 from propfirm.seo_engine.bing import BingWebmaster
 from propfirm.seo_engine.config import SeoConfig
 from propfirm.seo_engine.credentials import secret
@@ -27,6 +30,8 @@ from propfirm.seo_engine.schedule import Schedule
 INVENTORY = Schedule("hourly", minute=5)
 GSC_DAILY = Schedule("daily", hour=6)
 BING_DAILY = Schedule("daily", hour=6, minute=30)
+AUDIT = Schedule("daily", hour=2)
+WATCH = Schedule("every", every=15)
 
 
 def jobs(
@@ -42,6 +47,13 @@ def jobs(
         inventory = Inventory(PageStore(pool, config.schema), config.site_url,
                               http_fetch(http), sleep, config.crawl_delay_ms / 1000)  # fmt: skip
         specs.append(JobSpec("inventory", INVENTORY, inventory))
+        findings = FindingStore(pool, config.schema)
+        delay = config.crawl_delay_ms / 1000
+        audit = Audit(findings, PageStore(pool, config.schema), config.site_url,
+                      http_fetch(http), sleep, delay)  # fmt: skip
+        specs.append(JobSpec("audit", AUDIT, audit))
+        watch = Watch(findings, config.site_url, http_fetch(http), sleep, delay)
+        specs.append(JobSpec("watch", WATCH, watch))
     search = SearchStore(pool, config.schema)
     key = secret("SEO_GSC_SERVICE_ACCOUNT", env)
     if config.gsc_property is not None and key is not None:
