@@ -16,7 +16,7 @@ amount is approved below admin [decided 31 Oct 2026].
 
 Before every employee has a directory record, the Keycloak roles map as
 today's access (`legacy_access`): `admin` is T4, `staff` is T2 with every
-role. `STAFF_LEGACY_ROLES=0` turns that off once the directory is complete.
+role, only where `STAFF_LEGACY_ROLES=1` (off by default since D-15.137).
 """
 
 from collections.abc import Mapping
