@@ -380,6 +380,7 @@ export interface AuditPage {
     anchored_seq: number;
     broken_seq: number | null;
     broken_reason: string | null;
+    anchor_error?: string | null;
   } | null;
   records: AuditRow[];
 }
@@ -390,6 +391,12 @@ export function auditVerdict(p: AuditPage): { tone: "success" | "warning" | "err
   if (s === null) return { tone: "warning", text: "Not checked yet: the auditor service has not run." };
   if (s.broken_seq !== null) {
     return { tone: "error", text: `Tampering detected at record ${s.broken_seq}: ${s.broken_reason ?? ""}. Tell the owners.` };
+  }
+  if (s.anchor_error) {
+    return {
+      tone: "warning",
+      text: `${s.verified_seq} records checked ${when(s.checked_at)}, but the outside anchors could not be read: ${s.anchor_error}. Checked again on the next pass.`,
+    };
   }
   const behind = p.head - s.verified_seq;
   return {
