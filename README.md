@@ -883,8 +883,10 @@ Endpoints: `GET /staff/me` (access, grants, what waits for my approval),
 `POST /staff/members/{sid}/move|leave|recommend|graduate`,
 `GET|POST /staff/grants`, `POST /staff/grants/{grt}/approve|deny|cancel|revoke`.
 Records are append-only (`staff.member_events`, `staff.grant_events`).
-A login with no directory record keeps its Keycloak role (`staff` T2 with
-every role, `admin` T4) until `STAFF_LEGACY_ROLES=0`.
+A login with no directory record has no staff access, unless
+`STAFF_LEGACY_ROLES=1` (the default only with `PROPFIRM_SANDBOX=1`), which
+maps its Keycloak role as before the directory (`staff` T2 with every role,
+`admin` T4) (D-15.137).
 
 Staff page (5b), `GET /staff/me`: besides access and grants,
 - the **to-do list** (`GET /staff/me/todo`), built from every queue the

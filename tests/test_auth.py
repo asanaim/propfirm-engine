@@ -105,7 +105,7 @@ def test_jwks_keys_refresh_on_rotation_but_not_on_every_unknown_kid() -> None:
 
     async def scenario() -> None:
         client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-        source = JwksKeys("http://kc/certs", client, min_refresh_s=0)
+        source = JwksKeys("http://kc/certs", client, min_refresh_s=0, floor_s=0)
         with pytest.raises(AuthError):
             await source.key(KID)  # not published yet
         jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(KEY.public_key()))
@@ -118,6 +118,68 @@ def test_jwks_keys_refresh_on_rotation_but_not_on_every_unknown_kid() -> None:
             with pytest.raises(AuthError):
                 await limited.key("forged")
         assert len(calls) == 3  # one fetch, then rate-limited
+        await client.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_jwks_keys_made_up_ids_do_not_hold_back_a_rotated_key() -> None:
+    """L21 (D-15.137): each unknown key id has its own backoff; fetches as a
+    whole are at most one a second."""
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(KEY.public_key()))
+    calls: list[int] = []
+    keys: dict[str, Any] = {"keys": []}
+    clock = [100.0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(200, json=keys)
+
+    async def scenario() -> None:
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        source = JwksKeys("http://kc/certs", client, min_refresh_s=30, now=lambda: clock[0])
+        with pytest.raises(AuthError):
+            await source.key("made-up-1")  # fetched
+        clock[0] += 0.5
+        with pytest.raises(AuthError):
+            await source.key("made-up-2")  # within the second: not fetched
+        assert len(calls) == 1
+        keys["keys"] = [{**jwk, "kid": KID, "use": "sig", "alg": "RS256"}]  # rotation
+        clock[0] += 1
+        assert await source.key(KID) is not None  # on main: refused for 30 s
+        assert len(calls) == 2
+        clock[0] += 1
+        with pytest.raises(AuthError):
+            await source.key("made-up-1")  # its own backoff: not fetched again
+        assert len(calls) == 2
+        await client.aclose()
+
+    asyncio.run(scenario())
+
+
+def test_jwks_keys_a_removed_key_stops_working_once_the_cache_is_old() -> None:
+    """L14 (D-15.137): the cache is fetched again after `max_age_s`; a
+    failed fetch keeps the cached keys."""
+    jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(KEY.public_key()))
+    keys: dict[str, Any] = {"keys": [{**jwk, "kid": KID, "use": "sig", "alg": "RS256"}]}
+    down = [False]
+    clock = [100.0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503 if down[0] else 200, json=keys)
+
+    async def scenario() -> None:
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        source = JwksKeys("http://kc/certs", client, max_age_s=300, now=lambda: clock[0])
+        assert await source.key(KID) is not None
+        clock[0] += 301
+        down[0] = True
+        assert await source.key(KID) is not None  # sign-in server down: cache stands
+        clock[0] += 301
+        down[0] = False
+        keys["keys"] = []  # the key is removed from the realm
+        with pytest.raises(AuthError):
+            await source.key(KID)  # on main: accepted until a restart
         await client.aclose()
 
     asyncio.run(scenario())

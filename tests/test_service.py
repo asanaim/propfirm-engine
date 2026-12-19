@@ -57,13 +57,15 @@ def test_config_defaults_and_overrides() -> None:
     assert (config.staff_schema, config.staff_owners, config.staff_legacy_roles) == (
         "staff",
         (),
-        True,
+        False,  # L22 (D-15.137): Keycloak roles alone give no staff access unless set
     )
     owners = ServiceConfig.from_env(
-        {**ENV, "STAFF_OWNERS": " kc-a = Owner A ; kc-b=Owner B;", "STAFF_LEGACY_ROLES": "0"}
+        {**ENV, "STAFF_OWNERS": " kc-a = Owner A ; kc-b=Owner B;", "STAFF_LEGACY_ROLES": "1"}
     )
     assert owners.staff_owners == (("kc-a", "Owner A"), ("kc-b", "Owner B"))
-    assert owners.staff_legacy_roles is False
+    assert owners.staff_legacy_roles is True
+    sandbox = ServiceConfig.from_env({**ENV, "PROPFIRM_SANDBOX": "1"})
+    assert sandbox.staff_legacy_roles is True  # development logins without the demo seed
 
 
 @pytest.mark.parametrize(
