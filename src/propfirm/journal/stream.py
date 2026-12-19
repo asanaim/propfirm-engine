@@ -30,7 +30,7 @@ import valkey.asyncio as avalkey
 
 from propfirm.journal.codec import CodecError
 from propfirm.journal.inputs import INPUT_TYPES, Input, Malformed
-from propfirm.journal.machine import CODEC
+from propfirm.journal.machine import CODEC, source_key
 
 FIELD = "input"
 
@@ -120,6 +120,17 @@ class InputStreamReader:
         except valkey.ResponseError as exc:
             if "BUSYGROUP" not in str(exc):
                 raise
+
+    async def start_after(self, head: str | None) -> None:
+        """Move the stream's last id up to the journal head, so an entry
+        added from now on gets an id after it even when Valkey came back
+        with its stream lost and its clock behind (audit L9, D-15.140)."""
+        if head is None:
+            return
+        info = await self._client.xinfo_stream(self._stream)
+        last = _strict(info["last-generated-id"])
+        if source_key(last) < source_key(head):
+            await self._client.execute_command("XSETID", self._stream, head)  # type: ignore[no-untyped-call]
 
     async def read(self, count: int, block_ms: int | None = None) -> list[InputMessage]:
         """Up to `count` messages: this consumer's pending ones first (after a

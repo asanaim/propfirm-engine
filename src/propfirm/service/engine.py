@@ -11,6 +11,9 @@ After each batch it republishes the live state (at most every
 `publish_ms`) and its metrics (`propfirm.service.metrics`). A stop request
 finishes the current batch first, so nothing is half done; a crash is safe
 anyway (acceptance test 4).
+Every `PROPFIRM_VERIFY_HOURS` (24; 0: never) it re-reads the journal's hash
+chain and anchors on a read-only connection beside the writer and sets the
+`propfirm_engine_chain_ok` gauge (audit L12, D-15.140).
 """
 
 import asyncio
@@ -22,11 +25,11 @@ import time
 import asyncpg
 import valkey.asyncio as avalkey
 
-from propfirm.journal.anchor import FileAnchorStore
+from propfirm.journal.anchor import AnchorStore, FileAnchorStore
 from propfirm.journal.anchor_remote import anchor_store
 from propfirm.journal.inputs import UpdateTrading
 from propfirm.journal.postgres import PostgresJournal
-from propfirm.journal.runner import Runner
+from propfirm.journal.runner import Runner, check_anchors, verify_chain
 from propfirm.journal.setup import EngineSetup
 from propfirm.journal.stream import InputStreamReader, InputStreamWriter
 from propfirm.policy import Policy, load_policy
@@ -40,6 +43,37 @@ from propfirm.settings.store import announced_trading, policy_in_force
 NOTICE_CHECK_S = 60.0
 GAUGE_S = 5.0  # the metrics' state gauges (price age, accounts)
 log = logging.getLogger(__name__)
+
+
+async def check_chain(
+    database_url: str, schema: str, journal: str, anchors: AnchorStore | None
+) -> int:
+    """Re-read the journal beside the running engine: its hash chain
+    (numbering, links, hashes, stored prices) and, with a store, its
+    anchors. Return the records checked; raise on any discrepancy (audit
+    L12, D-15.140). Reads only; the engine keeps its writer lock."""
+    store = await PostgresJournal.reader(database_url, schema)
+    try:
+        records, _head = await verify_chain(store)
+        if anchors is not None:
+            await check_anchors(store, journal, records, anchors)
+        return records
+    finally:
+        await store.close()
+
+
+async def _periodic_check(
+    config: ServiceConfig, journal: str, anchors: AnchorStore | None, metrics: EngineMetrics
+) -> None:
+    try:
+        records = await check_chain(config.database_url, config.schema, journal, anchors)
+    except Exception:  # the failure is the result: logged and gauged, trading goes on
+        log.exception("the journal's periodic chain check failed")
+        metrics.chain_ok.set(0)
+    else:
+        log.info("journal chain re-read: %d records intact", records)
+        metrics.chain_ok.set(1)
+    metrics.chain_checked.set(now_ms() / 1000)
 
 
 async def run(
@@ -62,6 +96,7 @@ async def run(
         runner = await Runner.start(
             store, reader, setup, anchors=anchors, keep_stored_setup=policy is not None
         )
+        await reader.start_after(runner.machine.source_id)  # audit L9 (D-15.140)
         writer = InputStreamWriter(client, config.stream)
         held = False
         if policy is not None:
@@ -82,9 +117,19 @@ async def run(
         publisher = LivePublisher(client, config.live_prefix)
         await publisher.publish(runner.machine, full=True)
         metrics.state(runner.machine, now_ms())
-        published = gauged = time.monotonic()
+        published = gauged = verified = time.monotonic()
         dirty = False
+        checking: asyncio.Task[None] | None = None
         while not stop.is_set():
+            if (
+                config.verify_hours
+                and (checking is None or checking.done())
+                and time.monotonic() - verified >= config.verify_hours * 3_600
+            ):
+                verified = time.monotonic()
+                checking = asyncio.create_task(
+                    _periodic_check(config, runner.machine.fingerprint, anchors, metrics)
+                )
             if held and policy is not None and time.monotonic() - checked >= NOTICE_CHECK_S:
                 checked = time.monotonic()
                 try:
@@ -108,6 +153,8 @@ async def run(
                 metrics.state(runner.machine, now_ms())
                 metrics.anchor_pending.set(runner.anchor_error is not None)
                 gauged = time.monotonic()
+        if checking is not None and not checking.done():
+            checking.cancel()
         if dirty:
             await publisher.publish(runner.machine, full=True)
         return runner

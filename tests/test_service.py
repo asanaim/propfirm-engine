@@ -52,6 +52,8 @@ def test_config_defaults_and_overrides() -> None:
     assert config.price_source == "synthetic"
     licensed = ServiceConfig.from_env({**ENV, "PROPFIRM_PRICE_SOURCE": "twelve_data"})
     assert licensed.price_source == "twelve_data"
+    assert config.verify_hours == 24  # audit L12 (D-15.140)
+    assert ServiceConfig.from_env({**ENV, "PROPFIRM_VERIFY_HOURS": "0"}).verify_hours == 0
     assert (config.staff_schema, config.staff_owners, config.staff_legacy_roles) == (
         "staff",
         (),
@@ -73,6 +75,7 @@ def test_config_defaults_and_overrides() -> None:
         {"DATABASE_URL": "postgresql://h"},
         {**ENV, "PROPFIRM_BATCH": "1.5"},
         {**ENV, "PROPFIRM_BATCH": "0"},
+        {**ENV, "PROPFIRM_VERIFY_HOURS": "-1"},
         {**ENV, "PROPFIRM_SCHEMA": "Engine; DROP"},
         {**ENV, "PROPFIRM_READ_SCHEMA": "engine"},
         {**ENV, "PROPFIRM_STREAM": "bad key with spaces"},
