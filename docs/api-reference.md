@@ -158,8 +158,8 @@ Called by a signed in trader.
 | POST | `/me/commission/cashouts` | Cash out usable commission in USDT to the payout wallet (D-15.59): MFA as for payouts; identity and sanctions checks first; two members of staff decide. |
 | POST | `/me/commission/cashouts/{cco}/cancel` | Cancel one of my commission cash outs while it awaits approval (D-15.59). |
 | GET | `/me/documents` | The trader's documents (D-15.26): certificates of each stage passed, each funded account opened and each payout paid, with the code anyone can check them by; signed agreements; invoices. |
-| GET | `/me/identity` | Where the partner's identity check for cash out stands (D-15.145). |
-| POST | `/me/identity/verification` | Open (or return) the partner's identity check for cash out, with the identity provider; answers where to complete it (D-15.145). |
+| GET | `/me/identity` | Where the partner's identity check for cash out stands (D-15.148). |
+| POST | `/me/identity/verification` | Open (or return) the partner's identity check for cash out, with the identity provider; answers where to complete it (D-15.148). |
 | GET | `/me/leaderboard` | Whether I appear on the public leaderboard (I can hide myself in my profile). |
 | PUT | `/me/leaderboard` | Show or hide me on the public lists: my funded accounts on the leaderboard and my paid payouts on the proof page (D-15.46). |
 | GET | `/me/marketing` | My marketing choices per channel, with the wording each stands on (D-15.54); `email_offered` is false while the firm sends none. |

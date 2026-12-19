@@ -329,7 +329,7 @@ class OnboardingStore:
         )
         return None if row is None else KycResult(**dict(row))
 
-    # --- partner identity checks (D-15.145) ------------------------------------------
+    # --- partner identity checks (D-15.148) ------------------------------------------
 
     def partner_verifying(self, cif: str) -> AbstractAsyncContextManager[None]:
         """Held while a partner's identity check is opened, so two requests

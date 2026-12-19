@@ -114,7 +114,7 @@ class Onboarding:
         self._cases = cases
         self._held = held  # whether new funded accounts wait (reserve red)
         # told of every new final result, after it is stored: partner
-        # identity checks (D-15.145) have no onboarding waiting on them
+        # identity checks (D-15.148) have no onboarding waiting on them
         self._listeners: list[Callable[[str, KycDecision, int], Awaitable[None]]] = []
 
     def on_result(self, listener: Callable[[str, KycDecision, int], Awaitable[None]]) -> None:

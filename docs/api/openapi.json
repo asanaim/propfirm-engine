@@ -8360,7 +8360,7 @@
   },
   "/me/identity": {
    "get": {
-    "description": "Where the partner's identity check for cash out stands (D-15.145).",
+    "description": "Where the partner's identity check for cash out stands (D-15.148).",
     "operationId": "my_identity_me_identity_get",
     "parameters": [
      {
@@ -8409,7 +8409,7 @@
   },
   "/me/identity/verification": {
    "post": {
-    "description": "Open (or return) the partner's identity check for cash out, with\nthe identity provider; answers where to complete it (D-15.145).",
+    "description": "Open (or return) the partner's identity check for cash out, with\nthe identity provider; answers where to complete it (D-15.148).",
     "operationId": "start_identity_check_me_identity_verification_post",
     "parameters": [
      {

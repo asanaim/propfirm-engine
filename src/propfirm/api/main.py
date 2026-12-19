@@ -570,7 +570,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             )
         # D-15.59: partner commission spent on a challenge or cashed out in
         # USDT; cash out stays off by policy until the USDT payouts are set up
-        # D-15.145: a partner's own identity check, which counts for cash out
+        # D-15.148: a partner's own identity check, which counts for cash out
         # only when it is the customer on record
         partner_identity = PartnerIdentity(
             onboardings,

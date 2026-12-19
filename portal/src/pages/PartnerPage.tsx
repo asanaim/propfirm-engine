@@ -262,7 +262,7 @@ function Partner({ r, onChange }: { r: Referrals; onChange: () => void }) {
   );
 }
 
-/** The partner's own identity check (D-15.145): needed once before the first
+/** The partner's own identity check (D-15.148): needed once before the first
 cash out, run at the identity provider; only a check of the person on the
 profile counts. */
 export function IdentityCheck() {

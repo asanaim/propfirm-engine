@@ -101,7 +101,7 @@ it("shows what was used and cashes out what is usable", async () => {
 
 const VERIFIED: PartnerIdentity = { status: "verified", verification_url: null, attempts_left: 3, reasons: [] };
 
-it("asks for the identity check once, before the first cash out (D-15.145)", async () => {
+it("asks for the identity check once, before the first cash out (D-15.148)", async () => {
   const url = "/dev/kyc/sandbox-partner-CIF00000001-0123456789ab/complete";  // pragma: allowlist secret
   const pending: PartnerIdentity = { status: "pending", verification_url: url, attempts_left: 3, reasons: [] };
   let checked = false;

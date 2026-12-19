@@ -4785,7 +4785,7 @@ status colours (18 Dec 2026; audit findings L18, L19, L20, L31, L32, L33).
 - Why: each closes a confirmed gap at no cost; none changes a rule a
   trader is measured by.
 
-D-15.145, a partner's own identity check for commission cash out (19 Dec
+D-15.148, a partner's own identity check for commission cash out (19 Dec
 2026; closes the open point of D-15.59).
 - Before: cash out needs an approved identity check (Tier 2), and the only
   way to one was funded onboarding, so a partner who never reached a funded

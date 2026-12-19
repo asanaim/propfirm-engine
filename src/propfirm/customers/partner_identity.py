@@ -1,4 +1,4 @@
-"""A partner's identity check for commission cash out (D-15.145; D-15.59 left
+"""A partner's identity check for commission cash out (D-15.148; D-15.59 left
 it open).
 
 Cash out needs an approved identity check on record (Tier 2), as trader

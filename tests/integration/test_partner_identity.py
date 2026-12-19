@@ -1,4 +1,4 @@
-"""A partner's own identity check for commission cash out (D-15.145), against
+"""A partner's own identity check for commission cash out (D-15.148), against
 PostgreSQL, Valkey and the sandbox identity provider, through the API: a
 partner with no funded account verifies and cashes out; a declined check,
 a check of someone else and the attempt limit do not count; an alert is

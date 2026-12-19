@@ -222,14 +222,14 @@ def register(app: FastAPI) -> None:
 
     @app.get("/me/identity")
     async def my_identity(deps: D, me: Trader) -> dict[str, Any]:
-        """Where the partner's identity check for cash out stands (D-15.145)."""
+        """Where the partner's identity check for cash out stands (D-15.148)."""
         cif = await _cif(deps, me)
         return _identity_view(await _partner_identity(deps).state(cif.cif))
 
     @app.post("/me/identity/verification")
     async def start_identity_check(deps: D, me: Trader) -> dict[str, Any]:
         """Open (or return) the partner's identity check for cash out, with
-        the identity provider; answers where to complete it (D-15.145)."""
+        the identity provider; answers where to complete it (D-15.148)."""
         cif = await _cif(deps, me)
         try:
             state = await _partner_identity(deps).start(cif.cif, deps.clock())

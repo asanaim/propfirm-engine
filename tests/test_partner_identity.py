@@ -1,4 +1,4 @@
-"""When a partner's own identity check counts for cash out (D-15.145): the
+"""When a partner's own identity check counts for cash out (D-15.148): the
 verified person must be the customer on record, of age on the day verified,
 and from a document country neither gated nor refused by the program."""
 

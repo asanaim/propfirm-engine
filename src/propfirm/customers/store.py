@@ -1938,7 +1938,7 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
     (
         62,
         """
-        -- D-15.145: an identity check a partner opens for commission cash
+        -- D-15.148: an identity check a partner opens for commission cash
         -- out, with no funded onboarding; one row per KYC case it opened
         CREATE TABLE {s}.partner_kyc (
             kyc text PRIMARY KEY REFERENCES {s}.kyc_cases (kyc),

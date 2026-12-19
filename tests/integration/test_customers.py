@@ -327,7 +327,7 @@ async def platform(
         withdrawals=WithdrawalRails(settings, pool, config.customer_schema, sandbox=sandbox),
         wait_s=wait_s,
     )
-    # D-15.145: as the API process builds it
+    # D-15.148: as the API process builds it
     partner_identity = PartnerIdentity(
         onboardings, store, settings, onboarding.kyc if onboarding else None, cases=cases
     )

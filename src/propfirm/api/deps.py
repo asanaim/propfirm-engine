@@ -281,7 +281,7 @@ class Deps:
     codes: CodeStore | None = None  # the coupons screen (D-14.14)
     referrals: Referrals | None = None  # the referral ledger (D-14.15)
     commission: Commission | None = None  # partner commission cash out and spend (D-15.59)
-    partner_identity: PartnerIdentity | None = None  # a partner's own identity check (D-15.145)
+    partner_identity: PartnerIdentity | None = None  # a partner's own identity check (D-15.148)
     books: Books | None = None  # the operator ledger (D-14.16)
     app_clients: AppClients | None = None  # token-to-app binding (D-14.19); None: off
     liabilities: Liabilities | None = None  # the liability desk (D-14.18)
