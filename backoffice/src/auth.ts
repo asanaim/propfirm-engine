@@ -1,6 +1,7 @@
 import { InMemoryWebStorage, UserManager, WebStorageStateStore, type User } from "oidc-client-ts";
 import type { AuthProvider } from "react-admin";
 import { ApiError, StepUpRequired, type Api } from "./api";
+import { browserPush, stopPushHere } from "./push";
 
 /** Staff sign in through Keycloak's `backoffice` client: Authorization Code
 with PKCE, tokens in memory only, and always with a second factor (the API
@@ -214,6 +215,8 @@ export function authProvider(manager: UserManager, api: Api): AuthProvider {
     },
     async logout() {
       const user = await manager.getUser();
+      // L20: this browser stops showing staff notifications once signed out
+      if (user !== null) await stopPushHere(browserPush, (endpoint) => api.post("/staff/push/off", { endpoint }));
       current = null;
       staffMe.drop();
       forgetSignIn();

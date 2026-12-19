@@ -59,7 +59,7 @@ function StageRules({ stage }: { stage: Stage }) {
         <dd>{formatPercent(stage.daily_loss_percent)}</dd>
         <dt>{t("Maximum loss")}</dt>
         <dd>
-          <span className="nowrap">{formatPercent(stage.max_loss_percent)}</span> ({lossKindLabel(stage.max_loss_kind)})
+          <span className="nowrap">{formatPercent(stage.max_loss_percent)}</span> ({t(lossKindLabel(stage.max_loss_kind))})
         </dd>
         <dt>{t("Minimum trading days")}</dt>
         <dd>{stage.min_trading_days}</dd>

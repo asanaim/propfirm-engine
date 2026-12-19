@@ -55,7 +55,7 @@ export function OverviewPage() {
       </div>
     );
   }
-  if (me.status === "error") return <Notice tone="error">{me.error}</Notice>;
+  if (me.status === "error") return <Notice tone="error">{t(me.error)}</Notice>;
   return <Home me={me.me} mfa={auth.session?.mfa ?? false} />;
 }
 

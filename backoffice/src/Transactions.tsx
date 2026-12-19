@@ -6,6 +6,7 @@ import { ApiError } from "./api";
 import { useBackOffice } from "./context";
 import { money, parseCents, when } from "./format";
 import { useGet } from "./useGet";
+import { downloadCsv } from "./download";
 
 export const TYPES = ["purchase", "payout", "refund", "chargeback", "chargeback_fee", "chargeback_won"] as const;
 export const STATUSES = ["pending", "paid", "provisioned", "failed", "requested", "approved", "debited", "sent", "denied", "cancelled", "proposed", "rejected", "open", "won", "lost"] as const;
@@ -171,12 +172,7 @@ function ExportButton({ params }: { params: string }) {
     setError(null);
     try {
       const csv = await fetchText(`/staff/reports/transactions/export${params ? `?${params}` : ""}`);
-      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "transactions.csv";
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadCsv(csv, "transactions.csv");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "The export failed.");
     }

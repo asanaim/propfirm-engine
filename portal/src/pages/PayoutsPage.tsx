@@ -60,7 +60,7 @@ export function PayoutsPage() {
       </div>
     );
   }
-  if (me.status === "error") return <Notice tone="error">{me.error}</Notice>;
+  if (me.status === "error") return <Notice tone="error">{t(me.error)}</Notice>;
   const funded = me.me.accounts.filter((a) => a.stage === "funded");
   const walletSaved = () => {
     setRound((r) => r + 1);

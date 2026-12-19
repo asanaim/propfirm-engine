@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Title } from "react-admin";
 import { when } from "./format";
 import { useGet } from "./useGet";
+import { downloadCsv } from "./download";
 
 type Status = "pending" | "confirmed" | "unsubscribed";
 
@@ -43,12 +44,7 @@ export function SubscribersPage() {
   const { result } = useGet<Consent[]>(status === "all" ? "/staff/subscribers" : `/staff/subscribers?status=${status}`);
   const search = useSearch(result.state === "ready" ? result.data : null, consentText);
   function download(rows: Consent[]) {
-    const url = URL.createObjectURL(new Blob([toCsv(rows)], { type: "text/csv" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "subscribers.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(toCsv(rows), "subscribers.csv");
   }
   return (
     <Stack spacing={2.5} sx={{ mt: 2, mb: 4 }}>

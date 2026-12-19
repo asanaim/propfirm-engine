@@ -1,5 +1,16 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import type { Stage } from "../api/types";
 import { lossFloorText, lossKindLabel } from "./lossLimit";
+
+/** The texts the translators are given (scripts/i18n_keys.py). */
+const KEYS = new Set(
+  (JSON.parse(readFileSync(resolve(__dirname, "../../../src/propfirm/settings/language_keys.json"), "utf8")) as { keys: string[] }).keys,
+);
+
+const KINDS: Stage["max_loss_kind"][] = ["static", "trailing", "trailing_eod"];
+const SETTINGS = [undefined, true, false];
 
 describe("loss limit words", () => {
   it("names each kind", () => {
@@ -17,5 +28,21 @@ describe("loss limit words", () => {
     expect(open).toContain("highest equity");
     expect(open).toContain("keeps rising above the starting balance");
     expect(lossFloorText({ max_loss_kind: "static" })).toContain("starting balance minus the maximum loss");
+  });
+
+  it("gives every kind and sentence as one text the translators have (L31)", () => {
+    for (const kind of KINDS) {
+      expect(KEYS.has(lossKindLabel(kind))).toBe(true);
+      for (const locks of SETTINGS) {
+        for (const restarts of SETTINGS) {
+          const text = lossFloorText({
+            max_loss_kind: kind,
+            ...(locks === undefined ? {} : { floor_locks_at_start: locks }),
+            ...(restarts === undefined ? {} : { floor_restarts_after_payout: restarts }),
+          });
+          expect(KEYS.has(text), text).toBe(true);
+        }
+      }
+    }
   });
 });

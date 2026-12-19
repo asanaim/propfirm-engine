@@ -55,7 +55,7 @@ export function RulesPage({ acc }: { acc: string }) {
           <dt>{t("Maximum loss")}</dt>
           <dd>
             {formatPercent(r.max_loss_percent)} (
-            {lossKindLabel(r.max_loss_kind)}):{" "}
+            {t(lossKindLabel(r.max_loss_kind))}):{" "}
             {formatCents(a.max_loss_limit_cents)}
           </dd>
           <dt>{t("Minimum trading days")}</dt>
@@ -63,8 +63,8 @@ export function RulesPage({ acc }: { acc: string }) {
           <dt>{t("Consistency")}</dt>
           <dd>
             {r.consistency_percent === null
-              ? "none"
-              : `best day at most ${formatPercent(r.consistency_percent)} of profit`}
+              ? t("none")
+              : t("best day at most {consistency} of profit", { consistency: formatPercent(r.consistency_percent) })}
           </dd>
           <dt>{t("Time limit")}</dt>
           <dd>{t("none")}</dd>
@@ -72,18 +72,9 @@ export function RulesPage({ acc }: { acc: string }) {
       </Card>
       <Card title={t("How they are measured")}>
         <ul className="rules">
-          <li>
-            A trading day runs from 17:00 to 17:00 New York time. At 17:00 the
-            day&apos;s starting level is set to the higher of the balance and
-            the equity at that moment.
-          </li>
-          <li>
-            Daily loss: the account is breached when equity (open profit and
-            loss included) falls to or below the day&apos;s starting level minus
-            the daily limit. A floating loss of the daily limit or more is
-            breached at 17:00 itself.
-          </li>
-          <li>{t("Maximum loss ({loss_kind_label}): {loss_floor_text}", { loss_kind_label: lossKindLabel(r.max_loss_kind), loss_floor_text: lossFloorText(r) })}</li>
+          <li>{t("A trading day runs from 17:00 to 17:00 New York time. At 17:00 the day's starting level is set to the higher of the balance and the equity at that moment.")}</li>
+          <li>{t("Daily loss: the account is breached when equity (open profit and loss included) falls to or below the day's starting level minus the daily limit. A floating loss of the daily limit or more is breached at 17:00 itself.")}</li>
+          <li>{t("Maximum loss ({loss_kind_label}): {loss_floor_text}", { loss_kind_label: t(lossKindLabel(r.max_loss_kind)), loss_floor_text: t(lossFloorText(r)) })}</li>
           {a.target_balance_cents !== null && (
             <li>{r.target_basis === "equity"
                 ? t("Passing: equity at or above the target, with at least {min_trading_days} trading days (a day counts when a trade opens on it).", { min_trading_days: r.min_trading_days })

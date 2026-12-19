@@ -88,4 +88,19 @@ describe("support tickets (rule AC21)", () => {
       expect(posted[0]).toEqual(["/staff/tickets/TKT00000002/decision", { outcome: "upheld", rationale: "The price was the platform price." }]);
     });
   });
+
+  it("says which files were left out past the third, instead of dropping them silently (L32)", async () => {
+    const api: Api = {
+      get: <T,>(path: string) => Promise.resolve((path.startsWith("/staff/tickets/") ? DETAIL : [ROW]) as T),
+      post: () => Promise.resolve({} as never),
+      put: () => Promise.reject(new Error("no")),
+    };
+    page(api);
+    fireEvent.click(await screen.findByText("TKT00000002"));
+    const input = await screen.findByLabelText("Attach files");
+    const files = ["a.png", "b.png", "c.png", "d.png"].map((name) => new File(["x"], name, { type: "image/png" }));
+    fireEvent.change(input, { target: { files } });
+    expect(await screen.findByText(/d\.png not attached/)).toBeTruthy();
+    expect(screen.getByText(/Chosen: a\.png/).textContent).not.toContain("d.png");
+  });
 });

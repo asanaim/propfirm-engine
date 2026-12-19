@@ -65,7 +65,7 @@ export function FundedPage() {
       </div>
     );
   }
-  if (me.status === "error") return <Notice tone="error">{me.error}</Notice>;
+  if (me.status === "error") return <Notice tone="error">{t(me.error)}</Notice>;
   const onboardings = me.me.onboardings;
   return (
     <div className="page">

@@ -8,6 +8,7 @@ import { ApiError } from "./api";
 import { useBackOffice } from "./context";
 import { when } from "./format";
 import { useGet } from "./useGet";
+import { downloadBlob } from "./download";
 
 export type TicketStatus = "pending" | "answered" | "closed";
 export type DisputeStage = "open" | "decided" | "appealed" | "final";
@@ -70,12 +71,7 @@ export function saveFile(file: { name: string; mime: string; data: string }): vo
   const raw = atob(file.data);
   const bytes = new Uint8Array(raw.length);
   for (let i = 0; i < raw.length; i += 1) bytes[i] = raw.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([bytes], { type: file.mime }));
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = file.name;
-  link.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(new Blob([bytes], { type: file.mime }), file.name);
 }
 
 /** The dispute's next step and who takes it, in words. */
@@ -186,6 +182,7 @@ function TicketView({ tkt, onBack }: { tkt: string; onBack: () => void }) {
   const { result, reload } = useGet<TicketDetail>(`/staff/tickets/${tkt}`);
   const [reply, setReply] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [leftOut, setLeftOut] = useState<string[]>([]);
   const [outcome, setOutcome] = useState("upheld");
   const [rationale, setRationale] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -336,13 +333,18 @@ function TicketView({ tkt, onBack }: { tkt: string; onBack: () => void }) {
                 multiple
                 accept="image/png,image/jpeg,application/pdf"
                 onChange={(e) => {
-                  setFiles(Array.from(e.target.files ?? []).slice(0, 3));
+                  const chosen = Array.from(e.target.files ?? []);
+                  setFiles(chosen.slice(0, 3));
+                  setLeftOut(chosen.slice(3).map((f) => f.name));
                 }}
               />
               <Typography variant="caption" color="text.secondary">
                 {uploadHint(["image/png", "image/jpeg", "application/pdf"], MAX_FILE, 3)}
                 {files.length > 0 ? ` Chosen: ${files.map((f) => `${f.name} (${sizeText(f.size)})`).join(", ")}.` : ""}
               </Typography>
+              {leftOut.length > 0 ? (
+                <Alert severity="warning">At most 3 files a message: {leftOut.join(", ")} not attached. Send them in another message.</Alert>
+              ) : null}
               {tooBig ? <Alert severity="warning">Each file at most {sizeText(MAX_FILE)}.</Alert> : null}
               <div>
                 <Button
@@ -356,6 +358,7 @@ function TicketView({ tkt, onBack }: { tkt: string; onBack: () => void }) {
                       if (ok) {
                         setReply("");
                         setFiles([]);
+                        setLeftOut([]);
                       }
                     })
                   }

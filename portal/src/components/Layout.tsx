@@ -10,6 +10,7 @@ import { useBrand } from "./Brand";
 import { LanguagePicker, useT } from "./Language";
 import { ACCOUNT_NAV, Dropdown, isCurrent, MainNav, navFor, PUBLIC_NAV, stagger } from "./NavMenu";
 import { useApi } from "../api/ApiProvider";
+import { browserPush, stopPushHere } from "../lib/push";
 import { AccountSwitcher, NoticeBell } from "./HeaderTools";
 import { SideMenu, useMenuPlace } from "./SideMenu";
 import { FooterContact, MaintenanceBanner, TradingNoticeBanner, useSiteStatus } from "./SiteStatus";
@@ -67,6 +68,7 @@ function usePartnerOpen(signedIn: boolean): boolean {
 
 export function Layout({ children }: { children: ReactNode }) {
   const auth = useAuth();
+  const api = useApi();
   const partner = usePartnerOpen(auth.status === "signed_in");
   const path = usePath();
   const [theme, toggle] = useTheme();
@@ -145,7 +147,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 </button>
               </li>
               <li style={stagger(ACCOUNT_NAV.length + 1)}>
-                <button type="button" onClick={() => void auth.signOut()}>
+                <button type="button" onClick={() => void stopPushHere(browserPush, (endpoint) => api.post("/me/push/off", { endpoint })).then(() => auth.signOut())}>
                   <LogOut aria-hidden="true" /> {t("Sign out")}
                 </button>
               </li>

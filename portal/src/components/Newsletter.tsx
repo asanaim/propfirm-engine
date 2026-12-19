@@ -88,35 +88,40 @@ export function NewsletterForm() {
 }
 
 /** The page an emailed link opens: confirm a subscription, or leave the
-list. The token travels in the link and is sent once. */
+list. Nothing is sent until the reader presses the button: mail scanners
+open links on their own, and must not confirm or unsubscribe for the reader
+(audit L20). The token travels in the link and is sent once. */
 export function SubscriptionLinkPage({ action, token }: { action: "confirm" | "unsubscribe"; token: string | null }) {
   const api = useApi();
   const t = useT();
   const [answer, setDone] = useState<boolean | null>(null);
+  const [sent, setSent] = useState(false);
   const done = token === null ? false : answer;
-  useEffect(() => {
-    if (token === null) return;
-    let live = true;
+  const send = () => {
+    if (token === null || sent) return;
+    setSent(true);
     const path = action === "confirm" ? "/subscribers/confirm" : "/subscribers/unsubscribe";
     api.post<Record<string, boolean>>(path, { token }).then(
       (r) => {
-        if (live) setDone(Object.values(r)[0] === true);
+        setDone(Object.values(r)[0] === true);
       },
       () => {
-        if (live) setDone(false);
+        setDone(false);
       },
     );
-    return () => {
-      live = false;
-    };
-  }, [api, action, token]);
-  let text = t("One moment…");
+  };
+  let text: string | null = sent ? t("One moment…") : null;
   if (done === true) text = action === "confirm" ? t("You are subscribed. Thank you.") : t("You are unsubscribed. No more news will be sent.");
   if (done === false) text = action === "confirm" ? t("This link has expired or was already used. Subscribe again from the footer.") : t("This link is not valid.");
   return (
     <div className="page narrow">
       <h1>{action === "confirm" ? t("Newsletter") : t("Unsubscribe")}</h1>
-      <p role="status">{text}</p>
+      {done === null && !sent ? (
+        <button type="button" className="button button-primary" onClick={send}>
+          {action === "confirm" ? t("Confirm my subscription") : t("Unsubscribe me")}
+        </button>
+      ) : null}
+      {text === null ? null : <p role="status">{text}</p>}
     </div>
   );
 }

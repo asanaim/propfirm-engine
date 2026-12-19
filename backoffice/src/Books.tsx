@@ -8,6 +8,7 @@ import { useBackOffice } from "./context";
 import { usd } from "./Scaling";
 import { SalesBySource } from "./Sources";
 import { useGet } from "./useGet";
+import { downloadCsv } from "./download";
 
 interface Line {
   account: string;
@@ -101,12 +102,7 @@ function Statement() {
     setError(null);
     try {
       const csv = await api.text(`/staff/books/income-statement.csv${q}`);
-      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `income-${view}-${range.from}-${range.to}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadCsv(csv, `income-${view}-${range.from}-${range.to}.csv`);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "The export failed.");
     }

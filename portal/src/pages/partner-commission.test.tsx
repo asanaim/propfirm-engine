@@ -57,6 +57,9 @@ it("reads typed dollars as exact cents", () => {
   expect(dollarsToCents(" $1,234.5 ")).toBe(123_450);
   expect(dollarsToCents("0.07")).toBe(7);
   expect(["", "abc", "1.234", "-5", "1e3"].map(dollarsToCents)).toEqual([null, null, null, null, null]);
+  // L19: a decimal comma is refused, never read as thousands
+  expect(dollarsToCents("1,234,567.89")).toBe(123_456_789);
+  expect(["75,50", "7,5", "1,2345", ",100", "1,,000"].map(dollarsToCents)).toEqual([null, null, null, null, null]);
 });
 
 it("shows what was used and cashes out what is usable", async () => {

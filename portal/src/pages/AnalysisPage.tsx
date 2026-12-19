@@ -266,7 +266,7 @@ export function AnalysisPage() {
     );
   }
   if (me.status === "unregistered") return <Notice tone="info">{t("Create your trader profile first.")}</Notice>;
-  if (me.status === "error") return <Notice tone="error">{me.error}</Notice>;
+  if (me.status === "error") return <Notice tone="error">{t(me.error)}</Notice>;
   const s = data?.summary;
   const choices = data?.choices ?? [];
   const products = [...new Set(choices.map((c) => c.product_id))].sort();

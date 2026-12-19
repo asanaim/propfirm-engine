@@ -88,6 +88,15 @@ describe("consent before keeping where a visit came from (D-15.58)", () => {
     expect(hasPending()).toBe(false);
   });
 
+  it("keeps no empty landing, so a later tagged page in the session still counts (L18)", () => {
+    saveChoice("allow", NOW, 180);
+    startTracking("", "https://pipridge.example/shop", OWN, NOW);
+    expect(sessionStorage.length).toBe(0);
+    startTracking(TAGGED, "", OWN, NOW);
+    expect(storedLanding()).toEqual({ source: "google", medium: "cpc" });
+    expect(storedRef()).toBe("ABCD2345");
+  });
+
   it("drops what an earlier Allow kept when the visitor changes to Decline", () => {
     startTracking(TAGGED, "", OWN, NOW);
     choose("allow", NOW, 180);
