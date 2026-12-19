@@ -54,6 +54,7 @@ export function linkFor(t: Pick<Todo, "kind" | "ref">): string | null {
   if (t.kind === "case" || t.kind === "case_decision") return `/cases/${t.ref}/show`;
   if (t.kind === "identity_review") return `/onboardings/${t.ref}/show`;
   if (t.kind === "funded_review") return `/progressions/${t.ref}/show`;
+  if (t.kind === "contract_terms") return `/onboardings?filter=${encodeURIComponent(JSON.stringify({ status: "contract" }))}`;
   if (t.kind === "grant" || t.kind === "grant_ending") return "/grants";
   if (["access_review", "graduation", "screening_check", "screening_approve"].includes(t.kind)) {
     return `/members/${t.ref}/show`;

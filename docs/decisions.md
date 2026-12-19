@@ -5056,6 +5056,30 @@ D-15.152, SEO engine M2: the page audit and the 15 minute watch (19 Dec
     Office and a staff channel comes with a later module.
 - Off until `SEO_SITE_URL` is set. Free: only the own site is fetched.
 
+D-15.153, funded contracts that wait for the firm name and governing law say
+so (19 Dec 2026; gap G2 of the 19 Dec gap hunt, a launch blocker).
+- Before: `[contract] firm_name` and `governing_law` ship empty, and
+  outside the sandbox no funded contract is issued until both are set
+  (outline M18, C14, counsel). Each onboarding that reached "contract" then
+  waited with only a log line: nothing in the Office, no work item, and
+  nothing on the owner's to-do list.
+- Now `Onboarding.contract_ready()` says whether a contract can be issued
+  (both values set, or the sandbox, which issues a DRAFT). A staff
+  onboarding record (`GET /staff/onboardings/{onb}`) carries `waiting_for:
+  "contract_terms"` while it waits for them, and the Office shows a warning
+  on it. Admins and owners (`settings.change`, T4+) have a "Set the funded
+  contract's firm name and governing law" item on My work for as long as
+  either is missing, with the number of onboardings waiting, linked to
+  them. Owner to-do O19 says where to set them.
+- Unchanged: the values themselves. They are the owner's and counsel's
+  (C2, C14) and are not invented here. When both are set and released, the
+  waiting onboardings are issued on the next round, as before.
+- Taken without asking (Naim's rule, market practice): no Office field to
+  type them in. The contracting entity and governing law change only with
+  counsel and a new contract template, so they stay in the versioned
+  policy file and its release, like the template name beside them; gap G17
+  covers Office forms for commercial settings.
+
 D-15.154, SEO engine M3: page speed, lab and field (19 Dec 2026; blueprint
 v1, module M3).
 - The fifth module of the blueprint Naim asked to build, after M0, M1, M5

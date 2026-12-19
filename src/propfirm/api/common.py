@@ -554,6 +554,21 @@ async def build_todo(deps: Deps, me: Principal, access: Access) -> list[dict[str
     if deps.onboarding is not None and access.has("onboarding.decide"):
         for o in await deps.onboarding.store.with_status("review"):
             out.append(_todo("identity_review", o.onb, f"Review identity, {o.onb}", o.created_at))
+    if (
+        deps.onboarding is not None
+        and access.has("settings.change")
+        and access.tier is not None
+        and access.tier >= Tier.ADMIN
+        and not await deps.onboarding.contract_ready()
+    ):
+        # the funded contract's firm name and governing law (gap G2,
+        # D-15.153): no funded contract is issued until both are set
+        stalled = await deps.onboarding.store.with_status("contract", 1_000)
+        title = "Set the funded contract's firm name and governing law ([contract] in policy)"
+        if stalled:
+            title += f": {len(stalled)} funded onboarding(s) wait"
+        since = min((o.created_at for o in stalled), default=now)
+        out.append(_todo("contract_terms", "contract", title, since))
     if deps.lifecycle is not None and access.has("progression.decide"):
         for g in await deps.lifecycle.store.with_status("review"):
             out.append(_todo("funded_review", g.prg, f"Funded review {g.prg}", g.created_at))
