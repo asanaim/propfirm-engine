@@ -16,7 +16,8 @@ import asyncpg
 from prometheus_client import start_http_server
 
 from propfirm.seo_engine.config import SeoConfig
-from propfirm.seo_engine.jobs import JOBS
+from propfirm.seo_engine.inventory import client
+from propfirm.seo_engine.jobs import jobs
 from propfirm.seo_engine.quota import QuotaLedger
 from propfirm.seo_engine.runner import Runner
 from propfirm.seo_engine.store import JobStore, migrate
@@ -31,22 +32,27 @@ def wall_ms() -> int:
 
 async def run(config: SeoConfig, stop: asyncio.Event) -> None:
     pool = await asyncpg.create_pool(config.database_url, min_size=1, max_size=4)
+    http = client()
     try:
         async with pool.acquire() as conn:
             if applied := await migrate(conn, config.schema):
                 log.info("seo schema %s: migrations %s applied", config.schema, applied)
+        specs = jobs(config, pool, http)
+        if config.site_url is None:
+            log.warning("SEO_SITE_URL not set: the site inventory (M1) is off")
         runner = Runner(
             JobStore(pool, config.schema),
             QuotaLedger(pool, config.schema, config.quotas, config.caps_cents),
-            JOBS,
+            specs,
             config.worker,
             config.lease_ms,
             wall_ms,
             random.Random(),  # nosec B311: retry jitter only, not a secret
         )
-        log.info("seo engine running %d job(s) as %s", len(JOBS), config.worker)
+        log.info("seo engine running %d job(s) as %s", len(specs), config.worker)
         await runner.run_forever(config.tick_ms, stop)
     finally:
+        await http.aclose()
         await pool.close()
 
 

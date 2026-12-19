@@ -4834,6 +4834,28 @@ engine: blueprint v1").
 - Why: the cheapest base that keeps every later module inside its quota,
   its spend cap and the two person rule, at no running cost.
 
+D-15.144, SEO engine M1: the inventory of public URLs (19 Dec 2026;
+blueprint v1, module M1).
+- The second module Naim asked for, after M0 (D-15.143, merged in #307).
+  Hourly, the engine reads the site's sitemap and each page it lists, one
+  request a second, and keeps every public URL with its type, HTTP status,
+  title and when its text last changed. Changes are append-only events
+  (added, changed, status, removed, returned); `seo.pages` is their cache.
+  Spec: `docs/modules/M1.md`.
+- Calls under Naim's rule of 18 Dec 2026, listed for him to overrule:
+  - Source: the blueprint reads the sitemap and the website content
+    manager API. Taken: the sitemap and the pages themselves, over HTTP,
+    as a crawler does. The engine stays out of the platform's database
+    (its isolation rule), and it sees what search engines see.
+  - What counts as a change: the page's title and its prerendered text,
+    not the whole HTML, so a new script file name is not a change.
+  - Types are taken from the path (home, product, rule, trust, about, tool,
+    legal, other); the blueprint's product link per page waits for product
+    pages, which the site does not have yet.
+- Off until `SEO_SITE_URL` is set; nothing runs until a Compose service
+  starts the engine (a later, separate step).
+- Why: free (own site only), and the list every later module joins on.
+
 D-15.146, a gauge for the audit trail's chain (19 Dec 2026; audit finding
 L8, owner to-do section 7).
 - L8: the auditor stored a break in `audit_status` and sent an alert to

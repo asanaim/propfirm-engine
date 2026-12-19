@@ -10,6 +10,10 @@
 - `quota_ledger`: every reservation, settlement and release of provider
   units and vendor spend, append-only. A provider's use today and spend
   this month are sums over it (`propfirm.seo_engine.quota`).
+- `page_events` (M1): every change seen to a public URL, append-only:
+  added to the sitemap, its text changed, its HTTP status changed, removed
+  from the sitemap, returned to it. `pages` is the current state of each
+  URL, a cache of those events (`propfirm.seo_engine.inventory`).
 
 Every table refuses DELETE and TRUNCATE (rule AC27). Times are UTC
 milliseconds given by the caller.
@@ -84,6 +88,39 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE TRIGGER job_runs_append_only BEFORE UPDATE ON {s}.job_runs
             FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
         CREATE TRIGGER quota_ledger_append_only BEFORE UPDATE ON {s}.quota_ledger
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
+    (
+        2,
+        """
+        CREATE TABLE {s}.pages (
+            url text PRIMARY KEY CHECK (length(url) BETWEEN 1 AND 2000),
+            path text NOT NULL,
+            type text NOT NULL,
+            status integer NOT NULL,
+            content_hash text NOT NULL,
+            title text NOT NULL DEFAULT '',
+            first_seen_ms bigint NOT NULL,
+            last_seen_ms bigint NOT NULL,
+            last_changed_ms bigint NOT NULL,
+            removed_ms bigint
+        );
+        COMMENT ON TABLE {s}.pages IS
+            'cache: the current state of each public URL, rebuilt from page_events';
+        CREATE TABLE {s}.page_events (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            url text NOT NULL,
+            kind text NOT NULL CHECK (kind IN ('added', 'changed', 'status', 'removed',
+                'returned')),
+            status integer NOT NULL,
+            content_hash text NOT NULL,
+            title text NOT NULL DEFAULT '',
+            at_ms bigint NOT NULL
+        );
+        CREATE INDEX page_events_url ON {s}.page_events (url, id);
+        CREATE TRIGGER page_events_append_only BEFORE UPDATE ON {s}.page_events
             FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
         """
         + GUARD_DELETES,

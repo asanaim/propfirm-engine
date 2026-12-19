@@ -8,6 +8,10 @@
     SEO_LEASE_SECONDS           how long a running job is held, default 900
     SEO_CAP_<PROVIDER>_CENTS    monthly spend cap per paid provider
     SEO_QUOTA_<PROVIDER>_DAILY  daily unit quota per provider
+    SEO_SITE_URL                the public site, as `https://pipridge.example`;
+                                unset: the jobs that read the site (M1) are off
+    SEO_CRAWL_DELAY_MS          the pause between two requests to the site,
+                                default 1000 (one request a second)
     PROPFIRM_METRICS_PORT       Prometheus port, as for every other process
 
 Caps and quotas default to the blueprint's figures (section 12 and the
@@ -19,6 +23,7 @@ import os
 import socket
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 from propfirm.pgschema import check_schema
 
@@ -38,6 +43,19 @@ def _int(env: Mapping[str, str], name: str, default: int, low: int = 1) -> int:
     return value
 
 
+def site_url(raw: str) -> str | None:
+    """The site's address as scheme and host only, or None when unset."""
+    raw = raw.strip().rstrip("/")
+    if not raw:
+        return None
+    parts = urlsplit(raw)
+    if parts.scheme not in ("https", "http") or not parts.netloc:
+        raise ValueError("SEO_SITE_URL must be an http(s) address such as https://example.com")
+    if parts.path or parts.query or parts.fragment or "@" in parts.netloc:
+        raise ValueError("SEO_SITE_URL must be the site's address alone, with no path")
+    return f"{parts.scheme}://{parts.netloc}"
+
+
 @dataclass(frozen=True, slots=True)
 class SeoConfig:
     database_url: str
@@ -47,6 +65,8 @@ class SeoConfig:
     lease_ms: int = 900_000
     caps_cents: Mapping[str, int] = field(default_factory=lambda: dict(DEFAULT_CAPS_CENTS))
     quotas: Mapping[str, int] = field(default_factory=lambda: dict(DEFAULT_QUOTAS))
+    site_url: str | None = None
+    crawl_delay_ms: int = 1_000
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> SeoConfig:
@@ -70,4 +90,6 @@ class SeoConfig:
             lease_ms=_int(env, "SEO_LEASE_SECONDS", 900) * 1000,
             caps_cents=caps,
             quotas=quotas,
+            site_url=site_url(env.get("SEO_SITE_URL", "")),
+            crawl_delay_ms=_int(env, "SEO_CRAWL_DELAY_MS", 1_000, low=0),
         )
