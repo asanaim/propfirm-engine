@@ -18,6 +18,9 @@
   reported it, one row per day and query (and page, country and device for
   Google). The sources revise recent days, so a re-fetch replaces its own
   rows in place; rows are never deleted (`propfirm.seo_engine.ingest`).
+- `audit_events` (M2): every finding of the page audit opened, changed
+  (its severity or detail), resolved or reopened, append-only;
+  `audit_findings` is each finding as it stands (`propfirm.seo_engine.audit`).
 
 Every table refuses DELETE and TRUNCATE (rule AC27). Times are UTC
 milliseconds given by the caller.
@@ -160,6 +163,38 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         COMMENT ON TABLE {s}.bing_stats IS
             'Bing Webmaster rows as last fetched; a re-fetch replaces a row';
+        """
+        + GUARD_DELETES,
+    ),
+    (
+        4,
+        """
+        CREATE TABLE {s}.audit_findings (
+            url text NOT NULL,
+            rule text NOT NULL,
+            severity text NOT NULL CHECK (severity IN ('critical', 'high', 'medium', 'low')),
+            detail text NOT NULL DEFAULT '',
+            first_seen_ms bigint NOT NULL,
+            last_seen_ms bigint NOT NULL,
+            resolved_ms bigint,
+            PRIMARY KEY (url, rule)
+        );
+        COMMENT ON TABLE {s}.audit_findings IS
+            'cache: each finding as it stands, from audit_events';
+        CREATE INDEX audit_findings_open ON {s}.audit_findings (severity)
+            WHERE resolved_ms IS NULL;
+        CREATE TABLE {s}.audit_events (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            url text NOT NULL,
+            rule text NOT NULL,
+            kind text NOT NULL CHECK (kind IN ('opened', 'changed', 'resolved', 'reopened')),
+            severity text NOT NULL,
+            detail text NOT NULL DEFAULT '',
+            at_ms bigint NOT NULL
+        );
+        CREATE INDEX audit_events_finding ON {s}.audit_events (url, rule, id);
+        CREATE TRIGGER audit_events_append_only BEFORE UPDATE ON {s}.audit_events
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
         """
         + GUARD_DELETES,
     ),
