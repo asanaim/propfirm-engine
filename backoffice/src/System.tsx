@@ -6,7 +6,12 @@ import { useGet } from "./useGet";
 export interface SystemInfo {
   application: { name: string; version: string; revision: string; python: string; api_started_at: number };
   parts: { name: string; status: "ok" | "unavailable"; version: string }[];
-  journal: { seq: number | null; engine_ts: number | null };
+  journal: {
+    seq: number | null;
+    engine_ts: number | null;
+    status?: "ok" | "unavailable";
+    error?: string | null;
+  };
 }
 
 /** System information (rule AC23), admins and owners: what is running and
@@ -30,7 +35,14 @@ export function SystemView({ info }: { info: SystemInfo }) {
     ["Build", a.revision],
     ["Python", a.python],
     ["API started", when(a.api_started_at)],
-    ["Journal head", info.journal.seq === null ? "no events yet" : `event ${info.journal.seq}`],
+    [
+      "Journal head",
+      info.journal.status === "unavailable"
+        ? `unavailable (${info.journal.error ?? "no answer"})`
+        : info.journal.seq === null
+          ? "no events yet"
+          : `event ${info.journal.seq}`,
+    ],
     ["Engine time", when(info.journal.engine_ts)],
   ];
   return (

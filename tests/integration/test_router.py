@@ -44,16 +44,22 @@ class Notices:
     def __init__(self) -> None:
         self.sent: list[tuple[str, str, str]] = []
         self.closed: list[str] = []
+        # what the router asks for beyond the text (audit L34): each notice's
+        # kind and urgency, each close's reason and kind
+        self.flags: list[tuple[str, bool]] = []
+        self.reasons: list[tuple[str, str | None]] = []
 
     async def notify(
         self, audience: str, kind: str, ref: str, title: str, body: str, ts: int,
         urgent: bool = False,
     ) -> int:  # fmt: skip
         self.sent.append((audience, ref, title))
+        self.flags.append((kind, urgent))
         return len(self.sent)
 
     async def close(self, ref: str, reason: str, ts: int, kind: str | None = None) -> int:
         self.closed.append(ref)
+        self.reasons.append((reason, kind))
         return 1
 
 
@@ -176,6 +182,9 @@ def test_feed_events_are_kept_without_prices_and_notify_the_risk_desk(
                 ("news.desk", "price-feed:EUR/USD", "Price feed failover: EUR/USD now on oanda")
             ]
             assert notices.closed == ["price-feed:EUR/USD"]
+            # a failover reaches the desk as urgent; its close names the kind
+            assert notices.flags == [("price_feed", True)]
+            assert notices.reasons == [("detail", "price_feed")]
             reader = FeedReader(client, f"test:{uuid.uuid4().hex}", store)
             assert await reader.state() is None
             latest = await reader.events()

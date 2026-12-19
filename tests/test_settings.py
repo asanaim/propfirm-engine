@@ -19,7 +19,7 @@ from propfirm.api.app import Deps, create_app
 from propfirm.journal.conditions import conditions_digest, described
 from propfirm.journal.inputs import AddRuleSet, Input
 from propfirm.journal.machine import CODEC, Machine
-from propfirm.policy import DEFAULT_POLICY, PolicyError, load_policy, parse_policy
+from propfirm.policy import DEFAULT_POLICY, PolicyError, load_policy, parse_policy, percent_text
 from propfirm.rules.products import MaxLossKind, Stage
 from propfirm.service.gateway import Outcome
 from propfirm.service.setup import policy_changes, setup_from_policy
@@ -46,6 +46,7 @@ from propfirm.settings.site import (
     SiteSection,
     rendered,
     section_texts,
+    token_values,
     with_built_in,
 )
 from propfirm.settings.store import ChangeStatus, Proposal, ProposalDecided
@@ -1546,3 +1547,42 @@ def test_the_pages_own_words_are_listed_for_translators() -> None:
     words = {w["text"]: w["where"] for w in listed["site_keys"]}
     assert words["About us"] == "about.heading"
     assert words["How payouts work"] == "payouts.heading"
+
+
+def test_first_stage_figures_come_from_one_named_product() -> None:
+    # audit L25: the target and both limits come from the cheapest product,
+    # named by {entry_product}, not from whichever product is listed first
+    policy = load_policy()
+    tokens = token_values(policy)
+    cheapest = min(
+        (p for p in policy.products if any(r.profit_target is not None for r in p.rule_sets)),
+        key=lambda p: min(c for _, c in p.prices_cents),
+    )
+    first = next(r for r in cheapest.rule_sets if r.profit_target is not None)
+    assert tokens["entry_product"] == cheapest.name
+    assert tokens["first_target"] == f"{percent_text(first.profit_target)}%"
+    assert tokens["first_daily_loss"] == f"{percent_text(first.daily_loss)}%"
+    assert tokens["first_max_loss"] == f"{percent_text(first.max_loss)}%"
+    # the listing order alone does not change them
+    shuffled = dataclasses.replace(policy, products=tuple(reversed(policy.products)))
+    assert token_values(shuffled)["first_target"] == tokens["first_target"]
+
+
+def test_the_shipped_figures_are_pinned() -> None:
+    # audit L34: the website's figures from the shipped policy, as literals
+    assert token_values(load_policy()) == {
+        "max_split": "80%",
+        "scaled_split": "90%",
+        "min_price": "$54",
+        "min_size": "$5,000",
+        "max_size": "$200,000",
+        "max_allocation": "$400,000",
+        "first_target": "10%",
+        "first_daily_loss": "4%",
+        "first_max_loss": "8%",
+        "payout_minimum": "$50",
+        "first_payout_days": "14",
+        "payout_interval_days": "14",
+        "product_count": "4",
+        "entry_product": "Classic",
+    }

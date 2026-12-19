@@ -15,6 +15,7 @@ from typing import Any, Protocol
 
 from propfirm.analysis import ShortHold, short_hold, trades_from
 from propfirm.customers.casework import Casework, Submitter
+from propfirm.customers.commission import PROVIDER as COMMISSION
 from propfirm.customers.detectors import legs_from, reentries
 from propfirm.customers.networks import NETWORKS
 from propfirm.customers.notifications import wallet_notice
@@ -147,6 +148,7 @@ class Payouts:
             # the fee refund gives back only what was not given back
             # already: a refund or a chargeback (audit M3, D-15.125)
             fee_paid_cents=max(0, order.price_cents - await self._store.returned(record.ord)),
+            fee_paid_with_commission=order.provider == COMMISSION,
             payouts_paid=await self._store.made(record.ord),
             last_payout_at=await self._store.last_debited(acc),
             status=live["status"],

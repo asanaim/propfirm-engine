@@ -112,6 +112,37 @@ def test_a_jpeg_keeps_its_picture_and_loses_exif_iptc_and_comments() -> None:
     assert image.name == "photo.jpg"
 
 
+def test_a_jpeg_is_walked_to_its_end(  # audit L35
+) -> None:
+    # a second picture appended after the first (multi picture phone files)
+    # would keep its EXIF: anything after the end of the image is refused
+    for joined in (jpeg(metadata=False) + jpeg(), jpeg() + b"\x00"):
+        with pytest.raises(ImageRefused) as refused:
+            check_upload("two.jpg", b64(joined))
+        assert refused.value.code == "broken"
+    # a second frame header is refused: the size comes from one frame only
+    first = jpeg(metadata=False)
+    sof = struct.pack(">BHHB", 8, 1, 1, 3) + b"\x01\x22\x00\x02\x11\x01\x03\x11\x01"
+    two_frames = first[:-2] + _segment(0xC0, sof) + first[-2:]
+    with pytest.raises(ImageRefused):
+        check_upload("two.jpg", b64(two_frames))
+    # a progressive JPEG: tables and the next scan between scans are kept,
+    # a comment or EXIF there is dropped; stuffed bytes and restarts stay
+    scan = _segment(0xDA, b"\x03\x01\x00\x02\x11\x03\x11\x00\x3f\x00")
+    table = _segment(0xC4, b"\x00" + b"\x00" * 16)
+    data = b"\xab\xff\x00\xcd\xff\xd0\xef"
+    base = first[:-6]  # up to the first scan's data
+    clean = base + data + table + scan + data + b"\xff\xd9"
+    dirty = base + data + _segment(0xFE, b"taken at home") + _segment(0xE1, b"Exif\x00\x00GPS")
+    dirty += table + scan + data + b"\xff\xd9"
+    taken = check_upload("p.jpg", b64(dirty))
+    assert taken.content == clean
+    assert b"GPS" not in taken.content and b"taken at home" not in taken.content
+    # anything else between scans is refused
+    with pytest.raises(ImageRefused):
+        check_upload("p.jpg", b64(base + data + _segment(0xE0, b"JFIF") + scan + b"\xff\xd9"))
+
+
 def test_a_webp_is_taken_as_it_is_and_one_with_exif_or_xmp_is_refused() -> None:
     lossless = check_upload("x.webp", b64(webp_lossless(100, 50)))
     assert (lossless.ext, lossless.width, lossless.height) == ("webp", 100, 50)

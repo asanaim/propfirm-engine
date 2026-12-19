@@ -9,17 +9,22 @@ without entering each secret again:
    as PROPFIRM_SECRETS_KEY_OLD; `deploy/install.sh`. Every secret still
    opens (the old key opens, only the new one seals).
 2. `dc run --rm --no-deps api /opt/venv/bin/python -m propfirm.settings.rekey
-   --by "Name Surname" --reason "yearly rotation"`.
+   --by <your Office login id> --reason "yearly rotation"`.
 3. Remove PROPFIRM_SECRETS_KEY_OLD; `deploy/install.sh`.
 
 Each secret not yet under the new key is opened, sealed again with a fresh
-nonce and recorded as a new setting change in force at once, in the name
-given, with the reason: records are append-only, the old sealed value stays
-in the history (useless without the old key, which is then destroyed).
+nonce and recorded as a new setting change in force at once, with the
+reason: records are append-only, the old sealed value stays in the
+history (useless without the old key, which is then destroyed).
 The value itself does not change, so no second approval is asked (AC02
 covers changes of value); the change is in the setting history like any
 other. A secret neither key opens is reported and left as it is; the run
 then exits 1. `--dry-run` reports without recording.
+
+Who ran it (audit L29, D-15.141): `--by` must be an owner's Office login id
+listed in STAFF_OWNERS, and the change is recorded under that id, as the
+Office records its own changes. The host shell signs no one in, so the
+reason says the name was given at the host, not signed in.
 """
 
 import argparse
@@ -31,11 +36,13 @@ from collections.abc import Sequence
 import asyncpg
 from cryptography.exceptions import InvalidTag
 
+from propfirm.service.config import ConfigError, parse_owners
 from propfirm.service.feeder import now_ms
 from propfirm.settings.methods import MethodSecret, Vault, secrets_in_force
 from propfirm.settings.store import SettingsStore
 
 REASON_PREFIX = "secrets key rotation: "
+NAMED_AT_HOST = " (owner named at the host shell, not signed in)"
 
 
 async def rekey(
@@ -65,9 +72,20 @@ async def rekey(
     return done, current, unreadable
 
 
+def owner_ids(text: str) -> frozenset[str]:
+    """The login ids of STAFF_OWNERS (`<id>=<name>;...`); empty when unset
+    or unreadable."""
+    try:
+        return frozenset(subject for subject, _ in parse_owners(text))
+    except ConfigError:
+        return frozenset()
+
+
 async def _main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(prog="propfirm.settings.rekey", description=__doc__)
-    parser.add_argument("--by", required=True, help="the person running it, for the record")
+    parser.add_argument(
+        "--by", required=True, help="your Office login id, as listed in STAFF_OWNERS"
+    )
     parser.add_argument("--reason", required=True, help="why (1 to 400 characters)")
     parser.add_argument("--dry-run", action="store_true", help="report, record nothing")
     opts = parser.parse_args(argv)
@@ -75,6 +93,11 @@ async def _main(argv: Sequence[str]) -> int:
     if not by or not 1 <= len(reason) <= 400:
         print("--by and --reason (1 to 400 characters) are required", file=sys.stderr)
         return 2
+    owners = owner_ids(os.environ.get("STAFF_OWNERS", ""))
+    if by not in owners:
+        print("--by must be an owner's Office login id listed in STAFF_OWNERS", file=sys.stderr)
+        return 2
+    reason += NAMED_AT_HOST
     url = os.environ.get("DATABASE_URL")
     if not url:
         print("DATABASE_URL is not set", file=sys.stderr)

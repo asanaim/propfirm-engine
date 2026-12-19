@@ -960,3 +960,49 @@ def test_the_fee_is_refunded_once_net_of_refunds_and_chargebacks(
             assert (more.status_code, more.json()["detail"]["code"]) == (409, "too_much")
 
     asyncio.run(scenario())
+
+
+def test_two_payout_requests_at_once_make_one_payout(
+    database_url: str, valkey_url: str, pg_schema: str
+) -> None:
+    """Audit L34: two requests for one account sent together; the store's
+    in-progress check and the one-per-account index leave exactly one."""
+    offset = {"ms": 0}
+
+    def clock() -> int:
+        return now_ms() + offset["ms"]
+
+    async def scenario() -> None:
+        async with platform(
+            database_url,
+            valkey_url,
+            pg_schema,
+            instant_without_consistency(),
+            funded=True,
+            clock=clock,
+            wait_s=2.0,
+        ) as p:
+            assert p.payouts is not None
+            acc = await funded_instant(p)
+            await eventually(lambda: _payable(p, acc))
+            await p.call("POST", "/me/wallet", body={"address": USDT})
+            offset["ms"] = 15 * DAY
+            url = f"/accounts/{acc}/payouts"
+            answers = await asyncio.gather(*(p.call("POST", url) for _ in range(4)))
+            made = [a for a in answers if a.status_code == 201]
+            assert len(made) == 1, [a.text for a in answers]
+            assert all(a.status_code == 409 for a in answers if a.status_code != 201)
+            po = made[0].json()["po"]
+            record = await p.payouts.store.payout(po)
+            assert record is not None and record.status == "requested"
+            conn = await asyncpg.connect(database_url)
+            try:
+                count = await conn.fetchval(
+                    f"SELECT count(*) FROM {p.config.customer_schema}.payouts WHERE acc = $1",
+                    acc,
+                )
+            finally:
+                await conn.close()
+            assert count == 1
+
+    asyncio.run(scenario())

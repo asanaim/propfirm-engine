@@ -55,6 +55,9 @@ _PNG_DROP = frozenset({b"tEXt", b"zTXt", b"iTXt", b"eXIf", b"tIME"})
 _JPEG_DROP = frozenset({0xE1, 0xED, 0xFE})
 # JPEG start of frame markers (they carry the size)
 _SOF = frozenset({0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF})
+# what may stand between two scans: Huffman, arithmetic and quantization
+# tables, the restart interval, the number of lines, and the next scan
+_BETWEEN_SCANS = frozenset({0xC4, 0xCC, 0xDB, 0xDD, 0xDC, 0xDA})
 
 
 class ImageRefused(Exception):
@@ -124,35 +127,64 @@ def _png(data: bytes) -> tuple[bytes, int, int]:
 
 def _jpeg(data: bytes) -> tuple[bytes, int, int]:
     """A JPEG without its EXIF, XMP, IPTC and comment segments, and its
-    size (from the start of frame). Everything from the start of scan on
-    is kept as it is."""
+    size (from its one start of frame). The whole file is walked: scan
+    data is kept as it is; between scans only tables, restart intervals and
+    the next scan are kept (metadata there is dropped too); a second frame
+    header or anything after the end of the image is refused, so a second
+    picture appended to the first cannot keep its EXIF (audit L35)."""
     out = bytearray(data[:2])
-    at, width, height = 2, 0, 0
+    at, width, height, framed, scanned = 2, 0, 0, False, False
     while True:
-        while at < len(data) and data[at] == 0xFF and at + 1 < len(data) and data[at + 1] == 0xFF:
+        while at + 1 < len(data) and data[at] == 0xFF and data[at + 1] == 0xFF:
             at += 1  # fill bytes
-        if at + 4 > len(data) or data[at] != 0xFF:
+        if at + 2 > len(data) or data[at] != 0xFF:
             raise _broken()
         marker = data[at + 1]
-        if marker == 0xD9 or 0xD0 <= marker <= 0xD7 or marker == 0x01:
-            raise _broken()  # no image data before the end
+        if marker == 0xD9:
+            if not scanned or at + 2 != len(data):
+                raise _broken()  # no image data, or something after its end
+            out += data[at : at + 2]
+            return bytes(out), width, height
+        if 0xD0 <= marker <= 0xD8 or marker == 0x01:
+            raise _broken()  # a restart outside a scan, a second start of image
+        if at + 4 > len(data):
+            raise _broken()
         length = struct.unpack(">H", data[at + 2 : at + 4])[0]
         end = at + 2 + length
         if length < 2 or end > len(data):
             raise _broken()
         if marker in _SOF:
-            if length < 8:
-                raise _broken()
+            if length < 8 or framed:
+                raise _broken()  # one frame header only
+            framed = True
             height, width = struct.unpack(">HH", data[at + 5 : at + 9])
-        if marker == 0xDA:  # start of scan: the rest is the image
-            out += data[at:]
-            break
+        elif scanned and marker not in _BETWEEN_SCANS and marker not in _JPEG_DROP:
+            raise _broken()
         if marker not in _JPEG_DROP:
             out += data[at:end]
         at = end
-    if not data.endswith(b"\xff\xd9"):
-        raise _broken()
-    return bytes(out), width, height
+        if marker == 0xDA:  # start of scan: its data, up to the next marker
+            if not framed:
+                raise _broken()
+            scanned = True
+            at = _scan_end(data, at)
+            out += data[end:at]
+
+
+def _scan_end(data: bytes, at: int) -> int:
+    """Where the entropy coded data from `at` ends: the next marker that is
+    not a stuffed zero, a fill byte or a restart."""
+    while True:
+        at = data.find(b"\xff", at)
+        if at < 0 or at + 1 >= len(data):
+            raise _broken()
+        following = data[at + 1]
+        if following == 0x00 or 0xD0 <= following <= 0xD7:
+            at += 2
+        elif following == 0xFF:
+            at += 1
+        else:
+            return at
 
 
 def _webp(data: bytes) -> tuple[bytes, int, int]:
