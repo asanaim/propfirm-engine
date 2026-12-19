@@ -14,6 +14,7 @@ from fastapi import Path
 from propfirm.api.auth import AppClients, TokenVerifier
 from propfirm.api.edge_limit import EdgeLimit
 from propfirm.api.stream_slots import StreamSlots
+from propfirm.audit.refusals import AnonymousRefusals
 from propfirm.audit.store import AuditStore
 from propfirm.customers.api_tokens import ApiTokens, Throttle
 from propfirm.customers.books import Books
@@ -274,6 +275,7 @@ class Deps:
     apprentices: ApprenticeDesk | None = None  # apprentices' proposals to their mentors
     oversight: Oversight | None = None  # sign-ins, dormant accounts, reviews, anomalies
     audit: AuditStore | None = None  # the security audit trail (7b); None: not recorded
+    refusals: AnonymousRefusals = field(default_factory=AnonymousRefusals)  # D-15.136
     leaderboard: LeaderboardStore | None = None  # the public leaderboard and its opt-outs
     codes: CodeStore | None = None  # the coupons screen (D-14.14)
     referrals: Referrals | None = None  # the referral ledger (D-14.15)
