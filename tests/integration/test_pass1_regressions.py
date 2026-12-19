@@ -93,6 +93,11 @@ async def corrections_table(pool: asyncpg.Pool, s: str) -> None:
         f"status text, proposed_by text, proposed_at bigint, decided_by text, "
         f"decided_at bigint, outcome jsonb)"
     )
+    # who owns the account (L4, D-15.138)
+    await pool.execute(f"CREATE TABLE {s}.cif (cif text PRIMARY KEY, subject text)")
+    await pool.execute(f"CREATE TABLE {s}.accounts (acc text PRIMARY KEY, cif text)")
+    await pool.execute(f"INSERT INTO {s}.cif VALUES ('CIF00000001', 'admin-own')")
+    await pool.execute(f"INSERT INTO {s}.accounts VALUES ('ACC00000001', 'CIF00000001')")
     items = [{"account_id": "ACC00000001", "amount_cents": 50_000, "reinstate": True,
               "fills": 1, "manual": []}]  # fmt: skip
     await pool.execute(
@@ -138,6 +143,29 @@ def test_the_proposer_never_approves_even_as_admin(database_url: str, pg_schema:
             with pytest.raises(CorrectionRefused) as exc:
                 await c.approve("COR00000001", "staff-a", 2)
             assert exc.value.code == "same_person" and engine.got == []
+        finally:
+            await pool.close()
+
+    asyncio.run(scenario())
+
+
+def test_nobody_decides_a_correction_of_their_own_account(
+    database_url: str, pg_schema: str
+) -> None:
+    """L4 (D-15.138): the owner of a corrected account neither approves nor
+    rejects it, even as an admin."""
+
+    async def scenario() -> None:
+        pool = await asyncpg.create_pool(database_url, min_size=1, max_size=2)
+        try:
+            await corrections_table(pool, pg_schema)
+            engine = SlowEngine()
+            c = Corrections(pool, pg_schema, pg_schema, pg_schema, engine)
+            for decide in (c.approve, c.reject):
+                with pytest.raises(CorrectionRefused) as exc:
+                    await decide("COR00000001", "admin-own", 2)
+                assert exc.value.code == "own_account"
+            assert engine.got == []
         finally:
             await pool.close()
 
