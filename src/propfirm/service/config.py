@@ -77,6 +77,7 @@ class ServiceConfig:
     client_ip_header: str | None = None  # header a trusted proxy sets with the client's address
     edge_per_min: int = 900  # requests a minute from one address; 0 = no limit (D-15.116)
     edge_write_per_min: int = 30  # changes a minute without a sign-in; 0 = no limit
+    streams_per_login: int = 5  # open account streams per sign-in; 0 = no cap (D-15.134)
     # headers a trusted proxy sets with the client's rough place (D-14.35),
     # e.g. Cloudflare's cf-iplatitude and cf-iplongitude
     latitude_header: str | None = None
@@ -241,6 +242,7 @@ class ServiceConfig:
             client_ip_header=env.get("PROPFIRM_CLIENT_IP_HEADER") or None,
             edge_per_min=int(env.get("PROPFIRM_EDGE_PER_MIN") or 900),
             edge_write_per_min=int(env.get("PROPFIRM_EDGE_WRITE_PER_MIN") or 30),
+            streams_per_login=int(env.get("PROPFIRM_STREAMS_PER_LOGIN") or 5),
             latitude_header=env.get("PROPFIRM_LATITUDE_HEADER") or None,
             longitude_header=env.get("PROPFIRM_LONGITUDE_HEADER") or None,
             didit_api_key=env.get("DIDIT_API_KEY") or None,
