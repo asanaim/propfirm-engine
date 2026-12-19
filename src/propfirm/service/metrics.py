@@ -26,7 +26,7 @@ The engine adds (`EngineMetrics`):
     propfirm_engine_anchor_pending           1 while an anchor waits to be
                                              published (D-15.100)
 
-The auditor adds (`AuditMetrics`, audit L8, D-15.143):
+The auditor adds (`AuditMetrics`, audit L8, D-15.146):
     propfirm_audit_chain_ok                  1 when its last pass found the
                                              audit trail's hash chain and
                                              anchors intact, 0 when broken

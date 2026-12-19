@@ -12,7 +12,7 @@ PROPFIRM_AUDIT_ANCHOR_MS (default 300,000) [DEFAULT cadences].
 
 After each pass the service sets the `propfirm_audit_*` gauges
 (`propfirm.service.metrics.AuditMetrics`), so a broken chain raises an
-alert (audit L8, D-15.143).
+alert (audit L8, D-15.146).
 """
 
 import asyncio

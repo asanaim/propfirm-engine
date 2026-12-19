@@ -98,7 +98,7 @@ def test_background_rounds_and_error_logs_are_counted() -> None:
 
 
 def test_the_auditor_gauges_its_chain_so_a_break_can_alert() -> None:
-    """Audit L8 (D-15.143): each pass sets the audit trail's own gauges."""
+    """Audit L8 (D-15.146): each pass sets the audit trail's own gauges."""
     from propfirm.audit.store import Status
     from propfirm.service.metrics import AUDIT_METRICS
 

@@ -129,7 +129,7 @@ def test_service_ships_to_its_sinks_until_stopped(
 def test_service_gauges_the_chain_each_pass(
     env: pytest.MonkeyPatch, database_url: str, pg_schema: str, tmp_path: Path
 ) -> None:
-    """Audit L8 (D-15.143): 1 while the trail is intact, 0 once it is broken."""
+    """Audit L8 (D-15.146): 1 while the trail is intact, 0 once it is broken."""
     env.setenv("PROPFIRM_SIEM_SINKS", f"file:{tmp_path / 'siem.jsonl'}")
     env.setenv("PROPFIRM_AUDIT_PASS_MS", "20")
     asyncio.run(seed(database_url, pg_schema, 3))

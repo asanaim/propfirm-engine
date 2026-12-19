@@ -4785,7 +4785,7 @@ status colours (18 Dec 2026; audit findings L18, L19, L20, L31, L32, L33).
 - Why: each closes a confirmed gap at no cost; none changes a rule a
   trader is measured by.
 
-D-15.143, a gauge for the audit trail's chain (19 Dec 2026; audit finding
+D-15.146, a gauge for the audit trail's chain (19 Dec 2026; audit finding
 L8, owner to-do section 7).
 - L8: the auditor stored a break in `audit_status` and sent an alert to
   its sinks, but exported no metric, so Prometheus could not alert on a
