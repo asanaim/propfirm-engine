@@ -414,6 +414,18 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
             'brand', 'language', 'sign_in'));
         """,
     ),
+    (
+        22,
+        """
+        -- gap G3 (D-15.155): the release each scheduling action sent, so the
+        -- gap trading check also sees collector and desk events, not only
+        -- the calendar files; empty on actions recorded before
+        ALTER TABLE {s}.news_actions ADD COLUMN release_ts bigint;
+        ALTER TABLE {s}.news_actions ADD COLUMN scope text
+            CHECK (scope IN ('currency', 'oil_inventory'));
+        ALTER TABLE {s}.news_actions ADD COLUMN currency text;
+        """,
+    ),
 )
 
 

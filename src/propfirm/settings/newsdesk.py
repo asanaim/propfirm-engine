@@ -63,6 +63,11 @@ class NewsAction:
     result: str  # done, rejected, pending (not journaled within the wait)
     detail: str | None  # the engine's reason when rejected
     ts: int
+    # the release a scheduling action sent (D-15.155); None for a cancel and
+    # for actions recorded before it was kept
+    release_ts: int | None = None
+    scope: str | None = None
+    currency: str | None = None
 
 
 def _action(row: asyncpg.Record) -> NewsAction:
@@ -79,6 +84,9 @@ def _action(row: asyncpg.Record) -> NewsAction:
         result=row["result"],
         detail=row["detail"],
         ts=row["created_at"],
+        release_ts=row["release_ts"],
+        scope=row["scope"],
+        currency=row["currency"],
     )
 
 
@@ -92,8 +100,9 @@ class NewsStore:
     async def record(self, action: NewsAction) -> NewsAction:
         row = await self._pool.fetchrow(
             f"INSERT INTO {self._s}.news_actions (action, event_id, title, calendar_version, "
-            f"author, author_email, reason, entry_id, result, detail, created_at) "
-            f"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *",
+            f"author, author_email, reason, entry_id, result, detail, created_at, "
+            f"release_ts, scope, currency) "
+            f"VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *",
             action.action,
             action.event_id,
             action.title,
@@ -105,6 +114,9 @@ class NewsStore:
             action.result,
             action.detail,
             action.ts,
+            action.release_ts,
+            action.scope,
+            action.currency,
         )
         assert row is not None
         return _action(row)
@@ -147,6 +159,29 @@ class NewsStore:
         )
         return {r["event_id"]: r["impact"] for r in rows}
 
+    async def releases(self, since: int) -> list[RestrictedEvent]:
+        """Releases at or after `since` that the engine accepted (calendar,
+        collector, manual or published) and that were not cancelled: what
+        the gap trading check reads beside the calendar files (D-15.155)."""
+        rows = await self._pool.fetch(
+            f"SELECT DISTINCT ON (event_id) event_id, release_ts, scope, currency "
+            f"FROM {self._s}.news_actions WHERE action <> 'cancel' AND result = 'done' "
+            f"AND release_ts >= $1 AND event_id NOT IN (SELECT event_id FROM "
+            f"{self._s}.news_actions WHERE action = 'cancel' AND result = 'done') "
+            f"ORDER BY event_id, id",
+            since,
+        )
+        return [
+            RestrictedEvent(
+                r["event_id"],
+                r["release_ts"],
+                EventScope(r["scope"]),
+                r["currency"],
+                instrument_map=CURRENT_MAP,
+            )
+            for r in rows
+        ]
+
     async def known_ids(self) -> set[str]:
         """Every event id the desk ever sent or cancelled: the collector
         sends none of them again (a cancelled event stays cancelled)."""
@@ -162,6 +197,8 @@ class NewsLog(Protocol):
     async def titles(self) -> dict[str, str]: ...
 
     async def known_ids(self) -> set[str]: ...
+
+    async def releases(self, since: int) -> list[RestrictedEvent]: ...
 
     async def set_impact(
         self, event_id: str, impact: str, author: str, email: str | None, reason: str, ts: int
@@ -275,6 +312,17 @@ class NewsDesk:
     async def known_ids(self) -> set[str]:
         return await self._log.known_ids()
 
+    async def releases(self, since: int) -> list[RestrictedEvent]:
+        """Every release at or after `since`: the calendar files' and those
+        the engine accepted from the collector and the desk, one per event
+        id (D-15.155)."""
+        out = {e.event_id: e for e in await self._log.releases(since)}
+        for calendar in self._calendars.values():
+            for item in calendar.events:
+                if item.event.ts >= since:
+                    out.setdefault(item.event.event_id, item.event)
+        return sorted(out.values(), key=lambda e: (e.ts, e.event_id))
+
     async def mark_impact(self, event_id: str, impact: str, who: Author, now: int) -> None:
         """The risk desk marks a release high, medium or low impact (shown to
         traders). It changes no restriction: the window stays as it is."""
@@ -302,7 +350,7 @@ class NewsDesk:
         now: int,
     ) -> NewsAction:
         outcome = await self._gateway.submit(ScheduleNews(event, now))
-        return await self._record(action, event.event_id, title, version, who, outcome, now)
+        return await self._record(action, event.event_id, title, version, who, outcome, now, event)
 
     async def _record(
         self,
@@ -313,6 +361,7 @@ class NewsDesk:
         who: Author,
         outcome: Outcome,
         now: int,
+        event: RestrictedEvent | None = None,
     ) -> NewsAction:
         result, detail = _result(outcome)
         return await self._log.record(
@@ -329,6 +378,9 @@ class NewsDesk:
                 result=result,
                 detail=detail,
                 ts=now,
+                release_ts=None if event is None else event.ts,
+                scope=None if event is None else event.scope.value,
+                currency=None if event is None else event.currency,
             )
         )
 

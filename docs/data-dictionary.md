@@ -2605,6 +2605,9 @@ Triggers: `images_append_only`, `images_no_truncate`.
 | `result` | text | no |  |
 | `detail` | text | yes |  |
 | `created_at` | bigint | no |  |
+| `release_ts` | bigint | yes |  |
+| `scope` | text | yes |  |
+| `currency` | text | yes |  |
 
 Constraints:
 
@@ -2612,6 +2615,7 @@ Constraints:
 - check: `CHECK (((length(reason) >= 1) AND (length(reason) <= 500)))`
 - check: `CHECK ((action = ANY (ARRAY['calendar'::text, 'manual'::text, 'published'::text, 'cancel'::text, 'collector'::text])))`
 - check: `CHECK ((result = ANY (ARRAY['done'::text, 'rejected'::text, 'pending'::text])))`
+- check: `CHECK ((scope = ANY (ARRAY['currency'::text, 'oil_inventory'::text])))`
 
 Indexes:
 

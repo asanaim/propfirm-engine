@@ -1,11 +1,13 @@
 """Behaviour detectors (D-14.29, D-14.30): the pure rules."""
 
+import asyncio
 from fractions import Fraction
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from propfirm.customers.detectors import (
+    Detectors,
     Leg,
     findings,
     gaps,
@@ -19,6 +21,7 @@ from propfirm.customers.payouts import merged_day_pnl
 from propfirm.customers.request_rate import Counter
 from propfirm.policy import PolicyError, load_policy, parse_policy
 from propfirm.rules.clock import NEW_YORK_17
+from propfirm.rules.news import EventScope, RestrictedEvent
 from propfirm.trading.hours import new_york_ms
 from tests.test_policy import edited
 
@@ -160,6 +163,36 @@ def test_gap_at_a_release_needs_an_outsized_volume() -> None:
     assert found == []
     found = gaps([*normal, big], lambda _: None, events, 2 * H, 5 * 60 * S, Fraction(2))
     assert [(g.leg, g.reason, g.median_volume) for g in found] == [(big, "release", Fraction(100))]
+
+
+class _Policy:
+    async def current(self) -> Any:
+        return load_policy()
+
+
+def test_gaps_read_every_release_not_only_the_files() -> None:
+    """Gap G3 (D-15.155): a release the collector or the desk sent counts as
+    much as one in a calendar file; the check asks for every release since
+    its window opened."""
+    release = FRI_CLOSE - 10 * H
+    normal = [closed_leg("ACC1", release - 5 * H + i, release - 4 * H, 100) for i in range(3)]
+    big = closed_leg("ACC1", release - 5 * 60 * S, release + H, 9_000, volume=201)
+    asked: list[int] = []
+
+    async def releases(since: int) -> list[RestrictedEvent]:
+        asked.append(since)
+        return [RestrictedEvent("collected-ecb", release, EventScope.CURRENCY, "EUR")]
+
+    files_only = Detectors(cast(Any, None), "c", "r", _Policy(), cast(Any, None), cast(Any, None))
+    now = release + 2 * H
+    assert asyncio.run(files_only.gaps(now, [*normal, big])) == []  # no file lists it
+    every = Detectors(
+        cast(Any, None), "c", "r", _Policy(), cast(Any, None), cast(Any, None), (), releases
+    )
+    found = asyncio.run(every.gaps(now, [*normal, big]))
+    assert [(g.leg, g.reason) for g in found] == [(big, "release")]
+    policy = load_policy().detectors
+    assert asked == [now - policy.gap_days * 24 * H - policy.gap_release_minutes * 60 * S]
 
 
 def test_median_is_exact() -> None:

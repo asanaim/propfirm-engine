@@ -2,6 +2,7 @@
 the API with signed tokens."""
 
 import asyncio
+from dataclasses import replace
 
 import asyncpg
 import httpx
@@ -306,6 +307,25 @@ def test_the_news_action_log_is_append_only_and_names_manual_events(
                     await pool.execute(sql)
             with pytest.raises(asyncpg.CheckViolationError):
                 await store.record(action("x", "delete", None, "done", 5))
+
+            # the release each action sent (D-15.155): accepted, not cancelled
+            def sent(event_id: str, kind: str, result: str, at: int) -> NewsAction:
+                return replace(
+                    action(event_id, kind, None, result, 10),
+                    release_ts=at,
+                    scope="currency",
+                    currency="NZD",
+                )
+
+            await store.record(sent("rbnz", "collector", "done", 1_001_000))
+            await store.record(sent("rbnz", "manual", "rejected", 1_001_000))  # duplicate
+            await store.record(sent("moved", "manual", "done", 1_002_000))
+            await store.record(sent("early", "manual", "done", 999_999))
+            await store.record(sent("refused", "manual", "rejected", 1_003_000))
+            await store.record(action("moved", "cancel", None, "done", 11))
+            found = await store.releases(1_000_000)
+            assert [(e.event_id, e.ts, e.currency) for e in found] == [("rbnz", 1_001_000, "NZD")]
+            assert (await store.history(1))[0].release_ts is None  # a cancel sends none
         finally:
             await pool.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
             await pool.close()

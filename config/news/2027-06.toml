@@ -1,0 +1,38 @@
+# Restricted news events for June 2027 (M13, CC-5; gap G3, D-15.155).
+#
+# The releases the news collector cannot read: BLS (US jobs and CPI). BLS
+# refuses automated reads, so these come only from this file. Dates and
+# times are BLS's own schedule pages (the source lines), read 19 Dec 2026.
+# Each window runs 2 minutes before to 2 minutes after the release and
+# binds funded accounts only. Times are the publisher's local time; the
+# engine stores UTC.
+#
+# The other releases on FTMO's list are read by the collector from each
+# publisher's own schedule (README, "News collector"); the Reserve Bank of
+# New Zealand is not: its 2027 dates could not be read from its own site
+# (robots refused) and secondary sources disagree on February, so the risk
+# desk adds each RBNZ decision (POST /staff/news/events) once confirmed.
+# Recheck every date before the event; a changed date is a new version of
+# this file. Ids match the collector's, so a release in both is one event.
+
+version = "news-2027-06-v1"
+month = "2027-06"
+checked = "2026-12-19"
+
+[[event]]
+id = "2027-06-04-us-employment"
+title = "US Non-Farm Employment Change, Unemployment Rate & Wages"
+scope = "currency"
+currency = "USD"
+local = "2027-06-04T08:30"
+zone = "America/New_York"
+source = "https://www.bls.gov/schedule/news_release/empsit.htm"
+
+[[event]]
+id = "2027-06-10-us-cpi"
+title = "US CPI y/y"
+scope = "currency"
+currency = "USD"
+local = "2027-06-10T08:30"
+zone = "America/New_York"
+source = "https://www.bls.gov/schedule/news_release/cpi.htm"
