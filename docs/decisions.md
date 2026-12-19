@@ -4834,24 +4834,6 @@ engine: blueprint v1").
 - Why: the cheapest base that keeps every later module inside its quota,
   its spend cap and the two person rule, at no running cost.
 
-D-15.146, a gauge for the audit trail's chain (19 Dec 2026; audit finding
-L8, owner to-do section 7).
-- L8: the auditor stored a break in `audit_status` and sent an alert to
-  its sinks, but exported no metric, so Prometheus could not alert on a
-  broken staff audit trail the way it can on the journal
-  (`propfirm_engine_chain_ok`, D-15.140). Now the auditor service sets,
-  after every pass: `propfirm_audit_chain_ok` (1 intact, 0 broken),
-  `propfirm_audit_checked_timestamp_seconds` (when the pass ended),
-  `propfirm_audit_verified_seq`, `propfirm_audit_anchored_seq` and
-  `propfirm_audit_anchor_error` (1 when the anchor store could not be read
-  that pass, which is not a break, D-15.131). Prometheus already scrapes
-  the auditor (`deploy/monitoring/prometheus.yml`, job `auditor`).
-- The alert rules stay in `deploy/monitoring/alerts.yml`, a deployment file
-  and the owner's (S4); owner to-do S4 now names the expressions. The
-  timestamp gauge lets a rule also catch an auditor that stopped passing.
-- Why: the same pattern as the journal's gauge, at no cost; Prometheus and
-  Alertmanager are already running.
-
 D-15.144, SEO engine M1: the inventory of public URLs (19 Dec 2026;
 blueprint v1, module M1).
 - The second module Naim asked for, after M0 (D-15.143, merged in #307).
@@ -4874,3 +4856,48 @@ blueprint v1, module M1).
   starts the engine (a later, separate step).
 - Why: free (own site only), and the list every later module joins on.
 
+D-15.146, a gauge for the audit trail's chain (19 Dec 2026; audit finding
+L8, owner to-do section 7).
+- L8: the auditor stored a break in `audit_status` and sent an alert to
+  its sinks, but exported no metric, so Prometheus could not alert on a
+  broken staff audit trail the way it can on the journal
+  (`propfirm_engine_chain_ok`, D-15.140). Now the auditor service sets,
+  after every pass: `propfirm_audit_chain_ok` (1 intact, 0 broken),
+  `propfirm_audit_checked_timestamp_seconds` (when the pass ended),
+  `propfirm_audit_verified_seq`, `propfirm_audit_anchored_seq` and
+  `propfirm_audit_anchor_error` (1 when the anchor store could not be read
+  that pass, which is not a break, D-15.131). Prometheus already scrapes
+  the auditor (`deploy/monitoring/prometheus.yml`, job `auditor`).
+- The alert rules stay in `deploy/monitoring/alerts.yml`, a deployment file
+  and the owner's (S4); owner to-do S4 now names the expressions. The
+  timestamp gauge lets a rule also catch an auditor that stopped passing.
+- Why: the same pattern as the journal's gauge, at no cost; Prometheus and
+  Alertmanager are already running.
+
+D-15.147, PNG app icons and a favicon for the portal and the Office (19
+Dec 2026; the gap D-15.50 left open).
+- Before: both apps offered only the SVG app icon (D-15.42), so browsers
+  without SVG icons, tools that ask for `/favicon.ico`, and the home
+  screen of Apple phones (which takes only a PNG `apple-touch-icon`) fell
+  back to a blank or screenshot icon.
+- Now each app's `public/` also holds `favicon.ico` (16, 32 and 48
+  pixels), `brand/icon-192.png` and `brand/icon-512.png` (listed in the
+  web app manifest beside the SVG) and `apple-touch-icon.png` at the root
+  (180 pixels, on the icon's dark colour with no transparent corners,
+  since the phone shows transparency as black and rounds the corners
+  itself). `index.html` links the ICO and the SVG. Apple phones fetch
+  `/apple-touch-icon.png` from the root without a link, so the portal's
+  pages stay free of the vendor's name (its design clearance test, D44).
+- Taken without asking (Naim's rule, market practice): the common set of
+  the major sites and of the usual favicon guidance (ICO, SVG, a 180 pixel
+  Apple icon, 192 and 512 pixel manifest icons). No separate maskable
+  icon: Android then shows the icon whole on a white tile instead of
+  filling its shape; one can be added when a designer makes a version with
+  a safe zone.
+- The SVG stays the source. `scripts/png_icons.py` makes every PNG and the
+  ICO from it (`uv run --no-project --with resvg-py python
+  scripts/png_icons.py`); `tests/test_png_icons.py` fails when the SVG
+  changes without the PNGs being made again, and checks sizes, the Apple
+  icon's opaque corner and the links.
+- Why: a few kilobytes of static files, no cost, and a proper icon on the
+  phones traders add the portal to for its notices (AC12).
