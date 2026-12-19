@@ -10,6 +10,9 @@ like every other process (`__main__`); read in tests from `REGISTRY`.
     propfirm_seo_findings_open{severity}            open page audit findings (M2)
     propfirm_seo_perf_poor{metric,form_factor}      sampled pages whose field LCP,
                                                     INP or CLS is poor (M3)
+    propfirm_seo_pages_indexed{verdict}             inspected pages by Google's
+                                                    latest verdict (M4)
+    propfirm_seo_crawler_hits{bot,verified}         crawler requests yesterday (M4)
 
 No trader data, no URLs with ids: job names, providers and outcomes only.
 """
@@ -28,3 +31,7 @@ FINDINGS_OPEN = Gauge("propfirm_seo_findings_open", "Open SEO audit findings", [
 PERF_POOR = Gauge(
     "propfirm_seo_perf_poor", "Sampled pages with a poor field value", ["metric", "form_factor"]
 )
+PAGES_INDEXED = Gauge(
+    "propfirm_seo_pages_indexed", "Inspected pages by Google's latest verdict", ["verdict"]
+)
+CRAWLER_HITS = Gauge("propfirm_seo_crawler_hits", "Crawler requests yesterday", ["bot", "verified"])

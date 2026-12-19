@@ -28,6 +28,13 @@
     SEO_PERF_PARALLEL           M3: PageSpeed calls at once, default 4
                                 (with SEO_SITE_URL and the secret
                                 SEO_GOOGLE_API_KEY it turns on `perf_weekly`)
+    SEO_INDEX_MAX_DAILY         M4: URL inspections a day, default 1,500
+                                (Google allows 2,000 a property)
+    SEO_INDEX_BUDGET_SECONDS    M4: no new inspection starts after this long,
+                                default as SEO_PERF_BUDGET_SECONDS
+    SEO_ACCESS_LOG              M4: the web server's JSON access log, a path or a
+                                glob (rolled and gzipped files included); set, it
+                                turns on `crawler_logs`
     PROPFIRM_METRICS_PORT       Prometheus port, as for every other process
 
 Caps and quotas default to the blueprint's figures (section 12 and the
@@ -102,10 +109,15 @@ class SeoConfig:
     perf_max_urls: int = 60
     perf_budget_ms: int = 600_000
     perf_parallel: int = 4
+    index_max_daily: int = 1_500
+    index_budget_ms: int = 600_000
+    access_log: str | None = None
 
     def __post_init__(self) -> None:
         if self.perf_budget_ms >= self.lease_ms:
             raise ValueError("SEO_PERF_BUDGET_SECONDS must be under SEO_LEASE_SECONDS")
+        if self.index_budget_ms >= self.lease_ms:
+            raise ValueError("SEO_INDEX_BUDGET_SECONDS must be under SEO_LEASE_SECONDS")
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> SeoConfig:
@@ -140,4 +152,7 @@ class SeoConfig:
             perf_max_urls=_int(env, "SEO_PERF_MAX_URLS", 60),
             perf_budget_ms=_int(env, "SEO_PERF_BUDGET_SECONDS", budget_s) * 1000,
             perf_parallel=_int(env, "SEO_PERF_PARALLEL", 4),
+            index_max_daily=_int(env, "SEO_INDEX_MAX_DAILY", 1_500),
+            index_budget_ms=_int(env, "SEO_INDEX_BUDGET_SECONDS", budget_s) * 1000,
+            access_log=env.get("SEO_ACCESS_LOG", "").strip() or None,
         )

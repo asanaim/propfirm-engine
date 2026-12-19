@@ -8,7 +8,11 @@ key file's `token_uri` is not followed, so a changed file cannot send the
 key's signature anywhere else.
 
 `query` pages through Search Analytics (`searchAnalytics.query`) 25,000
-rows at a time. Every request is an outside call the job makes through
+rows at a time. `inspect` (M4) asks the URL Inspection API how Google
+indexes one page (provider `gsc_url_inspection`, under its own daily quota
+of 2,000 a property; the engine stops at 1,500), and `sitemaps` (M4) lists
+the sitemaps Google has for the property with their errors and counts.
+Every request is an outside call the job makes through
 `JobContext.call` (provider `gsc`): breaker, quota and the run log apply.
 HTTP 429 and 5xx are retried by the runner; 401 and 403 (a wrong key or a
 property the account was not added to) are not.
@@ -30,6 +34,8 @@ from propfirm.seo_engine.runner import JobContext
 PROVIDER: Final = "gsc"
 TOKEN_URL: Final = "https://oauth2.googleapis.com/token"
 API: Final = "https://searchconsole.googleapis.com/webmasters/v3/sites"
+INSPECT_URL: Final = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect"
+INSPECTION: Final = "gsc_url_inspection"
 SCOPE: Final = "https://www.googleapis.com/auth/webmasters.readonly"
 ROW_LIMIT: Final = 25_000
 TOKEN_SKEW_MS: Final = 60_000
@@ -123,9 +129,38 @@ class SearchConsole:
                 return rows
             start_row += ROW_LIMIT
 
+    async def inspect(self, ctx: JobContext, site: str, url: str) -> dict[str, Any]:
+        """The URL Inspection API's `inspectionResult` for one page."""
+        token = await self._bearer(ctx)
+        body = {"inspectionUrl": url, "siteUrl": site, "languageCode": "en-US"}
+
+        async def call() -> httpx.Response:
+            return await self._http.post(
+                INSPECT_URL, json=body, headers={"Authorization": f"Bearer {token}"}
+            )
+
+        resp = await ctx.call(INSPECTION, 1, 0, _no_answer(call, "urlInspection.index.inspect",
+                                                            INSPECTION))  # fmt: skip
+        _raise_for(resp, "urlInspection.index.inspect", INSPECTION)
+        result = resp.json().get("inspectionResult")
+        return result if isinstance(result, dict) else {}
+
+    async def sitemaps(self, ctx: JobContext, site: str) -> list[dict[str, Any]]:
+        """The sitemaps Google has for the property (`sitemaps.list`)."""
+        token = await self._bearer(ctx)
+        url = f"{API}/{quote(site, safe='')}/sitemaps"
+
+        async def call() -> httpx.Response:
+            return await self._http.get(url, headers={"Authorization": f"Bearer {token}"})
+
+        resp = await ctx.call(PROVIDER, 1, 0, _no_answer(call, "sitemaps.list"))
+        _raise_for(resp, "sitemaps.list")
+        found = resp.json().get("sitemap", [])
+        return [m for m in found if isinstance(m, dict)] if isinstance(found, list) else []
+
 
 def _no_answer(
-    call: Callable[[], Awaitable[httpx.Response]], what: str
+    call: Callable[[], Awaitable[httpx.Response]], what: str, provider: str = PROVIDER
 ) -> Callable[[], Awaitable[httpx.Response]]:
     """A request that did not get an answer is a retryable provider error
     (status 0), named by `what` only, never by its address."""
@@ -134,7 +169,7 @@ def _no_answer(
         try:
             return await call()
         except httpx.TransportError:
-            raise ProviderError(PROVIDER, 0, what) from None
+            raise ProviderError(provider, 0, what) from None
 
     return wrapped
 
@@ -146,9 +181,9 @@ def _row(r: Mapping[str, Any]) -> Row:
     )  # fmt: skip
 
 
-def _raise_for(resp: httpx.Response, what: str) -> None:
+def _raise_for(resp: httpx.Response, what: str, provider: str = PROVIDER) -> None:
     if resp.status_code == 200:
         return
     if resp.status_code in (401, 403):
-        raise Fatal(f"{PROVIDER} {what}: HTTP {resp.status_code}: check the key and the property")
-    raise ProviderError(PROVIDER, resp.status_code, what)
+        raise Fatal(f"{provider} {what}: HTTP {resp.status_code}: check the key and the property")
+    raise ProviderError(provider, resp.status_code, what)
