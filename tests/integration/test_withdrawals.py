@@ -105,6 +105,9 @@ def test_withdrawal_methods_and_manual_payouts(
             assert (await p.payouts.store.payout(po)).status == "sent"  # type: ignore[union-attr]
 
             body = {"tx_ref": "a1b2c3"}
+            # L4 (D-15.138): never on one's own payout (u1 owns it)
+            mine = await p.call("POST", f"/staff/payouts/{po}/transfer", "u1", body, ADMIN)
+            assert (mine.status_code, mine.json()["detail"]["code"]) == (403, "own_payout")
             sent = await p.call("POST", f"/staff/payouts/{po}/transfer", "admin-1", body, ADMIN)
             assert sent.status_code == 200, sent.text
             twice = await p.call("POST", f"/staff/payouts/{po}/transfer", "admin-1", body, ADMIN)
@@ -117,6 +120,8 @@ def test_withdrawal_methods_and_manual_payouts(
             check = f"/staff/payouts/{po}/transfer/confirm"
             own = await p.call("POST", check, "admin-1", None, ADMIN)
             assert (own.status_code, own.json()["detail"]["code"]) == (403, "same_person")
+            mine = await p.call("POST", check, "u1", None, ADMIN)
+            assert (mine.status_code, mine.json()["detail"]["code"]) == (403, "own_payout")
             done = await p.call("POST", check, "admin-2", None, ADMIN)
             assert done.status_code == 200 and done.json()["confirmed_by"] == "admin-2"
             again = await p.call("POST", check, "admin-3", None, ADMIN)

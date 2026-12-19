@@ -19,7 +19,9 @@ from propfirm.api.common import (
     Me,
     Viewer,
     _cases,
+    _forbidden,
     _need,
+    _staff_access,
 )
 from propfirm.api.deps import Deps
 from propfirm.api.views import (
@@ -144,6 +146,10 @@ def register(app: FastAPI) -> None:
         """The second employee confirms the proposed actions; they are carried
         out. A void or profit removal needs an admin (authorise); a customer
         block alone a T2 or above (confirm)."""
+        # L15 (D-15.138): checked before the record is read
+        first = await _staff_access(deps, me)
+        if not (first.has("case.confirm") or first.has("case.authorise")):
+            raise _forbidden("case.confirm")
         try:
             proposed = await _cases(deps).proposed(cas)
         except CaseRefused as exc:

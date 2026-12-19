@@ -86,12 +86,13 @@ class Receipts:
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
             order = await conn.fetchrow(
-                f"SELECT ord, provider, price_cents, status FROM {s}.orders "
+                f"SELECT ord, cif, provider, price_cents, status FROM {s}.orders "
                 f"WHERE ord = $1 FOR UPDATE",
                 ord_id,
             )
             if order is None:
                 raise ReceiptRefused("unknown", f"no order {ord_id}")
+            await _not_own(conn, s, order["cif"], by)
             if await self._adapter(str(order["provider"])) != "manual":
                 raise ReceiptRefused("not_manual", "this order is not paid by hand")
             if order["status"] != "pending":
@@ -107,6 +108,16 @@ class Receipts:
                 ord_id,
             ):
                 raise ReceiptRefused("recorded", "a receipt for this order is recorded already")
+            # L4 (D-15.138): one bank reference pays one order
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", f"rcp:{reference}")
+            if await conn.fetchval(
+                f"SELECT 1 FROM {s}.receipts WHERE lower(btrim(reference)) = lower(btrim($1)) "
+                f"AND status IN ('recorded', 'confirmed')",
+                reference,
+            ):
+                raise ReceiptRefused(
+                    "reference_used", "this payment reference is recorded for another order"
+                )
             number = await conn.fetchval(f"SELECT nextval('{s}.rcp_seq')")
             row = await conn.fetchrow(
                 f"INSERT INTO {s}.receipts (rcp, ord, amount_cents, reference, received_at, "
@@ -129,12 +140,13 @@ class Receipts:
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
             row = await conn.fetchrow(
-                f"SELECT r.*, o.provider, o.provider_ref FROM {s}.receipts r "
+                f"SELECT r.*, o.provider, o.provider_ref, o.cif FROM {s}.receipts r "
                 f"JOIN {s}.orders o ON o.ord = r.ord WHERE r.rcp = $1 FOR UPDATE OF r",
                 rcp,
             )
             if row is None:
                 raise ReceiptRefused("unknown", f"no receipt {rcp}")
+            await _not_own(conn, s, row["cif"], by)
             if row["status"] != "recorded":
                 raise ReceiptRefused("decided", "this receipt was decided already")
             if row["recorded_by"] == by:
@@ -153,3 +165,9 @@ class Receipts:
         found = await self._pool.fetchrow(f"SELECT * FROM {s}.receipts WHERE rcp = $1", rcp)
         assert found is not None
         return dict(found)
+
+
+async def _not_own(conn: Any, s: str, cif: str, by: str) -> None:
+    """L4 (D-15.138): nobody records or decides a receipt for their own order."""
+    if await conn.fetchval(f"SELECT cif FROM {s}.cif WHERE subject = $1", by) == cif:
+        raise ReceiptRefused("own_order", "nobody records or decides a payment of their own")

@@ -4606,6 +4606,27 @@ L21, L22).
   off; nothing changes there.
 - Why: closes the gaps at no running cost and with no deployment change.
 
+D-15.138, staff money steps: own records, one reference, ids hidden (18
+Dec 2026; audit findings L4, L15, L16).
+- L4: a manual transfer or a bank receipt could be recorded or decided by
+  the customer it pays (a staff member with their own trading account),
+  and so could a bad price correction of their own account. Now refused:
+  `own_payout`, `own_order`, `own_account` (403), as payouts and cases
+  already were. One transaction reference proves one payout, and one bank
+  reference pays one order (compared without case or surrounding spaces;
+  a rejected receipt frees its reference): `tx_ref_used`,
+  `reference_used` (409). Checked under a lock on the reference, so two
+  staff recording the same one at once cannot both pass.
+- L15: approving a payout and confirming a case read the record before the
+  permission check, so any signed-in user could tell which ids exist
+  (404 against 403). Now whoever may not approve or confirm at all gets
+  403 before anything is read.
+- L16: the e-signature record kept the proxy's address, not the signer's.
+  It now keeps the client address the trusted proxy reported, as the
+  audit trail and captcha do.
+- Why: closes the gaps in the four-eyes rule and the evidence trail at no
+  cost.
+
 D-15.140, journal checks from the audit's low findings L9, L12 and L26
 (18 Dec 2026).
 - L9: a stream entry with an id at or before the journal head was taken

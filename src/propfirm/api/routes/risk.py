@@ -55,7 +55,9 @@ def _corrections(deps: Deps) -> Corrections:
 
 
 def _correction_refused(exc: CorrectionRefused) -> HTTPException:
-    status = {"unknown": 404, "no_fills": 404, "no_price": 404}.get(exc.code, 409)
+    status = {"unknown": 404, "no_fills": 404, "no_price": 404, "own_account": 403}.get(
+        exc.code, 409
+    )
     return HTTPException(status_code=status, detail={"code": exc.code, "message": str(exc)})
 
 
