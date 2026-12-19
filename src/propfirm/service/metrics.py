@@ -114,6 +114,15 @@ class EngineMetrics:
         "propfirm_engine_anchor_pending",
         "1 while the latest checkpoint's anchor waits to be published (store unreachable)",
     )
+    chain_ok = Gauge(
+        "propfirm_engine_chain_ok",
+        "1 when the last periodic re-read of the journal's hash chain and anchors passed, "
+        "0 when it failed (audit L12)",
+    )
+    chain_checked = Gauge(
+        "propfirm_engine_chain_checked_timestamp_seconds",
+        "When the journal's hash chain was last re-read",
+    )
 
     def __init__(self) -> None:
         self._aged: set[str] = set()
