@@ -4784,3 +4784,21 @@ status colours (18 Dec 2026; audit findings L18, L19, L20, L31, L32, L33).
   however it is wrapped. No screen breaks the rule today.
 - Why: each closes a confirmed gap at no cost; none changes a rule a
   trader is measured by.
+
+D-15.143, a gauge for the audit trail's chain (19 Dec 2026; audit finding
+L8, owner to-do section 7).
+- L8: the auditor stored a break in `audit_status` and sent an alert to
+  its sinks, but exported no metric, so Prometheus could not alert on a
+  broken staff audit trail the way it can on the journal
+  (`propfirm_engine_chain_ok`, D-15.140). Now the auditor service sets,
+  after every pass: `propfirm_audit_chain_ok` (1 intact, 0 broken),
+  `propfirm_audit_checked_timestamp_seconds` (when the pass ended),
+  `propfirm_audit_verified_seq`, `propfirm_audit_anchored_seq` and
+  `propfirm_audit_anchor_error` (1 when the anchor store could not be read
+  that pass, which is not a break, D-15.131). Prometheus already scrapes
+  the auditor (`deploy/monitoring/prometheus.yml`, job `auditor`).
+- The alert rules stay in `deploy/monitoring/alerts.yml`, a deployment file
+  and the owner's (S4); owner to-do S4 now names the expressions. The
+  timestamp gauge lets a rule also catch an auditor that stopped passing.
+- Why: the same pattern as the journal's gauge, at no cost; Prometheus and
+  Alertmanager are already running.

@@ -9,6 +9,10 @@ database's operators cannot change, an open decision as for the journal's
 anchors); PROPFIRM_SIEM_SINKS (see `propfirm.audit.sinks`; default
 `stdout`); PROPFIRM_AUDIT_PASS_MS (default 60,000) and
 PROPFIRM_AUDIT_ANCHOR_MS (default 300,000) [DEFAULT cadences].
+
+After each pass the service sets the `propfirm_audit_*` gauges
+(`propfirm.service.metrics.AuditMetrics`), so a broken chain raises an
+alert (audit L8, D-15.143).
 """
 
 import asyncio
@@ -29,6 +33,7 @@ from propfirm.journal.anchor_remote import anchor_store
 from propfirm.service._wait import wait_or_stop
 from propfirm.service.config import ConfigError
 from propfirm.service.feeder import now_ms
+from propfirm.service.metrics import AUDIT_METRICS
 from propfirm.service.metrics import start as start_metrics
 from propfirm.service.scheduler import _interval
 
@@ -69,7 +74,7 @@ async def _main(verify: bool, stop: asyncio.Event | None = None) -> int:
             for sig in (signal.SIGTERM, signal.SIGINT):
                 loop.add_signal_handler(sig, stop.set)
         while not stop.is_set():
-            await auditor.run_once()
+            AUDIT_METRICS.status(await auditor.run_once())
             await wait_or_stop(stop, pass_s)
         return 0
     finally:

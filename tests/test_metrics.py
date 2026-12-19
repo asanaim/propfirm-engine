@@ -95,3 +95,25 @@ def test_background_rounds_and_error_logs_are_counted() -> None:
     logging.getLogger("propfirm.somewhere").warning("not counted")
     logging.getLogger("propfirm.somewhere").error("counted")
     assert sample("propfirm_log_errors_total", labels) == before + 1
+
+
+def test_the_auditor_gauges_its_chain_so_a_break_can_alert() -> None:
+    """Audit L8 (D-15.143): each pass sets the audit trail's own gauges."""
+    from propfirm.audit.store import Status
+    from propfirm.service.metrics import AUDIT_METRICS
+
+    AUDIT_METRICS.status(Status(T0, 7, 5, None, None))
+    assert sample("propfirm_audit_chain_ok") == 1
+    assert sample("propfirm_audit_checked_timestamp_seconds") == T0 / 1000
+    assert sample("propfirm_audit_verified_seq") == 7
+    assert sample("propfirm_audit_anchored_seq") == 5
+    assert sample("propfirm_audit_anchor_error") == 0
+    # an anchor store that cannot be read is reported, and is not a break
+    AUDIT_METRICS.status(Status(T0 + 60_000, 7, 5, None, None, "bucket unreachable"))
+    assert sample("propfirm_audit_chain_ok") == 1
+    assert sample("propfirm_audit_anchor_error") == 1
+    # a break sets the gauge to 0; the next intact pass clears the anchor error only
+    AUDIT_METRICS.status(Status(T0 + 120_000, 3, 3, 4, "checked earlier, now different"))
+    assert sample("propfirm_audit_chain_ok") == 0
+    assert sample("propfirm_audit_anchor_error") == 0
+    assert sample("propfirm_audit_checked_timestamp_seconds") == (T0 + 120_000) / 1000

@@ -14,6 +14,7 @@ from propfirm.audit import service
 from propfirm.audit.chain import AuditEvent
 from propfirm.audit.store import AuditStore, migrate
 from propfirm.service.config import ConfigError
+from propfirm.service.metrics import sample
 
 pytestmark = pytest.mark.integration
 
@@ -41,6 +42,18 @@ async def tamper(database_url: str, schema: str, seq: int) -> None:
         async with conn.transaction():
             await conn.execute(f"ALTER TABLE {schema}.audit_log DISABLE TRIGGER USER")
             await conn.execute(f"UPDATE {schema}.audit_log SET actor = 'kc-0' WHERE seq = {seq}")
+            await conn.execute(f"ALTER TABLE {schema}.audit_log ENABLE TRIGGER USER")
+    finally:
+        await conn.close()
+
+
+async def remove(database_url: str, schema: str, seq: int) -> None:
+    """A rollback made with the triggers off, as a database superuser could."""
+    conn = await asyncpg.connect(database_url)
+    try:
+        async with conn.transaction():
+            await conn.execute(f"ALTER TABLE {schema}.audit_log DISABLE TRIGGER USER")
+            await conn.execute(f"DELETE FROM {schema}.audit_log WHERE seq >= {seq}")
             await conn.execute(f"ALTER TABLE {schema}.audit_log ENABLE TRIGGER USER")
     finally:
         await conn.close()
@@ -111,6 +124,35 @@ def test_service_ships_to_its_sinks_until_stopped(
     assert asyncio.run(scenario()) == 0
     shipped = [json.loads(line)["event"]["sequence"] for line in sink.read_text().splitlines()]
     assert shipped == [1, 2, 3, 4, 5, 6]
+
+
+def test_service_gauges_the_chain_each_pass(
+    env: pytest.MonkeyPatch, database_url: str, pg_schema: str, tmp_path: Path
+) -> None:
+    """Audit L8 (D-15.143): 1 while the trail is intact, 0 once it is broken."""
+    env.setenv("PROPFIRM_SIEM_SINKS", f"file:{tmp_path / 'siem.jsonl'}")
+    env.setenv("PROPFIRM_AUDIT_PASS_MS", "20")
+    asyncio.run(seed(database_url, pg_schema, 3))
+
+    async def until(name: str, value: float) -> None:
+        for _ in range(250):  # up to 5 s
+            if sample(name) == value:
+                return
+            await asyncio.sleep(0.02)
+        raise AssertionError(f"{name} never reached {value}: {sample(name)}")
+
+    async def scenario() -> int:
+        stop = asyncio.Event()
+        running = asyncio.create_task(service._main(verify=False, stop=stop))
+        await until("propfirm_audit_verified_seq", 3)
+        assert sample("propfirm_audit_chain_ok") == 1
+        # each pass re-reads the head it checked last: removed, it is a break
+        await remove(database_url, pg_schema, 3)
+        await until("propfirm_audit_chain_ok", 0)
+        stop.set()
+        return await asyncio.wait_for(running, 5)
+
+    assert asyncio.run(scenario()) == 0
 
 
 def test_bad_cadence_is_refused(env: pytest.MonkeyPatch) -> None:
