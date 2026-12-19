@@ -26,6 +26,15 @@ The engine adds (`EngineMetrics`):
     propfirm_engine_anchor_pending           1 while an anchor waits to be
                                              published (D-15.100)
 
+The auditor adds (`AuditMetrics`, audit L8, D-15.146):
+    propfirm_audit_chain_ok                  1 when its last pass found the
+                                             audit trail's hash chain and
+                                             anchors intact, 0 when broken
+    propfirm_audit_checked_timestamp_seconds when it last finished a pass
+    propfirm_audit_verified_seq, propfirm_audit_anchored_seq
+    propfirm_audit_anchor_error              1 when the anchor store could
+                                             not be read on the last pass
+
 The API adds `propfirm_api_requests_total{method,route,status}`,
 `propfirm_api_request_seconds{route}` (route templates, never paths with
 ids) and `propfirm_api_round_timestamp_seconds{round}` (when each background
@@ -38,12 +47,15 @@ is read by decision code: the wall clock is read only to measure.
 import logging
 import os
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from prometheus_client import REGISTRY, Counter, Gauge, Histogram, start_http_server
 
 from propfirm.journal.machine import Machine
 from propfirm.trading.hours import ALWAYS
+
+if TYPE_CHECKING:
+    from propfirm.audit.store import Status
 
 METHODS: Final = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
 PORT_ENV: Final = "PROPFIRM_METRICS_PORT"
@@ -157,6 +169,43 @@ class EngineMetrics:
             self.price_age.remove(gone)
         self._aged = aged
         self.frozen.set(frozen)
+
+
+class AuditMetrics:
+    """The auditor's pass, so a broken audit trail can raise an alert
+    (audit L8): the journal has `propfirm_engine_chain_ok`, this is the
+    same for the staff audit trail."""
+
+    chain_ok = Gauge(
+        "propfirm_audit_chain_ok",
+        "1 when the auditor's last pass found the audit trail's hash chain and anchors intact, "
+        "0 when it found a break (audit L8)",
+    )
+    checked = Gauge(
+        "propfirm_audit_checked_timestamp_seconds", "When the auditor last finished a pass"
+    )
+    verified_seq = Gauge(
+        "propfirm_audit_verified_seq", "The last audit record checked against the chain"
+    )
+    anchored_seq = Gauge(
+        "propfirm_audit_anchored_seq", "The last audit record covered by an external anchor"
+    )
+    anchor_error = Gauge(
+        "propfirm_audit_anchor_error",
+        "1 when the anchor store could not be read on the last pass (not a break)",
+    )
+
+    def status(self, status: Status) -> None:
+        """Gauges from one pass's result. `checked_at` is the auditor's
+        clock (milliseconds), read only to measure."""
+        self.chain_ok.set(0 if status.broken_seq is not None else 1)
+        self.checked.set(status.checked_at / 1000)
+        self.verified_seq.set(status.verified_seq)
+        self.anchored_seq.set(status.anchored_seq)
+        self.anchor_error.set(0 if status.anchor_error is None else 1)
+
+
+AUDIT_METRICS: Final = AuditMetrics()
 
 
 class ApiMetrics:
