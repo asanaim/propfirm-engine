@@ -63,7 +63,34 @@ wants his own name at first, no company); each must be transferable
 | --- | --- | --- |
 | E1 | Evidence run (stage 3): pass rates, detector results, latency, uptime; the pass rate then goes into the risk disclosure (`{PASS_RATE}`) | data room 19 |
 
-## 6. Code
+## 6. Owner: server files from the audit of 18 Dec 2026
 
-None left from the review of 15 Dec 2026. New work comes from the items
-above (the feed trial, the evidence run, the penetration test's findings).
+These findings of the hard audit need changes only in the deployment files
+(the compose files, `deploy/` and the CI workflows), which stay the owner's
+(D-15.123, D-15.130, D-15.132, D-15.133, D-15.140). All code findings are
+merged (D-15.117 to D-15.142). Do them before launch; S1 to S3 matter most.
+
+| # | Audit | What | How | Where |
+| --- | --- | --- | --- | --- |
+| S1 | M7 | One database superuser for every service; Valkey has no password, on one network | A role per service: only the engine inserts into the journal and the ledger, the API reads them; a Valkey ACL user per producer; Keycloak, Grafana and the web containers on networks of their own | `compose.prod.yaml` (`x-db-url`), `compose.yaml` (valkey), `deploy/postgres-init.sh` |
+| S2 | M15 | The edge trusts private addresses for `X-Forwarded-For`, so a visitor can set their own address, or behind Cloudflare all share one | Remove `trusted_proxies static private_ranges` from the edge; behind Cloudflare, trust only Cloudflare's ranges with `client_ip_headers CF-Connecting-IP`; `trusted_proxies_strict` on the inner Caddy. Test on the live server over IPv6 or Cloudflare (the audit could not) | `deploy/Caddyfile`, `web/Caddyfile` |
+| S3 | M16 | A request straight to the server can name its own country once `PROPFIRM_COUNTRY_HEADER` is set (registration block, account sharing check, consent banner) | Before setting that variable: remove `cf-ipcountry`, `cf-iplatitude` and `cf-iplongitude` from requests that do not come from Cloudflare, and let only Cloudflare's ranges reach ports 80 and 443 | `deploy/Caddyfile`; the server's firewall |
+| S4 | L8, L12 | A broken audit or journal chain raises no alert; the audit trail's copy goes only to stdout | A critical alert on `propfirm_engine_chain_ok == 0`; send the audit trail to a store off the server. The audit trail's own chain has no gauge yet: that part is code (section 7) | `deploy/monitoring/alerts.yml` |
+| S5 | M9 | Valkey has no memory limit | `maxmemory` with `maxmemory-policy noeviction`, and an alert on its memory use | `compose.yaml` (valkey) |
+| S6 | M12 | Large requests still reach the API before it refuses them | `request_body { max_size 1MB }` on `/webhooks/*` and 25MB elsewhere, the API's own caps | `deploy/Caddyfile` |
+| S7 | M11 | Backups keep licensed prices past the licence limit: local dumps 30 days, pgBackRest 28 days of WAL after the purge | Keep retention under the licence limit less the purge delay, or after a purge take a full backup, expire older ones and delete older local dumps | `deploy/backup.sh`, pgBackRest settings |
+| S8 | M1 | The Office answers every address when `OFFICE_ALLOW` is unset (default `0.0.0.0/0 ::/0`) | Make it required in production (`${OFFICE_ALLOW:?}`) and set it (O11) | `compose.prod.yaml` |
+| S9 | L10 | With the anchor bucket on, `restore.sh` always ends "rolled back", and nothing says so | Write the step down, or refuse the bucket without pgBackRest | `deploy/restore.sh`, `deploy/README.md` |
+| S10 | L11 | `release.sh` puts the superuser address and password on the command line | Pass it by variable name or `--env-file` | `deploy/release.sh` |
+| S11 | L13 | Images, the uv binary and CI actions are pinned by tag; workflows grant default permissions | Pin by digest; give each workflow `permissions:` with only what it needs | `compose.yaml`, `Dockerfile`, `.github/workflows/` |
+
+Optional: a separate Keycloak realm for staff (D-14.19, D-15.135) also
+keeps a trader's session out of the Office; the Office already asks again
+for the password without it.
+
+## 7. Code
+
+None left from the review of 15 Dec 2026 or the audit of 18 Dec 2026,
+except a gauge for the audit trail's chain so S4 can alert on it (audit L8).
+New work comes from the items above (the feed trial, the evidence run, the
+penetration test's findings).
