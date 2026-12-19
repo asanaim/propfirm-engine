@@ -331,6 +331,7 @@ class Corrections:
         if found is None:
             raise CorrectionRefused("unknown", f"no correction {cor}")
         self._check_decider(found, by)
+        await self._not_own(found, by)
         items = [
             Item(i["account_id"], i["amount_cents"], i["reinstate"], i["fills"], tuple(i["manual"]))
             for i in found["items"]
@@ -348,6 +349,19 @@ class Corrections:
             )
         await self._decide(cor, by, ts, "applied", outcomes)
 
+    async def _not_own(self, found: Mapping[str, Any], by: str) -> None:
+        """L4 (D-15.138): nobody decides a correction that pays one of their
+        own accounts."""
+        accounts = [i["account_id"] for i in found["items"]]
+        own = await self._pool.fetchval(
+            f"SELECT 1 FROM {self._s}.accounts a JOIN {self._s}.cif c ON c.cif = a.cif "
+            f"WHERE c.subject = $1 AND a.acc = ANY($2::text[]) LIMIT 1",
+            by,
+            accounts,
+        )
+        if own:
+            raise CorrectionRefused("own_account", "nobody decides a correction of their own")
+
     @staticmethod
     def _check_decider(found: Mapping[str, Any], by: str) -> None:
         if found["status"] != "proposed":
@@ -362,6 +376,7 @@ class Corrections:
         if found is None:
             raise CorrectionRefused("unknown", f"no correction {cor}")
         self._check_decider(found, by)
+        await self._not_own(found, by)
         await self._pool.execute(
             f"UPDATE {self._s}.corrections SET status = $2, decided_by = $3, decided_at = $4, "
             f"outcome = $5::jsonb WHERE cor = $1 AND status = 'proposed'",
