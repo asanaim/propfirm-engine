@@ -13,6 +13,11 @@ delivered twice, and the runner recognises the repeat by its id.
 
 An entry that does not decode becomes a `Malformed` input, so the journal
 records it instead of dropping it or stalling on it.
+
+After each acknowledgement the stream is trimmed below the oldest entry any
+group still needs (its oldest pending entry, else the first it has not
+read), so Valkey keeps only what is unread or unacknowledged (audit M9,
+D-15.130). The journal is the record; the stream is a queue.
 """
 
 import json
@@ -74,6 +79,12 @@ def decode_input(fields: Mapping[Any, Any] | None) -> Input:
         return Malformed(text, f"{type(exc).__name__}: {exc}")
 
 
+def _entry(entry_id: str) -> tuple[int, int]:
+    """A stream id as (milliseconds, sequence), for ordering."""
+    ms, _, seq = entry_id.partition("-")
+    return int(ms), int(seq or 0)
+
+
 class InputStreamWriter:
     def __init__(self, client: avalkey.Valkey, stream: str) -> None:
         self._client = client
@@ -124,9 +135,34 @@ class InputStreamReader:
         return await self._xreadgroup(">", count, block_ms)
 
     async def ack(self, entry_ids: Sequence[str]) -> int:
+        """Acknowledge, then trim what every group has acknowledged."""
         if not entry_ids:
             return 0
-        return int(await self._client.xack(self._stream, self._group, *entry_ids))
+        acked = int(await self._client.xack(self._stream, self._group, *entry_ids))
+        await self.trim()
+        return acked
+
+    async def trim(self) -> int:
+        """Delete the entries every consumer group has read and acknowledged;
+        return how many. Nothing a group still needs is deleted: its pending
+        entries (redelivered after a restart) and what it has not read."""
+        try:
+            groups: list[dict[Any, Any]] = await self._client.xinfo_groups(self._stream)
+        except valkey.ResponseError:  # no stream yet
+            return 0
+        keep: list[tuple[int, int]] = []
+        for group in groups:
+            name = _strict(group["name"])
+            if int(group.get("pending") or 0) > 0:
+                summary = await self._client.xpending(self._stream, name)
+                keep.append(_entry(_strict(summary["min"])))
+            else:
+                ms, seq = _entry(_strict(group["last-delivered-id"]))
+                keep.append((ms, seq + 1))
+        if not keep:
+            return 0
+        ms, seq = min(keep)
+        return int(await self._client.xtrim(self._stream, minid=f"{ms}-{seq}", approximate=False))
 
     async def _xreadgroup(self, start: str, count: int, block_ms: int | None) -> list[InputMessage]:
         response = await self._client.xreadgroup(
