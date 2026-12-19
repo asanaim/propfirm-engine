@@ -105,6 +105,12 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         # and TRUNCATE
         GUARD_DELETES,
     ),
+    (
+        3,
+        # an unreadable anchor store is reported, not a break (audit M10,
+        # D-15.131)
+        "ALTER TABLE {s}.audit_status ADD COLUMN anchor_error text;",
+    ),
 )
 
 
@@ -119,6 +125,7 @@ class Status:
     anchored_seq: int
     broken_seq: int | None
     broken_reason: str | None
+    anchor_error: str | None = None  # the anchor store could not be read this pass
 
 
 def _record(r: asyncpg.Record) -> AuditRecord:
@@ -206,20 +213,23 @@ class AuditStore:
             row["anchored_seq"],
             row["broken_seq"],
             row["broken_reason"],
+            row["anchor_error"],
         )
 
     async def set_status(self, status: Status) -> None:
         await self._pool.execute(
             f"INSERT INTO {self._s}.audit_status AS t (checked_at, verified_seq, anchored_seq,"
-            f" broken_seq, broken_reason) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (one) DO UPDATE SET"
+            f" broken_seq, broken_reason, anchor_error) VALUES ($1,$2,$3,$4,$5,$6)"
+            f" ON CONFLICT (one) DO UPDATE SET"
             f" checked_at = EXCLUDED.checked_at, verified_seq = EXCLUDED.verified_seq,"
             f" anchored_seq = EXCLUDED.anchored_seq, broken_seq = EXCLUDED.broken_seq,"
-            f" broken_reason = EXCLUDED.broken_reason",
+            f" broken_reason = EXCLUDED.broken_reason, anchor_error = EXCLUDED.anchor_error",
             status.checked_at,
             status.verified_seq,
             status.anchored_seq,
             status.broken_seq,
             status.broken_reason,
+            status.anchor_error,
         )
 
     async def cursor(self, sink: str) -> int:
