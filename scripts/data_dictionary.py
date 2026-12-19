@@ -27,6 +27,7 @@ import asyncpg
 from propfirm.audit import store as audit_store
 from propfirm.customers import store as customer_store
 from propfirm.journal.postgres import _ddl as journal_ddl
+from propfirm.seo_engine import store as seo_store
 from propfirm.service.projector import ensure_read_model
 from propfirm.settings import store as settings_store
 from propfirm.staff import store as staff_store
@@ -45,6 +46,8 @@ SCHEMAS: dict[str, str] = {
     "texts, policy pages and languages",
     "staff": "the staff directory, tiers, roles, grants, approvals and oversight",
     "audit": "the security audit trail: hash-chained, anchored",
+    "seo": "the SEO engine's own tables: its job queue and run log, and the "
+    "quota ledger of provider units and vendor spend (D-15.143). No trader data",
 }
 
 Conn = asyncpg.Connection
@@ -60,6 +63,7 @@ async def build(conn: Conn, names: dict[str, str]) -> None:
         "settings": settings_store.migrate,
         "staff": staff_store.migrate,
         "audit": audit_store.migrate,
+        "seo": seo_store.migrate,
     }
     for schema, migrate in migrations.items():
         await migrate(conn, names[schema])

@@ -11,6 +11,7 @@ from propfirm.audit.store import migrate as audit_migrate
 from propfirm.customers.store import _LOCK_CLASS, _MIGRATIONS
 from propfirm.customers.store import migrate as customers_migrate
 from propfirm.pgschema import migrate as _migrate
+from propfirm.seo_engine.store import migrate as seo_migrate
 from propfirm.settings.store import migrate as settings_migrate
 from propfirm.staff.store import migrate as staff_migrate
 
@@ -21,6 +22,7 @@ STORES = {
     "s": settings_migrate,
     "a": audit_migrate,
     "st": staff_migrate,
+    "seo": seo_migrate,
 }
 
 # a guard is a BEFORE trigger: bit 2; DELETE bit 8; TRUNCATE bit 32
@@ -45,7 +47,7 @@ WHERE n.nspname = $1 AND c.relkind = 'r'
     AND obj_description(c.oid, 'pg_class') LIKE 'licensed:%'
 ORDER BY 1
 """
-LICENSED_TABLES = {"c": ["stale_fills"], "s": [], "a": [], "st": []}
+LICENSED_TABLES = {"c": ["stale_fills"], "s": [], "a": [], "st": [], "seo": []}
 
 
 def test_every_table_refuses_delete_and_truncate(database_url: str, pg_schema: str) -> None:

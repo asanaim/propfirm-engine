@@ -1,0 +1,23 @@
+"""The engine's Prometheus metrics (M0). Served on PROPFIRM_METRICS_PORT
+like every other process (`__main__`); read in tests from `REGISTRY`.
+
+    propfirm_seo_job_runs_total{job,outcome}        attempts by outcome
+    propfirm_seo_job_seconds{job}                   one attempt's duration
+    propfirm_seo_vendor_cost_micro_usd_total{provider}  settled vendor spend
+    propfirm_seo_provider_units_total{provider}     settled units
+    propfirm_seo_breaker_open{provider}             1 while a breaker is open
+    propfirm_seo_alerts_total{severity,kind}        alerts raised
+
+No trader data, no URLs with ids: job names, providers and outcomes only.
+"""
+
+from prometheus_client import Counter, Gauge, Histogram
+
+JOB_RUNS = Counter("propfirm_seo_job_runs_total", "SEO engine job attempts", ["job", "outcome"])
+JOB_SECONDS = Histogram("propfirm_seo_job_seconds", "SEO engine job attempt duration", ["job"])
+VENDOR_COST = Counter(
+    "propfirm_seo_vendor_cost_micro_usd_total", "Settled vendor spend, micro USD", ["provider"]
+)
+PROVIDER_UNITS = Counter("propfirm_seo_provider_units_total", "Settled units", ["provider"])
+BREAKER_OPEN = Gauge("propfirm_seo_breaker_open", "Provider breaker open", ["provider"])
+ALERTS = Counter("propfirm_seo_alerts_total", "SEO engine alerts", ["severity", "kind"])
