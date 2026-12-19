@@ -31,7 +31,7 @@ from propfirm.journal.machine import (
     check_price,
     price_ref,
 )
-from propfirm.journal.runner import rebuild, verify_chain
+from propfirm.journal.runner import Runner, rebuild, verify_chain
 from propfirm.market.types import PriceUpdate
 from propfirm.rules.news import EventScope, RestrictedEvent
 from propfirm.trading.events import NewsCancelled, NewsScheduled, OrderRejected, PositionOpened
@@ -411,6 +411,47 @@ def test_a_replaced_journal_is_refused(tmp_path: Path) -> None:
     other, _, _, _ = asyncio.run(run_memory(session(7, seconds=120)))
     with pytest.raises(JournalIntegrityError, match="differs from its anchor"):
         asyncio.run(start(other, MemoryStream().reader(), anchors=FileAnchorStore(path)))
+
+
+def test_a_journal_replaced_under_another_setup_is_refused(tmp_path: Path) -> None:
+    """Anchors are found by the setup's fingerprint, read from the database
+    being checked: a forged journal under a changed setup matched no anchor
+    and passed (audit M8, D-15.129)."""
+    path = tmp_path / "a.jsonl"
+    anchored_run(path)
+    forged = replace(engine_setup(), config_version="engine-journal-test-forged")
+
+    async def scenario() -> None:
+        stream = MemoryStream()
+        stream.publish(session(7, seconds=120))
+        await Runner.start(
+            MemoryJournal(),
+            stream.reader(),
+            forged,
+            anchors=FileAnchorStore(path),
+            new_price_key=lambda: TEST_KEY,
+        )
+
+    with pytest.raises(JournalIntegrityError, match="has no anchors"):
+        asyncio.run(scenario())
+
+
+def test_a_new_journal_starts_with_an_empty_anchor_store(tmp_path: Path) -> None:
+    store, anchors = anchored_run(tmp_path / "fresh.jsonl")
+    assert anchors and store.rows
+
+
+def test_the_file_lists_its_journals(tmp_path: Path) -> None:
+    store = FileAnchorStore(tmp_path / "a.jsonl")
+    other = hashlib.sha256(b"other").hexdigest()
+
+    async def scenario() -> set[str]:
+        await store.publish(Anchor(FP, 1, FP))
+        await store.publish(Anchor(other, 2, FP))
+        return await store.journals()
+
+    assert asyncio.run(scenario()) == {FP, other}
+    assert asyncio.run(FileAnchorStore(tmp_path / "none.jsonl").journals()) == set()
 
 
 class FlakyAnchors(FileAnchorStore):

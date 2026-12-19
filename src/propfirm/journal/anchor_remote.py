@@ -46,6 +46,7 @@ SERVICE: Final = "s3"
 EMPTY_SHA256: Final = hashlib.sha256(b"").hexdigest()
 RETAIN_DAYS: Final = 2190  # six years: the records' five plus one [DEFAULT]
 _NAME = re.compile(r"(?P<seq>[0-9]{12})-(?P<hash>[0-9a-f]{64})")
+_HEX64 = re.compile(r"[0-9a-f]{64}")
 _NS = "{http://s3.amazonaws.com/doc/2006-03-01/}"
 
 
@@ -180,6 +181,29 @@ class ObjectLockAnchorStore:
     async def anchors(self, journal: str) -> list[Anchor]:
         prefix = f"{self._prefix}/{journal}/"
         found: dict[int, Anchor] = {}
+        for key in await self._keys(prefix):
+            match = _NAME.fullmatch(key[len(prefix) :]) if key.startswith(prefix) else None
+            if match is None:
+                raise AnchorCorrupt(f"anchor bucket holds an unknown object: {key[:120]}")
+            anchor = Anchor(journal, int(match["seq"]), match["hash"])
+            if found.setdefault(anchor.seq, anchor) != anchor:
+                raise AnchorCorrupt(f"bucket: two hashes for record {anchor.seq}")
+        return [found[seq] for seq in sorted(found)]
+
+    async def journals(self) -> set[str]:
+        """Every journal with an anchor under this prefix (audit M8)."""
+        prefix = f"{self._prefix}/"
+        found: set[str] = set()
+        for key in await self._keys(prefix):
+            journal, _, name = key[len(prefix) :].partition("/")
+            if not (_HEX64.fullmatch(journal) and _NAME.fullmatch(name)):
+                raise AnchorCorrupt(f"anchor bucket holds an unknown object: {key[:120]}")
+            found.add(journal)
+        return found
+
+    async def _keys(self, prefix: str) -> list[str]:
+        """The key of every object version under `prefix`, all pages."""
+        keys: list[str] = []
         marker: dict[str, str] = {}
         while True:
             query = urllib.parse.urlencode(
@@ -194,20 +218,13 @@ class ObjectLockAnchorStore:
             except ET.ParseError as exc:
                 raise AnchorError("anchor listing unreadable") from exc
             for version in root.iter(f"{_NS}Version"):  # delete markers are not versions
-                key = version.findtext(f"{_NS}Key") or ""
-                match = _NAME.fullmatch(key[len(prefix) :]) if key.startswith(prefix) else None
-                if match is None:
-                    raise AnchorCorrupt(f"anchor bucket holds an unknown object: {key[:120]}")
-                anchor = Anchor(journal, int(match["seq"]), match["hash"])
-                if found.setdefault(anchor.seq, anchor) != anchor:
-                    raise AnchorCorrupt(f"bucket: two hashes for record {anchor.seq}")
+                keys.append(version.findtext(f"{_NS}Key") or "")
             if root.findtext(f"{_NS}IsTruncated") != "true":
-                break
+                return keys
             marker = {
                 "key-marker": root.findtext(f"{_NS}NextKeyMarker") or "",
                 "version-id-marker": root.findtext(f"{_NS}NextVersionIdMarker") or "",
             }
-        return [found[seq] for seq in sorted(found)]
 
     async def check(self) -> str:
         """Prove the bucket keeps what is written: put a test object locked
@@ -271,6 +288,9 @@ class MirroredAnchorStore:
             if found.setdefault(anchor.seq, anchor) != anchor:
                 raise AnchorCorrupt(f"file and bucket differ at record {anchor.seq}")
         return [found[seq] for seq in sorted(found)]
+
+    async def journals(self) -> set[str]:
+        return await self._remote.journals() | await self._local.journals()
 
 
 ENV_PREFIX: Final = "PROPFIRM_ANCHOR_S3_"

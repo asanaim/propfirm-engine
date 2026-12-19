@@ -564,3 +564,37 @@ def test_an_engine_refuses_a_journal_schema_newer_than_it_knows(
             await PostgresJournal.connect(database_url, pg_schema)
 
     asyncio.run(scenario())
+
+
+def test_the_input_stream_keeps_only_what_a_group_still_needs(valkey_url: str) -> None:
+    """Acknowledged entries leave Valkey; pending and unread ones stay, for
+    every group (audit M9, D-15.130)."""
+
+    async def scenario() -> None:
+        client = avalkey.Valkey.from_url(valkey_url)
+        stream = f"test:inputs:{uuid.uuid4().hex}"
+        try:
+            await publish_valkey(client, stream, ITEMS[:10])
+            reader = InputStreamReader(client, stream, GROUP, CONSUMER)
+            await reader.ensure_group()
+            first = await reader.read(4)
+            await reader.ack([m.entry_id for m in first])
+            assert await client.xlen(stream) == 6
+            held = await reader.read(3)  # read, not yet acknowledged
+            assert await reader.trim() == 0
+            assert await client.xlen(stream) == 6
+            again = InputStreamReader(client, stream, GROUP, CONSUMER)  # a restart
+            assert [m.entry_id for m in await again.read(3)] == [m.entry_id for m in held]
+            await again.ack([m.entry_id for m in held])
+            assert await client.xlen(stream) == 3
+            await client.xgroup_create(stream, "late", id="0")  # has read nothing
+            await again.ack([m.entry_id for m in await again.read(3)])
+            assert await client.xlen(stream) == 3
+            await client.xgroup_destroy(stream, "late")
+            assert await again.trim() == 3
+            assert await client.xlen(stream) == 0
+        finally:
+            await client.delete(stream)
+            await client.aclose()
+
+    asyncio.run(scenario())
