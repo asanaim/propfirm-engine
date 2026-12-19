@@ -4971,3 +4971,31 @@ D-15.148, a partner's own identity check for commission cash out (19 Dec
   adding a provider (Didit is already paid per check), and it keeps the
   referral program from paying commission out to someone other than the
   verified partner.
+
+D-15.150, SEO engine M5: Search Console and Bing search data (19 Dec 2026;
+blueprint v1, module M5).
+- The third module Naim asked for ("do next", 19 Dec), after M0 (D-15.143)
+  and M1 (D-15.144). Daily, the engine fetches clicks, impressions and
+  average position from Google Search Console (by date, query, page,
+  country and device; the last 10 days, plus 31 days of history a run until
+  16 months are stored) and from Bing Webmaster Tools (query and page
+  statistics). Spec: `docs/modules/M5.md`. Account steps: owner to-do O17
+  and O18. Each job is off until its account is set.
+- Calls under Naim's rule of 18 Dec 2026, listed for him to overrule:
+  - Google sign in without Google's client library: a service account JWT
+    signed with pyjwt (already a dependency) and exchanged at Google's
+    token address. One dependency fewer; the token address is fixed in the
+    code, not read from the key file.
+  - Positions are stored as integer thousandths, rounded half up from the
+    decimal the source wrote (CLAUDE.md: no floats, explicit rounding).
+  - Rows are replaced in place when the source revises a day, so a repeated
+    run doubles nothing; rows are never deleted (rule AC27).
+  - Raw API answers are not kept for 90 days as the blueprint says: rule
+    AC27 forbids deleting records, so a 90 day store would grow forever.
+    The parsed rows are kept, and Search Console can be fetched again for
+    16 months.
+  - The AI report imports (Search Console's generative AI report, Bing's
+    AI Performance report) wait: their export formats are not confirmed,
+    and there is no Office upload screen yet.
+- Why: the free first party data the blueprint ranks first; no paid source.
+

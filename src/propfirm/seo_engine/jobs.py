@@ -1,20 +1,32 @@
 """The jobs the engine runs. Each module adds its `JobSpec` here.
 
-inventory   M1  hourly at :05, when SEO_SITE_URL is set
+inventory   M1  hourly at :05      when SEO_SITE_URL is set
+gsc_daily   M5  daily at 06:00     when SEO_GSC_PROPERTY and the
+                                   SEO_GSC_SERVICE_ACCOUNT key are set
+bing_daily  M5  daily at 06:30     when the SEO_BING_API_KEY key and a
+                                   Bing site (SEO_BING_SITE or SEO_SITE_URL)
+                                   are set
 """
 
 import asyncio
-from collections.abc import Awaitable, Callable
+import os
+from collections.abc import Awaitable, Callable, Mapping
 
 import asyncpg
 import httpx
 
+from propfirm.seo_engine.bing import BingWebmaster
 from propfirm.seo_engine.config import SeoConfig
+from propfirm.seo_engine.credentials import secret
+from propfirm.seo_engine.google import SearchConsole, ServiceAccount
+from propfirm.seo_engine.ingest import BingIngest, GscIngest, SearchStore
 from propfirm.seo_engine.inventory import Inventory, PageStore, http_fetch
 from propfirm.seo_engine.runner import JobSpec
 from propfirm.seo_engine.schedule import Schedule
 
 INVENTORY = Schedule("hourly", minute=5)
+GSC_DAILY = Schedule("daily", hour=6)
+BING_DAILY = Schedule("daily", hour=6, minute=30)
 
 
 def jobs(
@@ -22,10 +34,23 @@ def jobs(
     pool: asyncpg.Pool,
     http: httpx.AsyncClient,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+    env: Mapping[str, str] | None = None,
 ) -> tuple[JobSpec, ...]:
+    env = os.environ if env is None else env
     specs: list[JobSpec] = []
     if config.site_url is not None:
         inventory = Inventory(PageStore(pool, config.schema), config.site_url,
                               http_fetch(http), sleep, config.crawl_delay_ms / 1000)  # fmt: skip
         specs.append(JobSpec("inventory", INVENTORY, inventory))
+    search = SearchStore(pool, config.schema)
+    key = secret("SEO_GSC_SERVICE_ACCOUNT", env)
+    if config.gsc_property is not None and key is not None:
+        client = SearchConsole(http, ServiceAccount.parse(key))
+        specs.append(JobSpec("gsc_daily", GSC_DAILY,
+                             GscIngest(search, client, config.gsc_property)))  # fmt: skip
+    bing_key = secret("SEO_BING_API_KEY", env)
+    if config.bing_site is not None and bing_key is not None:
+        specs.append(JobSpec("bing_daily", BING_DAILY,
+                             BingIngest(search, BingWebmaster(http, bing_key),
+                                        config.bing_site)))  # fmt: skip
     return tuple(specs)
