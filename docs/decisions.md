@@ -4362,17 +4362,22 @@ finding M14; tightens D-14.19).
   a trader's or a colleague's open session never opens the Office.
   (Entry restored 18 Dec 2026: the merge of main into #288 dropped it.)
 
-D-15.130, the engine's input stream keeps only what is not yet journaled
-(18 Dec 2026; audit finding M9).
-- Every input (prices, orders, the clock) is appended to one Valkey
-  stream. Only the licensed-price purge trimmed it, so it grew without
-  bound (the audit estimates 0.4 GB a day on a 4 GB host) and held a
-  second copy of licensed prices.
-- Now: after each acknowledgement the engine's reader trims the stream
-  below the oldest entry any consumer group still needs (its oldest
-  pending entry, else the first it has not read). Pending entries are
-  kept, so a restart still receives them; the journal stays the record.
-- Left to the owner (deployment files, not changed here): `maxmemory` with
-  `noeviction` for Valkey and an alert on its memory use.
-- Why: no cost, no data loss, and the licensed copy in Valkey now lasts
-  only until the engine has journaled it.
+
+
+D-15.129, a journal with no anchors of its own is refused while the anchor
+store holds another journal's (18 Dec 2026; audit finding M8; changes
+D-15.100).
+- Anchors are found by the journal's fingerprint, the hash of the setup
+  stored in the same database they check. Whoever could replace the
+  journal could also change the setup by one byte: the new journal then
+  matched no anchor, and the start-up check (and `service.verify`) passed.
+  The write-once bucket of D-15.100 did not help.
+- Now: when the journal has no anchors, the check lists the journals the
+  store holds anchors for (the file, and the bucket under its prefix). If
+  any other journal is there, the start is refused. A new journal still
+  starts with an empty store.
+- Starting a new journal on purpose (a new setup, not a policy change,
+  which arrives as an input) takes a new anchor file and bucket prefix:
+  an operator step, outside the database.
+- The anchor format and the audit chain's anchors (a constant chain id)
+  are unchanged. Why: closes the gap at no cost and with no migration.
