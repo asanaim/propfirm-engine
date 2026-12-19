@@ -38,7 +38,14 @@ from propfirm.market.symbols import LAUNCH_SYMBOLS, AssetClass
 from propfirm.rules.addons import ADDON_IDS, addons_of, derive, trial_id
 from propfirm.rules.products import MaxLossKind, RuleSet, Stage
 from propfirm.staff.records import SECTIONS_APPROVALS, Limits
-from propfirm.trading.hours import ALWAYS, TradingHours, day_minute, new_york_ms, week_minute
+from propfirm.trading.hours import (
+    ALWAYS,
+    TradingHours,
+    check_local_times,
+    day_minute,
+    new_york_ms,
+    week_minute,
+)
 from propfirm.trading.instruments import (
     InstrumentSpec,
     Pricing,
@@ -1878,6 +1885,8 @@ def _payouts(t: _Table) -> PayoutPolicy:
         raise PolicyError(f"{t.name('approval')} must be one of {PAYOUT_APPROVALS}")
     if policy.approval == "pass_authorise" and policy.approvals_required != 2:
         raise PolicyError(f"{t.name('approvals_required')} is 2 with pass_authorise")
+    if policy.approvals_required < 2:  # L6 (D-15.139): four eyes in every mode
+        raise PolicyError(f"{t.name('approvals_required')} is at least 2")
     if policy.basis not in PAYOUT_BASES:
         raise PolicyError(f"{t.name('basis')} must be one of {PAYOUT_BASES}")
     if policy.trading_during_payout not in ("paused", "allowed"):
@@ -2098,6 +2107,7 @@ def _hours(t: _Table) -> dict[AssetClass, TradingHours]:
                     flat_before_minutes=flat_before,
                     long_break_minutes=long_break,
                 )
+                check_local_times(out[c])  # L27 (D-15.139)
         except ValueError as exc:
             if isinstance(exc, PolicyError):
                 raise

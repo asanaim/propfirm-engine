@@ -24,6 +24,7 @@ time comes from the pinned tzdata, so every machine agrees.
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from functools import cache
 
 from propfirm.journal.codec import added_field
 from propfirm.rules.clock import NEW_YORK
@@ -209,10 +210,52 @@ def day_minute(text: str) -> int:
 
 
 def new_york_ms(text: str) -> int:
-    """'2026-12-24 17:00' (New York wall time) as ms UTC."""
+    """'2026-12-24 17:00' (New York wall time) as ms UTC. A time the clocks
+    skip when they go forward is refused, not moved to another instant
+    (audit L27, D-15.139)."""
     found = _LOCAL.fullmatch(text)
     if found is None:
         raise ValueError(f'{text!r} is not a date and time like "2026-12-24 17:00"')
     y, mo, d, h, mi = (int(g) for g in found.groups())
     local = datetime(y, mo, d, h, mi, tzinfo=NEW_YORK)
-    return int(local.timestamp()) * 1000
+    seconds = int(local.timestamp())
+    back = datetime.fromtimestamp(seconds, tz=NEW_YORK)
+    if (back.year, back.month, back.day, back.hour, back.minute) != (y, mo, d, h, mi):
+        raise ValueError(f"{text!r} does not exist in New York (the clocks go forward)")
+    return seconds * 1000
+
+
+@cache
+def _skipped(year: int) -> tuple[int, frozenset[int]]:
+    """(weekday, daily minutes) New York skips when its clocks go forward
+    in `year`, from the pinned tzdata: (Sunday, 02:00 to 02:59) under the
+    rules in force since 2007."""
+
+    def kept(d: int, m: int) -> bool:
+        local = datetime(year, 3, d, m // 60, m % 60, tzinfo=NEW_YORK)
+        back = datetime.fromtimestamp(int(local.timestamp()), tz=NEW_YORK)
+        return (back.day, back.hour * 60 + back.minute) == (d, m)
+
+    for d in range(1, 32):
+        missing = frozenset(m for m in range(0, DAY_MINUTES) if not kept(d, m))
+        if missing:
+            return datetime(year, 3, d, tzinfo=NEW_YORK).weekday(), missing
+    return 0, frozenset()
+
+
+def check_local_times(hours: TradingHours, year: int = 2026) -> None:
+    """Refuse a schedule with a daily break minute, or a weekly window
+    minute on the day the clocks go forward, that New York skips that day
+    (audit L27, D-15.139): `_changes` would build another instant for it
+    and the open or close would move by an hour."""
+    weekday, missing = _skipped(year)
+    if hours.always or not missing:
+        return
+    for name in ("break_start", "break_end"):
+        value = getattr(hours, name)
+        if value is not None and value in missing:
+            raise ValueError(f"{name} falls in the hour New York skips in March")
+    for name in ("open_minute", "close_minute"):
+        value = getattr(hours, name)
+        if value // DAY_MINUTES == weekday and value % DAY_MINUTES in missing:
+            raise ValueError(f"{name} falls in the hour New York skips in March")

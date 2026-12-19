@@ -437,6 +437,11 @@ class RuleSupervisor:
         self._engine.correct_balance(account_id, amount_cents, correction, ts)
         if self._day is not None and price_ts < self._day:
             state.day_base += amount_cents
+        # the correction belongs to the bad price's own trading day, in the
+        # day results the best day rule and the payout check read (owner
+        # decision 18 Dec 2026, audit L1; D-14.4: it undoes that day's result)
+        price_day = self._clock.day_start(price_ts)
+        state.day_pnl[price_day] = state.day_pnl.get(price_day, 0) + amount_cents
         if amount_cents < 0 and state.rules.max_loss_kind.trails:
             # a windfall taken back: the trailing floor's high-water mark it
             # raised comes down with it, never below the starting balance
@@ -584,12 +589,15 @@ class RuleSupervisor:
 
     def consistency_ok(self, account_id: str) -> bool:
         """Best day <= the rule set's share of total realized profit (and
-        total profit positive). True when the rule set has no such rule."""
+        total profit positive). True when the rule set has no such rule.
+        After a payout only the days since it count, the payout day less
+        what it had made before the payout: the same period the payout
+        check reads (audit L2, D-15.139)."""
         state = self._state(account_id)
         share = state.rules.consistency
         if share is None:
             return True
-        return _consistent(state.day_pnl, share)
+        return _consistent(_since_payout(state.day_pnl, state.last_payout), share)
 
     # --- internals ----------------------------------------------------------
 
@@ -815,6 +823,16 @@ class RuleSupervisor:
         events += self._engine.lock_account(account_id, now)
         state.status = AccountStatus.PASSED
         return events
+
+
+def _since_payout(day_pnl: dict[int, int], last_payout: tuple[int, int] | None) -> dict[int, int]:
+    """The days from the last payout's day on, that day less what it had
+    made before the payout (customers/best_day.period_days on the engine
+    side); every day when there was no payout."""
+    if last_payout is None:
+        return day_pnl
+    paid_day, before = last_payout
+    return {d: c - before if d == paid_day else c for d, c in day_pnl.items() if d >= paid_day}
 
 
 def _consistent(day_pnl: dict[int, int], share: Fraction) -> bool:
