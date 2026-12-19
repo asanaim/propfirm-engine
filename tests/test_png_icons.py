@@ -13,8 +13,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 APPS = (ROOT / "portal", ROOT / "backoffice")
 # the SVG the PNGs were made from; a new icon needs scripts/png_icons.py again
-SOURCE_SHA256 = "cd6db4b7a66ca7d2e4679bb3c236b399fae350664851f545d356a6f1b2b63bb8"
-PNGS = {"brand/icon-192.png": 192, "brand/icon-512.png": 512, "brand/apple-touch-icon.png": 180}
+SOURCE_SHA256 = (
+    "cd6db4b7a66ca7d2e4679bb3c236b399fae350664851f545d356a6f1b2b63bb8"  # pragma: allowlist secret
+)
+PNGS = {"brand/icon-192.png": 192, "brand/icon-512.png": 512, "apple-touch-icon.png": 180}
 
 
 def png_size(data: bytes) -> tuple[int, int]:
@@ -55,7 +57,7 @@ def test_each_png_has_its_size(app: Path) -> None:
 def test_the_apple_icon_has_no_transparent_corner() -> None:
     """An Apple phone shows transparency as black and rounds corners itself."""
     for app in APPS:
-        assert top_left_alpha((app / "public/brand/apple-touch-icon.png").read_bytes()) == 255
+        assert top_left_alpha((app / "public/apple-touch-icon.png").read_bytes()) == 255
     # the manifest icons keep the SVG's rounded, transparent corners
     assert top_left_alpha((APPS[0] / "public/brand/icon-512.png").read_bytes()) == 0
 
@@ -95,4 +97,6 @@ def test_the_manifest_and_the_page_link_them(app: Path) -> None:
     page = (app / "index.html").read_text(encoding="utf-8")
     assert '<link rel="icon" href="/favicon.ico" sizes="48x48" />' in page
     assert '<link rel="icon" type="image/svg+xml" href="/brand/app-icon.svg" />' in page
-    assert '<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />' in page
+    # the touch icon is fetched from the root unasked; the portal's pages
+    # carry no vendor name (portal/src/styles/clearance.test.ts)
+    assert "apple" not in page.lower()

@@ -8,9 +8,11 @@ Office) stays the source; this writes, into `portal/public` and
 
 - `brand/icon-192.png`, `brand/icon-512.png`: the web app manifest's PNG
   icons (browsers that take no SVG icon, Android's home screen);
-- `brand/apple-touch-icon.png`: 180 x 180 on the icon's dark colour, with
-  no transparent corners (an Apple phone shows them black and rounds the
-  corners itself);
+- `apple-touch-icon.png`, at the root: 180 x 180 on the icon's dark colour,
+  with no transparent corners (an Apple phone shows them black and rounds
+  the corners itself). Phones fetch it from the root unasked, so the pages
+  need no link to it (and the portal's design clearance test keeps the
+  vendor's name out of its pages);
 - `favicon.ico`: 16, 32 and 48 pixels, for browsers and tools that ask for
   `/favicon.ico` and take no SVG.
 
@@ -57,7 +59,7 @@ def main() -> int:
         )
 
     files: dict[str, bytes] = {f"brand/{n}": render(s) for n, s in PNGS.items()}
-    files[f"brand/{APPLE[0]}"] = render(APPLE[1], APPLE_BACKGROUND)
+    files[APPLE[0]] = render(APPLE[1], APPLE_BACKGROUND)
     files["favicon.ico"] = ico([(s, render(s)) for s in ICO_SIZES])
     for app in APPS:
         if (app / "brand" / "app-icon.svg").read_text(encoding="utf-8") != svg:

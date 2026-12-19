@@ -4793,10 +4793,12 @@ Dec 2026; the gap D-15.50 left open).
   back to a blank or screenshot icon.
 - Now each app's `public/` also holds `favicon.ico` (16, 32 and 48
   pixels), `brand/icon-192.png` and `brand/icon-512.png` (listed in the
-  web app manifest beside the SVG) and `brand/apple-touch-icon.png` (180
-  pixels, on the icon's dark colour with no transparent corners, since
-  the phone shows transparency as black and rounds the corners itself).
-  `index.html` links the ICO, the SVG and the Apple icon.
+  web app manifest beside the SVG) and `apple-touch-icon.png` at the root
+  (180 pixels, on the icon's dark colour with no transparent corners,
+  since the phone shows transparency as black and rounds the corners
+  itself). `index.html` links the ICO and the SVG. Apple phones fetch
+  `/apple-touch-icon.png` from the root without a link, so the portal's
+  pages stay free of the vendor's name (its design clearance test, D44).
 - Taken without asking (Naim's rule, market practice): the common set of
   the major sites and of the usual favicon guidance (ICO, SVG, a 180 pixel
   Apple icon, 192 and 512 pixel manifest icons). No separate maskable
