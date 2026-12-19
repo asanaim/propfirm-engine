@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Awaitable, Callable
+from dataclasses import asdict
 from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException, Path, Query
@@ -70,6 +71,7 @@ from propfirm.staff.model import Access, Tier
 from propfirm.staff.records import StaffRefused, access_of
 from propfirm.staff.screening import Screening
 from propfirm.staff.screening import checks as screening_checks
+from propfirm.staff.training import member_training
 
 # --- the staff directory (back office 5a) -----------------------------------------
 
@@ -234,10 +236,22 @@ def register(app: FastAPI) -> None:
                 raise HTTPException(status_code=404, detail="unknown member")
             grants = await ops.grants_of(sid)
             history = await ops.member_history(sid)
+            passes = await ops.training(sid)
+        staff = (await directory(deps).policy_now()).staff
+        sections = member_training(
+            passes,
+            [(g.grant, g.value, g.in_force(now), g.status == "requested") for g in grants],
+            now,
+            staff.training_valid_months,
+        )
         return {
             **member_view(member, now),
             "grants": [grant_view(g, now) for g in grants],
             "history": [{"kind": e.kind, "ts": e.ts, "detail": dict(e.detail)} for e in history],
+            # the training gate (5c): each section's course, for the Office's
+            # "Record a pass" and before approving a level there
+            "training_gate": staff.training_gate,
+            "training": [asdict(t) for t in sections],
         }
 
     @app.post("/staff/members", status_code=201)
