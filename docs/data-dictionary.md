@@ -9,7 +9,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 
 | Schema | Tables | Holds |
 | --- | --- | --- |
-| `engine` | 8 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
+| `engine` | 9 | the engine's record: the hash-chained journal, the double-entry ledger, licensed prices (purgeable) and snapshots. Written by the engine only |
 | `engine_read` | 3 | the read model the projector builds from the journal: account events and price bars. Rebuilt from the journal at any time |
 | `customers` | 99 | customers (CIF), orders, accounts, progression, onboarding, payouts, cases, documents and the other customer records |
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
@@ -133,6 +133,19 @@ Indexes:
 - `INDEX ON engine.prices USING btree (symbol, seq)`
 
 Triggers: `prices_append_only`, `prices_no_truncate`.
+
+### `engine.schema_version`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | smallint | no |  |
+| `version` | integer | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- check: `CHECK ((id = 1))`
+- check: `CHECK ((version >= 1))`
 
 ### `engine.setup`
 

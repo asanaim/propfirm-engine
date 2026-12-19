@@ -347,6 +347,9 @@ class MemoryJournal:
     async def record(self, seq: int) -> Record | None:
         return next((r.record for r in self.rows if r.record.seq == seq), None)
 
+    async def has_source(self, source_id: str) -> bool:
+        return any(r.record.source_id == source_id for r in self.rows)
+
     async def entries_until(self, seq: int) -> list[Entry]:
         return [e for r in self.rows if r.record.seq <= seq for e in r.record.entries]
 
@@ -420,6 +423,9 @@ class FaultyStore:
 
     async def record(self, seq: int) -> Record | None:
         return await self._inner.record(seq)
+
+    async def has_source(self, source_id: str) -> bool:
+        return await self._inner.has_source(source_id)
 
     async def entries_until(self, seq: int) -> list[Entry]:
         return await self._inner.entries_until(seq)
