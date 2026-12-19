@@ -69,8 +69,9 @@ def test_config_bing_site() -> None:
 
 
 def test_service_account_key() -> None:
+    fake = "-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----"  # pragma: allowlist secret
     key = {"client_email": "seo@p.iam.gserviceaccount.com", "private_key_id": "k1",
-           "private_key": "-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----"}  # fmt: skip
+           "private_key": fake}  # fmt: skip
     account = ServiceAccount.parse(Secret(json.dumps(key)))
     assert (account.email, account.key_id) == ("seo@p.iam.gserviceaccount.com", "k1")
     assert "PRIVATE" not in repr(account)
