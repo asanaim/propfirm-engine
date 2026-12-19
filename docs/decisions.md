@@ -5144,3 +5144,22 @@ thread odd ones, so two open pull requests never take the same number.
   every publisher. A hand copy of dates the collector reads anyway would be
   a second, staler source; FTMO and others publish one restricted list fed
   from the publishers.
+
+D-15.157, cancelling a news window from the Office (19 Dec 2026; gap G10 of
+the 19 Dec gap hunt, before launch).
+- Before: when a publisher moves a release, the collector adds a second
+  window at the new time (`<id>-at<HHMM>`) and the old one stays until an
+  admin cancels it (`POST /admin/news/events/{id}/cancel`, `news.cancel`,
+  T4, second factor). The Office had no screen for that, so the old window
+  kept refusing orders and closes on its symbols at a time when nothing was
+  released.
+- Now `GET /staff/news` also returns `windows`: every window in the engine
+  not over yet, whoever sent it (a calendar file, the collector or the
+  desk), with its title, when it opens and closes, its symbols and whether
+  it has started. The News desk shows them as "Windows in the engine", with
+  Cancel window (a reason, kept with the record) for holders of
+  `news.cancel` on each one that has not started. The engine's rule is
+  unchanged: a window that has started cannot be cancelled.
+- Why: a window at the wrong time stops traders for nothing and, for
+  strict accounts, cancels their pending orders; the control existed in
+  the API only.

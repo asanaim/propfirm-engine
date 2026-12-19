@@ -133,7 +133,7 @@ granted.
 
 | Page | Who sees | What it is for |
 | --- | --- | --- |
-| News desk | news.desk | Sources the news collector cannot read and what to do, a form to add a missed release, the month's releases as a calendar, the desk's latest actions (an admin cancels an event) |
+| News desk | news.desk | Sources the news collector cannot read and what to do, a form to add a missed release, the month's releases as a calendar, every window in the engine not over yet, whoever sent it, with Cancel window for an admin (news.cancel, second factor) on one not started, for a release that moved or was withdrawn (D-15.157); the desk's latest actions |
 | Incidents | incident.work (closing: incident.close, team lead or above) | Open an incident (class, severity, what is known), then its timeline: notes, status open, contained, resolved, closed (forward only), commander, accounts affected, corrective actions and their completion, the review. It closes only after the review and every action; nothing is edited or deleted (D-15.102) |
 | Price feeds | news.desk | The main and backup price providers, each symbol's active provider, failovers and halts. Changing providers is a proposal a second admin or owner approves (`docs/runbooks.md`, section 2) |
 | Identity clusters | staff.view | Customers who are, or act as, one person (same verified identity, same payout wallet, matching trades, or one portal device); a cluster counts as one trader for the reserve's largest claim. A new wallet or device link opens a case on both customers |
