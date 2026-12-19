@@ -75,6 +75,9 @@ describe("auditVerdict", () => {
     const bad = auditVerdict(page({ checked_at: 0, verified_seq: 8, anchored_seq: 5, broken_seq: 3, broken_reason: "edited" }));
     expect(bad.tone).toBe("error");
     expect(bad.text).toContain("record 3");
+    const outage = auditVerdict(page({ checked_at: 0, verified_seq: 8, anchored_seq: 5, broken_seq: null, broken_reason: null, anchor_error: "unreadable" }));
+    expect(outage.tone).toBe("warning");
+    expect(outage.text).toContain("could not be read");
   });
 });
 
