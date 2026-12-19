@@ -46,6 +46,7 @@ from propfirm.policy import (
     TradingPolicy,
     WarningsPolicy,
 )
+from propfirm.rules.calendar import missing_month
 from propfirm.settings.authority import OWNER_APPROVES, owner_level
 from propfirm.settings.images import SiteImages, addresses_in_force
 from propfirm.settings.overlay import (
@@ -602,6 +603,13 @@ async def build_todo(deps: Deps, me: Principal, access: Access) -> list[dict[str
             if prop.author != me.subject and now - prop.ts <= expiry:
                 title = f"Approve or reject settings proposal {prop.id}"
                 out.append(_todo("settings_proposal", str(prop.id), title, prop.ts))
+    if deps.news is not None and access.has("news.desk"):
+        # next month's calendar file (gap G3, D-15.155): BLS's US jobs and CPI
+        # come only from the files, so a missing month is the desk's work
+        wanted = missing_month((c.month for c in deps.news.calendars), now)
+        if wanted is not None:
+            title = f"Add the news calendar file for {wanted} (US jobs and CPI come only from it)"
+            out.append(_todo("news_gap", f"news-calendar:{wanted}", title, now))
     if deps.source_alerts is not None and access.has("news.desk"):
         for alert in await deps.source_alerts.open_alerts():
             title = f"Add the news a blocked source misses: {alert.source}"

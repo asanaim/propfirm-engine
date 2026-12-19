@@ -44,7 +44,7 @@ Also built (D-15.113):
 import json
 import logging
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from fractions import Fraction
@@ -379,6 +379,7 @@ class Detectors:
         clusters: ClusterMap,
         alerts: Alerts,
         events: Iterable[RestrictedEvent] = (),
+        releases: Callable[[int], Awaitable[Sequence[RestrictedEvent]]] | None = None,
     ) -> None:
         self._pool = pool
         self._s = schema
@@ -387,6 +388,9 @@ class Detectors:
         self._clusters = clusters
         self._alerts = alerts
         self._events = tuple(events)  # the listed releases (the news calendars)
+        # every release since a time: the calendar files and the collector's
+        # and the desk's events (D-15.155); without it, `events` alone
+        self._releases = releases
         self._last = -1
 
     async def _legs(self, since: int, now: int) -> list[Leg]:
@@ -424,10 +428,13 @@ class Detectors:
         legs = await self._legs(since, now) if legs is None else legs
         instruments = current.trading.instruments
         hours = {i.symbol.name: i.hours for i in instruments}
+        listed: Iterable[RestrictedEvent] = self._events
+        if self._releases is not None:
+            listed = await self._releases(since - policy.gap_release_minutes * 60_000)
         return gaps(
             [x for x in legs if x.opened >= since],
             hours.get,
-            release_times(self._events, (i.symbol for i in instruments)),
+            release_times(listed, (i.symbol for i in instruments)),
             policy.gap_before_break_minutes * 60_000,
             policy.gap_release_minutes * 60_000,
             policy.gap_size_multiple,

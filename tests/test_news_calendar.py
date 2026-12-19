@@ -19,10 +19,11 @@ from propfirm.rules.calendar import (
     DEFAULT_NEWS_DIR,
     CalendarError,
     load_calendars,
+    missing_month,
     parse_calendar,
     utc_ms,
 )
-from propfirm.rules.news import TWO_MINUTES_MS, EventScope
+from propfirm.rules.news import TWO_MINUTES_MS, EventScope, RestrictedEvent
 from propfirm.service.gateway import Outcome
 from propfirm.service.jsonview import view
 from propfirm.service.setup import setup_from_policy
@@ -37,7 +38,7 @@ STAFF = Author("staff-1", "risk@example.com", "monthly list")
 
 
 def test_the_shipped_calendars_load_with_official_sources_and_utc_times() -> None:
-    nov, dec = load_calendars(DEFAULT_NEWS_DIR)
+    nov, dec, *_later = load_calendars(DEFAULT_NEWS_DIR)
     assert (nov.version, nov.month, len(nov.events)) == ("news-2026-11-v2", "2026-11", 15)
     assert (dec.version, len(dec.events), len(dec.unscheduled)) == ("news-2026-12-v2", 21, 0)
     times = {e.event.event_id: e.event.ts for e in nov.events + dec.events}
@@ -56,6 +57,38 @@ def test_the_shipped_calendars_load_with_official_sources_and_utc_times() -> Non
     assert times["2026-11-04-nz-employment"] == utc_ms("2026-11-03T21:45", "UTC")  # NZDT
     assert times["2026-11-03-rba-decision"] == utc_ms("2026-11-03T03:30", "UTC")  # AEDT
     assert [e.event.ts for e in nov.events] == sorted(e.event.ts for e in nov.events)
+
+
+def test_a_missing_next_month_shows_two_weeks_before_it_starts() -> None:
+    """The desk's work item for next month's file (D-15.155)."""
+    dec_17 = utc_ms("2026-12-17T23:59", "UTC")  # 14 days and a minute before January
+    dec_18 = utc_ms("2026-12-18T00:00", "UTC")
+    assert missing_month(["2026-12"], dec_17) is None  # not yet
+    assert missing_month(["2026-12"], dec_18) == "2027-01"
+    assert missing_month(["2026-12", "2027-01"], dec_18) is None
+    assert missing_month([], utc_ms("2027-06-20T00:00", "UTC")) == "2027-07"
+    shipped = [c.month for c in load_calendars(DEFAULT_NEWS_DIR)]
+    assert missing_month(shipped, utc_ms("2027-12-20T00:00", "UTC")) == "2028-01"
+    for m in range(1, 12):
+        assert missing_month(shipped, utc_ms(f"2027-{m:02d}-28T00:00", "UTC")) is None
+
+
+def test_2027_files_carry_the_us_jobs_and_cpi_releases_bls_publishes() -> None:
+    """Gap G3 (D-15.155): BLS refuses automated reads, so its releases come
+    only from the files; every 2027 month has its jobs report and its CPI at
+    08:30 New York (13:30 UTC in winter, 12:30 UTC in summer)."""
+    later = load_calendars(DEFAULT_NEWS_DIR)[2:]
+    assert [c.month for c in later] == [f"2027-{m:02d}" for m in range(1, 13)]
+    for c in later:
+        assert c.version == f"news-{c.month}-v1"
+        keys = sorted(e.event.event_id.split("-", 3)[3] for e in c.events)
+        assert keys == ["us-cpi", "us-employment"]
+        assert all(e.source.startswith("https://www.bls.gov/schedule/") for e in c.events)
+    times = {e.event.event_id: e.event.ts for c in later for e in c.events}
+    assert times["2027-01-08-us-employment"] == utc_ms("2027-01-08T13:30", "UTC")  # EST
+    assert times["2027-01-13-us-cpi"] == utc_ms("2027-01-13T13:30", "UTC")
+    assert times["2027-07-02-us-employment"] == utc_ms("2027-07-02T12:30", "UTC")  # EDT
+    assert times["2027-12-10-us-cpi"] == utc_ms("2027-12-10T13:30", "UTC")
 
 
 def test_the_api_currency_list_matches_the_calendar() -> None:
@@ -177,6 +210,23 @@ class MemoryLog:
     async def known_ids(self) -> set[str]:
         return {a.event_id for a in self.actions}
 
+    async def releases(self, since: int) -> list[RestrictedEvent]:
+        """As the store: accepted, not cancelled, at or after `since`."""
+        cancelled = {
+            a.event_id for a in self.actions if a.action == "cancel" and a.result == "done"
+        }
+        out: dict[str, RestrictedEvent] = {}
+        for a in self.actions:
+            if a.action == "cancel" or a.result != "done" or a.event_id in cancelled:
+                continue
+            if a.release_ts is None or a.release_ts < since or a.scope is None:
+                continue
+            out.setdefault(
+                a.event_id,
+                RestrictedEvent(a.event_id, a.release_ts, EventScope(a.scope), a.currency),
+            )
+        return list(out.values())
+
     async def titles(self) -> dict[str, str]:
         out: dict[str, str] = {}
         for a in self.actions:
@@ -218,7 +268,7 @@ def test_publishing_a_month_sends_only_windows_not_started_and_is_idempotent() -
     assert {(a.result, a.detail) for a in again} == {("rejected", "duplicate_news_event")}
     assert len(log.actions) == 18
     with pytest.raises(NewsRefused, match="no calendar file"):
-        asyncio.run(news.publish("2027-01", STAFF, now))
+        asyncio.run(news.publish("2028-01", STAFF, now))
 
 
 def test_manual_and_published_windows_and_admin_cancel() -> None:
@@ -409,7 +459,8 @@ def test_staff_publish_and_list_but_only_an_admin_cancels() -> None:
     ]
     assert gateway.machine.supervisor.engine.news_event("2026-11-06-us-employment") is not None
     listing = call("GET", "/staff/news")[0].json()
-    assert [c["version"] for c in listing["calendars"]] == ["news-2026-11-v2", "news-2026-12-v2"]
+    versions = [c["version"] for c in listing["calendars"]]
+    assert versions[:3] == ["news-2026-11-v2", "news-2026-12-v2", "news-2027-01-v1"]
     cpi = listing["calendars"][0]["events"][6]
     assert (cpi["event_id"], cpi["in_engine"], cpi["local"]) == (
         "2026-11-10-us-cpi",
@@ -421,7 +472,7 @@ def test_staff_publish_and_list_but_only_an_admin_cancels() -> None:
     assert call("POST", url, body, ("staff",))[0].status_code == 403
     cancelled = call("POST", url, body, ("admin",))[0]
     assert cancelled.status_code == 200 and cancelled.json()["result"] == "rejected"  # unknown here
-    assert call("POST", "/staff/news/calendars/2027-01/publish", body)[0].status_code == 404
+    assert call("POST", "/staff/news/calendars/2028-01/publish", body)[0].status_code == 404
 
 
 @pytest.mark.parametrize(
@@ -564,3 +615,63 @@ def test_desk_work_is_not_an_approval_but_every_staff_login_needs_a_second_facto
     )
     assert call("GET", "/staff/news", mfa=False)[0].status_code == 401
     assert call("POST", month, {"reason": "nov"}, ("trader",))[0].status_code == 403
+
+
+def test_releases_join_the_files_with_the_collector_and_desk_events() -> None:
+    """The gap trading check reads every release (D-15.155): the calendar
+    files and what the engine accepted from the collector and the desk,
+    once per id, without cancelled ones."""
+    news, _, _ = desk()
+    now = NOV_6_NFP - 2 * 24 * H
+    jobs = RestrictedEvent("2026-11-06-us-employment", NOV_6_NFP, EventScope.CURRENCY, "USD")
+    asyncio.run(
+        news.collected(jobs, "US jobs", "https://www.bls.gov/", STAFF, now)
+    )  # in a file too
+    asyncio.run(
+        news.manual("rbnz-extra", "RBNZ", EventScope.CURRENCY, "NZD", NOV_6_NFP + H, STAFF, now)
+    )
+    asyncio.run(
+        news.manual("cancelled-one", "x", EventScope.CURRENCY, "EUR", NOV_6_NFP + 2 * H, STAFF, now)
+    )
+    asyncio.run(news.cancel("cancelled-one", STAFF, now))
+    found = asyncio.run(news.releases(NOV_6_NFP))
+    ids = [e.event_id for e in found]
+    assert ids.count("2026-11-06-us-employment") == 1
+    assert "rbnz-extra" in ids and "cancelled-one" not in ids
+    assert next(e for e in found if e.event_id == "rbnz-extra").currency == "NZD"
+    assert all(e.ts >= NOV_6_NFP for e in found)
+    assert ids.index("2026-11-06-us-employment") < ids.index("rbnz-extra")  # by time
+
+
+def test_the_desk_is_asked_for_a_missing_next_month() -> None:
+    """Two weeks before a month with no file, the risk desk's work list asks
+    for it (gap G3, D-15.155); with the file there, nothing is asked."""
+
+    async def todo(months: tuple[str, ...]) -> list[dict[str, Any]]:
+        files = tuple(c for c in load_calendars(DEFAULT_NEWS_DIR) if c.month in months)
+        gateway, log = EngineGateway(), MemoryLog()
+        now = utc_ms("2026-11-20T12:00", "UTC")
+        deps = Deps(
+            Live(),
+            History(),
+            gateway,
+            verifier(),
+            FakeCustomers(),
+            news=NewsDesk(files, log, gateway),
+            clock=lambda: now,
+        )
+        transport = httpx.ASGITransport(app=create_app(deps))
+        async with httpx.AsyncClient(transport=transport, base_url="http://api") as client:
+            headers = bearer("u", ("staff",), auth_time=now // 1000)
+            response = await client.get("/staff/me/todo", headers=headers)
+        assert response.status_code == 200, response.text
+        return [t for t in response.json() if t["kind"] == "news_gap"]
+
+    missing = asyncio.run(todo(("2026-11",)))
+    assert [(t["ref"], t["title"]) for t in missing] == [
+        (
+            "news-calendar:2026-12",
+            "Add the news calendar file for 2026-12 (US jobs and CPI come only from it)",
+        )
+    ]
+    assert asyncio.run(todo(("2026-11", "2026-12"))) == []

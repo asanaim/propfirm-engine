@@ -545,6 +545,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             clusters,
             cases,
             [item.event for calendar in news.calendars for item in calendar.events],
+            news.releases,  # the collector's and the desk's events too (D-15.155)
         )
         daily_classes = Classes(
             pool, config.customer_schema, config.read_schema, settings, live, customers
