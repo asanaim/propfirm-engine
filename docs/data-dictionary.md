@@ -15,7 +15,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
-| `seo` | 14 | the SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), the page audit's findings (D-15.152), page speed samples (D-15.154), and index checks and crawler hits (D-15.156). No trader data |
+| `seo` | 19 | the SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), the page audit's findings (D-15.152), page speed samples (D-15.154), index checks and crawler hits (D-15.156), and keywords and clusters (D-15.158). No trader data |
 
 ## Schema `engine`
 
@@ -3331,7 +3331,7 @@ Triggers: `schema_migrations_no_delete`, `schema_migrations_no_truncate`.
 
 ## Schema `seo`
 
-The SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), the page audit's findings (D-15.152), page speed samples (D-15.154), and index checks and crawler hits (D-15.156). No trader data.
+The SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), the page audit's findings (D-15.152), page speed samples (D-15.154), index checks and crawler hits (D-15.156), and keywords and clusters (D-15.158). No trader data.
 
 ### `seo.audit_events`
 
@@ -3401,6 +3401,34 @@ Constraints:
 
 Triggers: `bing_stats_no_delete`, `bing_stats_no_truncate`.
 
+### `seo.clusters`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `signature` | text | no |  |
+| `label` | text | no |  |
+| `intent` | text | no |  |
+| `keywords` | integer | no |  |
+| `volume` | bigint | yes |  |
+| `impressions_28d` | bigint | no |  |
+| `clicks_28d` | bigint | no |  |
+| `target_url` | text | yes |  |
+| `target_source` | text | yes |  |
+| `updated_ms` | bigint | no |  |
+| `retired_ms` | bigint | yes |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (signature)`
+- check: `CHECK ((clicks_28d >= 0))`
+- check: `CHECK ((impressions_28d >= 0))`
+- check: `CHECK ((intent = ANY (ARRAY['navigational'::text, 'transactional'::text, 'commercial'::text, 'informational'::text])))`
+- check: `CHECK ((keywords > 0))`
+- check: `CHECK ((target_source = ANY (ARRAY['gsc'::text, 'match'::text])))`
+- check: `CHECK ((volume >= 0))`
+
+Triggers: `clusters_no_delete`, `clusters_no_truncate`.
+
 ### `seo.crawler_hits`
 
 | Column | Type | Null | Default |
@@ -3420,6 +3448,27 @@ Constraints:
 - check: `CHECK ((verified = ANY (ARRAY['yes'::text, 'no'::text, 'unknown'::text])))`
 
 Triggers: `crawler_hits_no_delete`, `crawler_hits_no_truncate`.
+
+### `seo.dataforseo_calls`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `run_key` | text | no |  |
+| `kind` | text | no |  |
+| `subject` | text | no |  |
+| `at_ms` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- check: `CHECK ((kind = ANY (ARRAY['ideas'::text, 'volume'::text])))`
+
+Indexes:
+
+- `INDEX ON seo.dataforseo_calls USING btree (run_key, kind)`
+
+Triggers: `dataforseo_calls_append_only`, `dataforseo_calls_no_delete`, `dataforseo_calls_no_truncate`.
 
 ### `seo.gsc_daily`
 
@@ -3533,6 +3582,71 @@ Indexes:
 - `INDEX ON seo.jobs USING btree (status, due_ms)`
 
 Triggers: `jobs_no_delete`, `jobs_no_truncate`.
+
+### `seo.keyword_seeds`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `keyword` | text | no |  |
+| `added_ms` | bigint | no |  |
+| `expanded_ms` | bigint | yes |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (keyword)`
+
+Triggers: `keyword_seeds_no_delete`, `keyword_seeds_no_truncate`.
+
+### `seo.keyword_volumes`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `keyword` | text | no |  |
+| `volume` | bigint | yes |  |
+| `source` | text | no |  |
+| `run_key` | text | no |  |
+| `fetched_ms` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- check: `CHECK ((source = ANY (ARRAY['dataforseo_labs'::text, 'google_ads'::text])))`
+- check: `CHECK ((volume >= 0))`
+
+Indexes:
+
+- `INDEX ON seo.keyword_volumes USING btree (keyword, fetched_ms)`
+
+Triggers: `keyword_volumes_append_only`, `keyword_volumes_no_delete`, `keyword_volumes_no_truncate`.
+
+### `seo.keywords`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `keyword` | text | no |  |
+| `source` | text | no |  |
+| `signature` | text | yes |  |
+| `intent` | text | yes |  |
+| `volume` | bigint | yes |  |
+| `volume_source` | text | yes |  |
+| `volume_ms` | bigint | yes |  |
+| `first_seen_ms` | bigint | no |  |
+| `last_seen_ms` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (keyword)`
+- check: `CHECK ((intent = ANY (ARRAY['navigational'::text, 'transactional'::text, 'commercial'::text, 'informational'::text])))`
+- check: `CHECK ((source = ANY (ARRAY['gsc'::text, 'ideas'::text])))`
+- check: `CHECK ((volume >= 0))`
+- check: `CHECK ((volume_source = ANY (ARRAY['dataforseo_labs'::text, 'google_ads'::text])))`
+
+Indexes:
+
+- `INDEX ON seo.keywords USING btree (signature)`
+
+Triggers: `keywords_no_delete`, `keywords_no_truncate`.
 
 ### `seo.page_events`
 

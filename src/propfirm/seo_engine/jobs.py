@@ -12,6 +12,10 @@ bing_daily  M5  daily at 06:30     when the SEO_BING_API_KEY key and a
                                    Bing site (SEO_BING_SITE or SEO_SITE_URL)
                                    are set
 index_daily M4  daily at 07:00     as gsc_daily
+keywords_weekly M6 Monday at 08:00 with the Search Console property or the
+                                   DataForSEO login; the paid steps only with
+                                   the login (secrets SEO_DATAFORSEO_LOGIN and
+                                   SEO_DATAFORSEO_PASSWORD)
 """
 
 import asyncio
@@ -26,10 +30,12 @@ from propfirm.seo_engine.bing import BingWebmaster
 from propfirm.seo_engine.config import SeoConfig
 from propfirm.seo_engine.crawlers import CrawlerLogs, HitStore
 from propfirm.seo_engine.credentials import secret
+from propfirm.seo_engine.dataforseo import DataForSeo
 from propfirm.seo_engine.google import SearchConsole, ServiceAccount
 from propfirm.seo_engine.index import IndexSampling, IndexStore
 from propfirm.seo_engine.ingest import BingIngest, GscIngest, SearchStore
 from propfirm.seo_engine.inventory import Inventory, PageStore, http_fetch
+from propfirm.seo_engine.keywords import DEFAULT_SEEDS, Keywords, KeywordStore
 from propfirm.seo_engine.perf import PageSpeed, Perf, PerfStore
 from propfirm.seo_engine.runner import JobSpec
 from propfirm.seo_engine.schedule import Schedule
@@ -42,6 +48,7 @@ WATCH = Schedule("every", every=15)
 PERF_WEEKLY = Schedule("weekly", weekday=0, hour=4)
 CRAWLER_LOGS = Schedule("daily", hour=3)
 INDEX_DAILY = Schedule("daily", hour=7)
+KEYWORDS_WEEKLY = Schedule("weekly", weekday=0, hour=8)
 
 
 def jobs(
@@ -89,4 +96,17 @@ def jobs(
         specs.append(JobSpec("bing_daily", BING_DAILY,
                              BingIngest(search, BingWebmaster(http, bing_key),
                                         config.bing_site)))  # fmt: skip
+    login, password = secret("SEO_DATAFORSEO_LOGIN", env), secret("SEO_DATAFORSEO_PASSWORD", env)
+    paid = None
+    if login is not None and password is not None:
+        paid = DataForSeo(http, login, password, config.dataforseo_location,
+                          config.dataforseo_language)  # fmt: skip
+    if config.gsc_property is not None or paid is not None:
+        keywords = Keywords(
+            KeywordStore(pool, config.schema), search, PageStore(pool, config.schema), paid,
+            config.keyword_seeds or DEFAULT_SEEDS, config.brand_terms,
+            config.keywords_min_impressions, config.keywords_min_volume, config.keywords_ideas,
+            config.keywords_volume_tasks, config.keywords_max,
+        )  # fmt: skip
+        specs.append(JobSpec("keywords_weekly", KEYWORDS_WEEKLY, keywords))
     return tuple(specs)

@@ -35,6 +35,23 @@
     SEO_ACCESS_LOG              M4: the web server's JSON access log, a path or a
                                 glob (rolled and gzipped files included); set, it
                                 turns on `crawler_logs`
+    SEO_KEYWORDS_MIN_IMPRESSIONS  M6: a Search Console query becomes a keyword
+                                at this many impressions in 28 days, default 10
+    SEO_KEYWORDS_MIN_VOLUME     M6: a keyword idea is kept at this many searches
+                                a month, default 10
+    SEO_KEYWORDS_IDEAS          M6: DataForSEO keyword idea calls a week, default 4
+    SEO_KEYWORDS_VOLUME_TASKS   M6: DataForSEO volume tasks (1,000 keywords
+                                each) a week, default 1
+    SEO_KEYWORDS_MAX            M6: keywords kept, default 2,000
+    SEO_KEYWORD_SEEDS           M6: seed keywords, comma separated; default the
+                                blueprint's themes (keywords.DEFAULT_SEEDS)
+    SEO_BRAND_TERMS             M6: the brand's own words, comma separated,
+                                default pipridge
+    SEO_DATAFORSEO_LOCATION     M6: DataForSEO location code, default 2840
+                                (United States)
+    SEO_DATAFORSEO_LANGUAGE     M6: DataForSEO language code, default en
+                                (with the secrets SEO_DATAFORSEO_LOGIN and
+                                SEO_DATAFORSEO_PASSWORD the paid steps run)
     PROPFIRM_METRICS_PORT       Prometheus port, as for every other process
 
 Caps and quotas default to the blueprint's figures (section 12 and the
@@ -64,6 +81,19 @@ def _int(env: Mapping[str, str], name: str, default: int, low: int = 1) -> int:
     if value < low:
         raise ValueError(f"{name} must be at least {low}")
     return value
+
+
+def _list(env: Mapping[str, str], name: str) -> tuple[str, ...] | None:
+    """A comma separated setting; None when unset or empty."""
+    items = tuple(x.strip() for x in env.get(name, "").split(",") if x.strip())
+    return items or None
+
+
+def _language(raw: str) -> str:
+    raw = raw.strip().lower() or "en"
+    if not raw.replace("-", "").isalpha() or len(raw) > 8:
+        raise ValueError("SEO_DATAFORSEO_LANGUAGE must be a language code such as en")
+    return raw
 
 
 def site_url(raw: str) -> str | None:
@@ -112,6 +142,15 @@ class SeoConfig:
     index_max_daily: int = 1_500
     index_budget_ms: int = 600_000
     access_log: str | None = None
+    keywords_min_impressions: int = 10
+    keywords_min_volume: int = 10
+    keywords_ideas: int = 4
+    keywords_volume_tasks: int = 1
+    keywords_max: int = 2_000
+    keyword_seeds: tuple[str, ...] | None = None
+    brand_terms: tuple[str, ...] = ("pipridge",)
+    dataforseo_location: int = 2840
+    dataforseo_language: str = "en"
 
     def __post_init__(self) -> None:
         if self.perf_budget_ms >= self.lease_ms:
@@ -155,4 +194,13 @@ class SeoConfig:
             index_max_daily=_int(env, "SEO_INDEX_MAX_DAILY", 1_500),
             index_budget_ms=_int(env, "SEO_INDEX_BUDGET_SECONDS", budget_s) * 1000,
             access_log=env.get("SEO_ACCESS_LOG", "").strip() or None,
+            keywords_min_impressions=_int(env, "SEO_KEYWORDS_MIN_IMPRESSIONS", 10),
+            keywords_min_volume=_int(env, "SEO_KEYWORDS_MIN_VOLUME", 10, low=0),
+            keywords_ideas=_int(env, "SEO_KEYWORDS_IDEAS", 4, low=0),
+            keywords_volume_tasks=_int(env, "SEO_KEYWORDS_VOLUME_TASKS", 1, low=0),
+            keywords_max=_int(env, "SEO_KEYWORDS_MAX", 2_000),
+            keyword_seeds=_list(env, "SEO_KEYWORD_SEEDS"),
+            brand_terms=_list(env, "SEO_BRAND_TERMS") or ("pipridge",),
+            dataforseo_location=_int(env, "SEO_DATAFORSEO_LOCATION", 2840),
+            dataforseo_language=_language(env.get("SEO_DATAFORSEO_LANGUAGE", "")),
         )

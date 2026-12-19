@@ -1,5 +1,5 @@
-"""Vendor cost units (M0; D-15.143), search positions (M5; D-15.150) and
-page speed measures (M3; D-15.154).
+"""Vendor cost units (M0; D-15.143), search positions (M5; D-15.150), page
+speed measures (M3; D-15.154) and vendor costs (M6; D-15.158).
 
 A vendor call can cost less than a cent (a SERP check is $0.0006), so the
 engine meters vendor spend in whole micro dollars (1 USD = 1,000,000):
@@ -9,7 +9,7 @@ set in cents and converted exactly. Showing spend in cents rounds up (a
 part cent spent counts as a cent), by the one named function below.
 """
 
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal, InvalidOperation
 
 MICRO_PER_CENT = 10_000
 
@@ -47,3 +47,19 @@ def scaled_half_up(value: float | int | str, scale: int) -> int:
     if not exact.is_finite():
         raise ValueError(f"not a finite number: {value!r}")
     return int(exact.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def usd_to_micro_up(value: float | int | str) -> int:
+    """A vendor's reported cost in dollars (DataForSEO's `cost`, M6) as
+    whole micro dollars, rounded up: a part micro dollar spent counts as
+    one, so the meter never shows less than the vendor charged."""
+    if isinstance(value, bool):
+        raise ValueError("a cost must be a number")
+    text = value if isinstance(value, str) else repr(value)
+    try:
+        exact = Decimal(text.strip()) * 1_000_000
+    except InvalidOperation:
+        raise ValueError(f"not a cost: {value!r}") from None
+    if not exact.is_finite() or exact < 0:
+        raise ValueError(f"not a cost: {value!r}")
+    return int(exact.to_integral_value(rounding=ROUND_CEILING))
