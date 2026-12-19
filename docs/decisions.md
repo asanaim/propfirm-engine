@@ -4382,6 +4382,112 @@ D-15.100).
 - The anchor format and the audit chain's anchors (a constant chain id)
   are unchanged. Why: closes the gap at no cost and with no migration.
 
+D-15.123, the staff API is not passed on by the public site (18 Dec 2026;
+hard audit M1; changes D-15.116).
+- Before: the public site's web server passed every `/api/*` path to the
+  API, so `https://SITE_DOMAIN/api/staff/*` and `/api/admin/*` reached it
+  from any address, outside the Office's address list (`OFFICE_ALLOW`).
+  D-15.116 left staff routes out of the request limit on the ground that
+  only the Office's addresses reach them, so an unsigned flood of them had
+  no limit at all.
+- Now the public site's web server (`web/Caddyfile`, profile `portal`)
+  answers 404 for `/api/staff` and `/api/admin` and everything under them;
+  the Office's (profile `office`) passes them on as before. CI starts both
+  profiles and checks the answers.
+- The request limit leaves out staff routes only for staff signed in (a
+  whole office shares one address and polls). A staff request without a
+  sign-in, of any method, counts against the limit for changes without a
+  sign-in (30 a minute per address).
+- Left for the owner (deployment files are his): `compose.prod.yaml` lets
+  every address into the Office when `OFFICE_ALLOW` is not set
+  (`0.0.0.0/0 ::/0`); the audit's fix makes it required in production. With
+  it unset, the Office's address check does nothing, though staff still
+  need a staff sign-in.
+- Why: closes the route at no cost, with the change in the application's
+  own web server rather than the deployment's edge.
+  (Entry restored 18 Dec 2026: the merge of main into #283 dropped it.)
+
+D-15.124, a refund's or chargeback's effects are recorded with it and
+finished until done (18 Dec 2026; audit finding M2; changes D-14.22).
+- The effects of a full refund (every account of the order ended, the
+  commission taken back, the trader's email) and of a chargeback (the
+  fraud alert, the accounts ended, the clawback proposed, the email) ran
+  after the record was committed, with nothing to retry them. A timeout
+  or database error in between left a refunded or charged back order with
+  its account still trading, the commission kept or no alert.
+- Now: the record carries `effects_pending`, set in the same transaction
+  as the decision (every chargeback; a refund that returns the full
+  price). The effects run straight after, as before; when they are all
+  done the flag is cleared, and only then is the email written. A failure
+  leaves the decision standing and the flag set, and the API's background
+  round (every 10 seconds, with provisioning) finishes what is pending.
+- Each effect is safe to repeat: an account already ended is left; a
+  commission taken back or already proposed is not touched again; the
+  fraud alert is raised once (its case is kept on the chargeback); the
+  ended accounts are kept as soon as they end, so a later failure does
+  not lose them. Clearing the flag is conditional, so two rounds at once
+  write one email.
+- A part refund has no effects beyond its email, so it is not marked.
+- Why: a decision that is recorded but only half carried out is the worst
+  case for a prop firm (a refunded trader still able to pass and be paid).
+  Low cost: one column per table and one more step in an existing round.
+  (Entry restored 18 Dec 2026: the merge of main into #284 dropped it.)
+
+D-15.127, payouts are reconciled per provider, at what was sent (18 Dec
+2026; audit finding M5; changes D-14.21).
+- Payout lines were compared with the trader's amount, not what was sent
+  (the trader's amount less the method's charge), so every payout with a
+  charge showed amount_differs. A payout sent by hand was looked up by its
+  internal reference (`<method>-<PO>`), which no wallet or exchange
+  statement shows. Payouts were not filtered by provider, so one
+  provider's statement listed every other provider's payouts as missing.
+- Now: a payout belongs to the provider that sent it, as its rail named
+  itself when sending (a method sent by hand is its own provider, named by
+  its method id). Its line is matched by its provider reference or, for a
+  payout sent by hand, by the transaction recorded for it, and compared at
+  what was sent. Missing payouts are those this provider sent and paid in
+  the period, shown with the transaction recorded and the amount sent.
+- Why: the money out check of D-14.21 has to work on the first statement,
+  at no cost; the transaction id is what every wallet and exchange
+  statement carries.
+  (Entry restored 18 Dec 2026: the merge of main into #287 dropped it.)
+
+D-15.128, every realized result is in the account's daily figures
+(18 Dec 2026; audit finding M6).
+- The daily figures (`day_pnl`: realized profit net of commission and
+  swaps, per trading day) feed the best day meter, the consistency check
+  at payout and the trader's daily results. Three close-outs skipped them:
+  the breach close-out, the news breach close-out and a close made before
+  a market break that falls inside a day reset. A breached account showed
+  no loss for its last day; an account reinstated after a bad price
+  showed more profit than it made, which favoured the trader at payout.
+- Now: those closes are recorded like every other close (void and expiry
+  already were), on the day they happen. The days sum to what the balance
+  moved.
+- Replay recomputes the figures from the journal, so an account replayed
+  from the start is corrected. A checkpoint stored before this change
+  keeps the old figures until the account is replayed past it.
+- Why: accuracy of the payout checks over a bug that favoured the trader;
+  no cost; FTMO-consistent (their consistency and best day rules count
+  every closed result).
+  (Entry restored 18 Dec 2026: the merge of main into #289 dropped it.)
+
+D-15.130, the engine's input stream keeps only what is not yet journaled
+(18 Dec 2026; audit finding M9).
+- Every input (prices, orders, the clock) is appended to one Valkey
+  stream. Only the licensed-price purge trimmed it, so it grew without
+  bound (the audit estimates 0.4 GB a day on a 4 GB host) and held a
+  second copy of licensed prices.
+- Now: after each acknowledgement the engine's reader trims the stream
+  below the oldest entry any consumer group still needs (its oldest
+  pending entry, else the first it has not read). Pending entries are
+  kept, so a restart still receives them; the journal stays the record.
+- Left to the owner (deployment files, not changed here): `maxmemory` with
+  `noeviction` for Valkey and an alert on its memory use.
+- Why: no cost, no data loss, and the licensed copy in Valkey now lasts
+  only until the engine has journaled it.
+  (Entry restored 19 Dec 2026: the merge of main into #291 dropped it.)
+
 D-15.131, an unreadable anchor store is reported, not a lasting break
 (18 Dec 2026; audit finding M10; changes D-15.100 as built).
 - One read error from the audit anchor store (a bucket timeout) was
