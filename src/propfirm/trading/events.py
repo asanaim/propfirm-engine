@@ -9,6 +9,7 @@ number, source time, receive time).
 from dataclasses import dataclass
 from enum import StrEnum
 
+from propfirm.journal.codec import added_field
 from propfirm.market.guards import FreezeReason
 from propfirm.trading.orders import OrderType, Side, TrailingKind
 
@@ -85,6 +86,9 @@ class OrderCancelled:
     order_id: str
     account_id: str
     reason: RejectReason | None  # None: cancelled by the trader
+    # the trading settings whose rule cancelled it; None for a trader's own
+    # cancel and for records written before it was kept (audit L3, D-15.139)
+    config_version: str | None = added_field(None)
 
 
 @dataclass(frozen=True, slots=True)

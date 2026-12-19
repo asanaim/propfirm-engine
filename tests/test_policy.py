@@ -146,6 +146,14 @@ def _set(path: list[Any], value: object) -> Callable[[dict[str, Any]], None]:
     return change
 
 
+def _both(*changes: Callable[[dict[str, Any]], None]) -> Callable[[dict[str, Any]], None]:
+    def change(data: dict[str, Any]) -> None:
+        for one in changes:
+            one(data)
+
+    return change
+
+
 def _drop(path: list[Any]) -> Callable[[dict[str, Any]], None]:
     def change(data: dict[str, Any]) -> None:
         node: Any = data
@@ -191,6 +199,9 @@ def _drop(path: list[Any]) -> Callable[[dict[str, Any]], None]:
         _drop(["payouts", "interval_days"]),
         _set(["payouts", "approval"], "anyone"),
         _set(["payouts", "approvals_required"], 3),  # pass_authorise is two people
+        _both(  # L6 (D-15.139): two people in every mode
+            _set(["payouts", "approval"], "count"), _set(["payouts", "approvals_required"], 1)
+        ),
         _drop(["staff"]),
         _set(["staff", "apprentice_min_months"], 7),  # above the maximum
         _set(["staff", "power_max_days"], 0),

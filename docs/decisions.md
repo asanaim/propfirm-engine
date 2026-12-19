@@ -4627,6 +4627,41 @@ Dec 2026; audit findings L4, L15, L16).
 - Why: closes the gaps in the four-eyes rule and the evidence trail at no
   cost.
 
+D-15.139, engine and rule set checks from the audit's low findings L1, L2,
+L3, L6, L24 and L27 (18 Dec 2026).
+- L6: the policy refused one approver only with `pass_authorise`; with
+  `approval = "count"` it took 1. Now `approvals_required` is at least 2 in
+  every mode. The shipped policy already has 2. Why: the four-eyes rule on
+  payouts holds whatever the setting.
+- L2: the live view, statements and trader API read consistency over every
+  day; the payout check reads only the days since the last payout (the
+  payout day less what it made before it, D06). The supervisor's
+  `consistency_ok` now reads the same period. Display only; no rule
+  outcome changes.
+- L3: cancellations made by a rule (market break, news window, account
+  lock, close only, position closed, a pending order refused at its
+  trigger) now carry the trading settings version (`config_version`) that
+  made them, like rejections. The field is added after records existed, so
+  older records keep their text and hash and read as None; a trader's own
+  cancel keeps None.
+- L24: a risk cut above 0 percent that rounded a lot cap down to 0 refused
+  every opening order as `risk_limit`, a halt that read as a limit. Now a
+  cut keeps at least one step (0.01 lot); only 0 percent means close only.
+  Caps depend on the account size, so a cut cannot be checked at load.
+  Why: the desk's cut stays a limit, as configured; a full stop is the
+  explicit 0.
+- L27: a closure time, a daily break minute or a Sunday window minute that
+  New York skips when the clocks go forward in March became another
+  instant. The policy now refuses such a time (closures by a round trip
+  through UTC; schedules against the skipped minutes of the pinned
+  tzdata). The shipped hours are unaffected.
+- L1: a bad-price correction did not enter the day results (`day_pnl`),
+  so a loss it reversed still counted in the best day rule and the payout
+  check. Owner decision (18 Dec 2026, "Count it in that day"): the
+  correction now counts in the result of the bad price's own trading day,
+  for a price of today and of an earlier day alike (D-14.4: it undoes that
+  day's result). The day's base and the trailing floor work as before.
+
 D-15.141, customer side Lows: commission fee refunds, chargebacks, site
 figures, sandbox, re-key, Didit repeats, JPEG walk, test gaps
 (18 Dec 2026; audit findings L5, L23, L25, L28, L29, L30, L34, L35; L17
