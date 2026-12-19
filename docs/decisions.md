@@ -5079,3 +5079,32 @@ so (19 Dec 2026; gap G2 of the 19 Dec gap hunt, a launch blocker).
   counsel and a new contract template, so they stay in the versioned
   policy file and its release, like the template name beside them; gap G17
   covers Office forms for commercial settings.
+
+D-15.154, SEO engine M3: page speed, lab and field (19 Dec 2026; blueprint
+v1, module M3).
+- The fifth module of the blueprint Naim asked to build, after M0, M1, M5
+  and M2 (D-15.143, D-15.144, D-15.150, D-15.152). Weekly on Monday at
+  04:00 UTC the engine measures a sample of pages with PageSpeed Insights
+  (Lighthouse lab values and the page's own Chrome field values, phone and
+  desktop) and the whole site with the Chrome UX Report API, and keeps the
+  values as append-only rows. A field LCP that moves to poor raises a High
+  alert. Spec: `docs/modules/M3.md`.
+- Calls under Naim's rule of 18 Dec 2026, listed for him to overrule:
+  - The blueprint measures per template; the engine has no template list,
+    so M1's page type stands for it, and each type's most clicked pages
+    (Search Console, last 28 days) are measured: 5 a type, 60 in all by
+    default (120 calls a week), not the blueprint's ceiling of 2,000. The
+    run must finish inside the 15 minute lease; sampling the top pages per
+    template is how field-data tools commonly do it.
+  - Values are whole numbers (milliseconds, CLS in thousandths, score in
+    percent), rounded half up from the decimal the source wrote, by one
+    named function (`units.scaled_half_up`), as CLAUDE.md asks.
+  - A page Lighthouse cannot measure (PSI 400 or 500 for that page) is kept
+    as a row with its error and the run goes on; 429 and gateway errors are
+    the API's and are retried. A retry skips what the run already stored.
+  - Samples are kept, not purged after two years as the blueprint says:
+    rows are never deleted (AC27), and the volume is small.
+  - "On template change" runs and the local Lighthouse fallback wait for
+    the publish flow (M15) and a deployment step; deployment is untouched.
+- Off until `SEO_SITE_URL` and the key `SEO_GOOGLE_API_KEY` are set (owner
+  to-do O20). Free: both Google APIs cost nothing at this volume.

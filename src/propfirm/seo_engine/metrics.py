@@ -8,6 +8,8 @@ like every other process (`__main__`); read in tests from `REGISTRY`.
     propfirm_seo_breaker_open{provider}             1 while a breaker is open
     propfirm_seo_alerts_total{severity,kind}        alerts raised
     propfirm_seo_findings_open{severity}            open page audit findings (M2)
+    propfirm_seo_perf_poor{metric,form_factor}      sampled pages whose field LCP,
+                                                    INP or CLS is poor (M3)
 
 No trader data, no URLs with ids: job names, providers and outcomes only.
 """
@@ -23,3 +25,6 @@ PROVIDER_UNITS = Counter("propfirm_seo_provider_units_total", "Settled units", [
 BREAKER_OPEN = Gauge("propfirm_seo_breaker_open", "Provider breaker open", ["provider"])
 ALERTS = Counter("propfirm_seo_alerts_total", "SEO engine alerts", ["severity", "kind"])
 FINDINGS_OPEN = Gauge("propfirm_seo_findings_open", "Open SEO audit findings", ["severity"])
+PERF_POOR = Gauge(
+    "propfirm_seo_perf_poor", "Sampled pages with a poor field value", ["metric", "form_factor"]
+)

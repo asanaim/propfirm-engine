@@ -15,7 +15,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
-| `seo` | 10 | the SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), and the page audit's findings (D-15.152). No trader data |
+| `seo` | 11 | the SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), the page audit's findings (D-15.152) and page speed samples (D-15.154). No trader data |
 
 ## Schema `engine`
 
@@ -3327,7 +3327,7 @@ Triggers: `schema_migrations_no_delete`, `schema_migrations_no_truncate`.
 
 ## Schema `seo`
 
-The SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), and the page audit's findings (D-15.152). No trader data.
+The SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), the page audit's findings (D-15.152) and page speed samples (D-15.154). No trader data.
 
 ### `seo.audit_events`
 
@@ -3525,6 +3525,44 @@ Constraints:
 - check: `CHECK (((length(url) >= 1) AND (length(url) <= 2000)))`
 
 Triggers: `pages_no_delete`, `pages_no_truncate`.
+
+### `seo.perf_samples`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `run_key` | text | no |  |
+| `scope` | text | no |  |
+| `url` | text | no |  |
+| `page_type` | text | no |  |
+| `form_factor` | text | no |  |
+| `source` | text | no |  |
+| `lcp_ms` | integer | yes |  |
+| `inp_ms` | integer | yes |  |
+| `cls_milli` | integer | yes |  |
+| `tbt_ms` | integer | yes |  |
+| `score` | integer | yes |  |
+| `error` | text | yes |  |
+| `sampled_ms` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- unique: `UNIQUE (run_key, scope, url, form_factor, source)`
+- check: `CHECK (((score >= 0) AND (score <= 100)))`
+- check: `CHECK ((cls_milli >= 0))`
+- check: `CHECK ((form_factor = ANY (ARRAY['phone'::text, 'desktop'::text])))`
+- check: `CHECK ((inp_ms >= 0))`
+- check: `CHECK ((lcp_ms >= 0))`
+- check: `CHECK ((scope = ANY (ARRAY['url'::text, 'origin'::text])))`
+- check: `CHECK ((source = ANY (ARRAY['lab'::text, 'field'::text])))`
+- check: `CHECK ((tbt_ms >= 0))`
+
+Indexes:
+
+- `INDEX ON seo.perf_samples USING btree (scope, url, form_factor, source, sampled_ms)`
+
+Triggers: `perf_samples_append_only`, `perf_samples_no_delete`, `perf_samples_no_truncate`.
 
 ### `seo.quota_ledger`
 
