@@ -18,8 +18,9 @@ so a stream of forged key ids cannot hammer Keycloak.
 """
 
 import asyncio
+import logging
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -84,31 +85,73 @@ class JwksKeys:
     """The realm's published keys, cached; refetched for an unknown key id.
 
     One fetch at a time: a request that arrives while a fetch is in flight
-    waits for it rather than refusing the token (D-15.30)."""
+    waits for it rather than refusing the token (D-15.30).
 
-    def __init__(self, url: str, client: httpx.AsyncClient, min_refresh_s: float = 30) -> None:
+    D-15.137 (audit L14, L21):
+    - each unknown key id has its own backoff (`min_refresh_s`), so tokens
+      with made-up key ids no longer hold back a newly rotated real key;
+      fetches as a whole are at most one a `floor_s` (default 1 s), so they
+      cannot flood the sign-in server either;
+    - the cache is fetched again once it is `max_age_s` old (default 300 s),
+      so a key removed from the realm stops being accepted within that time
+      rather than at the next restart. If that fetch fails the cached keys
+      stand: an outage of the sign-in server does not sign everyone out."""
+
+    MAX_TRIED = 1_000
+
+    def __init__(
+        self,
+        url: str,
+        client: httpx.AsyncClient,
+        min_refresh_s: float = 30,
+        *,
+        floor_s: float = 1.0,
+        max_age_s: float = 300.0,
+        now: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._url = url
         self._client = client
         self._keys: dict[str, Any] = {}
         self._fetched_at = float("-inf")
         self._min_refresh_s = min_refresh_s
+        self._floor_s = floor_s
+        self._max_age_s = max_age_s
+        self._now = now
+        self._tried: dict[str, float] = {}  # unknown key id -> its last fetch
         self._lock = asyncio.Lock()
 
     async def key(self, kid: str) -> Any:
-        if kid not in self._keys:
+        if kid not in self._keys or self._stale():
             async with self._lock:
-                if (
-                    kid not in self._keys
-                    and time.monotonic() - self._fetched_at >= self._min_refresh_s
-                ):
-                    await self._refresh()
+                if kid not in self._keys:
+                    if self._may_try(kid):
+                        await self._refresh()
+                elif self._stale():
+                    try:
+                        await self._refresh()
+                    except httpx.HTTPError, ValueError, KeyError:
+                        logging.getLogger(__name__).exception("signing keys not refreshed")
         found = self._keys.get(kid)
         if found is None:
             raise AuthError("unknown signing key")
         return found
 
+    def _stale(self) -> bool:
+        return self._now() - self._fetched_at >= self._max_age_s
+
+    def _may_try(self, kid: str) -> bool:
+        now = self._now()
+        if now - self._fetched_at < self._floor_s:
+            return False
+        if now - self._tried.get(kid, float("-inf")) < self._min_refresh_s:
+            return False
+        if len(self._tried) >= self.MAX_TRIED:
+            self._tried.clear()
+        self._tried[kid] = now
+        return True
+
     async def _refresh(self) -> None:
-        self._fetched_at = time.monotonic()
+        self._fetched_at = self._now()
         response = await self._client.get(self._url, timeout=5.0)
         response.raise_for_status()
         keys: dict[str, Any] = {}
