@@ -466,6 +466,14 @@ export interface ReferralLine {
   status: "held" | "available" | "taken_back";
 }
 
+/** A partner's own identity check for cash out (D-15.148). */
+export interface PartnerIdentity {
+  status: "none" | "pending" | "declined" | "not_matching" | "attempts_used" | "verified";
+  verification_url: string | null;
+  attempts_left: number;
+  reasons: string[];
+}
+
 export interface Referrals {
   on: boolean;
   code: string | null;

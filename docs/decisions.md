@@ -4908,3 +4908,44 @@ created, promoted or demoted).
   little and keeps the identity server's admin rights out of the platform.
 - Why: the directory's rules and four-eyes approvals were built but could
   only be used through the API; the forms make them usable at no cost.
+
+D-15.148, a partner's own identity check for commission cash out (19 Dec
+2026; closes the open point of D-15.59).
+- Before: cash out needs an approved identity check (Tier 2), and the only
+  way to one was funded onboarding, so a partner who never reached a funded
+  account could not cash out at all.
+- Now the partner area offers "Start identity check" in the cash out card
+  (`POST /me/identity/verification`, `GET /me/identity`): a session with
+  the same provider (Didit) and the same webhook and poll as onboarding,
+  with no onboarding behind it. One session open at a time (the same link
+  again), at most 3 sessions that ended (as `MAX_KYC_ATTEMPTS` in
+  onboarding), then support decides. Each such KYC case is also listed in
+  `partner_kyc` (migration 62, append-only).
+- Taken without asking (Naim's rule, market practice: FTMO and other firms
+  verify an affiliate with the same identity provider before the first
+  commission payout, and pay only the verified account holder): a partner
+  check counts for cash out only when the verified person is the customer
+  on record. That is the same name and date of birth as the profile (names
+  compared as onboarding compares them), the minimum age on the verified
+  date of birth (read on the day verified, so replays agree), and a
+  document country neither gated (when country gating is on) nor refused
+  by the partner program (`[referrals] refused_countries`). A check that
+  does not match does not count, the partner is told so, and staff get an
+  alert (`partner_identity_mismatch`, fraud, medium); an identity that
+  matches another customer's gets the `duplicate_identity` alert, as in
+  onboarding. An open case holds the commission until staff close it
+  (D-15.113). There is no employee override here: a profile that needs a
+  correction is corrected by support, after which the same check counts.
+- A check from funded onboarding still counts as before (onboarding ran its
+  own checks and review). A partner check approved first is reused by a
+  later funded onboarding, which then runs its checks on it.
+- Sanctions screening, the wallet's cooling-off period and the two-person
+  decision stay with the cash out itself (D-15.59).
+- Cash out stays off (`[referrals] cashout = false`). It needs the USDT
+  payouts (owner to-do O9) and Didit (O10); then `cashout = true` in
+  `config/policy.toml`. Without an identity provider the route answers
+  503 and only onboarding checks count.
+- Why: it makes the cash out FTMO pays its affiliates possible without
+  adding a provider (Didit is already paid per check), and it keeps the
+  referral program from paying commission out to someone other than the
+  verified partner.

@@ -1935,6 +1935,22 @@ _MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX chargebacks_effects_pending ON {s}.chargebacks (cbk) WHERE effects_pending;
         """,
     ),
+    (
+        62,
+        """
+        -- D-15.148: an identity check a partner opens for commission cash
+        -- out, with no funded onboarding; one row per KYC case it opened
+        CREATE TABLE {s}.partner_kyc (
+            kyc text PRIMARY KEY REFERENCES {s}.kyc_cases (kyc),
+            cif text NOT NULL REFERENCES {s}.cif (cif),
+            created_at bigint NOT NULL
+        );
+        CREATE INDEX ON {s}.partner_kyc (cif);
+        CREATE TRIGGER partner_kyc_append_only BEFORE UPDATE OR DELETE ON {s}.partner_kyc
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
 )
 
 

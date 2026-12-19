@@ -83,6 +83,7 @@ from propfirm.customers.notifications import (
     SmtpMailer,
 )
 from propfirm.customers.onboarding_store import OnboardingStore
+from propfirm.customers.partner_identity import PartnerIdentity
 from propfirm.customers.partners import Partners
 from propfirm.customers.payout_service import Payouts
 from propfirm.customers.payout_store import PayoutStore
@@ -569,6 +570,18 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             )
         # D-15.59: partner commission spent on a challenge or cashed out in
         # USDT; cash out stays off by policy until the USDT payouts are set up
+        # D-15.148: a partner's own identity check, which counts for cash out
+        # only when it is the customer on record
+        partner_identity = PartnerIdentity(
+            onboardings,
+            customers,
+            settings,
+            kyc if onboarding is not None else None,
+            callback_url=config.public_url,
+            cases=cases,
+        )
+        if onboarding is not None:
+            onboarding.on_result(partner_identity.result)
         commission = Commission(
             pool,
             config.customer_schema,
@@ -577,7 +590,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             payout_store,
             SandboxPayouts() if config.sandbox else NoPayoutRail(),
             SandboxScreener() if config.sandbox else screener,
-            identity=onboardings,
+            identity=partner_identity,
         )
         cohorts = Cohorts(
             pool, config.customer_schema, config.read_schema, settings, cases, desk, live
@@ -721,6 +734,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             codes=customers,
             referrals=referrals,
             commission=commission,
+            partner_identity=partner_identity,
             books=books,
             liabilities=liabilities,
             evaluations=evaluations,

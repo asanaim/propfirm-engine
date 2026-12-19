@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, it } from "vitest";
-import type { Product, Referrals } from "../api/types";
+import { expect, it, vi } from "vitest";
+import type { PartnerIdentity, Product, Referrals } from "../api/types";
 import { fakeAuth, fakeFetch, renderWith } from "../test-utils";
 import { dollarsToCents, PartnerPage } from "./PartnerPage";
 import { ShopPage } from "./ShopPage";
@@ -67,6 +67,7 @@ it("shows what was used and cashes out what is usable", async () => {
   const fetcher = fakeFetch([
     ["GET", "/me", 200, ME],
     ["GET", "/me/referrals", 200, REFERRALS],
+    ["GET", "/me/identity", 200, VERIFIED],
     ["POST", "/me/commission/cashouts", 201, requested],
   ]);
   renderWith(<PartnerPage />, fakeAuth(), fetcher);
@@ -96,6 +97,46 @@ it("shows what was used and cashes out what is usable", async () => {
   });
   const call = fetcher.mock.calls.find(([url]) => url === "/api/me/commission/cashouts");
   expect(JSON.parse(call?.[1]?.body as string)).toEqual({ amount_cents: 6_000 });
+});
+
+const VERIFIED: PartnerIdentity = { status: "verified", verification_url: null, attempts_left: 3, reasons: [] };
+
+it("asks for the identity check once, before the first cash out (D-15.148)", async () => {
+  const url = "/dev/kyc/sandbox-partner-CIF00000001-0123456789ab/complete";  // pragma: allowlist secret
+  const pending: PartnerIdentity = { status: "pending", verification_url: url, attempts_left: 3, reasons: [] };
+  let checked = false;
+  const fetcher = vi.fn<typeof fetch>((input, init) => {
+    const path = (input as string).replace(/^\/api/, "");
+    const method = init?.method ?? "GET";
+    const answer = (body: unknown) => Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
+    if (path === "/me") return answer(ME);
+    if (path === "/me/referrals") return answer(REFERRALS);
+    if (path === "/me/identity") return answer(checked ? VERIFIED : { status: "none", verification_url: null, attempts_left: 3, reasons: [] });
+    if (path === "/me/identity/verification" && method === "POST") return answer(pending);
+    if (path === url && method === "POST") {
+      checked = true;
+      return answer({ kyc: "KYC00000001", result: "approved", still_waiting: [] });
+    }
+    return Promise.reject(new Error(`no route ${method} ${path}`));
+  });
+  renderWith(<PartnerPage />, fakeAuth(), fetcher);
+  const user = userEvent.setup();
+  expect(await screen.findByText(/The name and date of birth must match your profile. Attempts left: 3./)).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Start identity check" }));
+  await user.click(await screen.findByRole("button", { name: "Complete identity check (sandbox)" }));
+  expect(await screen.findByText("Your identity is verified for cash out.")).toBeInTheDocument();
+});
+
+it("says when the document checked was not of the partner", async () => {
+  const other: PartnerIdentity = { status: "not_matching", verification_url: null, attempts_left: 1, reasons: ["full_name"] };
+  const fetcher = fakeFetch([
+    ["GET", "/me", 200, ME],
+    ["GET", "/me/referrals", 200, REFERRALS],
+    ["GET", "/me/identity", 200, other],
+  ]);
+  renderWith(<PartnerPage />, fakeAuth(), fetcher);
+  expect(await screen.findByText(/was not of the person on your profile/)).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
 });
 
 it("lets a request waiting for review be cancelled", async () => {
