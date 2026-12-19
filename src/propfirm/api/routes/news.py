@@ -44,9 +44,27 @@ def register(app: FastAPI) -> None:
         """The calendar files (which events are in the engine now), the
         events with no fixed time, and the desk's latest actions."""
         desk = news_desk(deps)
-        live = {e["event_id"] for e in await deps.live.news()}
+        windows = await deps.live.news()
+        live = {e["event_id"] for e in windows}
+        titles, now = await desk.titles(), deps.clock()
         return {
             "calendars": [calendar_view(c, live) for c in desk.calendars],
+            # every window in the engine not over yet, whoever sent it (files,
+            # collector, desk): an admin cancels one before it starts (G10)
+            "windows": sorted(
+                (
+                    {
+                        "event_id": w["event_id"],
+                        "title": titles.get(w["event_id"]),
+                        "start_ts": w["start_ts"],
+                        "end_ts": w["end_ts"],
+                        "symbols": w["symbols"],
+                        "started": w["start_ts"] <= now,
+                    }
+                    for w in windows
+                ),
+                key=lambda w: (w["start_ts"], w["event_id"]),
+            ),
             "impacts": await desk.impacts(),  # marked ones; any other is high
             "actions": [action_view(a) for a in await desk.history(100)],
             # sources the collector cannot read: add their events by hand

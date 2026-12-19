@@ -1,7 +1,7 @@
 import { StatusPill } from "./status";
 import { Alert, Box, Button, Card, CardContent, CardHeader, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import { useState } from "react";
-import { Title } from "react-admin";
+import { Title, usePermissions } from "react-admin";
 import { ActionButton } from "./ActionButton";
 import { NewsEntry } from "./NewsEntry";
 import { when } from "./format";
@@ -135,11 +135,72 @@ interface SourceAlert {
   events: string[];
   page: string;
 }
+export interface NewsWindow {
+  event_id: string;
+  title: string | null;
+  start_ts: number;
+  end_ts: number;
+  symbols: string[];
+  started: boolean;
+}
 export interface NewsPage {
   calendars: Calendar[];
   impacts: Record<string, Impact>; // marked releases; any other is high
   actions: NewsAction[];
   source_alerts: SourceAlert[];
+  windows?: NewsWindow[]; // in the engine, not over yet (G10)
+}
+
+/** Every window in the engine not over yet, whoever sent it (a calendar
+file, the collector or the desk). An admin (`news.cancel`, with the second
+factor) cancels one that has not started: a release the publisher moved
+keeps its old window until then (gap G10, D-15.157). */
+export function NewsWindows({ windows, canCancel, onDone }: { windows: NewsWindow[]; canCancel: boolean; onDone: () => void }) {
+  return (
+    <Card>
+      <CardHeader
+        slotProps={{ title: { component: "h2" } }}
+        title={`Windows in the engine (${windows.length})`}
+        subheader="No trade opens or closes on these symbols inside each window. Cancel only a window whose release has moved or was withdrawn: removing it lifts the restriction."
+      />
+      <CardContent sx={{ pt: 0 }}>
+        {windows.length === 0 ? (
+          <Typography color="text.secondary">No window to come.</Typography>
+        ) : (
+          <Box sx={{ overflowX: "auto" }}>
+            <Table size="small" aria-label="windows in the engine">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Opens</TableCell>
+                  <TableCell>Closes</TableCell>
+                  <TableCell>Release</TableCell>
+                  <TableCell>Symbols</TableCell>
+                  <TableCell />
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {windows.map((w) => (
+                  <TableRow key={w.event_id}>
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>{when(w.start_ts)}</TableCell>
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>{when(w.end_ts)}</TableCell>
+                    <TableCell title={w.event_id}>{w.title ?? w.event_id}</TableCell>
+                    <TableCell>{w.symbols.length > 4 ? `${w.symbols.slice(0, 4).join(", ")} and ${String(w.symbols.length - 4)} more` : w.symbols.join(", ")}</TableCell>
+                    <TableCell>
+                      {w.started ? (
+                        <Chip size="small" label="open now" />
+                      ) : canCancel ? (
+                        <ActionButton label="Cancel window" color="error" path={`/admin/news/events/${encodeURIComponent(w.event_id)}/cancel`} fieldLabel="Why (the release moved or was withdrawn; kept with the record)" onDone={onDone} />
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Box>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 export type Impact = "high" | "medium" | "low";
@@ -271,6 +332,7 @@ what to do), a form to add a missed release by hand, each month's releases
 as a calendar, the desk's latest actions (an admin cancels an event). */
 export function NewsDesk() {
   const { result, reload } = useGet<NewsPage>("/staff/news");
+  const { permissions } = usePermissions<string[]>();
   const [now] = useState(() => Date.now());
   if (result.state === "loading") return <p>Loading…</p>;
   if (result.state === "error") return <p role="alert">{result.message}</p>;
@@ -318,6 +380,7 @@ export function NewsDesk() {
       {n.calendars.map((c) => (
         <MonthGrid key={c.month} calendar={c} now={now} />
       ))}
+      <NewsWindows windows={n.windows ?? []} canCancel={(permissions ?? []).includes("news.cancel")} onDone={reload} />
       <ImpactMarks n={n} now={now} onDone={reload} />
       <Card>
         <CardHeader slotProps={{ title: { component: "h2" } }} title={`Latest actions (${n.actions.length})`} />
