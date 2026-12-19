@@ -174,8 +174,26 @@ def register(app: FastAPI) -> None:
         if await deps.live.account(account_id) is None:
             raise HTTPException(status_code=404, detail="unknown account")
         warn = await _warnings(deps)
+        slots, slot = deps.streams, deps.new_id()
+        life_ms = int(deps.stream_max_s * 1000)
+        if slots is not None and not await slots.take(me.subject, slot, deps.clock(), life_ms):
+            raise HTTPException(
+                status_code=429,
+                detail={
+                    "code": "too_many_streams",
+                    "message": f"at most {slots.per_subject} open streams per sign-in",
+                },
+            )
 
         async def events() -> AsyncIterator[str]:
+            try:
+                async for chunk in changes():
+                    yield chunk
+            finally:
+                if slots is not None:
+                    await slots.give_back(me.subject, slot)
+
+        async def changes() -> AsyncIterator[str]:
             sent: dict[str, str] = {}
             started = last = time.monotonic()
             while time.monotonic() - started < deps.stream_max_s:
