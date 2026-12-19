@@ -5,6 +5,8 @@ audit       M2  daily at 02:00     when SEO_SITE_URL is set
 watch       M2  every 15 minutes   when SEO_SITE_URL is set
 gsc_daily   M5  daily at 06:00     when SEO_GSC_PROPERTY and the
                                    SEO_GSC_SERVICE_ACCOUNT key are set
+perf_weekly M3  Monday at 04:00     when SEO_SITE_URL and the SEO_GOOGLE_API_KEY
+                                   key are set
 bing_daily  M5  daily at 06:30     when the SEO_BING_API_KEY key and a
                                    Bing site (SEO_BING_SITE or SEO_SITE_URL)
                                    are set
@@ -24,6 +26,7 @@ from propfirm.seo_engine.credentials import secret
 from propfirm.seo_engine.google import SearchConsole, ServiceAccount
 from propfirm.seo_engine.ingest import BingIngest, GscIngest, SearchStore
 from propfirm.seo_engine.inventory import Inventory, PageStore, http_fetch
+from propfirm.seo_engine.perf import PageSpeed, Perf, PerfStore
 from propfirm.seo_engine.runner import JobSpec
 from propfirm.seo_engine.schedule import Schedule
 
@@ -32,6 +35,7 @@ GSC_DAILY = Schedule("daily", hour=6)
 BING_DAILY = Schedule("daily", hour=6, minute=30)
 AUDIT = Schedule("daily", hour=2)
 WATCH = Schedule("every", every=15)
+PERF_WEEKLY = Schedule("weekly", weekday=0, hour=4)
 
 
 def jobs(
@@ -55,6 +59,12 @@ def jobs(
         watch = Watch(findings, config.site_url, http_fetch(http), sleep, delay)
         specs.append(JobSpec("watch", WATCH, watch))
     search = SearchStore(pool, config.schema)
+    google_key = secret("SEO_GOOGLE_API_KEY", env)
+    if config.site_url is not None and google_key is not None:
+        perf = Perf(PerfStore(pool, config.schema), PageStore(pool, config.schema), search,
+                    PageSpeed(http, google_key), config.site_url, config.perf_urls_per_type,
+                    config.perf_max_urls, config.perf_budget_ms, config.perf_parallel)  # fmt: skip
+        specs.append(JobSpec("perf_weekly", PERF_WEEKLY, perf))
     key = secret("SEO_GSC_SERVICE_ACCOUNT", env)
     if config.gsc_property is not None and key is not None:
         client = SearchConsole(http, ServiceAccount.parse(key))
