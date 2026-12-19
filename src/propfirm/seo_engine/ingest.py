@@ -100,6 +100,15 @@ class SearchStore:
         )
         return {r["page"]: int(r["clicks"]) for r in rows}
 
+    async def query_pages(self, since: date) -> list[tuple[str, str, int, int]]:
+        """(query, page, clicks, impressions) summed from `since` on (M6)."""
+        rows = await self._pool.fetch(
+            f"SELECT query, page, sum(clicks)::bigint AS c, sum(impressions)::bigint AS i "
+            f"FROM {self._s}.gsc_daily WHERE date >= $1 AND query <> '' GROUP BY query, page",
+            since,
+        )
+        return [(r["query"], r["page"], int(r["c"]), int(r["i"])) for r in rows]
+
     async def oldest_gsc(self) -> date | None:
         value = await self._pool.fetchval(f"SELECT min(date) FROM {self._s}.gsc_daily")
         return value if isinstance(value, date) else None

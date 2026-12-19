@@ -5191,3 +5191,33 @@ the 19 Dec gap hunt, before launch).
 - Why: a window at the wrong time stops traders for nothing and, for
   strict accounts, cancels their pending orders; the control existed in
   the API only.
+
+D-15.158, SEO engine M6: keywords, clusters, intent and target pages (19
+Dec 2026; blueprint v1, module M6).
+- The seventh module of the blueprint Naim asked to build, after M0, M1,
+  M5, M2, M3 and M4 (D-15.143, D-15.144, D-15.150, D-15.152, D-15.154,
+  D-15.156). Weekly on Monday at 08:00 UTC the engine builds the keyword
+  list from Search Console queries and, with DataForSEO, from seed
+  expansion, looks up monthly volumes, groups keywords into clusters,
+  labels each cluster's intent and maps it to the page that serves it.
+  Spec: `docs/modules/M6.md`.
+- Naim's choice (19 Dec 2026, "Use DataForSEO"): DataForSEO is the paid
+  source for M6 to M8. Its calls stay off until the operator opens the
+  account and sets the login (owner to-do O22); without it the job runs on
+  Search Console alone. Every call is reserved at list price against the
+  $20 monthly cap before it is made and settled at the billed cost.
+- Calls under Naim's rule of 18 Dec 2026, listed for him to overrule:
+  - Clusters by keyword signature (words without filler, plurals cut,
+    sorted), not sentence-transformers and HDBSCAN as the blueprint
+    suggests: no new dependency of several hundred megabytes in a 1.5 GB
+    container, the same answer every run, and clustering by shared search
+    results (the method commercial tools use) follows with M7's data.
+  - Intent by rules on the query's words, not DeepSeek labels: free, the
+    same every run; an LLM check can be added with M9.
+  - Market for volumes and ideas: the United States, English (location
+    2840), the largest English prop trading market; one setting changes it.
+  - A week's paid calls at the defaults (4 idea calls, 1 volume task) cost
+    at most about $0.46, inside the blueprint's $0.50 a week.
+  - Keywords, seeds and clusters are kept as they stand and updated in
+    place, with every volume read and every paid call in append-only
+    tables; a cluster no keyword maps to is retired, never deleted (AC27).

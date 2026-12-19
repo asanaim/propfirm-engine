@@ -31,6 +31,12 @@
 - `crawler_hits` (M4): search and AI crawler requests per day, crawler,
   verified state, path and status, counted from the access log; a day
   read again replaces its counts in place (`propfirm.seo_engine.crawlers`).
+- `keyword_seeds`, `keywords` and `clusters` (M6): the seed list, every
+  keyword with its latest volume, signature and intent, and each cluster
+  with its label, intent and target page, as they stand; a cluster no
+  keyword maps to is retired, never deleted. `keyword_volumes` (every
+  volume read) and `dataforseo_calls` (every paid call) are append-only
+  (`propfirm.seo_engine.keywords`).
 
 Every table refuses DELETE and TRUNCATE (rule AC27). Times are UTC
 milliseconds given by the caller.
@@ -290,6 +296,74 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         );
         COMMENT ON TABLE {s}.crawler_hits IS
             'crawler requests per day from the access log; no IP or user agent is kept';
+        """
+        + GUARD_DELETES,
+    ),
+    (
+        7,
+        """
+        CREATE TABLE {s}.keyword_seeds (
+            keyword text PRIMARY KEY,
+            added_ms bigint NOT NULL,
+            expanded_ms bigint
+        );
+        COMMENT ON TABLE {s}.keyword_seeds IS
+            'seed keywords and when DataForSEO last expanded each';
+        CREATE TABLE {s}.keywords (
+            keyword text PRIMARY KEY,
+            source text NOT NULL CHECK (source IN ('gsc', 'ideas')),
+            signature text,
+            intent text CHECK (intent IN ('navigational', 'transactional', 'commercial',
+                'informational')),
+            volume bigint CHECK (volume >= 0),
+            volume_source text CHECK (volume_source IN ('dataforseo_labs', 'google_ads')),
+            volume_ms bigint,
+            first_seen_ms bigint NOT NULL,
+            last_seen_ms bigint NOT NULL
+        );
+        COMMENT ON TABLE {s}.keywords IS
+            'keywords as they stand: latest volume, signature and intent';
+        CREATE INDEX keywords_signature ON {s}.keywords (signature);
+        CREATE TABLE {s}.keyword_volumes (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            keyword text NOT NULL,
+            volume bigint CHECK (volume >= 0),
+            source text NOT NULL CHECK (source IN ('dataforseo_labs', 'google_ads')),
+            run_key text NOT NULL,
+            fetched_ms bigint NOT NULL
+        );
+        COMMENT ON TABLE {s}.keyword_volumes IS 'every monthly search volume read';
+        CREATE INDEX keyword_volumes_keyword ON {s}.keyword_volumes (keyword, fetched_ms);
+        CREATE TRIGGER keyword_volumes_append_only BEFORE UPDATE ON {s}.keyword_volumes
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TABLE {s}.dataforseo_calls (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            run_key text NOT NULL,
+            kind text NOT NULL CHECK (kind IN ('ideas', 'volume')),
+            subject text NOT NULL,
+            at_ms bigint NOT NULL
+        );
+        COMMENT ON TABLE {s}.dataforseo_calls IS
+            'every paid DataForSEO call by run, so a repeated run does not pay twice';
+        CREATE INDEX dataforseo_calls_run ON {s}.dataforseo_calls (run_key, kind);
+        CREATE TRIGGER dataforseo_calls_append_only BEFORE UPDATE ON {s}.dataforseo_calls
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TABLE {s}.clusters (
+            signature text PRIMARY KEY,
+            label text NOT NULL,
+            intent text NOT NULL CHECK (intent IN ('navigational', 'transactional',
+                'commercial', 'informational')),
+            keywords integer NOT NULL CHECK (keywords > 0),
+            volume bigint CHECK (volume >= 0),
+            impressions_28d bigint NOT NULL CHECK (impressions_28d >= 0),
+            clicks_28d bigint NOT NULL CHECK (clicks_28d >= 0),
+            target_url text,
+            target_source text CHECK (target_source IN ('gsc', 'match')),
+            updated_ms bigint NOT NULL,
+            retired_ms bigint
+        );
+        COMMENT ON TABLE {s}.clusters IS
+            'keyword clusters as they stand: label, intent, demand and target page';
         """
         + GUARD_DELETES,
     ),

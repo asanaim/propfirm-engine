@@ -13,6 +13,7 @@ like every other process (`__main__`); read in tests from `REGISTRY`.
     propfirm_seo_pages_indexed{verdict}             inspected pages by Google's
                                                     latest verdict (M4)
     propfirm_seo_crawler_hits{bot,verified}         crawler requests yesterday (M4)
+    propfirm_seo_clusters{intent}                   keyword clusters by intent (M6)
 
 No trader data, no URLs with ids: job names, providers and outcomes only.
 """
@@ -35,3 +36,4 @@ PAGES_INDEXED = Gauge(
     "propfirm_seo_pages_indexed", "Inspected pages by Google's latest verdict", ["verdict"]
 )
 CRAWLER_HITS = Gauge("propfirm_seo_crawler_hits", "Crawler requests yesterday", ["bot", "verified"])
+CLUSTERS = Gauge("propfirm_seo_clusters", "Keyword clusters by intent", ["intent"])

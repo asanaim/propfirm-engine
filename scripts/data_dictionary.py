@@ -50,7 +50,8 @@ SCHEMAS: dict[str, str] = {
     "ledger of provider units and vendor spend (D-15.143), the public pages it "
     "has seen with their changes (D-15.144), Search Console and Bing search data "
     "(D-15.150), the page audit's findings (D-15.152), page speed samples "
-    "(D-15.154), and index checks and crawler hits (D-15.156). No trader data",
+    "(D-15.154), index checks and crawler hits (D-15.156), and keywords and "
+    "clusters (D-15.158). No trader data",
 }
 
 Conn = asyncpg.Connection

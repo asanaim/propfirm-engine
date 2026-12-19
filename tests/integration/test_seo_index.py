@@ -359,10 +359,10 @@ def test_jobs_register_m4(database_url: str, pg_schema: str, tmp_path: Path) -> 
                     env={"SEO_GSC_SERVICE_ACCOUNT": json.dumps(ACCOUNT)},
                 )
             ]
-            assert names == ["crawler_logs", "gsc_daily", "index_daily"]
+            assert names == ["crawler_logs", "gsc_daily", "index_daily", "keywords_weekly"]
             assert [s.name for s in jobs(SeoConfig.from_env(env), pool, http, env={})] == [
-                "crawler_logs"
-            ]
+                "crawler_logs", "keywords_weekly"
+            ]  # fmt: skip
         finally:
             await http.aclose()
             await pool.close()

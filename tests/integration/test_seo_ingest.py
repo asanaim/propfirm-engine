@@ -316,6 +316,7 @@ def test_jobs_register_m5_only_with_their_accounts(database_url: str, pg_schema:
                 "gsc_daily",
                 "index_daily",
                 "bing_daily",
+                "keywords_weekly",
             ]
             # a property without its key, or a key without a site, stays off
             only_site = {**base, "SEO_SITE_URL": "https://pipridge.example"}
