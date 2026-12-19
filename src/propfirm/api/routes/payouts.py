@@ -23,11 +23,13 @@ from propfirm.api.common import (
     Trader,
     Viewer,
     _cif,
+    _forbidden,
     _may_read,
     _need,
     _owns,
     _payouts,
     _policy,
+    _staff_access,
 )
 from propfirm.api.deps import (
     Deps,
@@ -109,7 +111,7 @@ def register(app: FastAPI) -> None:
         try:
             return await _transfers(deps).record(po, body.tx_ref, me.subject, deps.clock())
         except TransferRefused as exc:
-            status = {"unknown": 404}.get(exc.code, 409)
+            status = {"unknown": 404, "own_payout": 403}.get(exc.code, 409)
             raise HTTPException(
                 status_code=status, detail={"code": exc.code, "message": str(exc)}
             ) from exc
@@ -125,7 +127,7 @@ def register(app: FastAPI) -> None:
         try:
             return await _transfers(deps).confirm(po, me.subject, deps.clock())
         except TransferRefused as exc:
-            status = {"unknown": 404, "same_person": 403}.get(exc.code, 409)
+            status = {"unknown": 404, "same_person": 403, "own_payout": 403}.get(exc.code, 409)
             raise HTTPException(
                 status_code=status, detail={"code": exc.code, "message": str(exc)}
             ) from exc
@@ -275,6 +277,11 @@ def register(app: FastAPI) -> None:
         """The step due [decided 31 Oct 2026]: a pass (T2 or above, payouts
         role), then an authorisation (an admin, another person). Payouts
         requested under the count rule take any employee who may pass."""
+        # L15 (D-15.138): who may approve at all is checked before the
+        # record is read, so others cannot learn which payout ids exist
+        first = await _staff_access(deps, me)
+        if not (first.has("payout.pass") or first.has("payout.authorise")):
+            raise _forbidden("payout.pass")
         payouts = _payouts(deps)
         try:
             step = await payouts.next_step(po)
