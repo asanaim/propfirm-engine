@@ -5,6 +5,8 @@ and admin routes, reads included (staff reading personal data is logged);
 every other write. Not recorded: trading writes (orders, positions,
 trailing orders), which the event journal already records in full, and
 the traders' and the public's reads. Never a request or response body.
+Refusals without a signed-in login are summarised once a minute per
+address, request and status (`propfirm.audit.refusals`, D-15.136).
 """
 
 import re
