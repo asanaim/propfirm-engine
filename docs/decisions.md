@@ -5032,3 +5032,27 @@ D-15.151, the training gate's Office screen and the Graduate button (19 Dec
   admins; a T2 can still record one through the API.
 - Why: the staff forms from #309 could not finish without it, so no one
   could be given access in a section through the Office.
+
+D-15.152, funded contracts that wait for the firm name and governing law say
+so (19 Dec 2026; gap G2 of the 19 Dec gap hunt, a launch blocker).
+- Before: `[contract] firm_name` and `governing_law` ship empty, and
+  outside the sandbox no funded contract is issued until both are set
+  (outline M18, C14, counsel). Each onboarding that reached "contract" then
+  waited with only a log line: nothing in the Office, no work item, and
+  nothing on the owner's to-do list.
+- Now `Onboarding.contract_ready()` says whether a contract can be issued
+  (both values set, or the sandbox, which issues a DRAFT). A staff
+  onboarding record (`GET /staff/onboardings/{onb}`) carries `waiting_for:
+  "contract_terms"` while it waits for them, and the Office shows a warning
+  on it. Admins and owners (`settings.change`, T4+) have a "Set the funded
+  contract's firm name and governing law" item on My work for as long as
+  either is missing, with the number of onboardings waiting, linked to
+  them. Owner to-do O19 says where to set them.
+- Unchanged: the values themselves. They are the owner's and counsel's
+  (C2, C14) and are not invented here. When both are set and released, the
+  waiting onboardings are issued on the next round, as before.
+- Taken without asking (Naim's rule, market practice): no Office field to
+  type them in. The contracting entity and governing law change only with
+  counsel and a new contract template, so they stay in the versioned
+  policy file and its release, like the template name beside them; gap G17
+  covers Office forms for commercial settings.

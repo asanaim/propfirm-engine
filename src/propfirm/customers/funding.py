@@ -121,6 +121,12 @@ class Onboarding:
         """Call `listener(kyc, decision, ts)` for each new final result."""
         self._listeners.append(listener)
 
+    async def contract_ready(self) -> bool:
+        """Whether a contract can be issued: the firm name and governing law
+        are set (`[contract]` in the policy), or this is the sandbox, where a
+        contract is issued marked DRAFT (gap G2, D-15.152)."""
+        return self._sandbox or (await self._policy.current()).contract.complete
+
     @property
     def store(self) -> OnboardingStore:
         return self._store
@@ -319,7 +325,7 @@ class Onboarding:
             log.info("%s waits: the customer has a case under review", onb)
             return record
         policy = await self._policy.current()
-        if not policy.contract.complete and not self._sandbox:
+        if not await self.contract_ready():
             log.warning("%s waits: the contract's firm name or governing law is not set", onb)
             return record
         try:
