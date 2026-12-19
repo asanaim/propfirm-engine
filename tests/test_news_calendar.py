@@ -459,6 +459,11 @@ def test_staff_publish_and_list_but_only_an_admin_cancels() -> None:
     ]
     assert gateway.machine.supervisor.engine.news_event("2026-11-06-us-employment") is not None
     listing = call("GET", "/staff/news")[0].json()
+    # every window in the engine not over yet, titled, with whether it started (G10)
+    assert [(w["event_id"], w["title"], w["started"]) for w in listing["windows"]] == [
+        ("2026-11-10-us-cpi", "US CPI y/y", True),  # the fake live view's times are past
+        ("unnamed", None, True),
+    ]
     versions = [c["version"] for c in listing["calendars"]]
     assert versions[:3] == ["news-2026-11-v2", "news-2026-12-v2", "news-2027-01-v1"]
     cpi = listing["calendars"][0]["events"][6]

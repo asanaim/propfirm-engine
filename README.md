@@ -433,7 +433,7 @@ alerts show in `GET /staff/news` (`source_alerts`); every alert is kept
 their terms and the licence for showing their data; CC-5). A source that
 fails is logged and skipped. A release the publisher moves gets a second
 window at the new time (`<id>-at<HHMM>`); the old one stays until an admin
-cancels it. Settings: `PROPFIRM_NEWS_COLLECTOR` (1/0), `PROPFIRM_COLLECT_HOURS`,
+cancels it (Office, News desk, Windows in the engine). Settings: `PROPFIRM_NEWS_COLLECTOR` (1/0), `PROPFIRM_COLLECT_HOURS`,
 `PROPFIRM_COLLECTOR_AGENT` (the User-Agent naming the firm).
 
 ## Live prices: Twelve Data (P2 step 6)
