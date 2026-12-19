@@ -4488,6 +4488,28 @@ D-15.130, the engine's input stream keeps only what is not yet journaled
   only until the engine has journaled it.
   (Entry restored 19 Dec 2026: the merge of main into #291 dropped it.)
 
+D-15.131, an unreadable anchor store is reported, not a lasting break
+(18 Dec 2026; audit finding M10; changes D-15.100 as built).
+- One read error from the audit anchor store (a bucket timeout) was
+  stored as a chain break, and nothing cleared it: until a restart the
+  auditor checked no new record, anchored nothing, shipped nothing new to
+  the SIEM and reported the chain broken every pass. D-15.100 says an
+  anchor outage never stops the trail.
+- Now: an unreadable store is reported for that pass only, in a new
+  `anchor_error` field of the auditor's status (shown in the Office's
+  audit page as a warning). The chain-checked records are still trusted
+  and shipped; nothing is anchored in a pass whose anchors were not read;
+  the next pass that reads the store checks the latest anchor again.
+- Unchanged: a corrupt store (content no anchor writer writes), a record
+  that differs from its anchor and a rollback are still breaks.
+- Why: keeps the trail and the SIEM going through an outage at no cost,
+  without trusting an unchecked log for new anchors.
+- Also audit L7: a failed anchor write is reported the same way. The
+  auditor caught only `OSError` on publish; the bucket store raises
+  `AnchorError`, which stopped the auditor and crash looped it. The next
+  pass writes the anchor again.
+  (Entry restored 19 Dec 2026: the merge of main into #292 dropped it.)
+
 D-15.137, sign-in keys and staff roles (18 Dec 2026; audit findings L14,
 L21, L22).
 - L14: the API kept the realm's signing keys until it restarted, so a key
