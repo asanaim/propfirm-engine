@@ -4542,6 +4542,26 @@ finding M12, the code part).
   request never reaches the API.
 - Why: no cost; no legitimate body comes near either cap.
 
+D-15.134, open account streams per sign-in are capped (18 Dec 2026; audit
+finding M13).
+- An account stream lives up to 300 s and reads Valkey twice a second.
+  Only the 900 a minute address limit bounded how many one login could
+  hold open, so one trial account could open thousands and slow everyone's
+  orders.
+- Now: each `/accounts/{id}/stream` takes a slot for its login before it
+  starts and gives it back when it ends (client gone, or `end` sent). At
+  most `PROPFIRM_STREAMS_PER_LOGIN` (default 5) at once; the next is
+  answered 429 `too_many_streams`. 0 turns the cap off.
+- The slots are a Valkey sorted set per login, shared by every API process.
+  A slot lapses 30 s after its stream's own end, so a process that dies
+  without giving its slots back frees them by itself. Two streams racing
+  for the last slot cannot both keep it.
+- If Valkey cannot be reached the stream starts, as with the edge limit
+  (D-15.116): the cap never takes the API down.
+- Why 5: a trader with the portal open in a few tabs, or on a phone and a
+  computer, stays well inside it; the cost of a stream is bounded per
+  login at no cost to normal use. Lowest cost, no new service.
+
 D-15.141, customer side Lows: commission fee refunds, chargebacks, site
 figures, sandbox, re-key, Didit repeats, JPEG walk, test gaps
 (18 Dec 2026; audit findings L5, L23, L25, L28, L29, L30, L34, L35; L17
