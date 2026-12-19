@@ -309,7 +309,14 @@ def test_jobs_register_m5_only_with_their_accounts(database_url: str, pg_schema:
                     "SEO_GSC_PROPERTY": PROPERTY}  # fmt: skip
             secrets = {"SEO_GSC_SERVICE_ACCOUNT": json.dumps(ACCOUNT), "SEO_BING_API_KEY": "k"}
             names = [s.name for s in jobs(SeoConfig.from_env(full), pool, http, env=secrets)]
-            assert names == ["inventory", "audit", "watch", "gsc_daily", "bing_daily"]
+            assert names == [
+                "inventory",
+                "audit",
+                "watch",
+                "gsc_daily",
+                "index_daily",
+                "bing_daily",
+            ]
             # a property without its key, or a key without a site, stays off
             only_site = {**base, "SEO_SITE_URL": "https://pipridge.example"}
             assert [s.name for s in jobs(SeoConfig.from_env(only_site), pool, http, env={})] == [
