@@ -1,0 +1,248 @@
+"""The engine's tables in PostgreSQL (schema `seo` by default; M0).
+
+- `jobs`: one row per job and slot key (`gsc_daily:2026-12-17T06:00Z`). Its
+  status (queued, running, done, dead), attempt count, lease and next due
+  time are a work queue's state, so they change in place. A slot is
+  enqueued once: a repeated enqueue does nothing.
+- `job_runs`: the run log, one append-only row per attempt: worker, start,
+  end, outcome (ok, retry, paused, dead), error class and text, units and
+  vendor cost in micro dollars.
+- `quota_ledger`: every reservation, settlement and release of provider
+  units and vendor spend, append-only. A provider's use today and spend
+  this month are sums over it (`propfirm.seo_engine.quota`).
+
+Every table refuses DELETE and TRUNCATE (rule AC27). Times are UTC
+milliseconds given by the caller.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Final
+
+import asyncpg
+
+from propfirm.pgschema import GUARD_DELETES, Conn, check_schema
+from propfirm.pgschema import migrate as _migrate
+
+LOCK_CLASS: Final = 0x73656F65  # "seoe"
+OUTCOMES: Final = ("ok", "retry", "paused", "dead")
+
+MIGRATIONS: tuple[tuple[int, str], ...] = (
+    (
+        1,
+        """
+        CREATE TABLE {s}.jobs (
+            job text NOT NULL CHECK (length(job) BETWEEN 1 AND 100),
+            key text NOT NULL CHECK (length(key) BETWEEN 1 AND 200),
+            status text NOT NULL CHECK (status IN ('queued', 'running', 'done', 'dead')),
+            due_ms bigint NOT NULL,
+            attempt integer NOT NULL DEFAULT 0 CHECK (attempt >= 0),
+            lease_owner text,
+            lease_until_ms bigint,
+            created_ms bigint NOT NULL,
+            finished_ms bigint,
+            last_error text,
+            PRIMARY KEY (job, key)
+        );
+        CREATE INDEX jobs_due ON {s}.jobs (status, due_ms);
+        CREATE TABLE {s}.job_runs (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            job text NOT NULL,
+            key text NOT NULL,
+            attempt integer NOT NULL,
+            worker text NOT NULL,
+            started_ms bigint NOT NULL,
+            ended_ms bigint NOT NULL,
+            outcome text NOT NULL CHECK (outcome IN ('ok', 'retry', 'paused', 'dead')),
+            error_class text,
+            error text,
+            units bigint NOT NULL DEFAULT 0,
+            cost_micro bigint NOT NULL DEFAULT 0,
+            FOREIGN KEY (job, key) REFERENCES {s}.jobs (job, key)
+        );
+        CREATE INDEX job_runs_job ON {s}.job_runs (job, started_ms);
+        CREATE TABLE {s}.quota_ledger (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            provider text NOT NULL CHECK (length(provider) BETWEEN 1 AND 50),
+            reservation uuid NOT NULL,
+            kind text NOT NULL CHECK (kind IN ('reserve', 'settle', 'release')),
+            day text NOT NULL,
+            month text NOT NULL,
+            units bigint NOT NULL,
+            cost_micro bigint NOT NULL,
+            job text,
+            key text,
+            at_ms bigint NOT NULL
+        );
+        CREATE INDEX quota_ledger_day ON {s}.quota_ledger (provider, day);
+        CREATE INDEX quota_ledger_month ON {s}.quota_ledger (provider, month);
+        CREATE UNIQUE INDEX quota_ledger_once ON {s}.quota_ledger (reservation, kind);
+        CREATE FUNCTION {s}.append_only() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+            RAISE EXCEPTION '% is append-only', TG_TABLE_NAME;
+        END $$;
+        CREATE TRIGGER job_runs_append_only BEFORE UPDATE ON {s}.job_runs
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TRIGGER quota_ledger_append_only BEFORE UPDATE ON {s}.quota_ledger
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
+)
+
+
+async def migrate(conn: Conn, schema: str) -> list[int]:
+    return await _migrate(conn, schema, MIGRATIONS, LOCK_CLASS)
+
+
+@dataclass(frozen=True, slots=True)
+class Job:
+    job: str
+    key: str
+    status: str
+    due_ms: int
+    attempt: int
+    lease_owner: str | None
+    lease_until_ms: int | None
+    finished_ms: int | None
+    last_error: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Run:
+    job: str
+    key: str
+    attempt: int
+    worker: str
+    started_ms: int
+    ended_ms: int
+    outcome: str
+    error_class: str | None
+    error: str | None
+    units: int
+    cost_micro: int
+
+
+def _job(r: asyncpg.Record) -> Job:
+    return Job(
+        r["job"], r["key"], r["status"], r["due_ms"], r["attempt"], r["lease_owner"],
+        r["lease_until_ms"], r["finished_ms"], r["last_error"],
+    )  # fmt: skip
+
+
+class JobStore:
+    def __init__(self, pool: asyncpg.Pool, schema: str) -> None:
+        self._pool = pool
+        self._s = check_schema(schema)
+
+    async def enqueue(self, job: str, key: str, due_ms: int, now_ms: int) -> bool:
+        """Queue the slot once; False when it was already there."""
+        added = await self._pool.fetchval(
+            f"INSERT INTO {self._s}.jobs (job, key, status, due_ms, created_ms) "
+            "VALUES ($1, $2, 'queued', $3, $4) ON CONFLICT DO NOTHING RETURNING 1",
+            job, key, due_ms, now_ms,
+        )  # fmt: skip
+        return added is not None
+
+    async def claim(
+        self, worker: str, now_ms: int, lease_ms: int, jobs: Sequence[str]
+    ) -> Job | None:
+        """Take the earliest due job of `jobs`: a queued one whose time has
+        come, or a running one whose lease ran out (its worker stopped).
+        The attempt count goes up by one; the lease is the worker's."""
+        row = await self._pool.fetchrow(
+            f"""
+            UPDATE {self._s}.jobs SET status = 'running', attempt = attempt + 1,
+                lease_owner = $1, lease_until_ms = $2 + $3
+            WHERE (job, key) = (
+                SELECT job, key FROM {self._s}.jobs
+                WHERE job = ANY($4::text[]) AND (
+                    (status = 'queued' AND due_ms <= $2)
+                    OR (status = 'running' AND lease_until_ms <= $2))
+                ORDER BY due_ms, job, key LIMIT 1 FOR UPDATE SKIP LOCKED)
+            RETURNING *
+            """,
+            worker, now_ms, lease_ms, list(jobs),
+        )  # fmt: skip
+        return None if row is None else _job(row)
+
+    async def _finish(
+        self, conn: Conn, job: Job, worker: str, run: Run, status: str, due_ms: int,
+        attempt: int, finished_ms: int | None,
+    ) -> bool:  # fmt: skip
+        changed = await conn.fetchval(
+            f"""
+            UPDATE {self._s}.jobs SET status = $4, due_ms = $5, attempt = $6,
+                lease_owner = NULL, lease_until_ms = NULL, finished_ms = $7, last_error = $8
+            WHERE job = $1 AND key = $2 AND status = 'running' AND lease_owner = $3
+                AND attempt = $9
+            RETURNING 1
+            """,
+            job.job, job.key, worker, status, due_ms, attempt, finished_ms, run.error,
+            job.attempt,
+        )  # fmt: skip
+        if changed is None:
+            return False  # the lease was lost: another worker took the job over
+        await conn.execute(
+            f"INSERT INTO {self._s}.job_runs (job, key, attempt, worker, started_ms, ended_ms, "
+            "outcome, error_class, error, units, cost_micro) "
+            "VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+            run.job, run.key, run.attempt, run.worker, run.started_ms, run.ended_ms, run.outcome,
+            run.error_class, run.error, run.units, run.cost_micro,
+        )  # fmt: skip
+        return True
+
+    async def record(self, job: Job, run: Run, due_ms: int | None = None) -> bool:
+        """Close an attempt with its run log row, in one transaction:
+        ok and dead finish the job; retry queues it for `due_ms`; paused
+        queues it for `due_ms` and gives the attempt back. False when this
+        worker no longer holds the lease (nothing is written)."""
+        async with self._pool.acquire() as conn, conn.transaction():
+            if run.outcome == "ok":
+                return await self._finish(conn, job, run.worker, run, "done", job.due_ms,
+                                          job.attempt, run.ended_ms)  # fmt: skip
+            if run.outcome == "dead":
+                return await self._finish(conn, job, run.worker, run, "dead", job.due_ms,
+                                          job.attempt, run.ended_ms)  # fmt: skip
+            if due_ms is None:
+                raise ValueError(f"{run.outcome} needs the next due time")
+            if run.outcome == "retry":
+                return await self._finish(conn, job, run.worker, run, "queued", due_ms,
+                                          job.attempt, None)  # fmt: skip
+            if run.outcome == "paused":
+                return await self._finish(conn, job, run.worker, run, "queued", due_ms,
+                                          job.attempt - 1, None)  # fmt: skip
+            raise ValueError(f"unknown outcome {run.outcome}")
+
+    async def revive(self, job: str, key: str, now_ms: int) -> bool:
+        """Queue a dead job again with fresh attempts (a staff action, once
+        the cause is fixed); the earlier runs stay in the log."""
+        changed = await self._pool.fetchval(
+            f"UPDATE {self._s}.jobs SET status = 'queued', due_ms = $3, attempt = 0, "
+            "finished_ms = NULL WHERE job = $1 AND key = $2 AND status = 'dead' RETURNING 1",
+            job, key, now_ms,
+        )  # fmt: skip
+        return changed is not None
+
+    async def get(self, job: str, key: str) -> Job | None:
+        row = await self._pool.fetchrow(
+            f"SELECT * FROM {self._s}.jobs WHERE job = $1 AND key = $2", job, key
+        )
+        return None if row is None else _job(row)
+
+    async def dead(self) -> list[Job]:
+        rows = await self._pool.fetch(
+            f"SELECT * FROM {self._s}.jobs WHERE status = 'dead' ORDER BY finished_ms DESC"
+        )
+        return [_job(r) for r in rows]
+
+    async def runs(self, job: str, key: str) -> list[Run]:
+        rows = await self._pool.fetch(
+            f"SELECT * FROM {self._s}.job_runs WHERE job = $1 AND key = $2 ORDER BY id",
+            job, key,
+        )  # fmt: skip
+        return [
+            Run(r["job"], r["key"], r["attempt"], r["worker"], r["started_ms"], r["ended_ms"],
+                r["outcome"], r["error_class"], r["error"], r["units"], r["cost_micro"])
+            for r in rows
+        ]  # fmt: skip
