@@ -17,7 +17,7 @@ import { JsonField, TimeField } from "../fields";
 import { when } from "../format";
 import { useGet } from "../useGet";
 import { History } from "./History";
-import { AddStaffButton, ChangeLevelButton, MoveButton } from "./staffForms";
+import { AddStaffButton, ChangeLevelButton, GraduateButton, MoveButton } from "./staffForms";
 
 const choices = (xs: string[]) => xs.map((x) => ({ id: x, name: x }));
 
@@ -25,6 +25,13 @@ const choices = (xs: string[]) => xs.map((x) => ({ id: x, name: x }));
 function useCanManage(): boolean {
   const { permissions } = usePermissions<string[]>();
   return (permissions ?? []).includes("staff.manage");
+}
+
+/** Graduation is approved by an admin (T4 and above): `settings.view` is
+an admin's own permission, held in no section below T4. */
+function useIsAdmin(): boolean {
+  const { permissions } = usePermissions<string[]>();
+  return (permissions ?? []).includes("settings.view");
 }
 
 function MemberListActions() {
@@ -117,6 +124,7 @@ function GrantButtons({ grt, status }: { grt: string; status: string }) {
 function MemberActions() {
   const record = useRecordContext();
   const manage = useCanManage();
+  const admin = useIsAdmin();
   if (record === undefined) return null;
   const sid = String(record.sid);
   const base = `/staff/members/${sid}`;
@@ -136,8 +144,11 @@ function MemberActions() {
         </>
       ) : null}
       {record.status === "dormant" ? <ActionButton label="Reinstate" path={`${base}/reinstate`} /> : null}
-      {record.kind === "apprentice" && record.status === "active" ? (
+      {record.kind === "apprentice" && record.status === "active" && record.recommended_by == null ? (
         <ActionButton label="Recommend for graduation" path={`${base}/recommend`} />
+      ) : null}
+      {record.kind === "apprentice" && record.status === "active" && record.recommended_by != null && admin ? (
+        <GraduateButton sid={sid} apprenticeLogin={(record.subject as string | null | undefined) ?? null} />
       ) : null}
     </Stack>
   );
@@ -221,6 +232,85 @@ function Screening() {
   );
 }
 
+
+export interface TrainingRow {
+  section: string;
+  course: string;
+  title: string;
+  version: number;
+  held: boolean;
+  requested: boolean;
+  status: "valid" | "expiring" | "missing";
+  passed_at: number | null;
+  valid_until: number | null;
+  assessor: string | null;
+}
+
+/** What a section's course means for this member, in words. */
+export function trainingStatus(t: TrainingRow, gate: boolean): string {
+  if (t.status === "missing") {
+    if (!gate) return "not passed (the gate is off)";
+    return t.requested ? "not passed: the level asked for cannot be approved yet" : "not passed";
+  }
+  const until = `valid until ${when(t.valid_until)}`;
+  return t.status === "expiring" ? `${until}: refresh soon` : until;
+}
+
+/** The training gate (staff spec 5c, D-15.151): each section's course.
+A level of T1 or above in a section, and an apprentice's graduation, need
+it passed in the last 12 months. An assessor (T2 or above in the section,
+or an admin; never the trainee) records a pass with what was assessed. */
+export function Training() {
+  const record = useRecordContext();
+  if (record === undefined) return null;
+  const rows = (record.training as TrainingRow[] | undefined) ?? [];
+  const gate = record.training_gate !== false;
+  const active = record.status === "active";
+  const path = `/staff/members/${String(record.sid)}/training`;
+  // the sections that matter first: held or asked for, then the rest
+  const ordered = [...rows.filter((t) => t.held || t.requested), ...rows.filter((t) => !t.held && !t.requested)];
+  return (
+    <section aria-label="Training">
+      <h3 style={{ margin: "16px 0 8px" }}>Training</h3>
+      <p>{gate ? "A level of T1 or above in a section, and graduation, need that section's course passed in the last 12 months." : "The training gate is off: courses are recorded but not required."}</p>
+      <Table size="small" aria-label="training">
+        <TableHead>
+          <TableRow>
+            <TableCell>Section</TableCell>
+            <TableCell>Course</TableCell>
+            <TableCell>Level</TableCell>
+            <TableCell>Status</TableCell>
+            <TableCell>Passed</TableCell>
+            <TableCell />
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {ordered.map((t) => (
+            <TableRow key={t.section}>
+              <TableCell>{t.section}</TableCell>
+              <TableCell title={`${t.course} v${String(t.version)}`}>{t.title}</TableCell>
+              <TableCell>{t.held ? "held" : t.requested ? "asked for" : "-"}</TableCell>
+              <TableCell>{trainingStatus(t, gate)}</TableCell>
+              <TableCell>{t.passed_at === null ? "-" : `${when(t.passed_at)} by ${t.assessor ?? ""}`}</TableCell>
+              <TableCell>
+                {active ? (
+                  <ActionButton
+                    label="Record a pass"
+                    path={path}
+                    field="note"
+                    fieldLabel="What was assessed (e.g. course and test passed, 86 %)"
+                    extra={{ section: t.section }}
+                  />
+                ) : null}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </section>
+  );
+}
+
 export function MemberShow() {
   return (
     <Show>
@@ -238,6 +328,7 @@ export function MemberShow() {
         <TimeField source="starts_at" label="Started" />
         <TimeField source="ends_at" label="Ends" />
         <Grants />
+        <Training />
         <Screening />
         <History />
       </SimpleShowLayout>

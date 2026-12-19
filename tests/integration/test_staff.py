@@ -244,7 +244,19 @@ def test_an_apprentice_learns_then_graduates_on_a_new_login(
             assert [m["sid"] for m in (await me(p, "kc-admin"))["graduations"]] == [app]
             untrained = await as_(p, "kc-admin", "POST", graduate, new_login)
             assert (untrained.status_code, untrained.json()["detail"]["code"]) == (409, "training")
+            # the Office reads each section's course on the member (G1, D-15.151)
+            shown = await ok(p, "kc-admin", "GET", f"/staff/members/{app}")
+            kyc = {t["section"]: t for t in shown["training"]}["kyc"]
+            assert shown["training_gate"] is True
+            assert (kyc["held"], kyc["status"], kyc["passed_at"]) == (True, "missing", None)
             await trained(p, "kc-mentor", app, "kyc")  # the mentor (KYC T2) assesses
+            shown = await ok(p, "kc-admin", "GET", f"/staff/members/{app}")
+            kyc = {t["section"]: t for t in shown["training"]}["kyc"]
+            assert (kyc["status"], kyc["assessor"], kyc["course"]) == (
+                "valid",
+                "kc-mentor",
+                "kyc-aml",
+            )
             staff = await ok(p, "kc-admin", "POST", graduate, new_login)
             assert (staff["from_sid"], staff["kind"], staff["lead"]) == (app, "staff", mentor)
             # the section learnt: proposed by the graduating admin, approved by
@@ -255,6 +267,14 @@ def test_an_apprentice_learns_then_graduates_on_a_new_login(
             assert [(g["grant"], g["value"], g["requested_by"]) for g in mine] == [
                 ("level", "kyc:1", "kc-admin")
             ]
+            new_record = await ok(p, "kc-admin", "GET", f"/staff/members/{staff['sid']}")
+            graduate_kyc = {t["section"]: t for t in new_record["training"]}["kyc"]
+            # the pass carried over; the level there waits for an owner
+            assert (graduate_kyc["requested"], graduate_kyc["held"], graduate_kyc["status"]) == (
+                True,
+                False,
+                "valid",
+            )
             nope = await as_(p, "kc-admin", "POST", f"/staff/grants/{mine[0]['grt']}/approve", OK)
             assert nope.status_code == 403  # the proposer, and an admin
             await ok(p, "kc-owner-a", "POST", f"/staff/grants/{mine[0]['grt']}/approve", OK)

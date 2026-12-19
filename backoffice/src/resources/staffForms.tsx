@@ -1,7 +1,8 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField } from "@mui/material";
 import { useState, type ReactNode } from "react";
 import { useNotify, useRefresh } from "react-admin";
-import { ApiError } from "../api";
+import { ApiError, handledStepUp, StepUpRequired } from "../api";
+import { stepUp } from "../auth";
 import { useBackOffice } from "../context";
 
 /** The Office forms for the staff directory (D-15.149): add a member, ask
@@ -109,12 +110,26 @@ export function moveBody(team: string, lead: string, reason: string, current: { 
   return { team: newTeam, lead: newLead, reason: reason.trim() };
 }
 
+/** The `POST /staff/members/{sid}/graduate` body: the graduate's own new
+Keycloak login (never the apprentice's), an optional work email and the
+reason; null until the login id and the reason are given. */
+export function graduateBody(subject: string, email: string, reason: string, apprenticeLogin: string | null): Record<string, unknown> | null {
+  const login = subject.trim();
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(login) || reason.trim() === "") return null;
+  if (apprenticeLogin !== null && login === apprenticeLogin) return null;
+  const body: Record<string, unknown> = { subject: login, reason: reason.trim() };
+  if (email.trim()) body.email = email.trim();
+  return body;
+}
+
 function FormDialog({ label, title, children, body, path, note }: { label: string; title: string; children: ReactNode; body: Record<string, unknown> | null; path: string; note: string }) {
-  const { api } = useBackOffice();
+  const { api, manager } = useBackOffice();
   const notify = useNotify();
   const refresh = useRefresh();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  // an approval (graduation) may need the second factor again: offered here
+  const [needsStepUp, setNeedsStepUp] = useState(false);
   const send = async () => {
     if (body === null) return;
     setBusy(true);
@@ -124,7 +139,12 @@ function FormDialog({ label, title, children, body, path, note }: { label: strin
       setOpen(false);
       refresh();
     } catch (e) {
-      notify(e instanceof ApiError ? e.message : `${title} failed`, { type: "error" });
+      if (e instanceof StepUpRequired) {
+        handledStepUp(e); // this dialog offers it, not the app-wide prompt
+        setNeedsStepUp(true);
+      } else {
+        notify(e instanceof ApiError ? e.message : `${title} failed`, { type: "error" });
+      }
     } finally {
       setBusy(false);
     }
@@ -135,6 +155,7 @@ function FormDialog({ label, title, children, body, path, note }: { label: strin
         size="small"
         variant="contained"
         onClick={() => {
+          setNeedsStepUp(false);
           setOpen(true);
         }}
       >
@@ -151,6 +172,7 @@ function FormDialog({ label, title, children, body, path, note }: { label: strin
         <DialogTitle id={`${path}-form`}>{title}</DialogTitle>
         <DialogContent>
           <p>{note}</p>
+          {needsStepUp ? <p>For an approval, confirm it is you with your authenticator code, then press the button again.</p> : null}
           <Stack spacing={1}>{children}</Stack>
         </DialogContent>
         <DialogActions>
@@ -161,6 +183,16 @@ function FormDialog({ label, title, children, body, path, note }: { label: strin
           >
             Cancel
           </Button>
+          {needsStepUp ? (
+            <Button
+              onClick={() => {
+                setNeedsStepUp(false);
+                void stepUp(manager);
+              }}
+            >
+              Confirm it is you
+            </Button>
+          ) : null}
           <Button variant="contained" disabled={busy || body === null} onClick={() => void send()}>
             {label}
           </Button>
@@ -286,6 +318,29 @@ export function MoveButton({ sid, team, lead }: { sid: string; team: string | nu
       <Pick label="New team (a section)" value={SECTIONS.includes(newTeam as Section) ? (newTeam as Section) : ""} options={sectionOptions} empty="Keep or type below" onChange={(v) => { setNewTeam(v); }} />
       <Text label="Or another team name" value={newTeam} onChange={setNewTeam} max={100} />
       <Text label="New lead's staff id" value={newLead} onChange={setNewLead} max={11} />
+      <Text label="Reason (kept with the record)" value={reason} onChange={setReason} max={500} />
+    </FormDialog>
+  );
+}
+
+/** Graduate a recommended apprentice (an admin, never the mentor who
+recommended): a new T1 staff record on its own login, made in Keycloak
+first. Each section learnt needs its course passed; the level there then
+waits for a second approver. An approval: the second factor is asked again. */
+export function GraduateButton({ sid, apprenticeLogin }: { sid: string; apprenticeLogin: string | null }) {
+  const [subject, setSubject] = useState("");
+  const [email, setEmail] = useState("");
+  const [reason, setReason] = useState("");
+  return (
+    <FormDialog
+      label="Graduate"
+      title={`Graduate ${sid}`}
+      path={`/staff/members/${sid}/graduate`}
+      body={graduateBody(subject, email, reason, apprenticeLogin)}
+      note="Make the graduate's new staff login in Keycloak first (not the apprentice's login) and copy its user id here. The section learnt needs its course passed (Training below); the T1 level there then waits for another approver."
+    >
+      <Text label="New Keycloak user id" value={subject} onChange={setSubject} max={64} />
+      <Text label="Work email (optional)" value={email} onChange={setEmail} />
       <Text label="Reason (kept with the record)" value={reason} onChange={setReason} max={500} />
     </FormDialog>
   );
