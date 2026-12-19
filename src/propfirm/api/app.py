@@ -71,6 +71,7 @@ from propfirm.api.bodies import (
     Currency,
     DenialGround,
 )
+from propfirm.api.body_limit import BodyLimit
 from propfirm.api.deps import (
     Deps,
     header_country,
@@ -252,4 +253,6 @@ def create_app(
 
     for module in ROUTES:
         module.register(app)
+    # outermost: a body over its cap is refused before anything reads it
+    app.add_middleware(BodyLimit)
     return app
