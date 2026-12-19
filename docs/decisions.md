@@ -4851,3 +4851,31 @@ L8, owner to-do section 7).
   timestamp gauge lets a rule also catch an auditor that stopped passing.
 - Why: the same pattern as the journal's gauge, at no cost; Prometheus and
   Alertmanager are already running.
+
+D-15.147, PNG app icons and a favicon for the portal and the Office (19
+Dec 2026; the gap D-15.50 left open).
+- Before: both apps offered only the SVG app icon (D-15.42), so browsers
+  without SVG icons, tools that ask for `/favicon.ico`, and the home
+  screen of Apple phones (which takes only a PNG `apple-touch-icon`) fell
+  back to a blank or screenshot icon.
+- Now each app's `public/` also holds `favicon.ico` (16, 32 and 48
+  pixels), `brand/icon-192.png` and `brand/icon-512.png` (listed in the
+  web app manifest beside the SVG) and `apple-touch-icon.png` at the root
+  (180 pixels, on the icon's dark colour with no transparent corners,
+  since the phone shows transparency as black and rounds the corners
+  itself). `index.html` links the ICO and the SVG. Apple phones fetch
+  `/apple-touch-icon.png` from the root without a link, so the portal's
+  pages stay free of the vendor's name (its design clearance test, D44).
+- Taken without asking (Naim's rule, market practice): the common set of
+  the major sites and of the usual favicon guidance (ICO, SVG, a 180 pixel
+  Apple icon, 192 and 512 pixel manifest icons). No separate maskable
+  icon: Android then shows the icon whole on a white tile instead of
+  filling its shape; one can be added when a designer makes a version with
+  a safe zone.
+- The SVG stays the source. `scripts/png_icons.py` makes every PNG and the
+  ICO from it (`uv run --no-project --with resvg-py python
+  scripts/png_icons.py`); `tests/test_png_icons.py` fails when the SVG
+  changes without the PNGs being made again, and checks sizes, the Apple
+  icon's opaque corner and the links.
+- Why: a few kilobytes of static files, no cost, and a proper icon on the
+  phones traders add the portal to for its notices (AC12).
