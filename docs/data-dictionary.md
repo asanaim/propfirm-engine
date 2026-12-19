@@ -15,7 +15,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
-| `seo` | 10 | the SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), and the page audit's findings (D-15.151). No trader data |
+| `seo` | 10 | the SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), and the page audit's findings (D-15.152). No trader data |
 
 ## Schema `engine`
 
@@ -3327,7 +3327,7 @@ Triggers: `schema_migrations_no_delete`, `schema_migrations_no_truncate`.
 
 ## Schema `seo`
 
-The SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), and the page audit's findings (D-15.151). No trader data.
+The SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), and the page audit's findings (D-15.152). No trader data.
 
 ### `seo.audit_events`
 

@@ -4999,7 +4999,41 @@ blueprint v1, module M5).
     and there is no Office upload screen yet.
 - Why: the free first party data the blueprint ranks first; no paid source.
 
-D-15.151, SEO engine M2: the page audit and the 15 minute watch (19 Dec
+D-15.151, the training gate's Office screen and the Graduate button (19 Dec
+2026; gap G1 of the 19 Dec gap hunt, a launch blocker).
+- Before: `training_gate = true`, so approving a section level of T1 or
+  above, or graduating an apprentice, needs that section's course passed in
+  the last 12 months. The API to record a pass (`POST
+  /staff/members/{sid}/training`) and to graduate (`POST
+  /staff/members/{sid}/graduate`) existed, but the Office had no screen for
+  either, so every level asked for through the D-15.149 forms ended in a
+  409 "training" and a recommended apprentice could not graduate.
+- Now `GET /staff/members/{sid}` also returns `training_gate` and
+  `training`: every section's course (from `config/staff/courses.toml`)
+  with whether a level or role there is held or waits for approval, the
+  pass in force, until when, and who assessed it; a pass lapsing within 30
+  days shows as expiring (the same 30 days as the to-do list). The Office
+  member page shows it as a Training table, held and asked-for sections
+  first, with Record a pass on each row (the note says what was assessed).
+  The API's rules are unchanged: the assessor is T2 or above in that
+  section or an admin, never the trainee, and the member is active.
+- On an apprentice the mentor has recommended, an admin sees Graduate: the
+  new Keycloak login id (made by hand first, as for Add staff, D-15.149),
+  an optional work email and a reason. It is an approval, so the form asks
+  for the second factor again when the API wants it; the shared form dialog
+  now offers that, as the action buttons already did. Recommend for
+  graduation is no longer shown once recommended.
+- Taken without asking (Naim's rule, market practice): no change to the
+  gate itself. Courses stay required and recorded by a named assessor,
+  which is what regulated firms do for staff competence (annual refresh);
+  turning the gate off would have unblocked the forms at no cost but
+  removed the control. A T2 assessor below lead cannot open the staff
+  directory, so in the Office passes are recorded by leads (T3) and
+  admins; a T2 can still record one through the API.
+- Why: the staff forms from #309 could not finish without it, so no one
+  could be given access in a section through the Office.
+
+D-15.152, SEO engine M2: the page audit and the 15 minute watch (19 Dec
 2026; blueprint v1, module M2).
 - The fourth module of the blueprint Naim asked to build, after M0, M1 and
   M5 (D-15.143, D-15.144, D-15.150). A daily audit reads robots.txt, the

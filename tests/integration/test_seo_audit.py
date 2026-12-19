@@ -1,4 +1,4 @@
-"""SEO engine M2 against PostgreSQL (D-15.151): the daily audit over the
+"""SEO engine M2 against PostgreSQL (D-15.152): the daily audit over the
 inventory, the 15 minute watch, findings opened, resolved and reopened as
 events, alerts for Critical and High, and the watch never closing what
 only the daily audit judges."""

@@ -1,5 +1,5 @@
 """M2 audit: the public site checked the way a search engine reads it
-(blueprint v1, module M2; D-15.151).
+(blueprint v1, module M2; D-15.152).
 
 Two jobs:
 - `audit` (daily at 02:00 UTC): robots.txt, the sitemap, then every page in

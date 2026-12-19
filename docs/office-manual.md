@@ -148,7 +148,7 @@ granted.
 
 | Page | Who sees | What it is for |
 | --- | --- | --- |
-| Staff | staff.directory | Members, their tiers, desks, grants and history; with staff.manage: Add staff, and on a member Change level (a section level or the firm-wide tier, up or down, approved by someone else) and Move (team or lead); mark a leaver (D-15.149) |
+| Staff | staff.directory | Members, their tiers, desks, grants and history; with staff.manage: Add staff, and on a member Change level (a section level or the firm-wide tier, up or down, approved by someone else) and Move (team or lead); mark a leaver (D-15.149). Training: each section's course, held or asked-for sections first; an assessor (T2+ in the section or an admin, never the trainee) uses Record a pass before a level of T1+ there can be approved. On a recommended apprentice an admin uses Graduate (a new Keycloak login, second factor) (D-15.151) |
 | Access requests | staff.directory | Grants waiting for their approver, and every grant by status |
 | Leaver cut-offs | staff.directory | Leavers' logins, disabled at the sign in server at once; a manual disable is confirmed here (T3+) |
 

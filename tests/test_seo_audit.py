@@ -1,4 +1,4 @@
-"""SEO engine M2 audit rules (D-15.151): reading a page without scripts,
+"""SEO engine M2 audit rules (D-15.152): reading a page without scripts,
 robots.txt, each page rule, duplicates and site structure; no services."""
 
 import pytest
