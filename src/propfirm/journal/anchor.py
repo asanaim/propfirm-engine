@@ -7,7 +7,12 @@ An anchor is (journal fingerprint, seq, hash) written somewhere that party
 cannot change. The runner publishes one after each checkpoint commits, and
 on start requires the journal to contain every anchored record, with the
 same hash. A rewrite or a rollback before the latest anchor is then
-detected.
+detected. Anchors are found by the journal's fingerprint, which a forger
+controls (it is read from the same database), so a journal with no anchors
+of its own is refused while the store holds another journal's anchors
+(audit M8, D-15.129): replacing the journal under a changed setup no longer
+escapes them. Starting a new journal on purpose takes a new anchor file and
+bucket prefix.
 
 `FileAnchorStore` appends to a local file and syncs it to disk. It protects
 only if the file sits outside the database operator's control. Production
@@ -58,6 +63,10 @@ class AnchorStore(Protocol):
         """Every anchor of this journal, in seq order."""
         ...
 
+    async def journals(self) -> set[str]:
+        """Every journal (fingerprint) that has an anchor here."""
+        ...
+
 
 class FileAnchorStore:
     """One JSON object per line, appended and synced to disk."""
@@ -77,9 +86,21 @@ class FileAnchorStore:
             os.fsync(f.fileno())
 
     async def anchors(self, journal: str) -> list[Anchor]:
+        found: dict[int, Anchor] = {}
+        for number, anchor in self._read():
+            if anchor.journal != journal:
+                continue
+            if found.setdefault(anchor.seq, anchor) != anchor:
+                raise AnchorCorrupt(f"{self._path}:{number}: two hashes for record {anchor.seq}")
+        return [found[seq] for seq in sorted(found)]
+
+    async def journals(self) -> set[str]:
+        return {anchor.journal for _, anchor in self._read()}
+
+    def _read(self) -> list[tuple[int, Anchor]]:
+        """(line number, anchor) for every line; every line is checked."""
         if not self._path.exists():
             return []
-        found: dict[int, Anchor] = {}
         try:
             raw = self._path.read_bytes()
         except OSError as exc:  # an outage (permissions, a disk): not the content
@@ -88,6 +109,7 @@ class FileAnchorStore:
             text = raw.decode("ascii")
         except UnicodeDecodeError as exc:
             raise AnchorCorrupt(f"{self._path}: not ASCII") from exc
+        read: list[tuple[int, Anchor]] = []
         for number, line in enumerate(text.splitlines(), start=1):
             try:
                 data = json.loads(line)
@@ -96,8 +118,5 @@ class FileAnchorStore:
                 anchor = Anchor(data["journal"], data["seq"], data["hash"])
             except (ValueError, TypeError) as exc:
                 raise AnchorCorrupt(f"{self._path}:{number}: invalid anchor") from exc
-            if anchor.journal != journal:
-                continue
-            if found.setdefault(anchor.seq, anchor) != anchor:
-                raise AnchorCorrupt(f"{self._path}:{number}: two hashes for record {anchor.seq}")
-        return [found[seq] for seq in sorted(found)]
+            read.append((number, anchor))
+        return read
