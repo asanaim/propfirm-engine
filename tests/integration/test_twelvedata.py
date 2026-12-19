@@ -19,6 +19,7 @@ from propfirm.market.types import PriceUpdate
 from propfirm.service.config import ServiceConfig
 from propfirm.service.projector import Projector
 from propfirm.service.purge import PurgeRefused, purge, send_boundary
+from propfirm.service.release_check import SCRATCH
 from propfirm.service.router import candidates_key
 from propfirm.service.twelvedata import Connector, connector_url, websocket
 from tests.journal_rig import MemoryStream, boundary_session, start
@@ -122,7 +123,24 @@ def test_the_purge_waits_for_the_engine_then_removes_licensed_prices(
             await journal.close()  # creates the schema
             projector = await Projector.connect(database_url, pg_schema, read)
             await projector.close()
+            # a killed release check left its copy of the journal (audit M11)
+            conn = await asyncpg.connect(database_url)
+            try:
+                await conn.execute(f"DROP SCHEMA IF EXISTS {SCRATCH} CASCADE")
+                await conn.execute(f"CREATE SCHEMA {SCRATCH}")
+                await conn.execute(f"CREATE TABLE {SCRATCH}.prices (n int)")
+            finally:
+                await conn.close()
             out = await purge(config)
+            assert out["release_check_copy"] is True
+            conn = await asyncpg.connect(database_url)
+            try:
+                gone = await conn.fetchval(
+                    "SELECT count(*) FROM pg_namespace WHERE nspname = $1", SCRATCH
+                )
+            finally:
+                await conn.close()
+            assert gone == 0
             assert out["stream"] == 1
             assert set(out["journal"]) == {"prices", "price_keys", "snapshots"}
             assert out["projections"] == {"bars": 0, "account_events": 0}
