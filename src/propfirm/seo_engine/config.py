@@ -12,6 +12,13 @@
                                 unset: the jobs that read the site (M1) are off
     SEO_CRAWL_DELAY_MS          the pause between two requests to the site,
                                 default 1000 (one request a second)
+    SEO_GSC_PROPERTY            the Search Console property, as `sc-domain:example.com`
+                                or `https://example.com/`; with the service account
+                                key (secret SEO_GSC_SERVICE_ACCOUNT) it turns on M5's
+                                `gsc_daily` job
+    SEO_BING_SITE               the site as verified in Bing Webmaster Tools, default
+                                SEO_SITE_URL with a closing slash; with the API key
+                                (secret SEO_BING_API_KEY) it turns on `bing_daily`
     PROPFIRM_METRICS_PORT       Prometheus port, as for every other process
 
 Caps and quotas default to the blueprint's figures (section 12 and the
@@ -56,6 +63,19 @@ def site_url(raw: str) -> str | None:
     return f"{parts.scheme}://{parts.netloc}"
 
 
+def gsc_property(raw: str) -> str | None:
+    """A Search Console property: a domain property or a URL prefix one."""
+    raw = raw.strip()
+    if not raw:
+        return None
+    if raw.startswith("sc-domain:") and len(raw) > len("sc-domain:"):
+        return raw
+    parts = urlsplit(raw)
+    if parts.scheme in ("https", "http") and parts.netloc and raw.endswith("/"):
+        return raw
+    raise ValueError("SEO_GSC_PROPERTY must be sc-domain:<domain> or a URL ending in /")
+
+
 @dataclass(frozen=True, slots=True)
 class SeoConfig:
     database_url: str
@@ -67,6 +87,8 @@ class SeoConfig:
     quotas: Mapping[str, int] = field(default_factory=lambda: dict(DEFAULT_QUOTAS))
     site_url: str | None = None
     crawl_delay_ms: int = 1_000
+    gsc_property: str | None = None
+    bing_site: str | None = None
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> SeoConfig:
@@ -92,4 +114,7 @@ class SeoConfig:
             quotas=quotas,
             site_url=site_url(env.get("SEO_SITE_URL", "")),
             crawl_delay_ms=_int(env, "SEO_CRAWL_DELAY_MS", 1_000, low=0),
+            gsc_property=gsc_property(env.get("SEO_GSC_PROPERTY", "")),
+            bing_site=env.get("SEO_BING_SITE", "").strip()
+            or (f"{site}/" if (site := site_url(env.get("SEO_SITE_URL", ""))) else None),
         )

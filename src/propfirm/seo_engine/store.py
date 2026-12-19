@@ -14,6 +14,10 @@
   added to the sitemap, its text changed, its HTTP status changed, removed
   from the sitemap, returned to it. `pages` is the current state of each
   URL, a cache of those events (`propfirm.seo_engine.inventory`).
+- `gsc_daily` and `bing_stats` (M5): search data as Google and Bing last
+  reported it, one row per day and query (and page, country and device for
+  Google). The sources revise recent days, so a re-fetch replaces its own
+  rows in place; rows are never deleted (`propfirm.seo_engine.ingest`).
 
 Every table refuses DELETE and TRUNCATE (rule AC27). Times are UTC
 milliseconds given by the caller.
@@ -122,6 +126,40 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
         CREATE INDEX page_events_url ON {s}.page_events (url, id);
         CREATE TRIGGER page_events_append_only BEFORE UPDATE ON {s}.page_events
             FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
+    (
+        3,
+        """
+        CREATE TABLE {s}.gsc_daily (
+            date date NOT NULL,
+            query text NOT NULL,
+            page text NOT NULL,
+            country text NOT NULL,
+            device text NOT NULL,
+            clicks bigint NOT NULL CHECK (clicks >= 0),
+            impressions bigint NOT NULL CHECK (impressions >= 0),
+            position_milli bigint NOT NULL,
+            fetched_ms bigint NOT NULL,
+            PRIMARY KEY (date, query, page, country, device)
+        );
+        COMMENT ON TABLE {s}.gsc_daily IS
+            'Search Console rows as last fetched; Google revises recent days, so a row is replaced';
+        CREATE INDEX gsc_daily_page ON {s}.gsc_daily (page, date);
+        CREATE TABLE {s}.bing_stats (
+            date date NOT NULL,
+            kind text NOT NULL CHECK (kind IN ('query', 'page')),
+            key text NOT NULL,
+            clicks bigint NOT NULL CHECK (clicks >= 0),
+            impressions bigint NOT NULL CHECK (impressions >= 0),
+            click_position_milli bigint NOT NULL,
+            impression_position_milli bigint NOT NULL,
+            fetched_ms bigint NOT NULL,
+            PRIMARY KEY (date, kind, key)
+        );
+        COMMENT ON TABLE {s}.bing_stats IS
+            'Bing Webmaster rows as last fetched; a re-fetch replaces a row';
         """
         + GUARD_DELETES,
     ),

@@ -29,6 +29,8 @@ wants his own name at first, no company); each must be transferable
 | O14 | Offsite backup | Backblaze B2: private bucket, lifecycle "keep only the last version", an application key for it; the `PGBACKREST_REPO1_*` settings in `.env.prod`, then `deploy/install.sh` | 6.95 dollars per TB a month, first 10 GB free | `deploy/README.md`, 6 |
 | O15 | Secrets off the server | A copy of `.env.prod` with the firm's secrets (a password manager): the backups cannot be read without it | none | `deploy/README.md`, 6 |
 | O16 | Anchor bucket | Backblaze B2: a second private bucket with Object Lock on, an application key without delete; the `PROPFIRM_ANCHOR_S3_*` settings in `.env.prod`, then `deploy/install.sh` | within the free 10 GB | `deploy/README.md`, 13 |
+| O17 | Search Console (SEO engine M5) | 1. search.google.com/search-console: add a Domain property for the site's domain and verify it with the DNS TXT record at the registrar. 2. console.cloud.google.com: a project, enable "Google Search Console API", then IAM and Admin, Service accounts: create one and add a JSON key. 3. Back in Search Console, Settings, Users and permissions: add the service account's email as a Restricted user. 4. On the server: the key file where the engine can read it, `SEO_GSC_SERVICE_ACCOUNT_FILE` set to its path and `SEO_GSC_PROPERTY=sc-domain:<domain>` in `.env.prod` | free | `docs/modules/M5.md` |
+| O18 | Bing Webmaster Tools (SEO engine M5) | 1. bing.com/webmasters: sign in and add the site, or import it from Search Console (after O17), and verify it. 2. Settings, API access: generate the API key. 3. `SEO_BING_API_KEY` (or `SEO_BING_API_KEY_FILE`) and `SEO_SITE_URL=https://<domain>` in `.env.prod` | free | `docs/modules/M5.md` |
 
 ## 2. Owner: brand and ownership
 
