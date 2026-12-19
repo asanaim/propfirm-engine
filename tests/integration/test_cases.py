@@ -179,6 +179,8 @@ def test_actions_need_a_second_employee_and_take_effect(
                 403,
                 "case.authorise",
             )  # a void and a profit removal: an admin authorises [decided 31 Oct 2026]
+            unknown = "/staff/cases/CAS99999999/confirm"  # L15 (D-15.138): no hint of ids
+            assert (await p.call("POST", unknown, "u1", agree)).status_code == 403
             mine = await p.call("POST", f"{url}/confirm", "staff-1", agree, ("admin",))
             assert mine.status_code == 409  # not the proposer
             assert (await p.call("GET", "/me")).json()["status"] == "registered"  # nothing yet

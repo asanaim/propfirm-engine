@@ -109,7 +109,9 @@ def test_a_funded_review_ends_in_a_signed_funded_account(
             wrong_name = await p.call("POST", url, body={**good, "full_name": "Someone Else"})
             assert wrong_name.json()["detail"]["code"] == "name"
             assert (await p.call("POST", url, "u2", good)).status_code == 404
-            signed = await p.call("POST", url, body=good)
+            # L16 (D-15.138): the signer's address as the proxy reported it
+            proxied = {"X-Forwarded-For": "6.6.6.6, 198.51.100.23"}
+            signed = await p.call("POST", url, body=good, headers=proxied)
             assert signed.status_code == 200, signed.text
             assert (signed.json()["status"], signed.json()["acc"]) == (
                 "provisioned",
@@ -148,7 +150,7 @@ def test_a_funded_review_ends_in_a_signed_funded_account(
             trail = (await store.history("ONB00000001"))[7].detail
             assert trail["sha256"] == contract["sha256"] and trail["kyc"] == "KYC00000001"
             assert trail["subject"] == "u1" and trail["typed_name"] == "ada  TRADER"
-            assert "ip" in trail and "user_agent" in trail
+            assert trail["ip"] == "198.51.100.23" and "user_agent" in trail
 
             s = p.config.customer_schema
             conn = await asyncpg.connect(database_url)

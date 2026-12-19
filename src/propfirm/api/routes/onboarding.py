@@ -39,6 +39,7 @@ from propfirm.api.views import (
     onboarding_view,
     progression_view,
 )
+from propfirm.audit.http import client_ip
 from propfirm.customers.countries import alpha2
 from propfirm.customers.documents import kind_of, printed_name, public_name
 from propfirm.customers.four_eyes import open_proposal, proposal_json
@@ -275,7 +276,12 @@ def register(app: FastAPI) -> None:
             subject=me.subject,
             typed_name=body.full_name,
             sha256=body.sha256,
-            ip=request.client.host if request.client else None,
+            # L16 (D-15.138): the signer's address, as the trusted proxy reported it
+            ip=client_ip(
+                request.headers.get(deps.client_ip_header) if deps.client_ip_header else None,
+                request.client.host if request.client else None,
+            )
+            or None,
             user_agent=request.headers.get("user-agent"),
         )
         try:

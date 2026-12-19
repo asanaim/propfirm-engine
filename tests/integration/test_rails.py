@@ -105,10 +105,22 @@ def test_payment_rails(database_url: str, valkey_url: str, pg_schema: str) -> No
             crypto_order = f"/staff/orders/{order['ord']}/receipts"
             not_manual = await p.call("POST", crypto_order, "admin-1", body, ADMIN)
             assert not_manual.json()["detail"]["code"] == "not_manual"
+            # L4 (D-15.138): never one's own order (u2 placed it)
+            mine = await p.call("POST", url, "u2", body, ADMIN)
+            assert (mine.status_code, mine.json()["detail"]["code"]) == (403, "own_order")
             rcp = (await p.call("POST", url, "admin-1", body, ADMIN)).json()["rcp"]
             twice = await p.call("POST", url, "admin-1", body, ADMIN)
             assert twice.json()["detail"]["code"] == "recorded"
+            # one bank reference pays one order
+            other = (await p.call("POST", "/orders", "u2", {**LITE_10K, "method": "bank"})).json()
+            reused = {**body, "reference": " bank-77 "}
+            again = await p.call(
+                "POST", f"/staff/orders/{other['ord']}/receipts", "admin-1", reused, ADMIN
+            )
+            assert (again.status_code, again.json()["detail"]["code"]) == (409, "reference_used")
             decide = f"/staff/receipts/{rcp}/decision"
+            mine = await p.call("POST", decide, "u2", {"confirm": True, "reason": "x"}, ADMIN)
+            assert (mine.status_code, mine.json()["detail"]["code"]) == (403, "own_order")
             same = await p.call("POST", decide, "admin-1", {"confirm": True, "reason": "x"}, ADMIN)
             assert (same.status_code, same.json()["detail"]["code"]) == (403, "same_person")
             done = await p.call(

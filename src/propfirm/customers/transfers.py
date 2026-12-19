@@ -88,12 +88,13 @@ class Transfers:
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
             row = await conn.fetchrow(
-                f"SELECT po, status, method_id, provider_ref FROM {s}.payouts "
+                f"SELECT po, cif, status, method_id, provider_ref FROM {s}.payouts "
                 f"WHERE po = $1 FOR UPDATE",
                 po,
             )
             if row is None:
                 raise TransferRefused("unknown", f"no payout {po}")
+            await _not_own(conn, s, row["cif"], by)
             manual = row["method_id"] is not None and row["provider_ref"] == (
                 f"{row['method_id']}-{po}"
             )
@@ -103,6 +104,16 @@ class Transfers:
                 )
             if await conn.fetchval(f"SELECT 1 FROM {s}.payout_transfers WHERE po = $1", po):
                 raise TransferRefused("recorded", "a transfer is recorded already")
+            # L4 (D-15.138): one transaction proves one payout
+            await conn.execute("SELECT pg_advisory_xact_lock(hashtext($1))", f"tx:{tx_ref}")
+            if await conn.fetchval(
+                f"SELECT po FROM {s}.payout_transfers WHERE lower(btrim(tx_ref)) = "
+                f"lower(btrim($1))",
+                tx_ref,
+            ):
+                raise TransferRefused(
+                    "tx_ref_used", "this transaction is recorded for another payout"
+                )
             await conn.execute(
                 f"INSERT INTO {s}.payout_transfers (po, tx_ref, recorded_by, recorded_at) "
                 f"VALUES ($1, $2, $3, $4)",
@@ -119,12 +130,14 @@ class Transfers:
         s = self._s
         async with self._pool.acquire() as conn, conn.transaction():
             row = await conn.fetchrow(
-                f"SELECT t.tx_ref, t.recorded_by, t.recorded_at FROM {s}.payout_transfers t "
+                f"SELECT t.tx_ref, t.recorded_by, t.recorded_at, p.cif "
+                f"FROM {s}.payout_transfers t "
                 f"JOIN {s}.payouts p ON p.po = t.po WHERE t.po = $1 FOR UPDATE OF p",
                 po,
             )
             if row is None:
                 raise TransferRefused("unknown", f"no transfer recorded for {po}")
+            await _not_own(conn, s, row["cif"], by)
             if row["recorded_by"] == by:
                 raise TransferRefused(
                     "same_person", "a second person confirms the transfer, not who recorded it"
@@ -146,6 +159,12 @@ class Transfers:
             "confirmed_by": by,
             "confirmed_at": now,
         }
+
+
+async def _not_own(conn: Any, s: str, cif: str, by: str) -> None:
+    """L4 (D-15.138): nobody records or confirms a transfer of their own payout."""
+    if await conn.fetchval(f"SELECT cif FROM {s}.cif WHERE subject = $1", by) == cif:
+        raise TransferRefused("own_payout", "nobody records or confirms their own payout")
 
 
 class NoPayoutRail:
