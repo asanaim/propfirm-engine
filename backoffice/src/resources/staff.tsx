@@ -7,6 +7,8 @@ import {
   Show,
   SimpleShowLayout,
   TextField,
+  TopToolbar,
+  usePermissions,
   useRecordContext,
   type RaRecord,
 } from "react-admin";
@@ -15,13 +17,24 @@ import { JsonField, TimeField } from "../fields";
 import { when } from "../format";
 import { useGet } from "../useGet";
 import { History } from "./History";
+import { AddStaffButton, ChangeLevelButton, MoveButton } from "./staffForms";
 
 const choices = (xs: string[]) => xs.map((x) => ({ id: x, name: x }));
+
+/** Adding staff and asking for grants need `staff.manage` (T3 and above). */
+function useCanManage(): boolean {
+  const { permissions } = usePermissions<string[]>();
+  return (permissions ?? []).includes("staff.manage");
+}
+
+function MemberListActions() {
+  return <TopToolbar>{useCanManage() ? <AddStaffButton /> : null}</TopToolbar>;
+}
 
 /** The staff directory (T3+): members, their grants and history. */
 export function MemberList() {
   return (
-    <List filters={[<SelectInput key="status" source="status" choices={choices(["active", "left", "graduated"])} alwaysOn />]}>
+    <List actions={<MemberListActions />} filters={[<SelectInput key="status" source="status" choices={choices(["active", "left", "graduated"])} alwaysOn />]}>
       <Datagrid rowClick="show" bulkActionButtons={false}>
         <TextField source="sid" />
         <TextField source="name" />
@@ -103,11 +116,18 @@ function GrantButtons({ grt, status }: { grt: string; status: string }) {
 
 function MemberActions() {
   const record = useRecordContext();
+  const manage = useCanManage();
   if (record === undefined) return null;
   const sid = String(record.sid);
   const base = `/staff/members/${sid}`;
   return (
     <Stack direction="row" spacing={1} sx={{ flexWrap: "wrap", gap: 1 }}>
+      {record.status === "active" && manage ? (
+        <>
+          <ChangeLevelButton sid={sid} kind={String(record.kind)} />
+          <MoveButton sid={sid} team={(record.team as string | null | undefined) ?? null} lead={(record.lead as string | null | undefined) ?? null} />
+        </>
+      ) : null}
       {record.status === "active" ? (
         <>
           <ActionButton label="Access review: keep" path={`${base}/review`} field="note" fieldLabel="Note" extra={{ decision: "keep" }} />

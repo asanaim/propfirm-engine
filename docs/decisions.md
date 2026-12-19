@@ -4880,6 +4880,35 @@ Dec 2026; the gap D-15.50 left open).
 - Why: a few kilobytes of static files, no cost, and a proper icon on the
   phones traders add the portal to for its notices (AC12).
 
+D-15.149, Office forms to add staff, change a level and move staff (owner,
+19 Dec 2026: "Yes, build the forms", after asking whether staff can be
+created, promoted or demoted).
+- Before: the API could add a member (`POST /staff/members`), ask for a new
+  tier or section level (`POST /staff/grants`) and move a member
+  (`POST /staff/members/{sid}/move`), but the Office had no form for any
+  of them; only approving, denying, cancelling and revoking were on screen.
+- Now, for an employee with `staff.manage` (T3 and above): "Add staff" on
+  the Staff list (Keycloak user id, name, kind, a section and its level,
+  an optional firm-wide tier for staff, team, lead, a mentor and last day
+  for an apprentice, a sponsor and last day for a contractor, reason), and
+  on an active member "Change level" (a level in one section, or the
+  firm-wide tier, higher or lower) and "Move" (team, lead). Each form sends
+  the API's own request, so every existing rule holds unchanged: the person
+  who asks never approves, an admin approves levels and tiers, two owners
+  an admin's or owner's tier, an owner a section outside the member's own,
+  and a move to another section needs an admin. A new level replaces the
+  one in force once approved; ending one without a replacement stays
+  Revoke. The forms offer only the levels a kind may hold (an apprentice
+  T0, a contractor T1 to T2), and the team defaults to the chosen section.
+- Taken without asking (Naim's rule, market practice): the Keycloak login
+  is still made by hand in Keycloak and its user id pasted in; creating
+  logins from the Office would give the API a Keycloak service account that
+  can create users, a wider right than today's disable-only account
+  (`staff/cutoff.py`). Staff numbers are small, so the manual step costs
+  little and keeps the identity server's admin rights out of the platform.
+- Why: the directory's rules and four-eyes approvals were built but could
+  only be used through the API; the forms make them usable at no cost.
+
 D-15.148, a partner's own identity check for commission cash out (19 Dec
 2026; closes the open point of D-15.59).
 - Before: cash out needs an approved identity check (Tier 2), and the only
