@@ -42,7 +42,7 @@ async def run(config: SeoConfig, stop: asyncio.Event) -> None:
             config.worker,
             config.lease_ms,
             wall_ms,
-            random.Random(),
+            random.Random(),  # nosec B311: retry jitter only, not a secret
         )
         log.info("seo engine running %d job(s) as %s", len(JOBS), config.worker)
         await runner.run_forever(config.tick_ms, stop)
