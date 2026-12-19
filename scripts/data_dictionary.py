@@ -46,8 +46,9 @@ SCHEMAS: dict[str, str] = {
     "texts, policy pages and languages",
     "staff": "the staff directory, tiers, roles, grants, approvals and oversight",
     "audit": "the security audit trail: hash-chained, anchored",
-    "seo": "the SEO engine's own tables: its job queue and run log, and the "
-    "quota ledger of provider units and vendor spend (D-15.143). No trader data",
+    "seo": "the SEO engine's own tables: its job queue and run log, the quota "
+    "ledger of provider units and vendor spend (D-15.143), and the public pages "
+    "it has seen with their changes (D-15.144). No trader data",
 }
 
 Conn = asyncpg.Connection

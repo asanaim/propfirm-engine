@@ -15,7 +15,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
-| `seo` | 4 | the SEO engine's own tables: its job queue and run log, and the quota ledger of provider units and vendor spend (D-15.143). No trader data |
+| `seo` | 6 | the SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), and the public pages it has seen with their changes (D-15.144). No trader data |
 
 ## Schema `engine`
 
@@ -3307,7 +3307,7 @@ Triggers: `schema_migrations_no_delete`, `schema_migrations_no_truncate`.
 
 ## Schema `seo`
 
-The SEO engine's own tables: its job queue and run log, and the quota ledger of provider units and vendor spend (D-15.143). No trader data.
+The SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), and the public pages it has seen with their changes (D-15.144). No trader data.
 
 ### `seo.job_runs`
 
@@ -3366,6 +3366,51 @@ Indexes:
 - `INDEX ON seo.jobs USING btree (status, due_ms)`
 
 Triggers: `jobs_no_delete`, `jobs_no_truncate`.
+
+### `seo.page_events`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `url` | text | no |  |
+| `kind` | text | no |  |
+| `status` | integer | no |  |
+| `content_hash` | text | no |  |
+| `title` | text | no | `''::text` |
+| `at_ms` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- check: `CHECK ((kind = ANY (ARRAY['added'::text, 'changed'::text, 'status'::text, 'removed'::text, 'returned'::text])))`
+
+Indexes:
+
+- `INDEX ON seo.page_events USING btree (url, id)`
+
+Triggers: `page_events_append_only`, `page_events_no_delete`, `page_events_no_truncate`.
+
+### `seo.pages`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `url` | text | no |  |
+| `path` | text | no |  |
+| `type` | text | no |  |
+| `status` | integer | no |  |
+| `content_hash` | text | no |  |
+| `title` | text | no | `''::text` |
+| `first_seen_ms` | bigint | no |  |
+| `last_seen_ms` | bigint | no |  |
+| `last_changed_ms` | bigint | no |  |
+| `removed_ms` | bigint | yes |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (url)`
+- check: `CHECK (((length(url) >= 1) AND (length(url) <= 2000)))`
+
+Triggers: `pages_no_delete`, `pages_no_truncate`.
 
 ### `seo.quota_ledger`
 
