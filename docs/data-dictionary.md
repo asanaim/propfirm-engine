@@ -15,7 +15,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
-| `seo` | 11 | the SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), the page audit's findings (D-15.152) and page speed samples (D-15.154). No trader data |
+| `seo` | 14 | the SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), the page audit's findings (D-15.152), page speed samples (D-15.154), and index checks and crawler hits (D-15.156). No trader data |
 
 ## Schema `engine`
 
@@ -3331,7 +3331,7 @@ Triggers: `schema_migrations_no_delete`, `schema_migrations_no_truncate`.
 
 ## Schema `seo`
 
-The SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), the page audit's findings (D-15.152) and page speed samples (D-15.154). No trader data.
+The SEO engine's own tables: its job queue and run log, the quota ledger of provider units and vendor spend (D-15.143), the public pages it has seen with their changes (D-15.144), Search Console and Bing search data (D-15.150), the page audit's findings (D-15.152), page speed samples (D-15.154), and index checks and crawler hits (D-15.156). No trader data.
 
 ### `seo.audit_events`
 
@@ -3401,6 +3401,26 @@ Constraints:
 
 Triggers: `bing_stats_no_delete`, `bing_stats_no_truncate`.
 
+### `seo.crawler_hits`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `day` | date | no |  |
+| `bot` | text | no |  |
+| `verified` | text | no |  |
+| `path` | text | no |  |
+| `status` | integer | no |  |
+| `hits` | bigint | no |  |
+| `counted_ms` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (day, bot, verified, path, status)`
+- check: `CHECK ((hits >= 0))`
+- check: `CHECK ((verified = ANY (ARRAY['yes'::text, 'no'::text, 'unknown'::text])))`
+
+Triggers: `crawler_hits_no_delete`, `crawler_hits_no_truncate`.
+
 ### `seo.gsc_daily`
 
 | Column | Type | Null | Default |
@@ -3426,6 +3446,35 @@ Indexes:
 - `INDEX ON seo.gsc_daily USING btree (page, date)`
 
 Triggers: `gsc_daily_no_delete`, `gsc_daily_no_truncate`.
+
+### `seo.index_checks`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `run_key` | text | no |  |
+| `url` | text | no |  |
+| `verdict` | text | no |  |
+| `coverage_state` | text | yes |  |
+| `indexing_state` | text | yes |  |
+| `robots_state` | text | yes |  |
+| `fetch_state` | text | yes |  |
+| `google_canonical` | text | yes |  |
+| `user_canonical` | text | yes |  |
+| `last_crawl_ms` | bigint | yes |  |
+| `checked_ms` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- unique: `UNIQUE (run_key, url)`
+- check: `CHECK ((verdict = ANY (ARRAY['PASS'::text, 'PARTIAL'::text, 'FAIL'::text, 'NEUTRAL'::text, 'VERDICT_UNSPECIFIED'::text])))`
+
+Indexes:
+
+- `INDEX ON seo.index_checks USING btree (url, checked_ms)`
+
+Triggers: `index_checks_append_only`, `index_checks_no_delete`, `index_checks_no_truncate`.
 
 ### `seo.job_runs`
 
@@ -3610,3 +3659,27 @@ Constraints:
 - primary key: `PRIMARY KEY (version)`
 
 Triggers: `schema_migrations_no_delete`, `schema_migrations_no_truncate`.
+
+### `seo.sitemap_checks`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `run_key` | text | no |  |
+| `path` | text | no |  |
+| `last_downloaded_ms` | bigint | yes |  |
+| `errors` | integer | no |  |
+| `warnings` | integer | no |  |
+| `pending` | boolean | no |  |
+| `submitted` | bigint | yes |  |
+| `indexed` | bigint | yes |  |
+| `checked_ms` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- unique: `UNIQUE (run_key, path)`
+- check: `CHECK ((errors >= 0))`
+- check: `CHECK ((warnings >= 0))`
+
+Triggers: `sitemap_checks_append_only`, `sitemap_checks_no_delete`, `sitemap_checks_no_truncate`.

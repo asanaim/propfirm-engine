@@ -5,11 +5,13 @@ audit       M2  daily at 02:00     when SEO_SITE_URL is set
 watch       M2  every 15 minutes   when SEO_SITE_URL is set
 gsc_daily   M5  daily at 06:00     when SEO_GSC_PROPERTY and the
                                    SEO_GSC_SERVICE_ACCOUNT key are set
+crawler_logs M4 daily at 03:00     when SEO_ACCESS_LOG is set
 perf_weekly M3  Monday at 04:00     when SEO_SITE_URL and the SEO_GOOGLE_API_KEY
                                    key are set
 bing_daily  M5  daily at 06:30     when the SEO_BING_API_KEY key and a
                                    Bing site (SEO_BING_SITE or SEO_SITE_URL)
                                    are set
+index_daily M4  daily at 07:00     as gsc_daily
 """
 
 import asyncio
@@ -22,8 +24,10 @@ import httpx
 from propfirm.seo_engine.audit import Audit, FindingStore, Watch
 from propfirm.seo_engine.bing import BingWebmaster
 from propfirm.seo_engine.config import SeoConfig
+from propfirm.seo_engine.crawlers import CrawlerLogs, HitStore
 from propfirm.seo_engine.credentials import secret
 from propfirm.seo_engine.google import SearchConsole, ServiceAccount
+from propfirm.seo_engine.index import IndexSampling, IndexStore
 from propfirm.seo_engine.ingest import BingIngest, GscIngest, SearchStore
 from propfirm.seo_engine.inventory import Inventory, PageStore, http_fetch
 from propfirm.seo_engine.perf import PageSpeed, Perf, PerfStore
@@ -36,6 +40,8 @@ BING_DAILY = Schedule("daily", hour=6, minute=30)
 AUDIT = Schedule("daily", hour=2)
 WATCH = Schedule("every", every=15)
 PERF_WEEKLY = Schedule("weekly", weekday=0, hour=4)
+CRAWLER_LOGS = Schedule("daily", hour=3)
+INDEX_DAILY = Schedule("daily", hour=7)
 
 
 def jobs(
@@ -58,6 +64,10 @@ def jobs(
         specs.append(JobSpec("audit", AUDIT, audit))
         watch = Watch(findings, config.site_url, http_fetch(http), sleep, delay)
         specs.append(JobSpec("watch", WATCH, watch))
+    if config.access_log is not None:
+        logs = CrawlerLogs(HitStore(pool, config.schema), http, config.access_log,
+                           config.site_url)  # fmt: skip
+        specs.append(JobSpec("crawler_logs", CRAWLER_LOGS, logs))
     search = SearchStore(pool, config.schema)
     google_key = secret("SEO_GOOGLE_API_KEY", env)
     if config.site_url is not None and google_key is not None:
@@ -70,6 +80,10 @@ def jobs(
         client = SearchConsole(http, ServiceAccount.parse(key))
         specs.append(JobSpec("gsc_daily", GSC_DAILY,
                              GscIngest(search, client, config.gsc_property)))  # fmt: skip
+        index = IndexSampling(IndexStore(pool, config.schema), PageStore(pool, config.schema),
+                              client, config.gsc_property, config.index_max_daily,
+                              config.index_budget_ms)  # fmt: skip
+        specs.append(JobSpec("index_daily", INDEX_DAILY, index))
     bing_key = secret("SEO_BING_API_KEY", env)
     if config.bing_site is not None and bing_key is not None:
         specs.append(JobSpec("bing_daily", BING_DAILY,

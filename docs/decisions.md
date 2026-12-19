@@ -5145,6 +5145,34 @@ thread odd ones, so two open pull requests never take the same number.
   a second, staler source; FTMO and others publish one restricted list fed
   from the publishers.
 
+D-15.156, SEO engine M4: indexing, sitemaps and crawler visits (19 Dec
+2026; blueprint v1, module M4).
+- The sixth module of the blueprint Naim asked to build, after M0, M1, M5,
+  M2 and M3 (D-15.143, D-15.144, D-15.150, D-15.152, D-15.154). Daily at
+  07:00 UTC the engine asks Google's URL Inspection API about each page of
+  the inventory (up to 1,500 a day) and lists the sitemaps Google reads;
+  daily at 03:00 it counts search and AI crawler requests in the web
+  server's access log, verified against the ranges each crawler's owner
+  publishes. High alerts: indexed pages down more than 10% from the last
+  run; new sitemap errors. Spec: `docs/modules/M4.md`.
+- Calls under Naim's rule of 18 Dec 2026, listed for him to overrule:
+  - No IP address or user agent is stored: the address verifies the
+    crawler in memory and is dropped. The blueprint keeps IPs for 30 days,
+    which would need deletes that AC27 forbids; storing none is the
+    stricter privacy practice.
+  - Crawler hits are counted per day, crawler, verified state, path and
+    status, not one row per request; a day read again replaces its counts.
+  - "Index coverage drop above 10%" is read as the number of inspected
+    pages Google indexes (verdict PASS) falling by more than 10% from the
+    last run, in whole pages.
+  - Bing as an index status source waits: its per URL answer is not
+    confirmed, and bingbot's visits are in the crawler log already.
+  - Caddy's access log and its client address behind Cloudflare are
+    deployment steps; deployment is untouched (owner to-do O21).
+- Off until the Search Console property and key are set (index checks) and
+  `SEO_ACCESS_LOG` is set (crawler hits). Free: Google's and the crawler
+  owners' APIs cost nothing.
+
 D-15.157, cancelling a news window from the Office (19 Dec 2026; gap G10 of
 the 19 Dec gap hunt, before launch).
 - Before: when a publisher moves a release, the collector adds a second

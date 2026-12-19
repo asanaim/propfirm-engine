@@ -25,6 +25,12 @@
   page (or the whole origin) and form factor, the Lighthouse lab values or
   Chrome's field values, or the error Lighthouse gave
   (`propfirm.seo_engine.perf`).
+- `index_checks` and `sitemap_checks` (M4): Google's URL Inspection answer
+  for a page, and Search Console's view of each sitemap, per daily run,
+  append-only (`propfirm.seo_engine.index`).
+- `crawler_hits` (M4): search and AI crawler requests per day, crawler,
+  verified state, path and status, counted from the access log; a day
+  read again replaces its counts in place (`propfirm.seo_engine.crawlers`).
 
 Every table refuses DELETE and TRUNCATE (rule AC27). Times are UTC
 milliseconds given by the caller.
@@ -228,6 +234,62 @@ MIGRATIONS: tuple[tuple[int, str], ...] = (
             sampled_ms);
         CREATE TRIGGER perf_samples_append_only BEFORE UPDATE ON {s}.perf_samples
             FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        """
+        + GUARD_DELETES,
+    ),
+    (
+        6,
+        """
+        CREATE TABLE {s}.index_checks (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            run_key text NOT NULL,
+            url text NOT NULL,
+            verdict text NOT NULL CHECK (verdict IN ('PASS', 'PARTIAL', 'FAIL', 'NEUTRAL',
+                'VERDICT_UNSPECIFIED')),
+            coverage_state text,
+            indexing_state text,
+            robots_state text,
+            fetch_state text,
+            google_canonical text,
+            user_canonical text,
+            last_crawl_ms bigint,
+            checked_ms bigint NOT NULL,
+            UNIQUE (run_key, url)
+        );
+        COMMENT ON TABLE {s}.index_checks IS
+            'Google URL Inspection answers: verdict and coverage per page and run';
+        CREATE INDEX index_checks_url ON {s}.index_checks (url, checked_ms);
+        CREATE TRIGGER index_checks_append_only BEFORE UPDATE ON {s}.index_checks
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TABLE {s}.sitemap_checks (
+            id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+            run_key text NOT NULL,
+            path text NOT NULL,
+            last_downloaded_ms bigint,
+            errors integer NOT NULL CHECK (errors >= 0),
+            warnings integer NOT NULL CHECK (warnings >= 0),
+            pending boolean NOT NULL,
+            submitted bigint,
+            indexed bigint,
+            checked_ms bigint NOT NULL,
+            UNIQUE (run_key, path)
+        );
+        COMMENT ON TABLE {s}.sitemap_checks IS
+            'Search Console sitemaps per run: last read, errors, submitted and indexed';
+        CREATE TRIGGER sitemap_checks_append_only BEFORE UPDATE ON {s}.sitemap_checks
+            FOR EACH ROW EXECUTE FUNCTION {s}.append_only();
+        CREATE TABLE {s}.crawler_hits (
+            day date NOT NULL,
+            bot text NOT NULL,
+            verified text NOT NULL CHECK (verified IN ('yes', 'no', 'unknown')),
+            path text NOT NULL,
+            status integer NOT NULL,
+            hits bigint NOT NULL CHECK (hits >= 0),
+            counted_ms bigint NOT NULL,
+            PRIMARY KEY (day, bot, verified, path, status)
+        );
+        COMMENT ON TABLE {s}.crawler_hits IS
+            'crawler requests per day from the access log; no IP or user agent is kept';
         """
         + GUARD_DELETES,
     ),
