@@ -141,8 +141,10 @@ def test_an_unreadable_anchor_store_still_ships_the_checked_records(tmp_path: Pa
     (tmp_path / "anchors.jsonl").mkdir()  # cannot be read as a file: an outage
     sink = ListSink()
     status = asyncio.run(auditor(store, anchors, [sink], [T0]).run_once())
-    assert status.broken_seq == 0 and status.verified_seq == 3
-    assert [r.seq for r in sink.got][:3] == [1, 2, 3]
+    # an outage, reported, not a break (audit M10, D-15.131)
+    assert status.broken_seq is None and status.verified_seq == 3
+    assert status.anchor_error is not None and "unreadable" in status.anchor_error
+    assert [r.seq for r in sink.got] == [1, 2, 3]
 
 
 # --- D10: switched-off add-ons survive a retired product -------------------------------
