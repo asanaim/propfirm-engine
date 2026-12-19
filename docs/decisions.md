@@ -4362,23 +4362,22 @@ finding M14; tightens D-14.19).
   a trader's or a colleague's open session never opens the Office.
   (Entry restored 18 Dec 2026: the merge of main into #288 dropped it.)
 
-D-15.131, an unreadable anchor store is reported, not a lasting break
-(18 Dec 2026; audit finding M10; changes D-15.100 as built).
-- One read error from the audit anchor store (a bucket timeout) was
-  stored as a chain break, and nothing cleared it: until a restart the
-  auditor checked no new record, anchored nothing, shipped nothing new to
-  the SIEM and reported the chain broken every pass. D-15.100 says an
-  anchor outage never stops the trail.
-- Now: an unreadable store is reported for that pass only, in a new
-  `anchor_error` field of the auditor's status (shown in the Office's
-  audit page as a warning). The chain-checked records are still trusted
-  and shipped; nothing is anchored in a pass whose anchors were not read;
-  the next pass that reads the store checks the latest anchor again.
-- Unchanged: a corrupt store (content no anchor writer writes), a record
-  that differs from its anchor and a rollback are still breaks.
-- Why: keeps the trail and the SIEM going through an outage at no cost,
-  without trusting an unchecked log for new anchors.
-- Also audit L7: a failed anchor write is reported the same way. The
-  auditor caught only `OSError` on publish; the bucket store raises
-  `AnchorError`, which stopped the auditor and crash looped it. The next
-  pass writes the anchor again.
+
+
+D-15.129, a journal with no anchors of its own is refused while the anchor
+store holds another journal's (18 Dec 2026; audit finding M8; changes
+D-15.100).
+- Anchors are found by the journal's fingerprint, the hash of the setup
+  stored in the same database they check. Whoever could replace the
+  journal could also change the setup by one byte: the new journal then
+  matched no anchor, and the start-up check (and `service.verify`) passed.
+  The write-once bucket of D-15.100 did not help.
+- Now: when the journal has no anchors, the check lists the journals the
+  store holds anchors for (the file, and the bucket under its prefix). If
+  any other journal is there, the start is refused. A new journal still
+  starts with an empty store.
+- Starting a new journal on purpose (a new setup, not a policy change,
+  which arrives as an input) takes a new anchor file and bucket prefix:
+  an operator step, outside the database.
+- The anchor format and the audit chain's anchors (a constant chain id)
+  are unchanged. Why: closes the gap at no cost and with no migration.
