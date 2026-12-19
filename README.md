@@ -416,6 +416,12 @@ BLS (US jobs and CPI) and the Reserve Bank of New Zealand refused automated
 reads when checked; the collector still tries them every run, and the
 monthly files in `config/news/` carry them meanwhile. The files hold the
 whole list too, with the same event ids, so a release in both is one event.
+The files for 2027 carry BLS's US jobs and CPI releases for the whole year
+(from BLS's own schedule pages); the other publishers come from the
+collector, and RBNZ decisions are added by the desk once confirmed. Two
+weeks before a month with no file, the risk desk's work list (`news.desk`)
+asks for it. The gap trading check reads every release the engine accepted,
+from the files, the collector and the desk (D-15.155).
 
 When a source cannot be read (refused, down, or its page changed), staff
 and admins are emailed (`NEWS_ALERT_EMAILS`, comma-separated) which events

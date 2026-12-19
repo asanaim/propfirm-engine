@@ -5108,3 +5108,39 @@ v1, module M3).
     the publish flow (M15) and a deployment step; deployment is untouched.
 - Off until `SEO_SITE_URL` and the key `SEO_GOOGLE_API_KEY` are set (owner
   to-do O20). Free: both Google APIs cost nothing at this volume.
+
+D-15.155, the news calendar after December 2026 and the gap trading check's
+releases (19 Dec 2026; gap G3 of the 19 Dec gap hunt, a launch blocker).
+Numbering: the SEO thread takes even numbers from D-15.154 and the gaps
+thread odd ones, so two open pull requests never take the same number.
+- Before: the calendar files stopped at `2026-12`. BLS (US jobs and CPI)
+  refuses automated reads, so those releases came only from the files: from
+  January no restriction window would open for them. The gap trading check
+  (D-14.29) read only the files at start-up, so it never saw a release the
+  collector or the desk sent, and no one was told a month was missing.
+- Now `config/news/2027-01.toml` to `2027-12.toml` carry BLS's Employment
+  Situation and CPI releases for every month of 2027, 08:30 New York, each
+  from BLS's own schedule page (read 19 Dec 2026). The other releases on
+  FTMO's list come from the collector, which reads each publisher's own
+  schedule, as it already does for them in 2026.
+- Each scheduling action now keeps the release it sent (`news_actions`
+  gains `release_ts`, `scope` and `currency`, settings migration 22), and
+  `NewsDesk.releases(since)` returns every release the engine accepted
+  (calendar, collector, manual, published) and not cancelled, joined with
+  the files', once per id. The gap trading check reads it each run, from
+  the start of its window less the release minutes. Actions recorded before
+  this change have no release kept and count only through the files.
+- Two weeks before a month with no file, holders of `news.desk` get "Add the
+  news calendar file for <month>" on My work (linked to News), so the
+  monthly job has an owner and a reminder.
+- Not done: RBNZ's 2027 decision dates. Its own pages refuse automated
+  reads, and secondary sources disagree on February (17 February in its
+  October 2025 announcement as republished, 10 February in a later
+  summary), so none is listed; the desk adds each decision
+  (`POST /staff/news/events`) once confirmed on RBNZ's site, and the
+  collector's blocked-source alert keeps asking for it meanwhile.
+- Taken without asking (Naim's rule, market practice): the year's files
+  hold only what no machine can read, rather than a hand-copied list of
+  every publisher. A hand copy of dates the collector reads anyway would be
+  a second, staler source; FTMO and others publish one restricted list fed
+  from the publishers.

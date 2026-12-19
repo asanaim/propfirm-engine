@@ -209,3 +209,21 @@ def _unique(calendars: Iterable[Calendar]) -> None:
             if item.event.event_id in seen:
                 raise CalendarError(f"event id {item.event.event_id} is in two files")
             seen.add(item.event.event_id)
+
+
+CALENDAR_LEAD_DAYS = 14  # a missing next month shows this many days before it starts
+
+
+def missing_month(
+    months: Iterable[str], now: int, lead_days: int = CALENDAR_LEAD_DAYS
+) -> str | None:
+    """The next calendar month (UTC) when it has no file and starts within
+    `lead_days`; else None. BLS's US jobs and CPI come only from the files,
+    so a missing month leaves them out (gap G3, D-15.155)."""
+    today = datetime.fromtimestamp(now // 1000, tz=UTC)
+    year, month = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
+    starts = int(datetime(year, month, 1, tzinfo=UTC).timestamp()) * 1000
+    wanted = f"{year:04d}-{month:02d}"
+    if wanted in set(months) or starts - now > lead_days * 86_400_000:
+        return None
+    return wanted
