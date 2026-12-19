@@ -15,6 +15,7 @@ migrations, recorded in its `schema_migrations` table, are in its
 | `settings` | 11 | settings and their proposals under the two person rule, site texts, policy pages and languages |
 | `staff` | 24 | the staff directory, tiers, roles, grants, approvals and oversight |
 | `audit` | 5 | the security audit trail: hash-chained, anchored |
+| `seo` | 4 | the SEO engine's own tables: its job queue and run log, and the quota ledger of provider units and vendor spend (D-15.143). No trader data |
 
 ## Schema `engine`
 
@@ -3292,6 +3293,111 @@ Constraints:
 Triggers: `audit_status_no_delete`, `audit_status_no_truncate`.
 
 ### `audit.schema_migrations`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `version` | integer | no |  |
+| `applied_at` | timestamp with time zone | no | `now()` |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (version)`
+
+Triggers: `schema_migrations_no_delete`, `schema_migrations_no_truncate`.
+
+## Schema `seo`
+
+The SEO engine's own tables: its job queue and run log, and the quota ledger of provider units and vendor spend (D-15.143). No trader data.
+
+### `seo.job_runs`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `job` | text | no |  |
+| `key` | text | no |  |
+| `attempt` | integer | no |  |
+| `worker` | text | no |  |
+| `started_ms` | bigint | no |  |
+| `ended_ms` | bigint | no |  |
+| `outcome` | text | no |  |
+| `error_class` | text | yes |  |
+| `error` | text | yes |  |
+| `units` | bigint | no | `0` |
+| `cost_micro` | bigint | no | `0` |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- foreign key: `FOREIGN KEY (job, key) REFERENCES seo.jobs(job, key)`
+- check: `CHECK ((outcome = ANY (ARRAY['ok'::text, 'retry'::text, 'paused'::text, 'dead'::text])))`
+
+Indexes:
+
+- `INDEX ON seo.job_runs USING btree (job, started_ms)`
+
+Triggers: `job_runs_append_only`, `job_runs_no_delete`, `job_runs_no_truncate`.
+
+### `seo.jobs`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `job` | text | no |  |
+| `key` | text | no |  |
+| `status` | text | no |  |
+| `due_ms` | bigint | no |  |
+| `attempt` | integer | no | `0` |
+| `lease_owner` | text | yes |  |
+| `lease_until_ms` | bigint | yes |  |
+| `created_ms` | bigint | no |  |
+| `finished_ms` | bigint | yes |  |
+| `last_error` | text | yes |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (job, key)`
+- check: `CHECK (((length(job) >= 1) AND (length(job) <= 100)))`
+- check: `CHECK (((length(key) >= 1) AND (length(key) <= 200)))`
+- check: `CHECK ((attempt >= 0))`
+- check: `CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'done'::text, 'dead'::text])))`
+
+Indexes:
+
+- `INDEX ON seo.jobs USING btree (status, due_ms)`
+
+Triggers: `jobs_no_delete`, `jobs_no_truncate`.
+
+### `seo.quota_ledger`
+
+| Column | Type | Null | Default |
+| --- | --- | --- | --- |
+| `id` | bigint | no |  |
+| `provider` | text | no |  |
+| `reservation` | uuid | no |  |
+| `kind` | text | no |  |
+| `day` | text | no |  |
+| `month` | text | no |  |
+| `units` | bigint | no |  |
+| `cost_micro` | bigint | no |  |
+| `job` | text | yes |  |
+| `key` | text | yes |  |
+| `at_ms` | bigint | no |  |
+
+Constraints:
+
+- primary key: `PRIMARY KEY (id)`
+- check: `CHECK (((length(provider) >= 1) AND (length(provider) <= 50)))`
+- check: `CHECK ((kind = ANY (ARRAY['reserve'::text, 'settle'::text, 'release'::text])))`
+
+Indexes:
+
+- `INDEX ON seo.quota_ledger USING btree (provider, day)`
+- `INDEX ON seo.quota_ledger USING btree (provider, month)`
+- `UNIQUE INDEX ON seo.quota_ledger USING btree (reservation, kind)`
+
+Triggers: `quota_ledger_append_only`, `quota_ledger_no_delete`, `quota_ledger_no_truncate`.
+
+### `seo.schema_migrations`
 
 | Column | Type | Null | Default |
 | --- | --- | --- | --- |

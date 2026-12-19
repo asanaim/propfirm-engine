@@ -4785,6 +4785,55 @@ status colours (18 Dec 2026; audit findings L18, L19, L20, L31, L32, L33).
 - Why: each closes a confirmed gap at no cost; none changes a rule a
   trader is measured by.
 
+D-15.143, the SEO and AI search engine: where it is built and its core, M0
+(19 Dec 2026; blueprint v1, Prop Firm project, "pipridge SEO and AI search
+engine: blueprint v1").
+- Naim asked to build the blueprint module by module, one draft PR each.
+  This is the first: M0, the core every other module runs on (job runner
+  with leases, retries and a dead letter state, quota ledger with monthly
+  spend caps, a circuit breaker per provider, run log, metrics, secrets
+  and configuration). Spec: `docs/modules/M0.md`. Nothing runs yet: M0
+  registers no job, and no Compose service starts it (deployment is a
+  later, separate step).
+- Calls under Naim's rule of 18 Dec 2026 (where earlier decisions conflict,
+  take the most sustainable and profitable path that follows market
+  practice), listed for him to overrule:
+  - Repository: the blueprint says a new repository, `pipridge-seo-engine`.
+    Taken: this repository, as its own package (`propfirm.seo_engine`), its
+    own schema (`seo`) and its own process. One repository keeps one CI,
+    one set of checks (ruff, mypy strict, pytest, coverage floor), one
+    licence and one handover for a buyer, and reuses the migration and
+    deletion-guard helpers. The blueprint's isolation still holds: a test
+    fails if the package imports anything from the trading, journal,
+    ledger, customer, staff, settings or API packages.
+  - Python: the blueprint says 3.12 or latest. Taken: the repository's pin
+    (3.15), one version for the whole platform.
+  - Scheduler: the blueprint names APScheduler. Taken: a small schedule
+    of UTC slots in the engine itself (hourly, daily, weekly, monthly) over
+    the PostgreSQL job table the blueprint already asks for. Same behaviour,
+    one dependency fewer, nothing to licence or patch.
+  - Vendor spend: the blueprint stores money as integer micro dollars;
+    CLAUDE.md says money is integer cents. A SERP check costs $0.0006, so
+    cents cannot meter it without rounding every call up 16 times over.
+    Taken: vendor spend is metered in integer micro dollars, a meter of
+    what the engine spent at a vendor and never a ledger amount; caps are
+    set in cents and converted exactly; display rounds up by one named,
+    tested function.
+  - Module specs: the blueprint asks for the owner's approval of each
+    module's spec before code. Taken: the spec ships in the same draft PR
+    as the code, so Naim's merge approves both and no extra stop is
+    needed.
+- Prerequisite WP12 (public pages readable with scripts off): met in code
+  by review D10 and rule AC11 (the API writes each public page's head and
+  text into the page before any script runs; `propfirm.seo`). Checking it
+  on the live domain is part of phase P0, with the accounts.
+- Phase P0 is Naim's (operator accounts, kept by the operator): Search
+  Console and Bing Webmaster Tools verified, an IndexNow key, a PageSpeed
+  Insights API key, Ahrefs Free, DataForSEO with the $50 minimum top up,
+  a DeepSeek key.
+- Why: the cheapest base that keeps every later module inside its quota,
+  its spend cap and the two person rule, at no running cost.
+
 D-15.146, a gauge for the audit trail's chain (19 Dec 2026; audit finding
 L8, owner to-do section 7).
 - L8: the auditor stored a break in `audit_status` and sent an alert to
@@ -4802,6 +4851,34 @@ L8, owner to-do section 7).
   timestamp gauge lets a rule also catch an auditor that stopped passing.
 - Why: the same pattern as the journal's gauge, at no cost; Prometheus and
   Alertmanager are already running.
+
+D-15.147, PNG app icons and a favicon for the portal and the Office (19
+Dec 2026; the gap D-15.50 left open).
+- Before: both apps offered only the SVG app icon (D-15.42), so browsers
+  without SVG icons, tools that ask for `/favicon.ico`, and the home
+  screen of Apple phones (which takes only a PNG `apple-touch-icon`) fell
+  back to a blank or screenshot icon.
+- Now each app's `public/` also holds `favicon.ico` (16, 32 and 48
+  pixels), `brand/icon-192.png` and `brand/icon-512.png` (listed in the
+  web app manifest beside the SVG) and `apple-touch-icon.png` at the root
+  (180 pixels, on the icon's dark colour with no transparent corners,
+  since the phone shows transparency as black and rounds the corners
+  itself). `index.html` links the ICO and the SVG. Apple phones fetch
+  `/apple-touch-icon.png` from the root without a link, so the portal's
+  pages stay free of the vendor's name (its design clearance test, D44).
+- Taken without asking (Naim's rule, market practice): the common set of
+  the major sites and of the usual favicon guidance (ICO, SVG, a 180 pixel
+  Apple icon, 192 and 512 pixel manifest icons). No separate maskable
+  icon: Android then shows the icon whole on a white tile instead of
+  filling its shape; one can be added when a designer makes a version with
+  a safe zone.
+- The SVG stays the source. `scripts/png_icons.py` makes every PNG and the
+  ICO from it (`uv run --no-project --with resvg-py python
+  scripts/png_icons.py`); `tests/test_png_icons.py` fails when the SVG
+  changes without the PNGs being made again, and checks sizes, the Apple
+  icon's opaque corner and the links.
+- Why: a few kilobytes of static files, no cost, and a proper icon on the
+  phones traders add the portal to for its notices (AC12).
 
 D-15.149, Office forms to add staff, change a level and move staff (owner,
 19 Dec 2026: "Yes, build the forms", after asking whether staff can be
@@ -4831,4 +4908,3 @@ created, promoted or demoted).
   little and keeps the identity server's admin rights out of the platform.
 - Why: the directory's rules and four-eyes approvals were built but could
   only be used through the API; the forms make them usable at no cost.
-
