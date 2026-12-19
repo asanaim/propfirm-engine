@@ -102,6 +102,7 @@ from propfirm.api.routes import (
 from propfirm.audit.chain import AuditEvent
 from propfirm.audit.http import UNMATCHED, audited, clean, client_ip
 from propfirm.audit.http import target as audit_target
+from propfirm.audit.refusals import SUMMARY
 from propfirm.service.metrics import API_METRICS
 from propfirm.staff.masking import mask_pii
 
@@ -218,16 +219,39 @@ def create_app(
         if not audited(request.method, route, response.status_code):
             return response
         try:
+            now = deps.clock()
+            for summary in deps.refusals.due(now):
+                await deps.audit.append(
+                    AuditEvent(
+                        now,
+                        "anonymous",
+                        SUMMARY,
+                        summary.target,
+                        summary.status,
+                        summary.ip,
+                        deps.new_id(),
+                    )
+                )
+            subject = getattr(request.state, "subject", None)
+            action = f"{clean(request.method, 7)} {clean(route, 200)}"
+            ip = client_ip(
+                request.headers.get(deps.client_ip_header) if deps.client_ip_header else None,
+                request.client.host if request.client else None,
+            )
+            status = response.status_code
+            if (
+                subject is None
+                and status in (401, 403)
+                and not deps.refusals.record_in_full(ip, action, status, now)
+            ):
+                return response  # counted for the minute's summary (D-15.136)
             event = AuditEvent(
-                deps.clock(),
-                clean(getattr(request.state, "subject", None) or "anonymous", 200),
-                f"{clean(request.method, 7)} {clean(route, 200)}",
+                now,
+                clean(subject or "anonymous", 200),
+                action,
                 audit_target(request.path_params),
-                response.status_code,
-                client_ip(
-                    request.headers.get(deps.client_ip_header) if deps.client_ip_header else None,
-                    request.client.host if request.client else None,
-                ),
+                status,
+                ip,
                 request_id,
             )
             await deps.audit.append(event)
